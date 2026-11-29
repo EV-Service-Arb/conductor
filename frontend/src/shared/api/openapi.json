@@ -2871,7 +2871,7 @@
                 "type": "null"
               }
             ],
-            "description": "A ranking study: where one business ranks for the category's terms, node by node of the\narea's lattice. Asked with the category's terms, so it needs one."
+            "description": "A ranking study: where one business ranks for the category's terms, node by node of the\narea's sampling. Asked with the category's terms, so it needs one."
           }
         },
         "required": [
@@ -10003,9 +10003,10 @@
         "type": "object"
       },
       "Sampling": {
-        "description": "How a point's nodes are laid out.",
+        "description": "How a point's nodes are laid out.\n\n- `lattice`: A square lattice anchored on the centre.\n- `rings`: A node on the centre, a ranking's on its target, and 6k on the ring k steps out (docs/rings.typ).",
         "enum": [
-          "lattice"
+          "lattice",
+          "rings"
         ],
         "type": "string"
       },
@@ -11242,7 +11243,7 @@
             "type": "string"
           },
           "radius_km": {
-            "description": "Its rank is read at every lattice node this close to `at`.",
+            "description": "Its rank is read at every node this close to `at`.",
             "format": "uint8",
             "maximum": 255,
             "minimum": 0,

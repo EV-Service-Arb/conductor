@@ -66,7 +66,7 @@ export function attach(map: google.maps.Map): Promise<Overlay | null> {
     const drawing = await import("@/shared/placement_overlay/placement_overlay");
     await drawing.default();
     set({ status: "ok", countries: answer.data.countries, data: null, legend: null, notice: null, pulling: false, pullFailed: null, refused: null });
-    return new drawing.Overlay(map, (e: Event) => {
+    const overlay = new drawing.Overlay(map, (e: Event) => {
       switch (e.kind) {
         case "data":
           return update({ data: e.detail });
@@ -76,8 +76,12 @@ export function attach(map: google.maps.Map): Promise<Overlay | null> {
           return update({ notice: e.detail.text === null ? null : { ...e.detail, text: e.detail.text } });
         case "mark":
           return draftAt(e.detail);
+        case "competitor":
+          return;
       }
     });
+    overlay.grid(false); // the home map shows what a study found, not where it asked
+    return overlay;
   })().catch((e: unknown) => {
     set({ status: "error", message: e instanceof Error ? e.message : String(e) });
     return null;

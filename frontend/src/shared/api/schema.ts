@@ -3820,7 +3820,7 @@ export interface components {
             category?: components["schemas"]["CategoryInput"] | null;
             /**
              * @description A ranking study: where one business ranks for the category's terms, node by node of the
-             *     area's lattice. Asked with the category's terms, so it needs one.
+             *     area's sampling. Asked with the category's terms, so it needs one.
              */
             target?: components["schemas"]["Target2"] | null;
         };
@@ -6161,9 +6161,12 @@ export interface components {
         };
         /**
          * @description How a point's nodes are laid out.
+         *
+         *     - `lattice`: A square lattice anchored on the centre.
+         *     - `rings`: A node on the centre, a ranking's on its target, and 6k on the ring k steps out (docs/rings.typ).
          * @enum {string}
          */
-        Sampling: "lattice";
+        Sampling: "lattice" | "rings";
         /**
          * @description - `percentile`: Rank, not magnitude — these quantities are heavy-tailed and a linear ramp shows one hot pixel.
          * @enum {string}
@@ -6626,7 +6629,7 @@ export interface components {
             place_id: string;
             /**
              * Format: uint8
-             * @description Its rank is read at every lattice node this close to `at`.
+             * @description Its rank is read at every node this close to `at`.
              */
             radius_km: number;
         };
@@ -32843,7 +32846,7 @@ export const pricedItemValues: ReadonlyArray<FlattenedDeepRequired<components>["
 export const providerValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Provider"]> = ["multilogin", "multilogin_browser", "gologin"];
 export const roleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Role"]> = ["owner", "member", "viewer"];
 export const ruleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Rule"]> = ["new_lead", "contact_overdue", "booked", "payment_received", "invoice_paid", "review_new", "review_changed", "review_gone", "review_reappeared", "scan_failed", "tokens_low", "browser_stopped", "kickback", "access_granted", "access_requested", "source_silent", "invoice_lost", "calendar_lost", "google_mail", "connection_lost", "assistant_waiting", "release_out", "trash_purge", "feed_stalled", "meter_held"];
-export const samplingValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Sampling"]> = ["lattice"];
+export const samplingValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Sampling"]> = ["lattice", "rings"];
 export const scaleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Scale"]> = ["linear", "percentile"];
 export const scopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Scope"]> = ["conductor", "review_archive", "browsers", "placement"];
 export const sortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Sort"]> = ["rank", "recent", "used"];
