@@ -2657,7 +2657,7 @@ dependencies = [
 [[package]]
 name = "gmaps_optimal_placement"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_optimal_placement?branch=main#1cb08561d7ff0f1618df3bd5798bacfa3adb78b8"
+source = "git+https://github.com/EV-Service-Arb/gmaps_optimal_placement?branch=main#62cfa65e8421438cd91d08b6749ee43f7fa0fce1"
 dependencies = [
  "eyre",
  "gmaps_optimal_placement_core",
@@ -2672,7 +2672,7 @@ dependencies = [
 [[package]]
 name = "gmaps_optimal_placement_core"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_optimal_placement?branch=main#1cb08561d7ff0f1618df3bd5798bacfa3adb78b8"
+source = "git+https://github.com/EV-Service-Arb/gmaps_optimal_placement?branch=main#62cfa65e8421438cd91d08b6749ee43f7fa0fce1"
 dependencies = [
  "evalexpr",
  "eyre",
@@ -2690,7 +2690,7 @@ dependencies = [
 [[package]]
 name = "gmaps_optimal_placement_overlay"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_optimal_placement?branch=main#1cb08561d7ff0f1618df3bd5798bacfa3adb78b8"
+source = "git+https://github.com/EV-Service-Arb/gmaps_optimal_placement?branch=main#62cfa65e8421438cd91d08b6749ee43f7fa0fce1"
 dependencies = [
  "gmaps_optimal_placement_core",
  "js-sys",
@@ -2703,7 +2703,7 @@ dependencies = [
 [[package]]
 name = "gmaps_optimal_placement_sources"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_optimal_placement?branch=main#1cb08561d7ff0f1618df3bd5798bacfa3adb78b8"
+source = "git+https://github.com/EV-Service-Arb/gmaps_optimal_placement?branch=main#62cfa65e8421438cd91d08b6749ee43f7fa0fce1"
 dependencies = [
  "csv",
  "eyre",
