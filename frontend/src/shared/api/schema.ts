@@ -608,10 +608,31 @@ export interface paths {
         /** The area `slug`. */
         get: operations["area"];
         /**
-         * Draws the area `slug`, a circle; its country its city's, else its centre's (Places, paid by the caller); over what it was if the caller drew it.
-         * @description 400 a centre in no country; 409 someone else's area.
+         * Draws the area `slug`: a city, its circle the grid's frame of its people, or a circle around a point; its country its city's, else its centre's (Places, paid by the caller); over what it was if the caller drew it.
+         * @description 400 a centre in no country, or a circle past what a study frames; 409 someone else's area; 422 a
+         *     city where placement holds no base (`unstudied`); 503 a city while placement is not connected.
          */
         put: operations["put_area"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/areas/{slug}/frame": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The circle the grid frames city `city` by under `cover`, as area `slug` would be saved (Places, paid by the caller).
+         * @description As a city's area is refused.
+         */
+        get: operations["frame"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -2496,8 +2517,8 @@ export interface paths {
         put?: never;
         /**
          * Builds a definition again, its area and category kept here or not, buying what it lacks, and again what it says, at the caller's tokens, as a pull does.
-         * @description 400 a definition placement refuses, or an area not a circle of an area's radius, its margin
-         *     included; 503 placement not connected. Its end is the answer's one event: `pulled`, or `refused`
+         * @description 400 a definition placement refuses, or one framing a circle past what a study frames; 503
+         *     placement not connected. Its end is the answer's one event: `pulled`, or `refused`
          *     with the refusal a pull answers.
          */
         post: operations["pull_definition"];
@@ -3140,39 +3161,55 @@ export interface components {
          */
         Approval: "ask" | "spend" | "act";
         Area: {
+            /** @description A city's: its frame, out of the grid. */
             center: components["schemas"]["LatLng"];
-            /** @description The locality's place it was drawn from: an outline to see it by, not its edge. */
+            /** @description The locality's place it was drawn from: a point's outline to see it by, a city's own. */
             city: string | null;
             /** @description ISO 3166-1 alpha-2. */
             country: string;
+            mode: components["schemas"]["AreaMode"];
             name: string;
+            /** @description A city's: the grid's code for its commune. */
+            place: string | null;
             /** Format: int64 */
             radius_m: number;
             slug: string;
         };
+        /** @description A city's circle as the grid frames it, before it is saved. */
+        AreaFrame: {
+            center: components["schemas"]["LatLng"];
+            /** @description The grid's code for the commune. */
+            place: string;
+            /** Format: int64 */
+            radius_m: number;
+        };
         /**
-         * @description An area as the conductor keeps it: a city's viewport or a circle, and a margin around it that
-         *     is still "next to it".
+         * @description Where a study stands. Its searches are asked from the nodes of a sampling lattice
+         *     (docs/ARCHITECTURE.md, Held, and a pull).
          */
         AreaInput: {
             country: components["schemas"]["BaseCountry"];
+            cover: components["schemas"]["Cover"];
             /** @constant */
             kind: "city";
-            /** Format: double */
-            margin_m: number;
+            place: string;
             slug: string;
-            viewport: components["schemas"]["Viewport"];
         } | {
             center: components["schemas"]["LatLng2"];
             country: components["schemas"]["BaseCountry"];
             /** @constant */
-            kind: "circle";
-            /** Format: double */
-            margin_m: number;
+            kind: "point";
             /** Format: double */
             radius_m: number;
+            sampling: components["schemas"]["Sampling"];
             slug: string;
         };
+        /**
+         * @description What a study of an area stands on: a city's lattice, shared by every study of the city and framed
+         *     by its people (`core` about its centre, `hull` about any), or a point's own.
+         * @enum {string}
+         */
+        AreaMode: "core" | "hull" | "point";
         Areas: {
             areas: components["schemas"]["Area"][];
         };
@@ -3754,6 +3791,14 @@ export interface components {
          * @enum {string}
          */
         Country: "FR" | "US" | "CA" | "GB";
+        /**
+         * @description The circle a city study frames, out of the city's people.
+         *
+         *     - `core`: About the city's centre: the smallest radius holding 80 % of its people.
+         *     - `hull`: About any centre: the smallest circle holding 90 % of its people.
+         * @enum {string}
+         */
+        Cover: "core" | "hull";
         /** @description A credit's balance, as the console read it: Google gives none out. */
         CreditInput: {
             /** Format: date */
@@ -3773,6 +3818,11 @@ export interface components {
             area: components["schemas"]["AreaInput"];
             /** @description None is the area on its own: the grid's layers, and not one billed call. */
             category?: components["schemas"]["CategoryInput"] | null;
+            /**
+             * @description A ranking study: where one business ranks for the category's terms, node by node of the
+             *     area's lattice. Asked with the category's terms, so it needs one.
+             */
+            target?: components["schemas"]["Target2"] | null;
         };
         /** @description What the country's grid means to the trade, per cell. */
         Demand: {
@@ -5958,6 +6008,7 @@ export interface components {
             /** Format: int64 */
             listing: number;
             listing_title: string;
+            mode: components["schemas"]["AreaMode"];
             /** @description The release its settings are. */
             release: components["schemas"]["Release"];
             /** @description Its definition's id: `GET /placement/studies/{sha}`. */
@@ -5971,10 +6022,24 @@ export interface components {
             again: components["schemas"]["Again"];
             definition: components["schemas"]["Definition"];
         };
+        /** @description A city's circle is its people's, never sent: the grid frames it. */
         PutArea: {
-            center: components["schemas"]["LatLng"];
             /** @description A locality's place id, from `/kit/cities`. */
+            city: string;
+            /** @constant */
+            mode: "core";
+            name: string;
+        } | {
+            city: string;
+            /** @constant */
+            mode: "hull";
+            name: string;
+        } | {
+            center: components["schemas"]["LatLng"];
+            /** @description A locality's place id, from `/kit/cities`: an outline to see the circle by. */
             city?: string | null;
+            /** @constant */
+            mode: "point";
             name: string;
             /** Format: int64 */
             radius_m: number;
@@ -6094,6 +6159,11 @@ export interface components {
             gmb: number | null;
             stream: string | null;
         };
+        /**
+         * @description How a point's nodes are laid out.
+         * @enum {string}
+         */
+        Sampling: "lattice";
         /**
          * @description - `percentile`: Rank, not magnitude — these quantities are heavy-tailed and a linear ramp shows one hot pixel.
          * @enum {string}
@@ -6548,6 +6618,18 @@ export interface components {
         } | {
             binding: string;
         };
+        /** @description The business a ranking study follows, and how far from it. */
+        Target2: {
+            at: components["schemas"]["LatLng2"];
+            name: string;
+            /** @description Places' id. */
+            place_id: string;
+            /**
+             * Format: uint8
+             * @description Its rank is read at every lattice node this close to `at`.
+             */
+            radius_km: number;
+        };
         /** @description A link to the bot whose `/start` makes the chat the caller's private destination. */
         TelegramLink: {
             /** @description `https://t.me/<bot>?start=<token>`, alive 10 min. */
@@ -6665,6 +6747,11 @@ export interface components {
              * @description What a token is worth, in dollars.
              */
             token_usd: number;
+            /**
+             * Format: int64
+             * @description Thousandths over `placement.search` for a study whose area is no city, rounded up per search.
+             */
+            unshared_premium: number;
         };
         /** @description What became of a note's message to one of a person's destinations. */
         Told: {
@@ -6954,7 +7041,9 @@ export type Allow = components['schemas']['Allow'];
 export type AnswerState = components['schemas']['AnswerState'];
 export type Approval = components['schemas']['Approval'];
 export type Area = components['schemas']['Area'];
+export type AreaFrame = components['schemas']['AreaFrame'];
 export type AreaInput = components['schemas']['AreaInput'];
+export type AreaMode = components['schemas']['AreaMode'];
 export type Areas = components['schemas']['Areas'];
 export type Ask = components['schemas']['Ask'];
 export type Attachment = components['schemas']['Attachment'];
@@ -7007,6 +7096,7 @@ export type Consent = components['schemas']['Consent'];
 export type Cost = components['schemas']['Cost'];
 export type CostInput = components['schemas']['CostInput'];
 export type Country = components['schemas']['Country'];
+export type Cover = components['schemas']['Cover'];
 export type CreditInput = components['schemas']['CreditInput'];
 export type Definition = components['schemas']['Definition'];
 export type Demand = components['schemas']['Demand'];
@@ -7201,6 +7291,7 @@ export type ReviewArchiveExport = components['schemas']['ReviewArchiveExport'];
 export type Role = components['schemas']['Role'];
 export type Rule = components['schemas']['Rule'];
 export type Running = components['schemas']['Running'];
+export type Sampling = components['schemas']['Sampling'];
 export type Scale = components['schemas']['Scale'];
 export type Scope = components['schemas']['Scope'];
 export type SetAlertHours = components['schemas']['SetAlertHours'];
@@ -7243,6 +7334,7 @@ export type Switch = components['schemas']['Switch'];
 export type Tab = components['schemas']['Tab'];
 export type TabDto = components['schemas']['TabDto'];
 export type Target = components['schemas']['Target'];
+export type Target2 = components['schemas']['Target2'];
 export type TelegramLink = components['schemas']['TelegramLink'];
 export type Tier = components['schemas']['Tier'];
 export type Title = components['schemas']['Title'];
@@ -12014,6 +12106,7 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description A city's circle is its people's, never sent: the grid frames it. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PutArea"];
@@ -12026,6 +12119,140 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Area"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    frame: {
+        parameters: {
+            query: {
+                /** @description A locality's place id, from `/kit/cities`. */
+                city: string;
+                cover: components["schemas"]["Cover"];
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A city's circle as the grid frames it, before it is saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AreaFrame"];
                 };
             };
             /** @description `bad_request` */
@@ -32576,12 +32803,14 @@ export const actionStateValues: ReadonlyArray<FlattenedDeepRequired<components>[
 export const againOneOf0Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Again"]> = ["nothing"];
 export const answerStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AnswerState"]> = ["working", "writing", "done", "stopped"];
 export const approvalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Approval"]> = ["ask", "spend", "act"];
+export const areaModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AreaMode"]> = ["core", "hull", "point"];
 export const baseCountryValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BaseCountry"]> = ["FR"];
 export const billValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Bill"]> = ["ours", "theirs"];
 export const browserCloseValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BrowserClose"]> = [4401, 4404, 4409, 4410, 1000, 1001, 1003, 1007];
 export const cadenceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Cadence"]> = ["now", "off", "unread", "hourly", "daily"];
 export const closedValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Closed"]> = ["until_verified", "frozen_while_verifying", "off_maps"];
 export const countryValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Country"]> = ["FR", "US", "CA", "GB"];
+export const coverValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Cover"]> = ["core", "hull"];
 export const destinationKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DestinationKind"]> = ["channel", "private", "group"];
 export const deviceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Device"]> = ["pixel_7", "galaxy_s23", "redmi_note_14"];
 export const errorCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorCode"]> = ["another_country", "bad_gateway", "bad_request", "browsers_not_connected", "conflict", "csrf", "forbidden", "internal", "not_found", "too_large", "too_many", "unaffordable", "unauthenticated", "unavailable", "unreleased_category", "unstudied"];
@@ -32614,6 +32843,7 @@ export const pricedItemValues: ReadonlyArray<FlattenedDeepRequired<components>["
 export const providerValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Provider"]> = ["multilogin", "multilogin_browser", "gologin"];
 export const roleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Role"]> = ["owner", "member", "viewer"];
 export const ruleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Rule"]> = ["new_lead", "contact_overdue", "booked", "payment_received", "invoice_paid", "review_new", "review_changed", "review_gone", "review_reappeared", "scan_failed", "tokens_low", "browser_stopped", "kickback", "access_granted", "access_requested", "source_silent", "invoice_lost", "calendar_lost", "google_mail", "connection_lost", "assistant_waiting", "release_out", "trash_purge", "feed_stalled", "meter_held"];
+export const samplingValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Sampling"]> = ["lattice"];
 export const scaleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Scale"]> = ["linear", "percentile"];
 export const scopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Scope"]> = ["conductor", "review_archive", "browsers", "placement"];
 export const sortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Sort"]> = ["rank", "recent", "used"];

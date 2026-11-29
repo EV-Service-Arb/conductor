@@ -1,5 +1,6 @@
-//! An area carries the country Places says it lies in: a city's from its locality, a circle's from
-//! a reverse geocode of its centre; a centre at sea is refused.
+//! An area carries the country Places says it lies in: a city's from its locality, a point's from
+//! a reverse geocode of its centre; a centre at sea is refused. A city's circle is its people's, out
+//! of placement's grid.
 
 use std::sync::Arc;
 
@@ -10,6 +11,7 @@ use axum::{
 	http::{Method, StatusCode},
 	routing::get,
 };
+use gmaps_optimal_placement::testing;
 use sa_core::prices::{Item, PlacesRequest};
 use sa_panel::{
 	import::Export,
@@ -20,17 +22,20 @@ use sa_places::{Google, Keys};
 use sa_server::{
 	concierge::{Concierge, DevIdentity},
 	http,
+	placement::Placement,
 	signin::{SignIn, SignInConfig},
 	testing::{Browser, ORIGIN, upstream},
 };
 use serde_json::{Value, json};
 
-#[tokio::test]
-async fn an_area_has_the_country_its_place_or_its_centre_lies_in() {
+/// The locality every place id names: Chamalières, its point one the grid places there.
+async fn drawn(placement: Option<Placement>) -> (TestDb, Router, Browser) {
 	let locality = |Path(id): Path<String>| async move {
-		Json(json!({ "id": id, "displayName": { "text": "Lyon" }, "location": { "latitude": 45.75, "longitude": 4.84 },
+		Json(
+			json!({ "id": id, "displayName": { "text": "Chamalières" }, "location": { "latitude": 45.775, "longitude": 3.065 },
 			"viewport": { "low": { "latitude": 45.7, "longitude": 4.78 }, "high": { "latitude": 45.8, "longitude": 4.9 } },
-			"addressComponents": [{ "shortText": "FR", "types": ["country", "political"] }] }))
+			"addressComponents": [{ "shortText": "FR", "types": ["country", "political"] }] }),
+		)
 	};
 	let country = |Path(point): Path<String>| async move {
 		match point.starts_with("0.0000") {
@@ -82,32 +87,94 @@ async fn an_area_has_the_country_its_place_or_its_centre_lies_in() {
 		None,
 		None,
 		sa_server::testing::sandbox(),
-		None,
+		placement,
 	);
 	let mut b = Browser::default();
 	b.sign_in(&app).await;
+	(db, app, b)
+}
 
-	let mut put = async |slug: &str, body: Value| {
+async fn put(app: &Router, b: &mut Browser, slug: &str, body: Value) -> (StatusCode, Value) {
+	let (status, _, bytes) = b
+		.send_body(
+			app,
+			Method::PUT,
+			&format!("/api/v1/areas/{slug}"),
+			&[("content-type", "application/json")],
+			true,
+			Body::from(body.to_string()),
+		)
+		.await;
+	(status, serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null))
+}
+
+#[tokio::test]
+async fn an_area_has_the_country_its_place_or_its_centre_lies_in() {
+	let (_db, app, mut b) = drawn(None).await;
+	let mut put = async |slug: &str, body: Value| put(&app, &mut b, slug, body).await;
+	let (status, city) = put(
+		"chamalieres-5km",
+		json!({ "mode": "point", "name": "Chamalières", "center": { "lat": 45.775, "lng": 3.065 }, "radius_m": 5000, "city": "ChIJchamalieres" }),
+	)
+	.await;
+	assert_eq!((status, &city["country"], &city["mode"]), (StatusCode::OK, &json!("FR"), &json!("point")), "{city}");
+	let (status, circle) = put(
+		"berlin-5km",
+		json!({ "mode": "point", "name": "Berlin", "center": { "lat": 52.52, "lng": 13.4 }, "radius_m": 5000, "city": null }),
+	)
+	.await;
+	assert_eq!((status, &circle["country"]), (StatusCode::OK, &json!("DE")), "{circle}");
+	let (status, sea) = put(
+		"sea",
+		json!({ "mode": "point", "name": "Sea", "center": { "lat": 0.0, "lng": 0.0 }, "radius_m": 5000, "city": null }),
+	)
+	.await;
+	assert_eq!(status, StatusCode::BAD_REQUEST, "{sea}");
+	let (status, wide) = put(
+		"wide",
+		json!({ "mode": "point", "name": "Wide", "center": { "lat": 52.52, "lng": 13.4 }, "radius_m": 50_001, "city": null }),
+	)
+	.await;
+	assert_eq!(status, StatusCode::BAD_REQUEST, "past what a point's study frames: {wide}");
+	let (status, core) = put("chamalieres", json!({ "mode": "core", "name": "Chamalières · core", "city": "ChIJchamalieres" })).await;
+	assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "a city is framed by placement's grid: {core}");
+}
+
+/// A city's circle is shown before it is saved, and saved as shown; its two covers frame two.
+#[tokio::test]
+async fn a_city_area_is_framed_by_its_people() {
+	let dir = tempfile::tempdir().unwrap();
+	testing::fixture(dir.path()).unwrap();
+	let (_db, app, mut b) = drawn(Some(Placement::new(dir.path().to_owned()))).await;
+	let mut frame = async |slug: &str, cover: &str| {
 		let (status, _, bytes) = b
 			.send_body(
 				&app,
-				Method::PUT,
-				&format!("/api/v1/areas/{slug}"),
-				&[("content-type", "application/json")],
-				true,
-				Body::from(body.to_string()),
+				Method::GET,
+				&format!("/api/v1/areas/{slug}/frame?city=ChIJchamalieres&cover={cover}"),
+				&[],
+				false,
+				Body::empty(),
 			)
 			.await;
-		(status, serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null))
+		let frame = serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null);
+		assert_eq!(status, StatusCode::OK, "{frame}");
+		frame
 	};
-	let (status, city) = put(
-		"lyon",
-		json!({ "name": "Lyon", "center": { "lat": 45.76, "lng": 4.84 }, "radius_m": 8000, "city": "ChIJlyonlyonlyonlyonly" }),
+	let (core, hull) = (frame("chamalieres-core", "core").await, frame("chamalieres-hull", "hull").await);
+	assert_eq!((&core["place"], &hull["place"]), (&json!(testing::CHAMALIERES), &json!(testing::CHAMALIERES)));
+	assert_ne!(core["radius_m"], hull["radius_m"], "{core} {hull}");
+
+	let (status, area) = put(
+		&app,
+		&mut b,
+		"chamalieres-core",
+		json!({ "mode": "core", "name": "Chamalières · core", "city": "ChIJchamalieres" }),
 	)
 	.await;
-	assert_eq!((status, &city["country"]), (StatusCode::OK, &json!("FR")), "{city}");
-	let (status, circle) = put("berlin-5km", json!({ "name": "Berlin", "center": { "lat": 52.52, "lng": 13.4 }, "radius_m": 5000, "city": null })).await;
-	assert_eq!((status, &circle["country"]), (StatusCode::OK, &json!("DE")), "{circle}");
-	let (status, sea) = put("sea", json!({ "name": "Sea", "center": { "lat": 0.0, "lng": 0.0 }, "radius_m": 5000, "city": null })).await;
-	assert_eq!(status, StatusCode::BAD_REQUEST, "{sea}");
+	assert_eq!(status, StatusCode::OK, "{area}");
+	assert_eq!(
+		(&area["mode"], &area["place"], &area["country"], &area["center"], &area["radius_m"]),
+		(&json!("core"), &core["place"], &json!("FR"), &core["center"], &core["radius_m"])
+	);
 }

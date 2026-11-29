@@ -7,7 +7,7 @@ import { type ComponentType, type ReactNode, useEffect, useId, useState } from "
 import { PANEL } from "@config";
 
 import { categoryName, covers, googleName, openWindow, useCategories, useRelease, useScope } from "@/entities/gmb";
-import type { Area, Category, CategoryVersion, Country, GoogleCategory, PublishedStudy } from "@/shared/api/schema";
+import type { Area, AreaMode, Category, CategoryVersion, Country, GoogleCategory, PublishedStudy } from "@/shared/api/schema";
 import { useMe } from "@/entities/session";
 import { Refused, api, ok } from "@/shared/api";
 import { formatDateTime } from "@/shared/lib/format";
@@ -118,7 +118,7 @@ export function MapPanel() {
           )}
           {ok && data !== null && studied.status === "ok" && (
             <Resolve view={view} studied={studied}>
-              {(picked) => <DataSection view={view} data={data} ages={legend?.ages ?? null} notice={ok.notice} pulling={ok.pulling} pullFailed={ok.pullFailed} drawn={studied.drawn} picked={picked?.version ?? null} />}
+              {(picked) => <DataSection view={view} data={data} ages={legend?.ages ?? null} notice={ok.notice} pulling={ok.pulling} pullFailed={ok.pullFailed} drawn={studied.drawn} mode={picked?.published?.mode ?? studied.area?.mode ?? null} picked={picked?.version ?? null} />}
             </Resolve>
           )}
           {ok && data === null && ok.notice !== null && <Note tone="warn">{ok.notice.text}</Note>}
@@ -437,11 +437,13 @@ function Tiers({ shown, trade }: { shown: readonly string[] | null; trade: Trade
   );
 }
 
-function PullButton({ searches, pulling, drawn }: { searches: number; pulling: boolean; drawn: Query }) {
+function PullButton({ searches, pulling, drawn, mode }: { searches: number; pulling: boolean; drawn: Query; mode: AreaMode }) {
   const t = useT();
   const held = useTokens();
   const spend = useSpendConfirm();
-  const price = held.status === "ok" ? held.data.prices["placement.search"] : undefined;
+  const listed = held.status === "ok" ? held.data.prices["placement.search"] : undefined;
+  // a point's lattice is its own: nothing it buys is another study's
+  const price = listed === undefined || held.status !== "ok" ? undefined : mode === "point" ? Math.ceil((listed * held.data.unshared_premium) / 1000) : listed;
   return (
     <div className="px-2 py-1">
       <Button size="sm" variant="secondary" className="w-full" disabled={pulling || held.status !== "ok"} onClick={() => void spend.ask(price === undefined ? undefined : searches * price, () => pull(drawn))} title={t(placementKeys.pull.what, "re-asks Google the Places searches this map was built from")}>
@@ -452,7 +454,7 @@ function PullButton({ searches, pulling, drawn }: { searches: number; pulling: b
   );
 }
 
-function DataSection({ view, data, ages, notice, pulling, pullFailed, drawn, picked }: { view: MapView; data: Data; ages: Ages | null; notice: { text: string; missing: number | null } | null; pulling: boolean; pullFailed: string | null; drawn: Query | null; picked: CategoryVersion | null }) {
+function DataSection({ view, data, ages, notice, pulling, pullFailed, drawn, mode, picked }: { view: MapView; data: Data; ages: Ages | null; notice: { text: string; missing: number | null } | null; pulling: boolean; pullFailed: string | null; drawn: Query | null; mode: AreaMode | null; picked: CategoryVersion | null }) {
   const t = useT();
   const me = useMe();
   const trade = data.trade;
@@ -466,8 +468,8 @@ function DataSection({ view, data, ages, notice, pulling, pullFailed, drawn, pic
         </Fold>
       )}
       {/* a sweep never bought has no trade yet: what it lacks is the notice's */}
-      {drawn !== null && (trade !== null || notice?.missing != null) && api.mayCall("post", "sha" in drawn ? "/placement/studies/{sha}/pull" : "/placement/study/pull", me.permissions) && (
-        <PullButton searches={trade?.searches ?? notice!.missing!} pulling={pulling} drawn={drawn} />
+      {drawn !== null && mode !== null && (trade !== null || notice?.missing != null) && api.mayCall("post", "sha" in drawn ? "/placement/studies/{sha}/pull" : "/placement/study/pull", me.permissions) && (
+        <PullButton searches={trade?.searches ?? notice!.missing!} pulling={pulling} drawn={drawn} mode={mode} />
       )}
       {pullFailed !== null && <Note tone="error">{pullFailed}</Note>}
       {trade !== null && trade.categories.length > 0 && (

@@ -6,7 +6,7 @@ use sa_auth::{PermissionSet, SA_ADMIN, Service};
 use sa_core::{
 	prices::{Item, PhoneTime},
 	tokens::ChargePage,
-	usage::{Used, UsagePage},
+	usage::{UsagePage, Used},
 };
 use sa_panel::{
 	Panel,
@@ -87,6 +87,7 @@ async fn what_goes_on_failing_is_said_again_after_a_day() {
 
 #[tokio::test]
 async fn running_low_is_told_once_a_top_up_and_a_phone_run_dry_at_its_stop() {
+	let now = Timestamp::now; // a balance is renewed up to the clock, whatever its writes are stamped
 	let s = Setup::new().await;
 	priced(&s.panel, &[(Item::Phone(PhoneTime::Running), 10)]).await;
 	let set = |n| s.panel.change_balance(s.user, Change::Set { n, note: None }, "admin@localhost", now());
@@ -115,7 +116,11 @@ async fn running_low_is_told_once_a_top_up_and_a_phone_run_dry_at_its_stop() {
 	assert_eq!(told.iter().map(|a| a.rule).collect::<Vec<_>>(), [Rule::TokensLow], "{:?}", s.titles().await);
 	ran(3, 5, 2).await;
 	s.panel.snapshot(Timestamp::now()).await.unwrap();
-	assert_eq!(s.told().await.iter().map(|a| a.rule).collect::<Vec<_>>(), [Rule::TokensLow, Rule::BrowserStopped, Rule::TokensLow], "low, then out, each once");
+	assert_eq!(
+		s.told().await.iter().map(|a| a.rule).collect::<Vec<_>>(),
+		[Rule::TokensLow, Rule::BrowserStopped, Rule::TokensLow],
+		"low, then out, each once"
+	);
 	set(1_000).await.unwrap().unwrap();
 	ran(4, 99, 3).await;
 	assert_eq!(s.told().await.len(), 4, "a top-up starts over");
@@ -124,7 +129,11 @@ async fn running_low_is_told_once_a_top_up_and_a_phone_run_dry_at_its_stop() {
 #[tokio::test]
 async fn kick_backs_waiting_to_be_claimed_are_told_once_a_grant_each() {
 	let s = Setup::new().await;
-	s.panel.change_balance(s.user, Change::Set { n: 100, note: None }, "admin@localhost", now()).await.unwrap().unwrap();
+	s.panel
+		.change_balance(s.user, Change::Set { n: 100, note: None }, "admin@localhost", now())
+		.await
+		.unwrap()
+		.unwrap();
 	let failed = |id: i64| -> ChargePage {
 		serde_json::from_value(serde_json::json!({
 			"charges": [{"id": id, "key": format!("run:{id}"), "label": "Plomberie Dupont", "at": now(), "payers": [s.user], "spent": 5, "used": {"walk.open": 1}, "kick_back": true}],
@@ -142,7 +151,12 @@ async fn kick_backs_waiting_to_be_claimed_are_told_once_a_grant_each() {
 	s.panel.take_charges(failed(3), 2, now()).await.unwrap();
 	assert_eq!(
 		s.titles().await,
-		["5 tokens back: a walk failed", "20 tokens granted to you", "20 tokens granted to you", "5 tokens back: a walk failed"]
+		[
+			"5 tokens back: a walk failed",
+			"20 tokens granted to you",
+			"20 tokens granted to you",
+			"5 tokens back: a walk failed"
+		]
 	);
 }
 
@@ -159,7 +173,11 @@ async fn access_asked_for_and_then_held_is_told_and_no_longer_stands() {
 	assert_eq!(s.panel.pending_access(s.user, &nothing).await.unwrap().len(), 1);
 	let cabinet = "https://evinvest.ltd".parse().unwrap();
 	s.panel.alerts_fan_out_own(now(), sa_core::notify::Locale::En, &cabinet, &[].into()).await.unwrap();
-	assert_eq!(s.told().await.iter().map(|a| a.rule).collect::<Vec<_>>(), [Rule::AccessGranted], "concierge last said they hold it; nobody else asked");
+	assert_eq!(
+		s.told().await.iter().map(|a| a.rule).collect::<Vec<_>>(),
+		[Rule::AccessGranted],
+		"concierge last said they hold it; nobody else asked"
+	);
 	assert!(s.panel.pending_access(s.user, &nothing).await.unwrap().is_empty());
 }
 

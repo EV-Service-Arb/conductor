@@ -1,7 +1,8 @@
-//! A study's pull, sold per Places search at the admin's price of [`PlacementRequest::Search`].
+//! A study's pull, sold per Places search at the admin's price of [`PlacementRequest::Search`], times
+//! [`UNSHARED_PREMIUM`] for a study whose area is no city.
 //!
 //! ```text
-//! pull(user): the person's turn held, the search priced — budget = balance ÷ its price
+//! pull(user, area): the person's turn held, the search priced — budget = balance ÷ its price
 //!   ─ since(study), where everything is asked again: when its first pull since its last whole one began
 //!   ─ buy(ask, since) for each search placement says the study lacks, on the house's rotation,
 //!     refused past the budget ─ paid(study, failed): the searches bought × the price in the ledger,
@@ -15,9 +16,9 @@ use std::sync::{
 };
 
 use eyre::WrapErr;
-use gmaps_optimal_placement_core::Ask;
+use gmaps_optimal_placement_core::{Area, Ask};
 use jiff::Timestamp;
-use sa_core::prices::{Item, PlacementRequest, PlacesRequest};
+use sa_core::prices::{Item, PlacementRequest, PlacesRequest, UNSHARED_PREMIUM};
 use sa_places::{Bought, Hold, Pending, Purse};
 use uuid::Uuid;
 
@@ -159,7 +160,8 @@ impl Hold for Counted {
 }
 
 impl Panel {
-	pub async fn pull(&self, user: Uuid) -> eyre::Result<Result<Pull, Refused>> {
+	/// A pull of a study of `area`, for `user`.
+	pub async fn pull(&self, user: Uuid, area: &Area) -> eyre::Result<Result<Pull, Refused>> {
 		let turn = self.purses.lock().expect("never poisoned: no panic while held").entry(user).or_default().clone();
 		let turn = turn.lock_owned().await;
 		let mut tx = self.store.begin_write().await?;
@@ -169,10 +171,14 @@ impl Panel {
 		let rate = ledger::rate(&mut tx, PlacementRequest::Search.into()).await?;
 		let balance = ledger::renewed(&mut tx, user, Timestamp::now(), &self.renewal).await?;
 		tx.commit().await.wrap_err("committing a renewal")?;
+		let price = match area {
+			Area::City { .. } => rate.price(),
+			Area::Point { .. } => (rate.price() * UNSHARED_PREMIUM + 999).div_euclid(1000),
+		};
 		Ok(Ok(Pull {
 			panel: self.clone(),
 			user,
-			price: rate.price(),
+			price,
 			cost: rate.cost,
 			balance,
 			bought: Arc::default(),

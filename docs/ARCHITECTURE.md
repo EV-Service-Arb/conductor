@@ -67,7 +67,7 @@ crates/panel/            the engine: `Panel` (sources and their authentication, 
                          sessions granted them), `brands` (a gmail's in a category: name, logo,
                          site, the kit's photos), `categories` (a person's: versions, moves, lineage), `library`
                          (listings, their versions, published studies), `kit` (the review kit: a category's drafts, the offer, an owner's kits and their tally, the posted reviews matched to copies), `areas` (geography,
-                         everyone's: the kit's links and studies' frames)
+                         everyone's: the kit's links and studies' frames, a city's lattice or a point's)
 crates/alerts/           no I/O: the alert rules, and the notes a service publishes to the
                          conductor and their check; sites and review_archive take it too
 crates/auth/             the `sa` permissions (concierge_iam derives), the aliases `sa:operator` /
@@ -142,7 +142,8 @@ crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`;
   src/ask.rs             the in-page assistant's loop (`POST /assistant/chats/{id}/ask`): a model with
                          `search`/`call`/`execute`/`poll`, `open` (a view) and `run` (a binding); what the
                          level holds is proposed, the user confirms it, and a cell waiting on it goes on
-  src/areas.rs           /api/v1/areas, and the cities and localities they are drawn from
+  src/areas.rs           /api/v1/areas, and the cities and localities they are drawn from; a city's
+                         circle framed by placement's grid
   src/placement.rs       /api/v1/placement, /api/v1/library/studies: a study's Definition built from an area
                          and a category version, or kept frozen when published, and built by placement's
                          library in process; a pull held, what the study lacks bought, charged
@@ -361,7 +362,18 @@ POST /placement/pull ─ a Definition, and which held answers are asked again (e
 
 A study is an area and a category version: the version is its whole definition, the area applies
 it, and one `define` builds the `Definition` for every study route, naming each gcid in the
-country's language. Its competitors are tiered by which of its Google categories' searches found
+country's language. Every search is asked from a sampling lattice, and an area says whose:
+
+```text
+city·core   the commune the grid names (place_at at its locality's point), framed about its centre, 80 % of its people
+city·hull   the same commune and lattice, framed by the smallest circle holding 90 %
+point       a circle of its own (≤ placement's MAX_RADIUS_M), on a lattice nothing else shares
+```
+
+A city's circle is the grid's, never sent: the area built alone (free) frames it, shown before it
+is saved (`GET /areas/{slug}/frame`) and kept on its row, for the kit and the map. Every study of
+one city shares what any of them bought; a point shares nothing, so its pull is sold at
+`UNSHARED_PREMIUM` (Tokens and GBPs). Whatever a pull is of, the circle it frames is bounded. Its competitors are tiered by which of its Google categories' searches found
 them, first match wins: the trade's (its name and each keyword), then one per additional category
 (its name alone), Excluded checked before any. Each additional tier weighs against the trade's 1,
 as each keyword against the trade's name. A published study keeps its definition, the area's
@@ -689,6 +701,7 @@ DELETE /kits/{slug}
 GET    /areas
 GET    /areas/{slug}
 PUT    /areas/{slug}
+GET    /areas/{slug}/frame
 GET    /placement/catalog                   study:read
 GET    /placement/study                     study:read, slow
 POST   /placement/study/pull                study:spend, fresh, slow
@@ -936,7 +949,10 @@ nothing.
 review_archive's lookups are its caller's too: the conductor buys them (Queries cache, the buy).
 
 **A study's pull is sold per search** (`placement.search`) the conductor buys for it, on the
-caller's own keys first, then the house's rotation, under the same lock:
+caller's own keys first, then the house's rotation, under the same lock. A study whose area is no
+city pays `sa_core::prices::UNSHARED_PREMIUM` thousandths of that price a search, rounded up: its
+lattice is its own, so nothing it buys is another study's. `GET /tokens` says it
+(`unshared_premium`), so no reader writes it again:
 
 ```text
 POST /api/v1/placement/study/pull ─ price set, budget = balance ÷ price ─▶ the study's asks: [Ask]
@@ -1519,7 +1535,8 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   to as associated data) under `PANEL_DATA_KEY`, whose fingerprint is stored beside each. A
   person's are never read back out: the browser sees a key's last four.
 - **No price beside its use.** What a person is charged is an item of `sa_core::prices` at its
-  cost times its multiplier, both the admin's; no price is written where it is spent. What a model's tokens
+  cost times its multiplier, both the admin's, and a study sharing no lattice at the one premium
+  declared beside them (`UNSHARED_PREMIUM`); no price is written where it is spent. What a model's tokens
   list for at its provider is told beside the answer, unknown where not known, and never charged.
 - **A use is counted once, where it happens**: a Google answer bought in the write that keeps it, a
   service's through its feed, taken only from where its cursor stands, a model's as it answers, by the

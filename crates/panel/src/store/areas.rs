@@ -1,15 +1,16 @@
-//! The areas' rows (`migrations/…_areas_circles.up.sql`).
+//! The areas' rows (`migrations/…_area_lattices.up.sql`).
 
-use eyre::WrapErr;
+use eyre::{WrapErr, bail};
+use gmaps_optimal_placement_core::Cover;
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
 use super::{from_db, to_db};
-use crate::areas::Area;
+use crate::areas::{Area, Mode};
 
-const AREA: &str = "SELECT slug, name, country, city, lat, lng, radius_m, created_by, created_at FROM areas";
+const AREA: &str = "SELECT slug, name, country, city, mode, place, lat, lng, radius_m, created_by, created_at FROM areas";
 
-type AreaRow = (String, String, String, Option<String>, f64, f64, i64, Uuid, i64);
+type AreaRow = (String, String, String, Option<String>, String, Option<String>, f64, f64, i64, Uuid, i64);
 
 pub async fn area(conn: &mut SqliteConnection, slug: &str) -> eyre::Result<Option<Area>> {
 	let row: Option<AreaRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{AREA} WHERE slug = $1")))
@@ -31,14 +32,23 @@ pub async fn areas(conn: &mut SqliteConnection) -> eyre::Result<Vec<Area>> {
 /// Over what the slug held.
 pub async fn put_area(conn: &mut SqliteConnection, a: &Area) -> eyre::Result<()> {
 	sqlx::query(
-		"INSERT INTO areas (slug, name, country, city, lat, lng, radius_m, created_by, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) \
-		 ON CONFLICT (slug) DO UPDATE SET name = excluded.name, country = excluded.country, city = excluded.city, lat = excluded.lat, \
-		 lng = excluded.lng, radius_m = excluded.radius_m",
+		"INSERT INTO areas (slug, name, country, city, mode, place, lat, lng, radius_m, created_by, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) \
+		 ON CONFLICT (slug) DO UPDATE SET name = excluded.name, country = excluded.country, city = excluded.city, mode = excluded.mode, \
+		 place = excluded.place, lat = excluded.lat, lng = excluded.lng, radius_m = excluded.radius_m",
 	)
 	.bind(&a.slug)
 	.bind(&a.name)
 	.bind(&a.country)
 	.bind(&a.city)
+	.bind(match &a.mode {
+		Mode::City { cover: Cover::Core, .. } => "core",
+		Mode::City { cover: Cover::Hull, .. } => "hull",
+		Mode::Point => "point",
+	})
+	.bind(match &a.mode {
+		Mode::City { place, .. } => Some(place),
+		Mode::Point => None,
+	})
 	.bind(a.center.lat)
 	.bind(a.center.lng)
 	.bind(a.radius_m)
@@ -50,7 +60,13 @@ pub async fn put_area(conn: &mut SqliteConnection, a: &Area) -> eyre::Result<()>
 	Ok(())
 }
 
-fn area_of((slug, name, country, city, lat, lng, radius_m, created_by, created_at): AreaRow) -> eyre::Result<Area> {
+fn area_of((slug, name, country, city, mode, place, lat, lng, radius_m, created_by, created_at): AreaRow) -> eyre::Result<Area> {
+	let mode = match (mode.as_str(), place) {
+		("point", None) => Mode::Point,
+		("core", Some(place)) => Mode::City { place, cover: Cover::Core },
+		("hull", Some(place)) => Mode::City { place, cover: Cover::Hull },
+		(mode, place) => bail!("area {slug} is {mode:?} of place {place:?}, which the table's checks refuse"),
+	};
 	Ok(Area {
 		slug,
 		name,
@@ -58,6 +74,7 @@ fn area_of((slug, name, country, city, lat, lng, radius_m, created_by, created_a
 		center: sa_places::LatLng { lat, lng },
 		radius_m,
 		city,
+		mode,
 		created_by,
 		created_at: from_db(created_at)?,
 	})

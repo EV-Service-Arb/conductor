@@ -355,7 +355,7 @@ async fn the_kit_off_and_another_brands_key_find_nothing() {
 async fn areas(db: &TestDb) {
 	let pool = db.pool().await;
 	for (slug, name, lat, lng, r) in [("lyon", "Lyon", 45.75, 4.84, 5000), ("bron", "Bron", 45.73, 4.91, 2000)] {
-		sqlx::query("INSERT INTO areas (slug, name, country, lat, lng, radius_m, created_by, created_at) VALUES ($1, $2, 'FR', $3, $4, $5, $6, 0)")
+		sqlx::query("INSERT INTO areas (slug, name, country, mode, lat, lng, radius_m, created_by, created_at) VALUES ($1, $2, 'FR', 'point', $3, $4, $5, $6, 0)")
 			.bind(slug)
 			.bind(name)
 			.bind(lat)

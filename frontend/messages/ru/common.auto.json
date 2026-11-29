@@ -1423,17 +1423,61 @@
     "en": "Pick another",
     "t": "Выбрать другое"
   },
+  "area.framed": {
+    "en": "Its people's circle: {radius}",
+    "t": "Круг по его жителям: {radius}"
+  },
+  "area.framing": {
+    "en": "Framing the city by its people…",
+    "t": "Очерчиваем город по его жителям…"
+  },
   "area.leftCity": {
     "en": "The centre is out of {city}: name the area",
     "t": "Центр за пределами города {city}: назовите район"
+  },
+  "area.mode": {
+    "en": "What a study of it stands on",
+    "t": "На чём строится его изучение"
+  },
+  "area.mode.core": {
+    "en": "City · core",
+    "t": "Город · ядро"
+  },
+  "area.mode.core.hint": {
+    "en": "About the city's centre, holding 80 % of its people; every study of the city shares what it buys",
+    "t": "Вокруг центра города, в нём 80 % его жителей; все исследования города делят между собой то, что покупают"
+  },
+  "area.mode.hull": {
+    "en": "City · hull",
+    "t": "Город · контур"
+  },
+  "area.mode.hull.hint": {
+    "en": "The smallest circle holding 90 % of its people; every study of the city shares what it buys",
+    "t": "Наименьший круг, вмещающий 90 % его жителей; все исследования города делят между собой то, что покупают"
+  },
+  "area.mode.point": {
+    "en": "Point",
+    "t": "Точка"
+  },
+  "area.mode.point.hint": {
+    "en": "A circle of your own: nothing else shares what it buys, so its searches cost more",
+    "t": "Ваш собственный круг: никто больше не делит с ним то, что он покупает, поэтому его поиски стоят дороже"
   },
   "area.name": {
     "en": "Its name",
     "t": "Название"
   },
+  "area.noCity": {
+    "en": "No city here: a city's area is drawn from one",
+    "t": "Здесь нет города: область города строится по нему"
+  },
   "area.orClick": {
     "en": "or click the map: its city, else a circle around the point",
     "t": "или щёлкните по карте: его город, иначе круг вокруг точки"
+  },
+  "area.orClickCity": {
+    "en": "or click the map in a city",
+    "t": "или щёлкните по карте в пределах города"
   },
   "area.otherRadius": {
     "en": "Another radius",
@@ -3679,6 +3723,10 @@
     "en": "{topic}: let replies about {of} go by themselves?",
     "t": "{topic}: отвечать на {of} автоматически?"
   },
+  "mail.auto.confirm.how": {
+    "en": "Replies due are written as they fall due, those due now at once, each at its usual cost in tokens. Each goes {minutes} minutes after it is written unless you stop it, again after {hours} h of silence, at most {limit} unanswered. Any that needs something of yours stays by hand.",
+    "t": "Ответы, которые подошли к сроку, пишутся по мере наступления срока, а те, срок которых уже настал, — сразу, каждый по обычной цене в токенах. Каждый уходит через {minutes} мин. после написания, если вы его не остановите, повторно — после {hours} ч молчания, не более {limit} без ответа. Всё, что требует чего-то от вас, остаётся на ручном режиме."
+  },
   "mail.auto.confirm.none": {
     "en": "None is written now.",
     "t": "Сейчас ничего не написано."
@@ -4331,6 +4379,10 @@
     "en": "not read",
     "t": "не прочитано"
   },
+  "mail.needs.unwritten": {
+    "en": "reply due",
+    "t": "нужен ответ"
+  },
   "mail.next": {
     "en": "Next thread",
     "t": "Следующая цепочка"
@@ -4447,6 +4499,10 @@
     "en": "A specialist is to answer by {until}. Silent past it, one reply asks again.",
     "t": "Специалист должен ответить до {until}. Если он промолчит, один ответ спросит снова."
   },
+  "mail.routed.off": {
+    "en": "A specialist is to answer by {until}. Silent past it, it needs you.",
+    "t": "Специалист должен ответить до {until}. Если он промолчит дольше, это потребует вашего участия."
+  },
   "mail.routed.pressed": {
     "en": "Asked again. With no answer by {until}, it needs you.",
     "t": "Спросили снова. Если ответа не будет до {until}, это потребует вас."
@@ -4522,6 +4578,74 @@
   "mail.sentBy.itself": {
     "en": "by itself",
     "t": "автоматически"
+  },
+  "mail.settings.alerts": {
+    "en": "Alerts",
+    "t": "Оповещения"
+  },
+  "mail.settings.apart": {
+    "en": "Least time after our last email in a thread (hours)",
+    "t": "Минимальное время после нашего последнего письма в цепочке (в часах)"
+  },
+  "mail.settings.beyond": {
+    "en": "Not saved: {range}",
+    "t": "Не сохранено: {range}"
+  },
+  "mail.settings.changed": {
+    "en": "{setting}: {from} to {to}",
+    "t": "{setting}: с {from} на {to}"
+  },
+  "mail.settings.deadline": {
+    "en": "Warn me before a date Google set (hours)",
+    "t": "Предупредить меня до срока, назначенного Google (в часах)"
+  },
+  "mail.settings.hold": {
+    "en": "How long a reply waits before it goes by itself, so you can stop it (minutes)",
+    "t": "Сколько ответ ждёт, прежде чем уйдёт сам, чтобы вы могли его остановить (в минутах)"
+  },
+  "mail.settings.hold.note": {
+    "en": "A reply waiting already goes when it was said to.",
+    "t": "Ответ, который уже ждёт, уйдёт тогда, когда было назначено."
+  },
+  "mail.settings.inReview": {
+    "en": "Ask again about a video or an appeal in review after (days)",
+    "t": "Спрашивать снова о видео или апелляции на рассмотрении через (в днях)"
+  },
+  "mail.settings.limit": {
+    "en": "Most emails to Google in a row with nothing new from it",
+    "t": "Наибольшее число писем в Google подряд без новых ответов от него"
+  },
+  "mail.settings.limit.note": {
+    "en": "After that the next one is yours to send.",
+    "t": "После этого следующее письмо вам предстоит отправить самим."
+  },
+  "mail.settings.lowered": {
+    "en": "Set lower, where automatic replies are on, every thread silent that long already gets its reply written at once, at its usual cost in tokens. It still waits before it goes, and you can stop it.",
+    "t": "Если задать меньше, то там, где автоматические ответы включены, ответ в каждой цепочке, молчавшей так долго, будет написан сразу, по обычной цене в токенах. Он всё равно подождёт перед отправкой, и вы сможете его остановить."
+  },
+  "mail.settings.range": {
+    "en": "{least} to {most}",
+    "t": "от {least} до {most}"
+  },
+  "mail.settings.reAsk": {
+    "en": "Ask again when Google is silent for (hours)",
+    "t": "Спрашивать снова, если Google молчит (в часах)"
+  },
+  "mail.settings.remind": {
+    "en": "Remind me of what still waits on me after (hours)",
+    "t": "Напомнить мне о том, что всё ещё ждёт моего участия, через (в часах)"
+  },
+  "mail.settings.unlessTold": {
+    "en": "Where Google said how long it takes, that counts instead.",
+    "t": "Если Google сообщил, сколько это занимает, учитывается этот срок."
+  },
+  "mail.settings.waiting": {
+    "en": "Waiting for Google",
+    "t": "Ожидание ответа Google"
+  },
+  "mail.settings.whole": {
+    "en": "For all your gmails and GBPs.",
+    "t": "Для всех ваших аккаунтов Gmail и профилей GBP."
   },
   "mail.settled.hand": {
     "en": "Marked done.",
@@ -4674,6 +4798,14 @@
   "mail.tab.automatic.description": {
     "en": "Which GBPs' mail is answered by itself",
     "t": "Почта каких GBP обрабатывается автоматически"
+  },
+  "mail.tab.settings": {
+    "en": "Settings",
+    "t": "Настройки"
+  },
+  "mail.tab.settings.description": {
+    "en": "When Google is asked again, and when you are told",
+    "t": "Когда Google спрашивают снова и когда сообщают вам"
   },
   "mail.tab.stats": {
     "en": "Stats",
@@ -4934,6 +5066,10 @@
   "mail.why.unread.failed": {
     "en": "It could not be read: {error}",
     "t": "Не удалось прочитать: {error}"
+  },
+  "mail.why.unwritten": {
+    "en": "A reply is due, and none is written by itself here: have one written, or write it yourself.",
+    "t": "Нужен ответ, а автоматически он здесь не пишется: закажите его написание или напишите сами."
   },
   "mail.why.video_rejected": {
     "en": "Google rejected the recorded video, and no open conversation asks for the live call.",

@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
 	api::{ApiResult, Id},
+	areas::ModeDto,
 	categories::{ReleasedDto, VersionDto},
 	gmbs::GoogleCategoryDto,
 	http::{ApiRoute, USER},
@@ -114,6 +115,7 @@ pub struct PublishedStudyDto {
 	pub withdrawn_at: Option<String>,
 	/// Its area's slug, as it was frozen.
 	pub area: String,
+	pub mode: ModeDto,
 	pub listing: i64,
 	pub listing_title: String,
 	pub trade: GoogleCategoryDto,
@@ -127,6 +129,7 @@ impl PublishedStudyDto {
 			// a gcid a refresh of Google's list dropped: its rows need migrating to what Google replaced it with
 			trade: GoogleCategory::find(p.country, &p.trade)?.into(),
 			area: p.definition.area.slug().to_owned(),
+			mode: (&p.definition.area).into(),
 			sha: p.sha,
 			title: p.title,
 			author: p.author_name,

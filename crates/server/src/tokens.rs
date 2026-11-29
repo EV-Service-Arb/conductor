@@ -17,7 +17,7 @@ use ev_lib::api::{Body, Ids, JsonSchema, Params, Refusal};
 use jiff::Timestamp;
 use sa_auth::{Own, Principal, Service, Tokens};
 use sa_core::{
-	prices::{Item, Scope, TOKEN_USD_MICROS},
+	prices::{Item, Scope, TOKEN_USD_MICROS, UNSHARED_PREMIUM},
 	tokens::ChargePage,
 };
 use sa_panel::{
@@ -86,6 +86,8 @@ pub struct TokensDto {
 	pub kickbacks: Vec<KickbackDto>,
 	/// Each priced item: its tokens.
 	pub prices: BTreeMap<Item, i64>,
+	/// Thousandths over `placement.search` for a study whose area is no city, rounded up per search.
+	pub unshared_premium: i64,
 	/// An action costing more asks first.
 	pub confirm_above: i64,
 	/// What a token is worth, in dollars.
@@ -409,6 +411,7 @@ async fn tokens_dto(panel: &Panel, user: Uuid, (balance, kickbacks): (i64, Vec<K
 		cap: panel.renewal().cap,
 		kickbacks: kickbacks.into_iter().map(KickbackDto::from).collect(),
 		prices,
+		unshared_premium: UNSHARED_PREMIUM,
 		confirm_above,
 		token_usd: TOKEN_USD,
 	})
