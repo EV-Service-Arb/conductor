@@ -295,6 +295,23 @@ export interface paths {
         patch: operations["patch_my_settings"];
         trace?: never;
     };
+    "/me/stick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether reviews stick: of those posted since their place's first scan, the share still listed 1 to 90 days after, over the member's GMBs and by stars, by posts a day, by week and by GMB. */
+        get: operations["my_stick"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reviews/{id}": {
         parameters: {
             query?: never;
@@ -1189,6 +1206,91 @@ export interface components {
             /** @description `6h`, `1d`, or seconds; at least `schedule.min_interval`. */
             interval?: string | null;
         };
+        /** @description The stick rate of some reviews. */
+        Stick: {
+            /**
+             * Format: uint32
+             * @description Of which gone now; one that came back is not.
+             */
+            lost: number;
+            /** @description The rate at each age, shortest first. */
+            points: components["schemas"]["StickPoint"][];
+            /**
+             * Format: uint32
+             * @description Reviews counted: posted since their place's first scan, as far as their date tells.
+             */
+            posted: number;
+        };
+        /** @description One GMB's. */
+        StickGmb: {
+            /**
+             * Format: int64
+             * @description The conductor's id.
+             */
+            gmb: number;
+            /**
+             * Format: uint32
+             * @description Of which gone now; one that came back is not.
+             */
+            lost: number;
+            /** @description Its name. */
+            name: string;
+            /** @description The rate at each age, shortest first. */
+            points: components["schemas"]["StickPoint"][];
+            /**
+             * Format: uint32
+             * @description Reviews counted: posted since their place's first scan, as far as their date tells.
+             */
+            posted: number;
+        };
+        /** @description One of a report's groups. */
+        StickGroup: {
+            /**
+             * Format: uint32
+             * @description Of which gone now; one that came back is not.
+             */
+            lost: number;
+            /** @description What it groups. */
+            name: string;
+            /** @description The rate at each age, shortest first. */
+            points: components["schemas"]["StickPoint"][];
+            /**
+             * Format: uint32
+             * @description Reviews counted: posted since their place's first scan, as far as their date tells.
+             */
+            posted: number;
+        };
+        /** @description The stick rate at an age: Kaplan–Meier, so a review too young counts for the days it has had. */
+        StickPoint: {
+            /**
+             * Format: uint32
+             * @description Days since a scan first listed the review.
+             */
+            days: number;
+            /**
+             * Format: double
+             * @description The share still listed after them, 0 to 1; `null` where none was watched that long.
+             */
+            rate: number | null;
+            /**
+             * Format: uint32
+             * @description How many were watched that long at least.
+             */
+            watched: number;
+        };
+        /** @description Whether reviews stick: how many of those posted since their place's first scan stay listed. */
+        StickReport: {
+            /** @description By how many of the place's counted reviews were posted on the same UTC day. */
+            by_burst: components["schemas"]["StickGroup"][];
+            /** @description By stars, most first; a group without reviews is left out. */
+            by_stars: components["schemas"]["StickGroup"][];
+            /** @description By the UTC week they were first seen, its Monday `YYYY-MM-DD`, oldest first. */
+            by_week: components["schemas"]["StickGroup"][];
+            /** @description Per GMB. */
+            gmbs: components["schemas"]["StickGmb"][];
+            /** @description Every place's, a place tracked twice once. */
+            overall: components["schemas"]["Stick"];
+        };
         /** @description A target with how it is doing. */
         TargetDetail: {
             /** @description The place's address as Google last showed it. */
@@ -1371,6 +1473,11 @@ export type ScanState = components['schemas']['ScanState'];
 export type Setting = components['schemas']['Setting'];
 export type Settings = components['schemas']['Settings'];
 export type SettingsPatch = components['schemas']['SettingsPatch'];
+export type Stick = components['schemas']['Stick'];
+export type StickGmb = components['schemas']['StickGmb'];
+export type StickGroup = components['schemas']['StickGroup'];
+export type StickPoint = components['schemas']['StickPoint'];
+export type StickReport = components['schemas']['StickReport'];
 export type TargetDetail = components['schemas']['TargetDetail'];
 export type TargetDto = components['schemas']['TargetDto'];
 export type TargetKind = components['schemas']['TargetKind'];
@@ -3542,6 +3649,119 @@ export interface operations {
             };
             /** @description `too_large` */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `busy` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    my_stick: {
+        parameters: {
+            query?: {
+                /** @description The conductor's ids of the GMBs counted, separated by commas, or `*`; absent, every one of the member's. Empty, none. */
+                gmbs?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether reviews stick: how many of those posted since their place's first scan stay listed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StickReport"];
+                };
+            };
+            /** @description `bad_request`, `invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `forbidden`, `unclaimable` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `timed_out` */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

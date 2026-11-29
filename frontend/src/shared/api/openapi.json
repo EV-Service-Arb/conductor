@@ -862,10 +862,15 @@
       "Area": {
         "properties": {
           "center": {
-            "$ref": "#/components/schemas/LatLng"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LatLng"
+              }
+            ],
+            "description": "A city's: its frame, out of the grid."
           },
           "city": {
-            "description": "The locality's place it was drawn from: an outline to see it by, not its edge.",
+            "description": "The locality's place it was drawn from: a point's outline to see it by, a city's own.",
             "type": [
               "string",
               "null"
@@ -875,8 +880,18 @@
             "description": "ISO 3166-1 alpha-2.",
             "type": "string"
           },
+          "mode": {
+            "$ref": "#/components/schemas/AreaMode"
+          },
           "name": {
             "type": "string"
+          },
+          "place": {
+            "description": "A city's: the grid's code for its commune.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "radius_m": {
             "format": "int64",
@@ -892,45 +907,70 @@
           "country",
           "center",
           "radius_m",
-          "city"
+          "city",
+          "mode",
+          "place"
+        ],
+        "type": "object"
+      },
+      "AreaFrame": {
+        "description": "A city's circle as the grid frames it, before it is saved.",
+        "properties": {
+          "center": {
+            "$ref": "#/components/schemas/LatLng"
+          },
+          "place": {
+            "description": "The grid's code for the commune.",
+            "type": "string"
+          },
+          "radius_m": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "place",
+          "center",
+          "radius_m"
         ],
         "type": "object"
       },
       "AreaInput": {
-        "description": "An area as the conductor keeps it: a city's viewport or a circle, and a margin around it that\nis still \"next to it\".",
+        "description": "Where a study stands. Its searches are asked from the nodes of a sampling lattice\n(docs/ARCHITECTURE.md, Held, and a pull).",
         "oneOf": [
           {
             "additionalProperties": false,
+            "description": "A commune, by the code the grid's place column names it with. Its lattice is the city's alone,\nso every study of it shares what any of them bought.",
             "properties": {
               "country": {
                 "$ref": "#/components/schemas/BaseCountry"
+              },
+              "cover": {
+                "$ref": "#/components/schemas/Cover"
               },
               "kind": {
                 "const": "city",
                 "type": "string"
               },
-              "margin_m": {
-                "format": "double",
-                "type": "number"
+              "place": {
+                "type": "string"
               },
               "slug": {
                 "type": "string"
-              },
-              "viewport": {
-                "$ref": "#/components/schemas/Viewport"
               }
             },
             "required": [
               "kind",
               "slug",
               "country",
-              "viewport",
-              "margin_m"
+              "place",
+              "cover"
             ],
             "type": "object"
           },
           {
             "additionalProperties": false,
+            "description": "A circle named by hand, on a lattice of its own that nothing else shares.",
             "properties": {
               "center": {
                 "$ref": "#/components/schemas/LatLng2"
@@ -939,16 +979,15 @@
                 "$ref": "#/components/schemas/BaseCountry"
               },
               "kind": {
-                "const": "circle",
+                "const": "point",
                 "type": "string"
-              },
-              "margin_m": {
-                "format": "double",
-                "type": "number"
               },
               "radius_m": {
                 "format": "double",
                 "type": "number"
+              },
+              "sampling": {
+                "$ref": "#/components/schemas/Sampling"
               },
               "slug": {
                 "type": "string"
@@ -960,11 +999,20 @@
               "country",
               "center",
               "radius_m",
-              "margin_m"
+              "sampling"
             ],
             "type": "object"
           }
         ]
+      },
+      "AreaMode": {
+        "description": "What a study of an area stands on: a city's lattice, shared by every study of the city and framed\nby its people (`core` about its centre, `hull` about any), or a point's own.",
+        "enum": [
+          "core",
+          "hull",
+          "point"
+        ],
+        "type": "string"
       },
       "Areas": {
         "properties": {
@@ -2754,6 +2802,14 @@
         ],
         "type": "string"
       },
+      "Cover": {
+        "description": "The circle a city study frames, out of the city's people.\n\n- `core`: About the city's centre: the smallest radius holding 80 % of its people.\n- `hull`: About any centre: the smallest circle holding 90 % of its people.",
+        "enum": [
+          "core",
+          "hull"
+        ],
+        "type": "string"
+      },
       "CreditInput": {
         "description": "A credit's balance, as the console read it: Google gives none out.",
         "properties": {
@@ -2805,6 +2861,17 @@
               }
             ],
             "description": "None is the area on its own: the grid's layers, and not one billed call."
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Target2"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A ranking study: where one business ranks for the category's terms, node by node of the\narea's lattice. Asked with the category's terms, so it needs one."
           }
         },
         "required": [
@@ -9433,6 +9500,9 @@
           "listing_title": {
             "type": "string"
           },
+          "mode": {
+            "$ref": "#/components/schemas/AreaMode"
+          },
           "release": {
             "allOf": [
               {
@@ -9466,6 +9536,7 @@
           "at",
           "withdrawn_at",
           "area",
+          "mode",
           "listing",
           "listing_title",
           "trade",
@@ -9491,32 +9562,85 @@
         "type": "object"
       },
       "PutArea": {
-        "additionalProperties": false,
-        "properties": {
-          "center": {
-            "$ref": "#/components/schemas/LatLng"
+        "description": "A city's circle is its people's, never sent: the grid frames it.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "city": {
+                "description": "A locality's place id, from `/kit/cities`.",
+                "type": "string"
+              },
+              "mode": {
+                "const": "core",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "mode",
+              "name",
+              "city"
+            ],
+            "type": "object"
           },
-          "city": {
-            "description": "A locality's place id, from `/kit/cities`.",
-            "type": [
-              "string",
-              "null"
-            ]
+          {
+            "additionalProperties": false,
+            "properties": {
+              "city": {
+                "type": "string"
+              },
+              "mode": {
+                "const": "hull",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "mode",
+              "name",
+              "city"
+            ],
+            "type": "object"
           },
-          "name": {
-            "type": "string"
-          },
-          "radius_m": {
-            "format": "int64",
-            "type": "integer"
+          {
+            "additionalProperties": false,
+            "properties": {
+              "center": {
+                "$ref": "#/components/schemas/LatLng"
+              },
+              "city": {
+                "description": "A locality's place id, from `/kit/cities`: an outline to see the circle by.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "mode": {
+                "const": "point",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "radius_m": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "mode",
+              "name",
+              "center",
+              "radius_m"
+            ],
+            "type": "object"
           }
-        },
-        "required": [
-          "name",
-          "center",
-          "radius_m"
-        ],
-        "type": "object"
+        ]
       },
       "PutKit": {
         "additionalProperties": false,
@@ -9877,6 +10001,13 @@
           "stream"
         ],
         "type": "object"
+      },
+      "Sampling": {
+        "description": "How a point's nodes are laid out.",
+        "enum": [
+          "lattice"
+        ],
+        "type": "string"
       },
       "Scale": {
         "description": "- `percentile`: Rank, not magnitude — these quantities are heavy-tailed and a linear ramp shows one hot pixel.",
@@ -11096,6 +11227,36 @@
           }
         ]
       },
+      "Target2": {
+        "additionalProperties": false,
+        "description": "The business a ranking study follows, and how far from it.",
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/LatLng2"
+          },
+          "name": {
+            "type": "string"
+          },
+          "place_id": {
+            "description": "Places' id.",
+            "type": "string"
+          },
+          "radius_km": {
+            "description": "Its rank is read at every lattice node this close to `at`.",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "place_id",
+          "name",
+          "at",
+          "radius_km"
+        ],
+        "type": "object"
+      },
       "TelegramLink": {
         "description": "A link to the bot whose `/start` makes the chat the caller's private destination.",
         "properties": {
@@ -11334,6 +11495,11 @@
             "description": "What a token is worth, in dollars.",
             "format": "double",
             "type": "number"
+          },
+          "unshared_premium": {
+            "description": "Thousandths over `placement.search` for a study whose area is no city, rounded up per search.",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -11342,6 +11508,7 @@
           "cap",
           "kickbacks",
           "prices",
+          "unshared_premium",
           "confirm_above",
           "token_usd"
         ],
@@ -18300,7 +18467,7 @@
         }
       },
       "put": {
-        "description": "400 a centre in no country; 409 someone else's area.",
+        "description": "400 a centre in no country, or a circle past what a study frames; 409 someone else's area; 422 a\ncity where placement holds no base (`unstudied`); 503 a city while placement is not connected.",
         "operationId": "put_area",
         "parameters": [
           {
@@ -18322,6 +18489,7 @@
               }
             }
           },
+          "description": "A city's circle is its people's, never sent: the grid frames it.",
           "required": true
         },
         "responses": {
@@ -18456,7 +18624,207 @@
             "description": "`unavailable`, `browsers_not_connected`"
           }
         },
-        "summary": "Draws the area `slug`, a circle; its country its city's, else its centre's (Places, paid by the caller); over what it was if the caller drew it.",
+        "summary": "Draws the area `slug`: a city, its circle the grid's frame of its people, or a circle around a point; its country its city's, else its centre's (Places, paid by the caller); over what it was if the caller drew it.",
+        "tags": [
+          "areas"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        },
+        "x-spends": [
+          "places.details",
+          "places.search",
+          "places.autocomplete",
+          "places.geocode",
+          "places.profile",
+          "places.photo"
+        ]
+      }
+    },
+    "/areas/{slug}/frame": {
+      "get": {
+        "description": "As a city's area is refused.",
+        "operationId": "frame",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          {
+            "description": "A locality's place id, from `/kit/cities`.",
+            "in": "query",
+            "name": "city",
+            "required": true,
+            "schema": {
+              "description": "A locality's place id, from `/kit/cities`.",
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "cover",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Cover"
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AreaFrame"
+                }
+              }
+            },
+            "description": "A city's circle as the grid frames it, before it is saved."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "The circle the grid frames city `city` by under `cover`, as area `slug` would be saved (Places, paid by the caller).",
         "tags": [
           "areas"
         ],
@@ -42013,7 +42381,7 @@
     },
     "/placement/pull": {
       "post": {
-        "description": "400 a definition placement refuses, or an area not a circle of an area's radius, its margin\nincluded; 503 placement not connected. Its end is the answer's one event: `pulled`, or `refused`\nwith the refusal a pull answers.",
+        "description": "400 a definition placement refuses, or one framing a circle past what a study frames; 503\nplacement not connected. Its end is the answer's one event: `pulled`, or `refused`\nwith the refusal a pull answers.",
         "operationId": "pull_definition",
         "requestBody": {
           "content": {

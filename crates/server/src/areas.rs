@@ -3,11 +3,12 @@
 
 use axum::{Json, extract::State, http::Method};
 use ev_lib::api::{Body, Ids, JsonSchema, Params, Refusal};
+use gmaps_optimal_placement_core::Cover;
 use jiff::Timestamp;
-use sa_core::prices::{PlacesRequest, Spends};
+use sa_core::prices::{PlacesRequest, Spender, Spends};
 use sa_panel::{
 	Panel,
-	areas::{Area, NewArea},
+	areas::{Area, Mode, NewArea},
 };
 use sa_places::{LatLng, Locality, Viewport};
 use serde::{Deserialize, Serialize};
@@ -35,10 +36,45 @@ pub(crate) struct AreaDto {
 	pub name: String,
 	/// ISO 3166-1 alpha-2.
 	pub country: String,
+	/// A city's: its frame, out of the grid.
 	pub center: LatLng,
 	pub radius_m: i64,
-	/// The locality's place it was drawn from: an outline to see it by, not its edge.
+	/// The locality's place it was drawn from: a point's outline to see it by, a city's own.
 	pub city: Option<String>,
+	pub mode: ModeDto,
+	/// A city's: the grid's code for its commune.
+	pub place: Option<String>,
+}
+
+/// What a study of an area stands on: a city's lattice, shared by every study of the city and framed
+/// by its people (`core` about its centre, `hull` about any), or a point's own.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+#[schemars(rename = "AreaMode")]
+pub(crate) enum ModeDto {
+	Core,
+	Hull,
+	Point,
+}
+
+impl From<&gmaps_optimal_placement_core::Area> for ModeDto {
+	fn from(a: &gmaps_optimal_placement_core::Area) -> Self {
+		match a {
+			gmaps_optimal_placement_core::Area::City { cover: Cover::Core, .. } => Self::Core,
+			gmaps_optimal_placement_core::Area::City { cover: Cover::Hull, .. } => Self::Hull,
+			gmaps_optimal_placement_core::Area::Point { .. } => Self::Point,
+		}
+	}
+}
+
+impl From<&Mode> for ModeDto {
+	fn from(m: &Mode) -> Self {
+		match m {
+			Mode::City { cover: Cover::Core, .. } => Self::Core,
+			Mode::City { cover: Cover::Hull, .. } => Self::Hull,
+			Mode::Point => Self::Point,
+		}
+	}
 }
 
 #[derive(Clone, Debug, JsonSchema, Serialize)]
@@ -47,15 +83,45 @@ pub(crate) struct AreasDto {
 	pub areas: Vec<AreaDto>,
 }
 
+/// A city's circle is its people's, never sent: the grid frames it.
 #[derive(Deserialize, JsonSchema)]
 #[schemars(rename = "PutArea")]
+#[serde(tag = "mode", rename_all = "lowercase", deny_unknown_fields)]
+pub(crate) enum PutAreaDto {
+	Core {
+		name: String,
+		/// A locality's place id, from `/kit/cities`.
+		city: String,
+	},
+	Hull {
+		name: String,
+		city: String,
+	},
+	Point {
+		name: String,
+		center: LatLng,
+		radius_m: i64,
+		/// A locality's place id, from `/kit/cities`: an outline to see the circle by.
+		city: Option<String>,
+	},
+}
+
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct PutAreaDto {
-	name: String,
+struct FrameIn {
+	/// A locality's place id, from `/kit/cities`.
+	city: String,
+	cover: Cover,
+}
+
+/// A city's circle as the grid frames it, before it is saved.
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+#[schemars(rename = "AreaFrame")]
+pub(crate) struct FrameDto {
+	/// The grid's code for the commune.
+	place: String,
 	center: LatLng,
 	radius_m: i64,
-	/// A locality's place id, from `/kit/cities`.
-	city: Option<String>,
 }
 
 #[derive(Clone, Debug, JsonSchema, Serialize)]
@@ -89,6 +155,11 @@ impl From<Area> for AreaDto {
 			center: a.center,
 			radius_m: a.radius_m,
 			city: a.city,
+			mode: (&a.mode).into(),
+			place: match a.mode {
+				Mode::City { place, .. } => Some(place),
+				Mode::Point => None,
+			},
 		}
 	}
 }
@@ -111,6 +182,7 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 		ApiRoute::new(M::GET, "/areas", USER, areas),
 		ApiRoute::new(M::GET, "/areas/{slug}", USER, area),
 		ApiRoute::new(M::PUT, "/areas/{slug}", USER, put_area),
+		ApiRoute::new(M::GET, "/areas/{slug}/frame", USER, frame),
 		ApiRoute::new(M::GET, "/kit/cities", USER, cities),
 		ApiRoute::new(M::GET, "/kit/cities/{place_id}", USER, city),
 		ApiRoute::new(M::GET, "/kit/locality", USER, locality),
@@ -141,20 +213,47 @@ async fn area(State(panel): State<Panel>, Ids(SlugIn { slug }): Ids<SlugIn>) -> 
 	Ok(Json(panel.area(&slug).await?.ok_or_else(|| Refusal::new(Code::NotFound, "not found"))?.into()))
 }
 
-/// Draws the area `slug`, a circle; its country its city's, else its centre's (Places, paid by the
-/// caller); over what it was if the caller drew it.
+/// Draws the area `slug`: a city, its circle the grid's frame of its people, or a circle around a
+/// point; its country its city's, else its centre's (Places, paid by the caller); over what it was
+/// if the caller drew it.
 ///
-/// 400 a centre in no country; 409 someone else's area.
+/// 400 a centre in no country, or a circle past what a study frames; 409 someone else's area; 422 a
+/// city where placement holds no base (`unstudied`); 503 a city while placement is not connected.
 async fn put_area(State(s): State<ApiState>, Spends(caller, by): Spends<PlacesRequest, Caller>, Ids(SlugIn { slug }): Ids<SlugIn>, Body(b): Body<PutAreaDto>) -> ApiResult<Json<AreaDto>> {
-	let new = NewArea {
-		name: b.name,
-		center: b.center,
-		radius_m: b.radius_m,
-		city: b.city,
+	let new = match b {
+		PutAreaDto::Point { name, center, radius_m, city } => NewArea {
+			name,
+			center,
+			radius_m,
+			city,
+			mode: Mode::Point,
+		},
+		PutAreaDto::Core { name, city } => city_area(&s, by, &slug, name, city, Cover::Core).await?,
+		PutAreaDto::Hull { name, city } => city_area(&s, by, &slug, name, city, Cover::Hull).await?,
 	};
 	let area = s.sign_in.panel.put_area(by, &slug, new, Timestamp::now()).await??;
 	tracing::info!(user_id = %caller.user_id, slug, "area drawn");
 	Ok(Json(area.into()))
+}
+
+async fn city_area(s: &ApiState, by: Spender<PlacesRequest>, slug: &str, name: String, city: String, cover: Cover) -> ApiResult<NewArea> {
+	let (place, center, radius_m) = crate::placement::city_frame(s, by, slug, &city, cover).await?;
+	Ok(NewArea {
+		name,
+		center,
+		radius_m,
+		city: Some(city),
+		mode: Mode::City { place, cover },
+	})
+}
+
+/// The circle the grid frames city `city` by under `cover`, as area `slug` would be saved (Places,
+/// paid by the caller).
+///
+/// As a city's area is refused.
+async fn frame(State(s): State<ApiState>, Spends(_, by): Spends<PlacesRequest, Caller>, Ids(SlugIn { slug }): Ids<SlugIn>, Params(q): Params<FrameIn>) -> ApiResult<Json<FrameDto>> {
+	let (place, center, radius_m) = crate::placement::city_frame(&s, by, &slug, &q.city, q.cover).await?;
+	Ok(Json(FrameDto { place, center, radius_m }))
 }
 
 #[derive(Deserialize, JsonSchema)]

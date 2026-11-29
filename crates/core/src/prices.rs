@@ -17,6 +17,11 @@ use crate::meters::Meter;
 /// What a token is worth, in millionths of a dollar: a token buys exactly that much of what we spend.
 pub const TOKEN_USD_MICROS: i64 = 1_000;
 
+/// Thousandths over [`PlacementRequest::Search`]'s price, for a study whose area is no city: its lattice is its
+/// own, so nothing it buys is another study's.
+pub const UNSHARED_PREMIUM: i64 = 1200;
+const _: () = assert!(UNSHARED_PREMIUM >= 1000, "a study sharing nothing never pays less than one that shares");
+
 /// What each item costs, in tokens ([`Rate::price`]); an item absent is refused.
 pub type Prices = BTreeMap<Item, i64>;
 

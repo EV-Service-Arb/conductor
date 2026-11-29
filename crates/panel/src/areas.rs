@@ -1,6 +1,7 @@
 //! Areas: geography, everyone's. The kit lists a caller's GBPs by one; a study is framed by one.
 
 use eyre::WrapErr;
+use gmaps_optimal_placement_core::{Cover, definition::MAX_RADIUS_M};
 use jiff::Timestamp;
 use sa_core::{
 	gbp::Country,
@@ -11,8 +12,6 @@ use uuid::Uuid;
 
 use crate::{Panel, Refused, store::areas as db};
 
-pub const MAX_RADIUS_M: i64 = 100_000;
-
 /// A circle on the map, everyone's: the kit's `/<slug>/` lists a caller's GBPs in it, a study's frame.
 #[derive(Clone, Debug)]
 pub struct Area {
@@ -22,19 +21,33 @@ pub struct Area {
 	pub country: String,
 	pub center: LatLng,
 	pub radius_m: i64,
-	/// The locality's place it was drawn from: an outline to see it by, not its edge.
+	/// The locality's place it was drawn from: a point's outline to see it by, a city's own.
 	pub city: Option<String>,
+	pub mode: Mode,
 	pub created_by: Uuid,
 	pub created_at: Timestamp,
 }
 
-/// An area as asked for.
+/// What a study of an area stands on: a city's lattice, which every study of the city shares, or a
+/// point's own.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Mode {
+	/// The commune the grid names `place`; the area's circle is the frame `cover` draws of its people.
+	City {
+		place: String,
+		cover: Cover,
+	},
+	Point,
+}
+
+/// An area as asked for: a city's circle as the grid frames it.
 #[derive(Clone, Debug)]
 pub struct NewArea {
 	pub name: String,
 	pub center: LatLng,
 	pub radius_m: i64,
 	pub city: Option<String>,
+	pub mode: Mode,
 }
 
 impl Panel {
@@ -53,13 +66,14 @@ impl Panel {
 		if !sa_core::ids::is_slug(slug) || slug.contains('_') {
 			return Ok(Err(Refused::Invalid(format!("{slug:?}: an area's link is lowercase letters, digits and dashes"))));
 		}
-		let NewArea { name, center, radius_m, city } = new;
+		let NewArea { name, center, radius_m, city, mode } = new;
 		let Some(name) = Some(name.trim().to_owned()).filter(|n| !n.is_empty()) else {
 			return Ok(Err(Refused::Invalid("an area has a name".to_owned())));
 		};
-		if !(1..=MAX_RADIUS_M).contains(&radius_m) {
-			return Ok(Err(Refused::Invalid("an area's radius is 1 m to 100 km".to_owned())));
+		if !(1..=MAX_RADIUS_M as i64).contains(&radius_m) {
+			return Ok(Err(Refused::Invalid(format!("a study frames 1 m to {} km", MAX_RADIUS_M / 1000.))));
 		}
+		assert!(matches!(mode, Mode::Point) || city.is_some(), "a city's area is drawn from its locality");
 		let country = match &city {
 			Some(place_id) => match self.locality(by, place_id).await? {
 				Ok(l) => l.country,
@@ -88,6 +102,7 @@ impl Panel {
 			center,
 			radius_m,
 			city,
+			mode,
 			created_by: user,
 			created_at: now,
 		};

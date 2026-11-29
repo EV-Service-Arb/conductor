@@ -33,6 +33,8 @@ const GOOGLE_CATEGORIES: i64 = 20261112090000;
 const DEFINITION: i64 = 20261119130000;
 /// The migration that made a trade one of Google's categories.
 const GOOGLES: i64 = 20261121180000;
+/// The migration that made an area a city's lattice or a point's.
+const LATTICES: i64 = 20261129120000;
 
 /// A refresher that must not be asked: the tokens above are fresh.
 struct Never;
@@ -642,7 +644,10 @@ async fn telegram_destinations_become_one_method_of_many_both_ways() {
 	let filter = |f: &str| serde_json::from_str::<sa_core::alerts::Filter>(f).unwrap();
 	assert_eq!(filter(&destinations[0].6).gmails, [5].into());
 	assert_eq!(filter(&destinations[1].6), Default::default());
-	let kept: Vec<_> = destinations.into_iter().map(|(id, private, title, u, i, n, _, dead, kind, chat, topic)| (id, private, title, [u, i, n], dead, kind, chat, topic)).collect();
+	let kept: Vec<_> = destinations
+		.into_iter()
+		.map(|(id, private, title, u, i, n, _, dead, kind, chat, topic)| (id, private, title, [u, i, n], dead, kind, chat, topic))
+		.collect();
 	let cadences = ["now", "now", "off"].map(str::to_owned);
 	assert_eq!(
 		kept,
@@ -651,18 +656,35 @@ async fn telegram_destinations_become_one_method_of_many_both_ways() {
 			(4, false, Some("Ops".to_owned()), cadences, Some("kicked".to_owned()), "group".to_owned(), -9, Some(2)),
 		]
 	);
-	let rules: Vec<(i64, String, String)> = sqlx::query_as("SELECT destination_id, rule, cadence FROM alert_rules ORDER BY 1, 2").fetch_all(&mut *conn).await.unwrap();
+	let rules: Vec<(i64, String, String)> = sqlx::query_as("SELECT destination_id, rule, cadence FROM alert_rules ORDER BY 1, 2")
+		.fetch_all(&mut *conn)
+		.await
+		.unwrap();
 	let rule = |d: i64, rule: &str, cadence: &str| (d, rule.to_owned(), cadence.to_owned());
 	assert_eq!(
 		rules,
-		[rule(3, "new_lead", "off"), rule(3, "review_new", "now"), rule(3, "source_silent", "now"), rule(4, "source_silent", "off")],
+		[
+			rule(3, "new_lead", "off"),
+			rule(3, "review_new", "now"),
+			rule(3, "source_silent", "now"),
+			rule(4, "source_silent", "off")
+		],
 		"silent sources, off until turned on, stay so"
 	);
-	let seq: i64 = sqlx::query_scalar("SELECT seq FROM sqlite_sequence WHERE name = 'alert_outbox'").fetch_one(&mut *conn).await.unwrap();
+	let seq: i64 = sqlx::query_scalar("SELECT seq FROM sqlite_sequence WHERE name = 'alert_outbox'")
+		.fetch_one(&mut *conn)
+		.await
+		.unwrap();
 	assert_eq!(seq, 41, "a button's data names its message's id");
 	for (sql, refusal) in [
-		("INSERT INTO alert_hours (user_id, tz, daily, quiet_to) VALUES (zeroblob(16), 'UTC', 0, 5)", "CHECK constraint failed"),
-		("INSERT INTO alert_hours (user_id, tz, daily, quiet_from, quiet_to) VALUES (zeroblob(16), 'UTC', 0, 5, 5)", "CHECK constraint failed"),
+		(
+			"INSERT INTO alert_hours (user_id, tz, daily, quiet_to) VALUES (zeroblob(16), 'UTC', 0, 5)",
+			"CHECK constraint failed",
+		),
+		(
+			"INSERT INTO alert_hours (user_id, tz, daily, quiet_from, quiet_to) VALUES (zeroblob(16), 'UTC', 0, 5, 5)",
+			"CHECK constraint failed",
+		),
 	] {
 		let err = sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&mut *conn).await.unwrap_err().to_string();
 		assert!(err.contains(refusal), "{sql}: {err}");
@@ -670,14 +692,16 @@ async fn telegram_destinations_become_one_method_of_many_both_ways() {
 
 	migrator.undo(&mut *conn, METHODS - 1).await.unwrap();
 	type Back = (i64, Option<i64>, String, i64, Option<String>);
-	let back: Vec<Back> = sqlx::query_as(
-		"SELECT d.id, d.gmail_id, t.kind, t.chat_id, t.dead_reason FROM alert_destinations d JOIN telegram_destinations t ON t.destination_id = d.id ORDER BY d.id",
-	)
-	.fetch_all(&mut *conn)
-	.await
-	.unwrap();
+	let back: Vec<Back> =
+		sqlx::query_as("SELECT d.id, d.gmail_id, t.kind, t.chat_id, t.dead_reason FROM alert_destinations d JOIN telegram_destinations t ON t.destination_id = d.id ORDER BY d.id")
+			.fetch_all(&mut *conn)
+			.await
+			.unwrap();
 	assert_eq!(back, [(3, Some(5), "private".to_owned(), 7, None), (4, None, "group".to_owned(), -9, Some("kicked".to_owned()))]);
-	let rules: Vec<(String, bool)> = sqlx::query_as("SELECT rule, enabled FROM alert_rules WHERE destination_id = 3 ORDER BY 1").fetch_all(&mut *conn).await.unwrap();
+	let rules: Vec<(String, bool)> = sqlx::query_as("SELECT rule, enabled FROM alert_rules WHERE destination_id = 3 ORDER BY 1")
+		.fetch_all(&mut *conn)
+		.await
+		.unwrap();
 	assert_eq!(rules, [("new_lead".to_owned(), false), ("review_new".to_owned(), true), ("source_silent".to_owned(), true)]);
 }
 
@@ -881,4 +905,52 @@ fn origin(raw: &str) -> SiteOrigin {
 
 fn cabinet() -> url::Url {
 	"https://evinvest.test".parse().unwrap()
+}
+
+/// Every area was a circle on its own lattice: a point. A study published on one is of that point,
+/// its margin in its radius; a pull's resume state goes, as the study's id moved.
+#[tokio::test]
+async fn circles_become_points() {
+	let db = TestDb::create().await;
+	let mut conn = db.pool().await.acquire().await.unwrap();
+	sqlx::migrate!("./migrations").undo(&mut *conn, LATTICES - 1).await.unwrap();
+	let circle = json!({
+		"area": { "kind": "circle", "slug": "clermont", "country": "FR", "center": { "lat": 45.78, "lng": 3.07 }, "radius_m": 800.0, "margin_m": 200.0 },
+		"category": null,
+	});
+	for sql in [
+		"PRAGMA foreign_keys = OFF".to_owned(), // a published study's listing is beside the point
+		"INSERT INTO users VALUES (x'00000000000000000000000000000001', 'ann@localhost', 'Ann', 1, 1)".to_owned(),
+		"INSERT INTO areas VALUES ('clermont', 'Clermont', 'FR', 'ChIJclermont', 45.78, 3.07, 1000, x'00000000000000000000000000000001', 1)".to_owned(),
+		format!(
+			"INSERT INTO published_studies (sha, definition, listing_version, author, title, at) VALUES ('{}', '{circle}', 1, x'00000000000000000000000000000001', 'Clermont', 1)",
+			"a".repeat(64)
+		),
+		format!("INSERT INTO placement_pulls VALUES ('{}', 1)", "b".repeat(64)),
+		"PRAGMA foreign_keys = ON".to_owned(),
+	] {
+		sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&mut *conn).await.unwrap();
+	}
+	sqlx::migrate!("./migrations").run(&mut *conn).await.unwrap();
+
+	let areas = sa_panel::store::areas::areas(&mut conn).await.unwrap();
+	assert_eq!(
+		areas.iter().map(|a| (a.slug.as_str(), &a.mode, a.city.as_deref(), a.radius_m)).collect::<Vec<_>>(),
+		[("clermont", &sa_panel::areas::Mode::Point, Some("ChIJclermont"), 1000)]
+	);
+	let kept: String = sqlx::query_scalar("SELECT definition FROM published_studies").fetch_one(&mut *conn).await.unwrap();
+	let def: gmaps_optimal_placement_core::Definition = serde_json::from_str(&kept).unwrap();
+	assert_eq!(
+		def.area,
+		gmaps_optimal_placement_core::Area::Point {
+			slug: "clermont".into(),
+			country: gmaps_optimal_placement_core::Country::FR,
+			center: gmaps_optimal_placement_core::LatLng { lat: 45.78, lng: 3.07 },
+			radius_m: 1000.,
+			sampling: gmaps_optimal_placement_core::Sampling::Lattice,
+		}
+	);
+	assert_eq!((def.category, def.target), (None, None));
+	let pulls: i64 = sqlx::query_scalar("SELECT count(*) FROM placement_pulls").fetch_one(&mut *conn).await.unwrap();
+	assert_eq!(pulls, 0);
 }

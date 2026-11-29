@@ -41,16 +41,16 @@ use ev_lib::api::{
 	openapi::{MediaType, Operation, Response as Answer, SchemaObject, StatusCode as Status},
 };
 use gmaps_optimal_placement::{Held, Work};
-use gmaps_optimal_placement_core::{Area, Ask, Country, Definition, LatLng, SEARCH_TEXT};
+use gmaps_optimal_placement_core::{Area, Ask, Country, Cover, Definition, LatLng, SEARCH_TEXT, Sampling, definition::MAX_RADIUS_M};
 use jiff::Timestamp;
 use sa_auth::Study;
 use sa_core::{
 	gbp,
-	prices::{PlacementRequest, Spends},
+	prices::{PlacementRequest, PlacesRequest, Spender, Spends},
 	queries_cache::{Key, Scheme, gop},
 };
 use sa_panel::{
-	areas::MAX_RADIUS_M,
+	areas::Mode,
 	library::{NewListing, Release},
 	store::Store,
 };
@@ -337,8 +337,8 @@ async fn pull_published_study(State(s): State<ApiState>, Spends(caller, _): Spen
 /// Builds a definition again, its area and category kept here or not, buying what it lacks, and again
 /// what it says, at the caller's tokens, as a pull does.
 ///
-/// 400 a definition placement refuses, or an area not a circle of an area's radius, its margin
-/// included; 503 placement not connected. Its end is the answer's one event: `pulled`, or `refused`
+/// 400 a definition placement refuses, or one framing a circle past what a study frames; 503
+/// placement not connected. Its end is the answer's one event: `pulled`, or `refused`
 /// with the refusal a pull answers.
 async fn pull_definition(
 	State(s): State<ApiState>,
@@ -347,9 +347,12 @@ async fn pull_definition(
 ) -> ApiResult<Pulling> {
 	let p = connected(&s)?.clone();
 	def.check().map_err(|e| Refusal::new(Code::BadRequest, e.0))?;
-	match &def.area {
-		Area::Circle { radius_m, margin_m, .. } if radius_m + margin_m <= MAX_RADIUS_M as f64 => {}
-		_ => return Err(Refusal::new(Code::BadRequest, format!("a study is of a circle of at most {MAX_RADIUS_M} m"))),
+	let (_, radius_m) = frame(&s, &p, def.area.clone()).await?;
+	if radius_m > MAX_RADIUS_M {
+		return Err(Refusal::new(
+			Code::BadRequest,
+			format!("{} frames {radius_m} m, past a study's {MAX_RADIUS_M} m", def.area.slug()),
+		));
 	}
 	let end = async move {
 		let pull = async {
@@ -371,7 +374,7 @@ async fn pulled(s: &ApiState, caller: &Caller, p: &Placement, def: Definition, a
 	let sha = def.id();
 	let slot = p.slot(&sha);
 	let mut slot = slot.lock().await;
-	let mut held = s.sign_in.panel.pull(caller.user_id).await??;
+	let mut held = s.sign_in.panel.pull(caller.user_id, &def.area).await??;
 	let pulled = match bought(s, p, &def, &mut held, again).await {
 		Ok(()) => built(s, p, def).await,
 		Err(e) => Err(e),
@@ -393,7 +396,8 @@ async fn bought(s: &ApiState, p: &Placement, def: &Definition, held: &mut sa_pan
 	let mut asked = std::collections::HashSet::new();
 	//LOOP: a repeated ask errors, so it ends once placement asks for nothing
 	loop {
-		let asks = blocking(s, p, Some(since), def.clone(), |study, work| study.asks(work)).await?;
+		let def = def.clone();
+		let asks = blocking(s, p, Some(since), move |work| gmaps_optimal_placement::load(&def)?.asks(work)).await?;
 		if asks.is_empty() {
 			return Ok(());
 		}
@@ -418,30 +422,65 @@ async fn bought(s: &ApiState, p: &Placement, def: &Definition, held: &mut sa_pan
 
 /// `def` built, serialised, out of what is held.
 async fn built(s: &ApiState, p: &Placement, def: Definition) -> ApiResult<Bytes> {
-	blocking(s, p, None, def, |study, work| Ok(Bytes::from(serde_json::to_vec(&study.build(work)?)?))).await
+	blocking(s, p, None, move |work| Ok(Bytes::from(serde_json::to_vec(&gmaps_optimal_placement::load(&def)?.build(work)?)?))).await
 }
 
-/// `then` over `def`'s study, on a blocking thread: a build reads archives and the queries cache
+/// `then` over the work dir, on a blocking thread: placement reads archives and the queries cache
 /// synchronously. An answer fetched before `since` is lacking.
-async fn blocking<T: Send + 'static>(
-	s: &ApiState,
-	p: &Placement,
-	since: Option<jiff::Timestamp>,
-	def: Definition,
-	then: impl FnOnce(&gmaps_optimal_placement::Study, &Work) -> eyre::Result<T> + Send + 'static,
-) -> ApiResult<T> {
+async fn blocking<T: Send + 'static>(s: &ApiState, p: &Placement, since: Option<jiff::Timestamp>, then: impl FnOnce(&Work) -> eyre::Result<T> + Send + 'static) -> ApiResult<T> {
 	let held = Cached {
 		store: s.sign_in.panel.store().clone(),
 		rt: tokio::runtime::Handle::current(),
 	};
 	let dir = p.dir.clone();
-	let done = tokio::task::spawn_blocking(move || {
-		let work = Work::at(dir, Box::new(held)).since(since.map(SystemTime::from));
-		then(&gmaps_optimal_placement::load(&def)?, &work)
+	let done = tokio::task::spawn_blocking(move || then(&Work::at(dir, Box::new(held)).since(since.map(SystemTime::from))))
+		.await
+		.unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
+	Ok(done?)
+}
+
+/// The circle `area` frames: a point's own, a city's its people's out of the grid (the area built
+/// alone, nothing billed).
+async fn frame(s: &ApiState, p: &Placement, area: Area) -> ApiResult<(LatLng, f64)> {
+	if let Area::Point { center, radius_m, .. } = area {
+		return Ok((center, radius_m));
+	}
+	let alone = Definition { area, category: None, target: None };
+	blocking(s, p, None, move |work| {
+		let built = gmaps_optimal_placement::load(&alone)?.build(work)?;
+		Ok((
+			LatLng {
+				lat: built.center[0],
+				lng: built.center[1],
+			},
+			built.radius_m,
+		))
 	})
 	.await
-	.unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
-	Ok(done?)
+}
+
+/// City `city` (a locality's place id, looked up as `by` pays) as area `slug` frames it under
+/// `cover`: the grid's code for its commune, and its circle, to the metre past it.
+pub(crate) async fn city_frame(s: &ApiState, by: Spender<PlacesRequest>, slug: &str, city: &str, cover: Cover) -> ApiResult<(String, sa_places::LatLng, i64)> {
+	let p = connected(s)?.clone();
+	let l = s.sign_in.panel.locality(by, city).await??;
+	let country: Country = l
+		.country
+		.parse()
+		.map_err(|_| Refusal::new(Code::Unstudied, format!("{} is in {}, where nothing is studied", l.name, l.country)))?;
+	let at = LatLng {
+		lat: l.location.lat,
+		lng: l.location.lng,
+	};
+	let place = blocking(s, &p, None, move |work| gmaps_optimal_placement::place_at(country, at, work)).await?;
+	let area = Area::City {
+		slug: slug.to_owned(),
+		country,
+		place: place.clone(),
+		cover,
+	};
+	let (center, radius_m) = frame(s, &p, area).await?;
+	Ok((place, sa_places::LatLng { lat: center.lat, lng: center.lng }, radius_m.ceil() as i64))
 }
 
 fn connected(s: &ApiState) -> ApiResult<&Placement> {
@@ -501,17 +540,26 @@ async fn define(s: &ApiState, caller: &Caller, area: &str, version: Option<i64>)
 	let country: Country = of_area.as_str().parse().map_err(|_| unstudied())?; // no Country: none of placement's bases
 	let category = category.map(|v| v.category(country)).transpose()?;
 	let def = Definition {
-		area: Area::Circle {
-			slug: area.slug,
-			country,
-			center: LatLng {
-				lat: area.center.lat,
-				lng: area.center.lng,
+		area: match area.mode {
+			Mode::City { place, cover } => Area::City {
+				slug: area.slug,
+				country,
+				place,
+				cover,
 			},
-			radius_m: area.radius_m as f64,
-			margin_m: 0.,
+			Mode::Point => Area::Point {
+				slug: area.slug,
+				country,
+				center: LatLng {
+					lat: area.center.lat,
+					lng: area.center.lng,
+				},
+				radius_m: area.radius_m as f64,
+				sampling: Sampling::Lattice,
+			},
 		},
 		category,
+		target: None,
 	};
 	def.check().map_err(|e| eyre::eyre!("the conductor built a definition placement refuses: {e}"))?;
 	Ok(def)

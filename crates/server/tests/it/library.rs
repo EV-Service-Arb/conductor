@@ -20,7 +20,7 @@ use gmaps_optimal_placement::testing;
 use sa_auth::PermissionSet;
 use sa_core::prices::{Item, PlacementRequest};
 use sa_panel::{
-	areas::Area,
+	areas::{Area, Mode},
 	import::Export,
 	seal::DataKey,
 	testing::{TestDb, account, admin, operator, panel_on},
@@ -36,6 +36,8 @@ const CAROL: &str = "carol@localhost";
 const PLUMBER: &str = "/api/v1/categories/gcid:plumber/FR";
 /// A pull's search, in tokens.
 const PRICE: i64 = 8;
+/// A search of clermont's, a point: [`PRICE`] at the unshared premium.
+const SEARCH: i64 = 10;
 
 /// One conductor, placement over its fixture and central Clermont drawn; Ann, Bob and Carol signed
 /// in with `permissions`, each holding 1000 tokens. Places answers every page with one plumber.
@@ -117,6 +119,7 @@ impl Shelf {
 			},
 			radius_m: testing::RADIUS_M as i64,
 			city: None,
+			mode: Mode::Point,
 			created_by: DevIdentity::named(ANN),
 			created_at: now,
 		};
@@ -374,7 +377,7 @@ async fn a_published_study_loads_for_anyone_and_their_pull_is_theirs() {
 	assert!(bought > 0, "the sweep was lacking");
 	assert_eq!(
 		(s.balance(BOB).await, s.balance(ANN).await),
-		(1000 - PRICE * i64::try_from(bought).unwrap(), 1000),
+		(1000 - SEARCH * i64::try_from(bought).unwrap(), 1000),
 		"charged to whoever pulls"
 	);
 
@@ -384,7 +387,7 @@ async fn a_published_study_loads_for_anyone_and_their_pull_is_theirs() {
 	let asked = i64::try_from(s.searched.load(Ordering::SeqCst) - bought).unwrap();
 	assert_eq!(
 		(status, s.balance(CAROL).await, s.balance(BOB).await),
-		(StatusCode::OK, 1000 - PRICE * asked, 1000 - PRICE * i64::try_from(bought).unwrap()),
+		(StatusCode::OK, 1000 - SEARCH * asked, 1000 - SEARCH * i64::try_from(bought).unwrap()),
 		"a pull asks again, at whoever pulls"
 	);
 }
