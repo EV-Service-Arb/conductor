@@ -551,7 +551,7 @@ ticker_pid=""
 }
 
 # `in_shell <checkout> <command…>`: in that checkout, under its own dev shell's toolchain; under `timed`,
-# the shell's realisation and the command are spans of their own
+# the shell's realisation and the command are spans of their own; its binaries in its own target, not the caller's
 in_shell() {
 	local dir="$1"
 	shift
@@ -560,14 +560,14 @@ in_shell() {
 		return
 	fi
 	if [ -z "${TIMELINE_PARENT:-}" ]; then
-		(cd "$dir" && nix develop -c "$@")
+		(cd "$dir" && CARGO_TARGET_DIR="$dir/target" nix develop -c "$@")
 		return
 	fi
 	local start
 	start="$(date +%s%3N)"
 	printf '%s\t%s\t\n' "$TIMELINE_PARENT/nix develop" "$start" >>"$STACK_TIMELINE"
 	# shellcheck disable=SC2016 # expanded by the shell inside
-	(cd "$dir" && nix develop -c bash -c "$(declare -f timed)"'
+	(cd "$dir" && CARGO_TARGET_DIR="$dir/target" nix develop -c bash -c "$(declare -f timed)"'
 		printf "%s\t%s\t%s\n" "$TIMELINE_PARENT/nix develop" "$0" "$(date +%s%3N)" >>"$STACK_TIMELINE"
 		timed "${1##*/}" "$@"' "$start" "$@")
 }
