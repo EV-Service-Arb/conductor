@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use eyre::WrapErr;
+use gmaps_optimal_placement_core::{Node, grid::Bbox};
 use jiff::Timestamp;
 use sa_core::{
 	queries_cache::{Claim, Key, LEASE, Put, Scheme, Stored, Version},
@@ -25,6 +26,48 @@ impl Store {
 			.await
 			.wrap_err("reading an answer")?;
 		row.map(stored).transpose()
+	}
+
+	/// The mask gop `key` is kept as asked with, noting `mask` and `node` as such the first time.
+	pub async fn asked_from(&self, key: Key, mask: &str, node: &Node) -> eyre::Result<String> {
+		let kept: Option<String> = sqlx::query_scalar("SELECT mask FROM queries_cache_nodes WHERE key = $1")
+			.bind(&key.0[..])
+			.fetch_optional(self.pool())
+			.await
+			.wrap_err("reading a node")?;
+		if let Some(mask) = kept {
+			return Ok(mask);
+		}
+		let mut tx = self.begin_write().await?;
+		sqlx::query("INSERT INTO queries_cache_nodes (key, mask, lat, lng, node) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (key) DO NOTHING")
+			.bind(&key.0[..])
+			.bind(mask)
+			.bind(node.at[0])
+			.bind(node.at[1])
+			.bind(serde_json::to_string(node)?)
+			.execute(&mut *tx)
+			.await
+			.wrap_err("noting a node")?;
+		let mask: String = sqlx::query_scalar("SELECT mask FROM queries_cache_nodes WHERE key = $1")
+			.bind(&key.0[..])
+			.fetch_one(&mut *tx)
+			.await
+			.wrap_err("reading a node")?;
+		tx.commit().await.wrap_err("noting a node")?;
+		Ok(mask)
+	}
+
+	/// The nodes gop answers were asked from, inside `within`.
+	pub async fn gop_nodes(&self, within: Bbox) -> eyre::Result<Vec<Node>> {
+		let rows: Vec<String> = sqlx::query_scalar("SELECT DISTINCT node FROM queries_cache_nodes WHERE lat BETWEEN $1 AND $2 AND lng BETWEEN $3 AND $4")
+			.bind(within.lat[0])
+			.bind(within.lat[1])
+			.bind(within.lon[0])
+			.bind(within.lon[1])
+			.fetch_all(self.pool())
+			.await
+			.wrap_err("reading nodes")?;
+		rows.iter().map(|n| serde_json::from_str(n).wrap_err_with(|| format!("a node kept is not one: {n}"))).collect()
 	}
 
 	/// The answer, unless fetched before `fresh_since`; else the key for the caller to buy, unless

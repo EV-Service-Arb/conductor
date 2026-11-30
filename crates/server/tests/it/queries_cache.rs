@@ -266,3 +266,40 @@ async fn a_sync_leaves_the_target_with_every_version_either_held() {
 		})
 	);
 }
+
+/// Placement's node is noted beside a gop answer the first time it is served, with the mask it was
+/// asked with, and found by where it stands.
+#[tokio::test]
+async fn a_node_is_kept_with_its_first_mask_and_found_by_where_it_stands() {
+	use gmaps_optimal_placement_core::{Node, grid::Bbox};
+	use tower::ServiceExt;
+
+	let db = TestDb::create().await;
+	let panel = housed(&db).await;
+	let node = Node {
+		at: [45.78, 3.07],
+		tile: Bbox {
+			lat: [45.777, 45.783],
+			lon: [3.066, 3.074],
+		},
+		step_m: 600.,
+		raw_m: 612.5,
+	};
+	let key = Key::of("gop x");
+	assert_eq!(panel.store().asked_from(key, "places.id", &node).await.unwrap(), "places.id");
+	assert_eq!(panel.store().asked_from(key, "places.*", &node).await.unwrap(), "places.id", "the first mask stays");
+	let app = sa_server::testing::app(panel, admin(), "http://127.0.0.1:9");
+	let nodes = |q: &'static str| {
+		let app = app.clone();
+		async move {
+			let res = app
+				.oneshot(axum::http::Request::get(format!("/api/queries_cache/gop/nodes?{q}")).body(axum::body::Body::empty()).unwrap())
+				.await
+				.unwrap();
+			assert_eq!(res.status(), 200);
+			serde_json::from_slice::<Vec<Node>>(&axum::body::to_bytes(res.into_body(), usize::MAX).await.unwrap()).unwrap()
+		}
+	};
+	assert_eq!(nodes("south=45.7&north=45.8&west=3&east=3.1").await, vec![node]);
+	assert!(nodes("south=45.7&north=45.8&west=3.1&east=3.2").await.is_empty());
+}
