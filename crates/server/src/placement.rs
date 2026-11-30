@@ -41,7 +41,7 @@ use ev_lib::api::{
 	openapi::{MediaType, Operation, Response as Answer, SchemaObject, StatusCode as Status},
 };
 use gmaps_optimal_placement::{Held, Work};
-use gmaps_optimal_placement_core::{Area, Ask, Country, Cover, Definition, LatLng, SEARCH_TEXT, Sampling, definition::MAX_RADIUS_M};
+use gmaps_optimal_placement_core::{Area, Ask, Country, Cover, Definition, LatLng, Node, SEARCH_TEXT, Sampling, definition::MAX_RADIUS_M, grid::Bbox};
 use jiff::Timestamp;
 use sa_auth::Study;
 use sa_core::{
@@ -102,10 +102,16 @@ struct Cached {
 impl Held for Cached {
 	fn held(&self, ask: &Ask) -> eyre::Result<Option<(serde_json::Value, SystemTime)>> {
 		let key = Key::of(&gop(SEARCH_TEXT, &ask.body));
-		Ok(self
-			.rt
-			.block_on(self.store.cached_query(Scheme::Gop, key))?
-			.map(|kept| (kept.answer, SystemTime::from(kept.fetched_at))))
+		let Some(kept) = self.rt.block_on(self.store.cached_query(Scheme::Gop, key))? else {
+			return Ok(None);
+		};
+		let mask = self.rt.block_on(self.store.asked_from(key, &ask.mask, &ask.node))?;
+		eyre::ensure!(mask == ask.mask, "{key} was answered for the mask {mask:?}, and is asked with {:?}", ask.mask);
+		Ok(Some((kept.answer, SystemTime::from(kept.fetched_at))))
+	}
+
+	fn nodes(&self, within: Bbox) -> eyre::Result<Vec<Node>> {
+		self.rt.block_on(self.store.gop_nodes(within))
 	}
 }
 

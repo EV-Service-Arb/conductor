@@ -3,6 +3,7 @@
 //! per client at the edge.
 //!
 //! ```text
+//! GET    /api/queries_cache/gop/nodes              ?south&north&west&east → 200 [Node]
 //! GET    /api/queries_cache/{scheme}/{key}         → 200 Stored | 404
 //! POST   /api/queries_cache/{scheme}/{key}/claim   ClaimBody → 200 Claim
 //! DELETE /api/queries_cache/{scheme}/{key}/claim   → 204: the buy failed, the claim given up
@@ -16,7 +17,7 @@ use axum::{
 	Json, Router,
 	body::{Body, to_bytes},
 	error_handling::HandleErrorLayer,
-	extract::{OriginalUri, Path, State},
+	extract::{OriginalUri, Path, Query, State},
 	http::{HeaderMap, Method, StatusCode},
 	response::{IntoResponse, Response},
 	routing::{get, post},
@@ -49,6 +50,7 @@ pub(crate) fn routes(panel: Panel, limits: &Limits, vouchers: Option<sa_auth::Ke
 		.route("/api/queries_cache/places/{key}/buy", post(buy).layer(layers.clone()))
 		.with_state((panel.clone(), vouchers.map(Arc::new)));
 	Router::new()
+		.route("/api/queries_cache/gop/nodes", get(nodes).layer(layers.clone()))
 		.route("/api/queries_cache/{scheme}/{key}", get(query).put(query).layer(layers.clone()))
 		.route("/api/queries_cache/{scheme}/{key}/claim", post(query).delete(query).layer(layers))
 		.with_state(panel)
@@ -102,6 +104,29 @@ async fn buy(State((panel, vouchers)): State<(Panel, Option<Arc<sa_auth::Keys>>)
 		Ok(Err(refused)) => refuse(refused),
 		Err(e) => {
 			crate::report(&e, "a buy of the queries cache");
+			error(StatusCode::INTERNAL_SERVER_ERROR, "internal error")
+		}
+	}
+}
+
+#[derive(serde::Deserialize)]
+struct Within {
+	south: f64,
+	north: f64,
+	west: f64,
+	east: f64,
+}
+
+/// The nodes placement's answers were asked from, inside a box.
+async fn nodes(State(panel): State<Panel>, Query(w): Query<Within>) -> Response {
+	let within = gmaps_optimal_placement_core::grid::Bbox {
+		lat: [w.south, w.north],
+		lon: [w.west, w.east],
+	};
+	match panel.store().gop_nodes(within).await {
+		Ok(n) => Json(n).into_response(),
+		Err(e) => {
+			crate::report(&e, "the queries cache's nodes");
 			error(StatusCode::INTERNAL_SERVER_ERROR, "internal error")
 		}
 	}

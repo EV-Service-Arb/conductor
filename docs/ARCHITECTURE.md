@@ -523,6 +523,7 @@ kept here once per query, for anyone who might ask it again: sa_places and place
 this process, review_archive in the cluster, a laptop's placement CLI over the public origin.
 
 ```text
+GET    /api/queries_cache/gop/nodes              ?south&north&west&east → 200 [Node]
 GET    /api/queries_cache/{scheme}/{key}         200 {answer, fetched_at} | 404
 POST   /api/queries_cache/{scheme}/{key}/claim   {fresh_since?} → 200 {state: stored, answer, fetched_at}
                                                  | {state: granted, until} | {state: held, until}
@@ -534,6 +535,9 @@ PUT    /api/queries_cache/{scheme}/{key}         {answer, request, bought: {item
 - **A key is its query's SHA-256**, under its client's scheme: `places` (sa_places: method,
   URL, field mask, body) and `gop` (placement: Google's URL, body; a study's Places searches the
   conductor buys for a pull, `sa_places::Google::asked`). The cache derives none.
+- **A `gop` answer keeps the node placement asked it from**, and its field mask, noted the first
+  time placement is served it (`queries_cache_nodes`), never in its key: a study finds what is held
+  near its own nodes by them. One served for another mask than it was noted with is an error.
 - **Buying is claim, buy, PUT.** A claim holds the key 30 s; whoever else asks waits on it and is
   served what was bought. A failed buy gives the claim up; a holder that dies lets it lapse.
 - **A PUT says what it bought** (`bought`: the catalog item and whose key, null for an answer kept
