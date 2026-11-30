@@ -26,6 +26,8 @@ pub enum View {
 		account: Option<i64>,
 		/// The open window's tab.
 		tab: Option<Tab>,
+		/// The gmail window's connection picked.
+		connection: Option<Connection>,
 		/// The GBP's Browser tab: the step of Google's form it is on, 1 to 8.
 		step: Option<u8>,
 		/// The GBP's Log tab: the moment it is scrolled to.
@@ -163,7 +165,7 @@ pub enum View {
 	},
 	/// A gmail's window as its own page.
 	#[view("/gmail/{account}")]
-	Gmail { account: i64, tab: Option<Tab> },
+	Gmail { account: i64, tab: Option<Tab>, connection: Option<Connection> },
 	/// Every category of the caller's, as a page.
 	#[view("/gbps/categories")]
 	Categories,
@@ -207,6 +209,16 @@ pub struct Outline {
 	issue: Option<Issue>,
 	/// Where the assistant is shown; without it, as this browser last left it.
 	assistant: Option<Mode>,
+}
+
+/// A gmail's connection, as its Connections tab lays them out.
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Connection {
+	Imap,
+	MapsKey,
+	Business,
+	Browser,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]

@@ -162,6 +162,15 @@ fn runner(running: Arc<Mutex<Vec<i64>>>) -> Router {
 		.route("/profiles/{gmail}", axum::routing::delete(|| async { StatusCode::NO_CONTENT }))
 		.route("/profiles/{gmail}/film", put(|| async { StatusCode::NO_CONTENT }).delete(|| async { StatusCode::NO_CONTENT }))
 		.route(
+			"/profiles/{gmail}/businesses",
+			post(|| async {
+				Json(json!([
+					{ "location": "l-1", "name": "Plombier Lyon 7", "address": "1 Rue Garibaldi, 69007 Lyon", "store_code": null, "state": "verifying" },
+					{ "location": "l-2", "name": "Already here", "address": null, "store_code": "S2", "state": "suspended" },
+				]))
+			}),
+		)
+		.route(
 			"/profiles",
 			get(move || async move { Json(json!({ "running": listed.lock().unwrap().iter().map(|g| json!({ "gmail": g, "run": "gmb:1" })).collect::<Vec<_>>(), "films": [] })) }),
 		)
@@ -743,6 +752,29 @@ async fn a_phone_of_ones_own_is_taken_as_it_is_and_left_in_ones_multilogin_when_
 	let (status, _) = w.call(Method::DELETE, &format!("/api/v1/gmails/{a}/browser"), None).await;
 	assert_eq!(status, StatusCode::NO_CONTENT);
 	assert!(w.multilogin.asked().is_empty(), "the phone stays the owner's");
+}
+
+#[tokio::test]
+async fn a_pull_starts_the_gmails_browser_and_adds_the_businesses_google_lists_that_it_lacks() {
+	let mut w = World::new().await;
+	let a = w.gmail("a@gmail.com").await;
+	w.gbp(a, "Already here", "FR").await;
+	let (status, set) = w.set(a, "pixel_7", &w.proxy("fr")).await;
+	assert_eq!(status, StatusCode::OK, "{set}");
+
+	let (status, pulled) = w.call(Method::POST, &format!("/api/v1/gmails/{a}/browser/pull"), None).await;
+	assert_eq!(status, StatusCode::OK, "{pulled}");
+	assert_eq!(pulled["added"].as_array().unwrap().iter().map(|g| &g["name"]).collect::<Vec<_>>(), [&json!("Plombier Lyon 7")]);
+	assert_eq!((&pulled["present"], &pulled["left"]), (&json!(["Already here"]), &json!([])));
+	assert_eq!(w.launches()[0]["run"], "gmail", "started for the gmail alone");
+
+	let (_, all) = w.call(Method::GET, "/api/v1/gmails", None).await;
+	let added = all["gmbs"].as_array().unwrap().iter().find(|g| g["name"] == "Plombier Lyon 7").unwrap();
+	assert_eq!(
+		(&added["state"], &added["gmail_id"], &added["country"]["code"], &added["address"]),
+		(&json!("verifying"), &json!(a), &json!("FR"), &json!("1 Rue Garibaldi, 69007 Lyon")),
+		"unplaced, in the country its proxy leaves from: {added}"
+	);
 }
 
 #[tokio::test]

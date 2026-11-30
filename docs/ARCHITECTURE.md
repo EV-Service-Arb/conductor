@@ -121,7 +121,7 @@ crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`;
   src/mail.rs            /api/v1/mail, /api/v1/gmbs/{id}/mail; Google's mail read and answered by the model, sent, told
   src/review_replies.rs  /api/v1/gmbs/{id}/review_replies: a reply to a review, written by the model as
                          skills/review-replies says
-  src/browser.rs         /api/v1/gmails/{id}/browser{,/test,/start,/stop,/film,/thread}, /api/v1/me/multilogin;
+  src/browser.rs         /api/v1/gmails/{id}/browser{,/test,/start,/stop,/pull,/film,/thread}, /api/v1/me/multilogin;
                          the runner; the viewer's socket, the relay between it and a browser's devtools, a
                          phone's passed through
   src/tokens.rs          /api/v1/tokens, /api/v1/admin/tokens; review_archive followed and told
@@ -440,6 +440,10 @@ conductor ── POST /profiles/{gmail}/launch {Launch}, Conductor ──▶ sa_
   (the screencast, navigation, dialogs) and `Input.*`, a finger's touches for the pointer. A phone is
   not devtools: the runner speaks the viewer's frames itself (screencap, `input`, ADBKeyBoard's
   broadcast for text). One viewer per gmail; a new one closes the old (4409).
+- **A pull** (`POST …/browser/pull`) reads Business Profile's list of the gmail's businesses in its own
+  browser (started for the gmail when it does not run), the runner's `POST /profiles/{gmail}/businesses`;
+  those the gmail has no GBP of by name are added: a verified one by its place (Places, as an added
+  GBP pays), the others unplaced in the country its proxy leaves from, their trade left to the owner.
 - **A film as the camera** (`PUT …/browser/film`): for Orbita the runner cuts it (first frame still,
   the film, the last held, its sound over a faint noise) for Chrome's file capture, and its next
   launch plays it, `facing.js` before every page's scripts; the file route's label and

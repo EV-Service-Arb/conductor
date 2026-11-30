@@ -12,6 +12,9 @@
 //!                                           film alone) and the session gone
 //! POST   /api/v1/gmails/{id}/browser/start {gmb?}  → 204 once up: at that GBP's point, else nowhere
 //! POST   /api/v1/gmails/{id}/browser/stop   → 204
+//! POST   /api/v1/gmails/{id}/browser/pull  → Pulled: the businesses Business Profile lists under the
+//!                                           gmail, read in its browser (started for the gmail when
+//!                                           it does not run), those no GBP of its has added; slow
 //! POST   /api/v1/gmails/{id}/browser/thread {thread}  → 204: a Gmail thread in a new tab of it; 409
 //!                                           while it does not run, or a cloud phone
 //! PUT    /api/v1/gmails/{id}/browser/film   an mp4 (≤ 512 MiB) → 204: its next launch's back camera,
@@ -61,7 +64,7 @@ use sa_browsers::{
 	Launch, Profiles,
 	view::{Close, FRAME_MAX, In as ViewerIn, Out as ViewerOut, Tab as TabDto, TouchPhase, web_url},
 };
-use sa_core::prices::{BrowserStart, PhoneTime, Spends};
+use sa_core::prices::{BrowserStart, PhoneTime, PlacesRequest, Spender, Spends};
 use sa_panel::{
 	browsers::{Browsers, LIBRARY_MAX, NewBrowser, OwnMultilogin, Provider, Run},
 	gmbs::Event,
@@ -242,6 +245,30 @@ pub struct OpenThread {
 	pub thread: String,
 }
 
+/// What a pull did.
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+#[schemars(rename = "Pulled")]
+pub struct PulledDto {
+	pub added: Vec<PulledGmb>,
+	/// Already GBPs of the gmail's, by name.
+	pub present: Vec<String>,
+	/// Listed by Google, not added.
+	pub left: Vec<LeftDto>,
+}
+
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+pub struct PulledGmb {
+	pub id: i64,
+	pub name: String,
+}
+
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+#[schemars(rename = "Left")]
+pub struct LeftDto {
+	pub name: String,
+	pub why: String,
+}
+
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(rename = "MultiloginToken")]
@@ -328,6 +355,8 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 		// A launch waits on the provider and the browser's devtools, a film's upload on its bytes.
 		ApiRoute::new(M::POST, "/gmails/{id}/browser/start", SLOW, start_browser),
 		ApiRoute::new(M::POST, "/gmails/{id}/browser/stop", USER, stop_browser),
+		// A pull may start the browser, then waits on Google's page and on Places.
+		ApiRoute::new(M::POST, "/gmails/{id}/browser/pull", SLOW, pull_gmbs),
 		ApiRoute::new(M::POST, "/gmails/{id}/browser/thread", USER, open_thread),
 		ApiRoute::new(M::PUT, "/gmails/{id}/browser/film", SLOW, set_film).layer(|h| h.layer(DefaultBodyLimit::max(FILM_MAX))),
 		ApiRoute::new(M::DELETE, "/gmails/{id}/browser/film", USER, remove_film),
@@ -473,6 +502,44 @@ async fn start_browser(
 	state.sign_in.panel.log_browser(caller.user_id, gmail, b.gmb, &Event::Launched { film }).await?;
 	tracing::info!(user_id = %caller.user_id, gmail_id = gmail, run = launch.run, "gmail's browser up");
 	Ok(NoContent)
+}
+
+/// Pulls the gmail's GBPs from Google Business Profile, as its own browser reads the list there
+/// (started for the gmail alone when it does not run, a cloud phone billing while it runs): those
+/// no GBP of the gmail's has by name are added, a verified one by its place.
+///
+/// 409 no browser, or its browser is not signed in to Google; 503 the page did not read.
+async fn pull_gmbs(
+	State(state): State<ApiState>,
+	Spends(caller, by): Spends<((PhoneTime, BrowserStart), PlacesRequest), Caller>,
+	Ids(Id { id: gmail }): Ids<Id<i64>>,
+) -> ApiResult<Json<PulledDto>> {
+	let c = connected(&state)?;
+	let panel = &state.sign_in.panel;
+	panel.browser_of(caller.user_id, gmail).await??;
+	let (running, film) = c.state(gmail).await?;
+	if running.is_none() {
+		let launch = panel.launch(&c.browsers, Spender::new(by.user()), gmail, None, Timestamp::now()).await??;
+		c.runner
+			.expect_done(Method::POST, &format!("/profiles/{gmail}/launch"), Some(&launch))
+			.await?
+			.map_err(|t| Refusal::new(Code::Conflict, t))?;
+		panel.log_browser(caller.user_id, gmail, None, &Event::Launched { film }).await?;
+	}
+	let (status, body) = c.runner.call(Method::POST, &format!("/profiles/{gmail}/businesses"), None).await?;
+	let listed: Vec<sa_browsers::Business> = match status {
+		StatusCode::OK => serde_json::from_str(&body).map_err(|e| eyre::eyre!("the runner's businesses: {e}"))?,
+		StatusCode::CONFLICT => return Err(Refusal::new(Code::Conflict, body)),
+		StatusCode::BAD_GATEWAY | StatusCode::SERVICE_UNAVAILABLE => return Err(Refusal::new(Code::Unavailable, body)),
+		s => return Err(eyre::eyre!("the browsers' runner answered its businesses with {s}: {body}").into()),
+	};
+	let pulled = panel.pull_gmbs(Spender::new(by.user()), gmail, listed, Timestamp::now()).await??;
+	tracing::info!(user_id = %caller.user_id, gmail_id = gmail, added = pulled.added.len(), present = pulled.present.len(), left = pulled.left.len(), "gmail's GBPs pulled");
+	Ok(Json(PulledDto {
+		added: pulled.added.into_iter().map(|g| PulledGmb { id: g.id, name: g.name }).collect(),
+		present: pulled.present,
+		left: pulled.left.into_iter().map(|(name, why)| LeftDto { name, why }).collect(),
+	}))
 }
 
 /// Stops the gmail's browser.

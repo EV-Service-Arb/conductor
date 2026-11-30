@@ -7,6 +7,7 @@ import { type MouseEvent, useEffect, useState } from "react";
 import { BrandMark, NewBrand, brandKeys, chooseBrandScope, chooseCategoryScope, chooseGmailScope, covers, inCategories, openWindow, type Pattern, type Selection, under, useBrands, useScope, useTrades, type Traded, categoryName, googleName, scopeKeys, gmbs as gmbsKeys } from "@/entities/gmb";
 import { AddGmailButton } from "@/features/add-gmail";
 import { AddGmbButton } from "@/features/add-gmb";
+import { PullGmbs } from "@/features/set-browser";
 import { api, ok } from "@/shared/api";
 import { type Country, type Gmail, type Gmails, type Gmb, countryValues } from "@/shared/api/schema";
 import { useLocale, useT, account } from "@/shared/i18n";
@@ -144,8 +145,9 @@ export function ScopePicker({ data, selection, onFlip, onChanged }: { data: Gmai
                     <span className="block truncate">{g.gmail}</span>
                     <Room n={gmbs.length} />
                   </button>
-                  <span className={cn("flex items-center", ON_HOVER)}>
+                  <span className="flex items-center [&>button]:size-6">
                     <OpenAccount gmail={g} onOpened={() => setOpen(false)} />
+                    <PullGmbs gmail={g.id} ready={g.browser} onPulled={onChanged} />
                     <AddGmbButton gmail={g.id} trade={null} />
                     <Remove title={t(gmbsKeys.gmail.remove.title, "Remove {gmail}", { gmail: g.gmail })} remove={() => ok(api.DELETE("/gmails/{id}", { params: { path: { id: g.id } } }))} onRemoved={onChanged} />
                   </span>
@@ -334,7 +336,7 @@ function OpenAccount({ gmail, onOpened }: { gmail: Gmail; onOpened: () => void }
       }}
       aria-label={label}
       title={label}
-      className="rounded p-1 text-ink-soft outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex items-center justify-center rounded text-ink-soft outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring"
     >
       <Plug aria-hidden className="size-3.5" />
     </button>

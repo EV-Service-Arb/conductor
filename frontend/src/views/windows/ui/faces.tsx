@@ -40,7 +40,7 @@ function AccountBody({ k }: { k: KeyOf<"account"> }) {
   }, [gmail, k]);
   if (gmails.status !== "ok" || gmail === undefined) return <Loading />;
   if (gmail === null) return null;
-  return <AccountWindow gmail={gmail} tab={k.tab} gbps={under(gmails.data, gmail.id).length} />;
+  return <AccountWindow gmail={gmail} tab={k.tab} connection={k.connection ?? null} gbps={under(gmails.data, gmail.id).length} />;
 }
 
 function TradeBody({ k, page }: { k: KeyOf<"trade">; page: boolean }) {

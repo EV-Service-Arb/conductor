@@ -161,7 +161,8 @@ pub enum Browser {
 	},
 }
 
-/// A business Business Profile lists under a gmail.
+/// A business Business Profile lists under a gmail. The list names no place: a verified one is
+/// found on Maps by its name and address.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Business {
 	/// Business Profile's own id for its listing, as its row's link `/n/<id>/` names it (Google
@@ -171,8 +172,6 @@ pub struct Business {
 	pub address: Option<String>,
 	pub store_code: Option<String>,
 	pub state: BusinessState,
-	/// A Maps URL or place id naming its place. The list shows none.
-	pub maps: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

@@ -45,6 +45,16 @@ pub struct Existing {
 	pub trade: Option<String>,
 }
 
+/// What a pull of a gmail's businesses did.
+#[derive(Debug, Default)]
+pub struct Pulled {
+	pub added: Vec<Gmb>,
+	/// Already a GBP of the gmail's, by name.
+	pub present: Vec<String>,
+	/// Not added: its name, and why.
+	pub left: Vec<(String, String)>,
+}
+
 /// A GBP no place is known of yet: a draft, or one on Google not on Maps.
 #[derive(Clone, Debug)]
 pub struct Unplaced {
@@ -456,6 +466,97 @@ impl Panel {
 		let added = db::add_gmb(&mut tx, None, &new, now).await?;
 		db::log(&mut tx, Some(added.id), added.gmail_id, owner, now, &Event::Added { state: added.state }).await?;
 		tx.commit().await.wrap_err("committing a GMB")?;
+		self.snapshot_due.notify_one();
+		Ok(Ok(added))
+	}
+
+	/// The businesses Google lists under the gmail (as its own browser read them) that it has no GBP
+	/// of by that name, added: a verified one by its place, as [`Self::add_gmb`] finds and pays for
+	/// it; the others unplaced, in the country the gmail's browser leaves from.
+	pub async fn pull_gmbs(&self, by: Spender<PlacesRequest>, gmail: i64, listed: Vec<sa_browsers::Business>, now: Timestamp) -> eyre::Result<Result<Pulled, Refused>> {
+		let owner = by.user();
+		let (have, exit) = {
+			let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a pull")?;
+			if db::gmail_owner(&mut conn, gmail).await? != Some(owner) {
+				return Ok(Err(Refused::NotFound));
+			}
+			let have: Vec<String> = db::gmbs(&mut conn, owner).await?.into_iter().filter(|b| b.gmail_id == Some(gmail)).map(|b| b.name).collect();
+			let Some((browser, _)) = crate::store::browsers::browser(&mut conn, gmail).await? else {
+				return Ok(Err(Refused::Conflict("this gmail has no browser yet: set one up in its connections".to_owned())));
+			};
+			(have, browser.exit.country)
+		};
+		let Ok(country) = exit.parse::<Country>() else {
+			return Ok(Err(Refused::Conflict(format!("its browser leaves from {exit}, a country not served"))));
+		};
+		let mut pulled = Pulled::default();
+		for b in listed {
+			if have.contains(&b.name) {
+				pulled.present.push(b.name);
+				continue;
+			}
+			let added = match b.state {
+				sa_browsers::BusinessState::Verified => {
+					let place = [Some(b.name.as_str()), b.address.as_deref()].into_iter().flatten().collect::<Vec<_>>().join(", ");
+					let e = Existing {
+						gmail_id: gmail,
+						place,
+						state: OnGoogle::Verified,
+						name: Some(b.name.clone()),
+						country: None,
+						trade: None,
+					};
+					self.add_gmb(Some(by), e, now).await?
+				}
+				sa_browsers::BusinessState::Verifying => self.add_pulled(owner, gmail, &b, State::Verifying, country, now).await?,
+				sa_browsers::BusinessState::Suspended => self.add_pulled(owner, gmail, &b, State::Suspended, country, now).await?,
+			};
+			match added {
+				Ok(g) => pulled.added.push(g),
+				Err(r) => pulled.left.push((b.name, r.to_string())),
+			}
+		}
+		Ok(Ok(pulled))
+	}
+
+	/// A pulled business not on Maps: Google's name and address, the trade left to the owner.
+	async fn add_pulled(&self, owner: Uuid, gmail: i64, b: &sa_browsers::Business, state: State, country: Country, now: Timestamp) -> eyre::Result<Result<Gmb, Refused>> {
+		let name = match name(&b.name) {
+			Ok(n) => n,
+			Err(r) => return Ok(Err(r)),
+		};
+		let mut tx = self.store.begin_write().await?;
+		if !is_open(&mut tx).await? {
+			return Ok(Err(Refused::Closed));
+		}
+		if let Some(why) = db::taken(
+			&mut tx,
+			Unique {
+				name: Some(&name),
+				..Unique::default()
+			},
+			None,
+		)
+		.await?
+		{
+			return Ok(Err(Refused::Conflict(why)));
+		}
+		let new = NewGmb {
+			owner,
+			gmail_id: Some(gmail),
+			place_id: None,
+			name: &name,
+			address: b.address.as_deref(),
+			state,
+			country: Some(country),
+			country_by_hand: true,
+			at: None,
+			at_by_hand: false,
+			trade: None,
+		};
+		let added = db::add_gmb(&mut tx, None, &new, now).await?;
+		db::log(&mut tx, Some(added.id), added.gmail_id, Some(owner), now, &Event::Added { state: added.state }).await?;
+		tx.commit().await.wrap_err("committing a pulled GBP")?;
 		self.snapshot_due.notify_one();
 		Ok(Ok(added))
 	}

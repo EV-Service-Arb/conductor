@@ -2,8 +2,9 @@
 
 import { Settled, Skeleton, cn } from "@evinvest/uikit";
 import { Mail } from "lucide-react";
+import { type ReactNode, useEffect, useRef } from "react";
 
-import { openWindow } from "@/entities/gmb";
+import { type Connection, openWindow } from "@/entities/gmb";
 import { BrowserSession } from "@/features/browser-session";
 import { BusinessCard } from "@/features/connect-business";
 import { ImapCard } from "@/features/connect-imap";
@@ -17,7 +18,7 @@ import { ErrorState } from "@/shared/ui/error-state";
 import { TAB_NAME } from "./tabs";
 
 /** A managing gmail's own window, shaped as a trade's: what it is connected to, and its browser. */
-export function AccountWindow({ gmail, tab, gbps }: { gmail: Gmail; tab: Tab; gbps: number }) {
+export function AccountWindow({ gmail, tab, connection, gbps }: { gmail: Gmail; tab: Tab; connection: Connection | null; gbps: number }) {
   const t = useT();
   if (!gmail.tabs.includes(tab)) throw new Error(`?tab=${tab}: not a tab of gmail ${gmail.id}'s window`);
 
@@ -47,26 +48,55 @@ export function AccountWindow({ gmail, tab, gbps }: { gmail: Gmail; tab: Tab; gb
         ))}
       </nav>
       <div role="tabpanel" className="p-6">
-        {tab === "connections" && <Connections gmail={gmail} />}
+        {tab === "connections" && <Connections gmail={gmail} picked={connection} />}
         {tab === "browser" && <BrowserSession gmail={gmail} gmb={null} />}
       </div>
     </section>
   );
 }
 
-function Connections({ gmail }: { gmail: Gmail }) {
+function Connections({ gmail, picked }: { gmail: Gmail; picked: Connection | null }) {
   const connections = useResource(api, "/gmails/{id}/connections", { params: { path: { id: gmail.id } }, keep: true });
   return (
     <Settled loading={connections.status === "loading"} skeleton={<Skeleton className="h-64 w-full" />}>
       {connections.status === "error" && <ErrorState failure={connections.failure} onRetry={connections.reload} />}
       {connections.status === "ok" && (
         <div className="grid gap-4 lg:grid-cols-2">
-          <ImapCard gmail={gmail} imap={connections.data.imap} onChanged={connections.reload} />
-          <MapsKeyCard gmail={gmail.id} mapsKey={connections.data.maps_key} prices={connections.data.prices} onChanged={connections.reload} />
-          <BusinessCard gmail={gmail} business={connections.data.business} redirectUri={connections.data.business_redirect_uri} onChanged={connections.reload} />
-          <BrowserCard gmail={gmail.id} browser={connections.data.browser} onChanged={connections.reload} />
+          <Pick gmail={gmail.id} me="imap" picked={picked}>
+            <ImapCard gmail={gmail} imap={connections.data.imap} onChanged={connections.reload} />
+          </Pick>
+          <Pick gmail={gmail.id} me="maps_key" picked={picked}>
+            <MapsKeyCard gmail={gmail.id} mapsKey={connections.data.maps_key} prices={connections.data.prices} onChanged={connections.reload} />
+          </Pick>
+          <Pick gmail={gmail.id} me="business" picked={picked}>
+            <BusinessCard gmail={gmail} business={connections.data.business} redirectUri={connections.data.business_redirect_uri} onChanged={connections.reload} />
+          </Pick>
+          <Pick gmail={gmail.id} me="browser" picked={picked}>
+            <BrowserCard gmail={gmail.id} browser={connections.data.browser} onChanged={connections.reload} />
+          </Pick>
         </div>
       )}
     </Settled>
+  );
+}
+
+/** A connection's card, picked by a click or by the window's link, which then lands on it. */
+function Pick({ gmail, me, picked, children }: { gmail: number; me: Connection; picked: Connection | null; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const on = picked === me;
+  useEffect(() => {
+    if (on) ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [on]);
+  return (
+    <div
+      ref={ref}
+      aria-current={on || undefined}
+      onClickCapture={() => {
+        if (!on) openWindow({ kind: "account", gmail, tab: "connections", connection: me });
+      }}
+      className={cn("rounded-xl", on && "ring-2 ring-ink")}
+    >
+      {children}
+    </div>
   );
 }

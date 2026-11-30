@@ -5322,6 +5322,21 @@
         ],
         "type": "string"
       },
+      "Left": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "why"
+        ],
+        "type": "object"
+      },
       "Library": {
         "properties": {
           "listings": {
@@ -9662,6 +9677,53 @@
         "required": [
           "definition",
           "again"
+        ],
+        "type": "object"
+      },
+      "Pulled": {
+        "description": "What a pull did.",
+        "properties": {
+          "added": {
+            "items": {
+              "$ref": "#/components/schemas/PulledGmb"
+            },
+            "type": "array"
+          },
+          "left": {
+            "description": "Listed by Google, not added.",
+            "items": {
+              "$ref": "#/components/schemas/Left"
+            },
+            "type": "array"
+          },
+          "present": {
+            "description": "Already GBPs of the gmail's, by name.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "added",
+          "present",
+          "left"
+        ],
+        "type": "object"
+      },
+      "PulledGmb": {
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ],
         "type": "object"
       },
@@ -27165,6 +27227,189 @@
           "unreleased_category": 422,
           "unstudied": 422
         }
+      }
+    },
+    "/gmails/{id}/browser/pull": {
+      "post": {
+        "description": "409 no browser, or its browser is not signed in to Google; 503 the page did not read.",
+        "operationId": "pull_gmbs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pulled"
+                }
+              }
+            },
+            "description": "What a pull did."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "Pulls the gmail's GBPs from Google Business Profile, as its own browser reads the list there (started for the gmail alone when it does not run, a cloud phone billing while it runs): those no GBP of the gmail's has by name are added, a verified one by its place.",
+        "tags": [
+          "browser"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        },
+        "x-spends": [
+          "phone.running",
+          "browser.gologin",
+          "browser.mimic",
+          "places.details",
+          "places.search",
+          "places.autocomplete",
+          "places.geocode",
+          "places.profile",
+          "places.photo"
+        ]
       }
     },
     "/gmails/{id}/browser/start": {
@@ -47988,6 +48233,20 @@
         "path": "/gmail/{account}",
         "query": {
           "properties": {
+            "connection": {
+              "description": "A gmail's connection, as its Connections tab lays them out.",
+              "enum": [
+                "imap",
+                "maps_key",
+                "business",
+                "browser",
+                null
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "tab": {
               "enum": [
                 "profile",
@@ -48149,6 +48408,20 @@
             "competitors": {
               "description": "The competitors drawn.",
               "type": "boolean"
+            },
+            "connection": {
+              "description": "The gmail window's connection picked.",
+              "enum": [
+                "imap",
+                "maps_key",
+                "business",
+                "browser",
+                null
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "country": {
               "description": "ISO 3166-1 alpha-2, of the countries GBPs are in.",

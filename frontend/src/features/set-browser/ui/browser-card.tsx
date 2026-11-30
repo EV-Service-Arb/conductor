@@ -34,6 +34,7 @@ import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize, useControlSize } from "@/shared/ui/touch";
 
 import { MultiloginAccount, OwnPhonePicker } from "./multilogin";
+import { PullGmbs } from "./pull-gmbs";
 
 /** A gmail's antidetect browser: one fingerprint and one session for every GBP it manages, out through its proxy. */
 export function BrowserCard({ gmail, browser, onChanged }: { gmail: number; browser: Browser | null; onChanged: () => void }) {
@@ -97,6 +98,7 @@ export function BrowserCard({ gmail, browser, onChanged }: { gmail: number; brow
               <Button variant="ghost" size={button("sm")} disabled={busy} onClick={() => setRemoving(true)}>
                 {t(account.remove, "Remove")}
               </Button>
+              <PullGmbs gmail={gmail} ready={!failing} labeled onPulled={onChanged} />
             </div>
             {browser.provider !== "multilogin_browser" && <Film gmail={gmail} browser={browser} onChanged={onChanged} />}
           </>

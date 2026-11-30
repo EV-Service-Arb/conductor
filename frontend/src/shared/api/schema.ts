@@ -1238,6 +1238,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/gmails/{id}/browser/pull": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pulls the gmail's GBPs from Google Business Profile, as its own browser reads the list there (started for the gmail alone when it does not run, a cloud phone billing while it runs): those no GBP of the gmail's has by name are added, a verified one by its place.
+         * @description 409 no browser, or its browser is not signed in to Google; 503 the page did not read.
+         */
+        post: operations["pull_gmbs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/gmails/{id}/browser/start": {
         parameters: {
             query?: never;
@@ -4730,6 +4750,10 @@ export interface components {
          * @enum {string}
          */
         LedgerKind: "add" | "set" | "charge" | "accrual" | "kickback";
+        Left: {
+            name: string;
+            why: string;
+        };
         Library: {
             listings: components["schemas"]["Listing"][];
         };
@@ -6165,6 +6189,19 @@ export interface components {
             again: components["schemas"]["Again"];
             definition: components["schemas"]["Definition"];
         };
+        /** @description What a pull did. */
+        Pulled: {
+            added: components["schemas"]["PulledGmb"][];
+            /** @description Listed by Google, not added. */
+            left: components["schemas"]["Left"][];
+            /** @description Already GBPs of the gmail's, by name. */
+            present: string[];
+        };
+        PulledGmb: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
         /** @description A city's circle is its people's, never sent: the grid frames it. */
         PutArea: {
             /** @description A locality's place id, from `/kit/cities`. */
@@ -7362,6 +7399,7 @@ export type Layer = components['schemas']['Layer'];
 export type Ledger = components['schemas']['Ledger'];
 export type LedgerEntry = components['schemas']['LedgerEntry'];
 export type LedgerKind = components['schemas']['LedgerKind'];
+export type Left = components['schemas']['Left'];
 export type Library = components['schemas']['Library'];
 export type Lineage = components['schemas']['Lineage'];
 export type Listing = components['schemas']['Listing'];
@@ -7469,6 +7507,8 @@ export type PublishStudy = components['schemas']['PublishStudy'];
 export type PublishedStudies = components['schemas']['PublishedStudies'];
 export type PublishedStudy = components['schemas']['PublishedStudy'];
 export type PullDefinition = components['schemas']['PullDefinition'];
+export type Pulled = components['schemas']['Pulled'];
+export type PulledGmb = components['schemas']['PulledGmb'];
 export type PutArea = components['schemas']['PutArea'];
 export type PutKit = components['schemas']['PutKit'];
 export type PutStep = components['schemas']['PutStep'];
@@ -18506,6 +18546,136 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    pull_gmbs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What a pull did. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pulled"];
+                };
             };
             /** @description `bad_request` */
             400: {

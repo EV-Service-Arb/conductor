@@ -8,6 +8,9 @@ import { type At, type Home, type Params, go, setHome, useAt, viewed } from "@/s
 /** Where in a review kit: `kit` its slug (`""`: the list); a GBP of it, or a pool (`<gcid>.<country>`). */
 export type KitAt = { kit: string; gmb?: number | undefined; pool?: string | undefined };
 
+/** A gmail's connection card, picked in its Connections tab. */
+export type Connection = NonNullable<Params<"gmail">["connection"]>;
+
 /** What the Add a GBP panel opens with: the outline's gmail and trade, when it is scoped to one. */
 export type Adding = NonNullable<Home["add"]>;
 
@@ -17,7 +20,7 @@ export type AlertsAt = { settings: true } | (Params<"alerts"> & { settings?: nev
 /** A window over the map, or as its own page: what it shows, its tab and where in it. */
 export type WinKey =
   | { kind: "gbp"; gmb: number; tab: Tab }
-  | { kind: "account"; gmail: number; tab: Tab }
+  | { kind: "account"; gmail: number; tab: Tab; connection?: Connection | undefined }
   | { kind: "trade"; trade: string; country: Country | null }
   | { kind: "brand"; brand: number }
   | { kind: "categories" }
@@ -30,7 +33,7 @@ export type Kind = WinKey["kind"];
 export type KeyOf<K extends Kind> = Extract<WinKey, { kind: K }>;
 
 /** Every Home key a window reads: one floats at a time, so opening one writes its own and clears the rest. */
-const NO_WINDOW = { gmb: undefined, trade: undefined, country: undefined, brand: undefined, account: undefined, tab: undefined, step: undefined, categories: undefined, library: undefined, trash: undefined, alerts: undefined, alert: undefined, alert_tier: undefined, alert_family: undefined, alert_unread: undefined, alert_settings: undefined, add: undefined, kit: undefined, kit_gmb: undefined, kit_pool: undefined, kit_edit: undefined } as const;
+const NO_WINDOW = { gmb: undefined, trade: undefined, country: undefined, brand: undefined, account: undefined, tab: undefined, connection: undefined, step: undefined, categories: undefined, library: undefined, trash: undefined, alerts: undefined, alert: undefined, alert_tier: undefined, alert_family: undefined, alert_unread: undefined, alert_settings: undefined, add: undefined, kit: undefined, kit_gmb: undefined, kit_pool: undefined, kit_edit: undefined } as const;
 
 interface Route<K extends Kind> {
   fromHome(h: Home): KeyOf<K> | null;
@@ -63,12 +66,12 @@ export const WINDOWS = {
     fromHome: (h) => {
       if (h.account === undefined) return null;
       if (h.tab === undefined) throw new Error(`?account=${h.account}: its window has no ?tab`);
-      return { kind: "account", gmail: h.account, tab: h.tab };
+      return { kind: "account", gmail: h.account, tab: h.tab, connection: h.connection };
     },
-    toHome: (k) => ({ account: k.gmail, tab: k.tab }),
-    page: (k) => ({ view: "gmail", params: { account: k.gmail, tab: k.tab } }),
+    toHome: (k) => ({ account: k.gmail, tab: k.tab, connection: k.connection }),
+    page: (k) => ({ view: "gmail", params: { account: k.gmail, tab: k.tab, ...(k.connection !== undefined && { connection: k.connection }) } }),
     // every gmail's first tab
-    fromPage: (at) => (at.view === "gmail" ? { kind: "account", gmail: at.params.account, tab: at.params.tab ?? "connections" } : null),
+    fromPage: (at) => (at.view === "gmail" ? { kind: "account", gmail: at.params.account, tab: at.params.tab ?? "connections", connection: at.params.connection } : null),
     subject: (k) => `account:${k.gmail}`,
   },
   trade: {

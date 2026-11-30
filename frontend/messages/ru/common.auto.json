@@ -2355,6 +2355,22 @@
     "en": "its own, as Multilogin has it",
     "t": "свой собственный, как задано в Multilogin"
   },
+  "browser.pull": {
+    "en": "Pull its GBPs from Google",
+    "t": "Загрузить его GBP из Google"
+  },
+  "browser.pull.short": {
+    "en": "Pull GBPs",
+    "t": "Загрузить GBP"
+  },
+  "browser.pull.unready": {
+    "en": "Pull its GBPs: set up its antidetect environment first",
+    "t": "Загрузить его GBP: сначала настройте его антидетект-среду"
+  },
+  "browser.pulled": {
+    "en": "{added} GBPs pulled, {present} here already",
+    "t": "{added} GBP загружено, {present} уже здесь"
+  },
   "browser.reconnect": {
     "en": "Reconnect",
     "t": "Переподключиться"

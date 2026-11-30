@@ -467,6 +467,20 @@ export const VIEWS = {
       "path": "/gmail/{account}",
       "query": {
         "properties": {
+          "connection": {
+            "description": "A gmail's connection, as its Connections tab lays them out.",
+            "enum": [
+              "imap",
+              "maps_key",
+              "business",
+              "browser",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "tab": {
             "enum": [
               "profile",
@@ -628,6 +642,20 @@ export const VIEWS = {
           "competitors": {
             "description": "The competitors drawn.",
             "type": "boolean"
+          },
+          "connection": {
+            "description": "The gmail window's connection picked.",
+            "enum": [
+              "imap",
+              "maps_key",
+              "business",
+              "browser",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "country": {
             "description": "ISO 3166-1 alpha-2, of the countries GBPs are in.",

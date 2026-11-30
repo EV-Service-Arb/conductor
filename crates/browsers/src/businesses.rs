@@ -179,7 +179,6 @@ fn business(r: &Row) -> Result<Business, Unread> {
 		address: some(&r.address),
 		store_code: some(&r.store_code),
 		state,
-		maps: None,
 	})
 }
 
