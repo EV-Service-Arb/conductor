@@ -196,7 +196,7 @@ impl Chain<'_> {
 			Err(why) => return Ok(Err(why)),
 		};
 		let (prices, _) = awake.panel.spending(awake.user).await?;
-		let read = prompt.iter().map(|p| p.chars().count()).sum::<usize>() / CHARS_PER_TOKEN;
+		let read = prompt.iter().map(|p| p.chars().count()).sum::<usize>().div_euclid(CHARS_PER_TOKEN);
 		let read = i64::try_from(read).expect("a prompt fits an address space");
 		let used = awake.asked[0].provider.used([read, 0, 0, ANSWER_TOKENS]);
 		let owed: i64 = used.iter().map(|(item, units)| prices[item] * units).sum();

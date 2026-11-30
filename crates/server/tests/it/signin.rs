@@ -1032,6 +1032,8 @@ async fn no_permission_opens_no_section() {
 			"/gmbs/brand",
 			"/gmbs/{id}/sync",
 			"/gmbs/{id}/photos/{photo}",
+			"/gmbs/{id}/review_replies",
+			"/gmbs/{id}/review_replies/{review}",
 			"/gmbs/{id}/log",
 			"/gmbs/{id}/mail",
 			"/mail/cases",
