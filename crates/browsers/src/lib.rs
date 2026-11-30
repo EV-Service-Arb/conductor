@@ -9,6 +9,8 @@
 //! GET    /profiles                 Profiles: what runs
 //! GET    /profiles/{gmail}/cdp     WebSocket: a browser's own devtools socket, passed through
 //! GET    /profiles/{gmail}/view    WebSocket: a cloud phone's viewer ([`view`])
+//! POST   /profiles/{gmail}/businesses → Vec<Business>, read in its running browser ([`businesses`]);
+//!                                  409 not running, or signed out of Google; 502 the list unread
 //! PUT    /profiles/{gmail}/film    an mp4 → 204: the camera of its next launch; 400 ffmpeg refused it,
 //!                                  409 while it runs
 //! DELETE /profiles/{gmail}/film    → 204
@@ -16,6 +18,7 @@
 //! ```
 //! Every request carries the conductor's assertion (`sa_auth`, audience `browsers`).
 
+pub mod businesses;
 pub mod view;
 
 use serde::{Deserialize, Serialize};
@@ -156,6 +159,30 @@ pub enum Browser {
 		/// What the person's balance affords: the run stops there, if not before.
 		minutes: u64,
 	},
+}
+
+/// A business Business Profile lists under a gmail.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Business {
+	/// Business Profile's own id for its listing, as its row's link `/n/<id>/` names it (Google
+	/// Search's `data-lid`); not the `/verify/l/<id>` one, which only an unverified row shows.
+	pub location: String,
+	pub name: String,
+	pub address: Option<String>,
+	pub store_code: Option<String>,
+	pub state: BusinessState,
+	/// A Maps URL or place id naming its place. The list shows none.
+	pub maps: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BusinessState {
+	Verified,
+	/// "Verification required", "Processing" (verified, its listing under review: Google counts it
+	/// unverified), or any pending.
+	Verifying,
+	Suspended,
 }
 
 /// `GET /profiles`.

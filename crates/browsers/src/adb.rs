@@ -15,7 +15,10 @@ use std::{
 use axum::extract::ws::{self, WebSocket};
 use base64::Engine;
 use eyre::WrapErr;
-use sa_browsers::view::{In, Out, TouchPhase, web_url};
+use sa_browsers::{
+	businesses::Unread,
+	view::{In, Out, TouchPhase, web_url},
+};
 use tokio::process::Command;
 
 /// It held 75 s on one connection, once (M1).
@@ -27,6 +30,10 @@ const FRAME_EVERY: Duration = Duration::from_millis(300);
 /// A finger that moved less is a tap.
 const TAP_SLOP: f64 = 10.0;
 pub(crate) const ADB_KEYBOARD: &str = "com.android.adbkeyboard/.AdbIME";
+/// Where Chrome on Android serves devtools, adb debugging on.
+const CHROME_DEVTOOLS: &str = "localabstract:chrome_devtools_remote";
+const CHROME: &str = "com.android.chrome/com.google.android.apps.chrome.Main";
+const CHROME_WITHIN: Duration = Duration::from_secs(20);
 
 /// Where a finger went down, where it is, and since when.
 type Finger = ((f64, f64), (f64, f64), Instant);
@@ -145,6 +152,61 @@ impl Phone {
 		fed.wrap_err("feeding ffmpeg a frame")?;
 		eyre::ensure!(jpeg.status.success(), "ffmpeg refused a frame: {}", String::from_utf8_lossy(&jpeg.stderr).trim());
 		Ok(base64::engine::general_purpose::STANDARD.encode(jpeg.stdout))
+	}
+
+	/// The list of businesses, read by Chrome's devtools on the phone (its abstract socket forwarded
+	/// to a local port for the read): the same reader as a browser's, Chrome started if it is not.
+	pub(crate) async fn businesses(&self, http: &reqwest::Client) -> Result<Vec<sa_browsers::Business>, Unread> {
+		let failed = |e: eyre::Report| Unread::Failed(format!("{e:#}"));
+		self.login().await.map_err(failed)?;
+		let out = self.adb(&["-s", &self.serial, "forward", "tcp:0", CHROME_DEVTOOLS]).await.map_err(failed)?;
+		let port = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+		if !out.status.success() || port.parse::<u16>().is_err() {
+			return Err(Unread::Failed(format!(
+				"adb forward of Chrome's devtools: {port} {}",
+				String::from_utf8_lossy(&out.stderr).trim()
+			)));
+		}
+		let read = async {
+			let devtools = self.chrome(http, &port).await.map_err(failed)?;
+			sa_browsers::businesses::read(&devtools, None).await
+		}
+		.await;
+		let removed = self.adb(&["-s", &self.serial, "forward", "--remove", &format!("tcp:{port}")]).await.map_err(failed);
+		let read = read?;
+		removed?;
+		Ok(read)
+	}
+
+	/// Chrome's browser-wide devtools socket, through the forward at `port`; Chrome started when
+	/// nothing answers there.
+	async fn chrome(&self, http: &reqwest::Client, port: &str) -> eyre::Result<String> {
+		let deadline = Instant::now() + CHROME_WITHIN;
+		let mut started = false;
+		//LOOP: until Chrome's devtools answer; CHROME_WITHIN bounds it
+		loop {
+			match http
+				.get(format!("http://127.0.0.1:{port}/json/version"))
+				.send()
+				.await
+				.and_then(reqwest::Response::error_for_status)
+			{
+				Ok(r) => {
+					let v: serde_json::Value = r.json().await.wrap_err("Chrome's /json/version")?;
+					return v["webSocketDebuggerUrl"]
+						.as_str()
+						.map(str::to_owned)
+						.ok_or_else(|| eyre::eyre!("Chrome's /json/version names no socket: {v}"));
+				}
+				Err(e) if Instant::now() >= deadline => return Err(eyre::Report::new(e).wrap_err(format!("Chrome's devtools on the phone, {}s on", CHROME_WITHIN.as_secs()))),
+				Err(_) if !started => {
+					self.sh(&["am", "start", "-n", CHROME]).await?;
+					started = true;
+				}
+				Err(_) => {}
+			}
+			tokio::time::sleep(Duration::from_millis(500)).await;
+		}
 	}
 
 	/// Into the focused field, past ASCII too.

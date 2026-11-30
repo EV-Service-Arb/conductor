@@ -33,7 +33,7 @@ use clap::{Parser, Subcommand};
 use eyre::WrapErr;
 use futures::{SinkExt, StreamExt, stream::FuturesUnordered};
 use sa_auth::{Keys, Service, Verifier};
-use sa_browsers::{Launch, Profiles, Running};
+use sa_browsers::{Launch, Profiles, Running, businesses::Unread};
 use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::tungstenite;
 
@@ -213,6 +213,7 @@ fn routes(runner: Runner) -> Router {
 		.route("/profiles/{gmail}", delete(remove))
 		.route("/profiles/{gmail}/cdp", get(cdp))
 		.route("/profiles/{gmail}/view", get(view))
+		.route("/profiles/{gmail}/businesses", post(businesses))
 		.route("/usage", get(used))
 		.route("/profiles/{gmail}/film", put(set_film).delete(remove_film).layer(DefaultBodyLimit::max(FILM_MAX)))
 		.layer(middleware::from_fn_with_state(runner.0.verifier.clone(), sa_auth::conductor_only))
@@ -370,6 +371,24 @@ async fn view(State(runner): State<Runner>, Path(gmail): Path<i64>, upgrade: Res
 		let _client = client;
 		adb::view(socket, &phone).await;
 	})
+}
+
+/// The gmail's businesses as Business Profile lists them, read in its running browser; held as a
+/// client meanwhile, so the idle stop waits for it.
+async fn businesses(State(runner): State<Runner>, Path(gmail): Path<i64>) -> Response {
+	let found = runner.0.profiles.lock().expect("never held across a panic").get(&gmail).and_then(profile::Slot::client);
+	let Some((up, _client)) = found else {
+		return (StatusCode::CONFLICT, "its browser is not running").into_response();
+	};
+	let read = match up {
+		profile::Up::Devtools(d) => sa_browsers::businesses::read(&d, None).await,
+		profile::Up::Phone { adb, .. } => adb.businesses(&runner.0.http).await,
+	};
+	match read {
+		Ok(b) => Json(b).into_response(),
+		Err(e @ Unread::SignedOut) => (StatusCode::CONFLICT, e.to_string()).into_response(),
+		Err(Unread::Failed(why)) => (StatusCode::BAD_GATEWAY, why).into_response(),
+	}
 }
 
 /// Text both ways until either side closes.
