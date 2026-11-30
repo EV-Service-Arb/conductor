@@ -59,7 +59,11 @@ export function PushHere({ label, variant = "outline", onDone }: { label?: strin
   const allow = async () => {
     setBusy(true);
     try {
-      if ((await subscribePush(me.user_id, key)) === null) return void toast.warn(t(keys.push.refused, "This browser blocks notifications here: allow them in its site settings, then try again."));
+      if ((await subscribePush(me.user_id, key)) === null) {
+        // a dismissed prompt asks again on the next press; a denied one never does, and no page can reopen it
+        if (Notification.permission === "denied") toast.warn(t(keys.push.refused, "This browser has notifications blocked for this site, and no page can ask again: click the icon left of the address, switch Notifications to Allow, then press again."));
+        return;
+      }
       onDone?.();
     } catch (e) {
       notifyFailure(e, t);
