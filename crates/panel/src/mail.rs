@@ -469,7 +469,7 @@ impl Panel {
 		let cases = self.gathered(&mut conn, owner, now).await?;
 		let moves = db::moves(&mut conn, owner).await?;
 		// a case of no known GBP is its own
-		let of = |c: &Case| c.gmb.map_or(Err(c.id), Ok);
+		let of = |c: &Case| c.gmb.ok_or(c.id);
 		let mut asked = Vec::new();
 		for &goal in Goal::VARIANTS {
 			let mut spoken: BTreeMap<(i64, Result<i64, i64>), Vec<Spoken>> = BTreeMap::new();

@@ -136,6 +136,8 @@ export interface MapView {
   /** The tiers of competitors shown; `null`: every one. */
   tiers: readonly string[] | null;
   opacity: number;
+  /** Each heat cell as transparent as it is low on the ramp. */
+  fade: boolean;
   hideImputed: boolean;
 }
 
@@ -154,6 +156,7 @@ export function useMapView(): MapView {
     competitors: home.competitors === true,
     tiers: home.tiers_shown ?? null,
     opacity: home.opacity ?? 0.5,
+    fade: home.fade === true,
     hideImputed: home.hide_imputed === true,
   };
 }
@@ -187,6 +190,7 @@ export function setMapView(change: Partial<MapView>): void {
     ...(change.competitors !== undefined && { competitors: change.competitors }),
     ...(change.tiers !== undefined && { tiers_shown: change.tiers === null ? undefined : [...change.tiers] }),
     ...(change.opacity !== undefined && { opacity: change.opacity }),
+    ...(change.fade !== undefined && { fade: change.fade }),
     ...(change.hideImputed !== undefined && { hide_imputed: change.hideImputed }),
   });
 }

@@ -500,6 +500,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "bufrw"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "394c22b416e3981206df472c3bcbbf9ae130883619aefc2199e6087517af1bba"
+
+[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1260,6 +1266,17 @@ name = "data-encoding"
 version = "2.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
+
+[[package]]
+name = "dbase"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "abde818b4b82df61e01348c2b4610c221bcecb97cb7f567da086edf295d8d126"
+dependencies = [
+ "bufrw",
+ "byteorder",
+ "time",
+]
 
 [[package]]
 name = "debugid"
@@ -2657,7 +2674,7 @@ dependencies = [
 [[package]]
 name = "gmaps_optimal_placement"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_optimal_placement?branch=main#62cfa65e8421438cd91d08b6749ee43f7fa0fce1"
+source = "git+https://github.com/EV-Service-Arb/gmaps_optimal_placement?branch=main#a2713111960caa9864eb5140283e7758fa15f5af"
 dependencies = [
  "eyre",
  "gmaps_optimal_placement_core",
@@ -2672,7 +2689,7 @@ dependencies = [
 [[package]]
 name = "gmaps_optimal_placement_core"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_optimal_placement?branch=main#62cfa65e8421438cd91d08b6749ee43f7fa0fce1"
+source = "git+https://github.com/EV-Service-Arb/gmaps_optimal_placement?branch=main#a2713111960caa9864eb5140283e7758fa15f5af"
 dependencies = [
  "evalexpr",
  "eyre",
@@ -2690,7 +2707,7 @@ dependencies = [
 [[package]]
 name = "gmaps_optimal_placement_overlay"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_optimal_placement?branch=main#62cfa65e8421438cd91d08b6749ee43f7fa0fce1"
+source = "git+https://github.com/EV-Service-Arb/gmaps_optimal_placement?branch=main#a2713111960caa9864eb5140283e7758fa15f5af"
 dependencies = [
  "gmaps_optimal_placement_core",
  "js-sys",
@@ -2703,7 +2720,7 @@ dependencies = [
 [[package]]
 name = "gmaps_optimal_placement_sources"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_optimal_placement?branch=main#62cfa65e8421438cd91d08b6749ee43f7fa0fce1"
+source = "git+https://github.com/EV-Service-Arb/gmaps_optimal_placement?branch=main#a2713111960caa9864eb5140283e7758fa15f5af"
 dependencies = [
  "csv",
  "eyre",
@@ -2713,6 +2730,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.1",
+ "shapefile",
  "ureq",
  "zip",
 ]
@@ -6270,6 +6288,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "shapefile"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "92fedc0c44dc53a02655cd8dccd2fdf3159c372c0f6eb59115e889f11325e4f0"
+dependencies = [
+ "byteorder",
+ "dbase",
+]
+
+[[package]]
 name = "sharded-slab"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6987,7 +7015,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",

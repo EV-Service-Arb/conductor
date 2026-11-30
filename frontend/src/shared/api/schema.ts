@@ -640,6 +640,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/areas/{slug}/step": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * The area `slug`'s lattice at a step of its own, or back on the one read off its people. A study of one at a step of its own shares no search with another, and each is sold at the unshared premium.
+         * @description 400 a step that is no multiple of 100 m up to 10 km; 404 no such area; 409 someone else's area.
+         */
+        put: operations["put_step"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assistant/archived": {
         parameters: {
             query?: never;
@@ -3215,6 +3235,12 @@ export interface components {
             /** Format: int64 */
             radius_m: number;
             slug: string;
+            /**
+             * Format: uint32
+             * @description Metres between its lattice's nodes; null: read off the people under it, a city's shared by
+             *     every study of it.
+             */
+            step_m: number | null;
         };
         /** @description A city's circle as the grid frames it, before it is saved. */
         AreaFrame: {
@@ -3235,6 +3261,11 @@ export interface components {
             kind: "city";
             place: string;
             slug: string;
+            /**
+             * Format: uint32
+             * @description None: read off the people under it.
+             */
+            step_m?: number | null;
         } | {
             center: components["schemas"]["LatLng2"];
             country: components["schemas"]["BaseCountry"];
@@ -3244,6 +3275,11 @@ export interface components {
             radius_m: number;
             sampling: components["schemas"]["Sampling"];
             slug: string;
+            /**
+             * Format: uint32
+             * @description None: read off the people under it.
+             */
+            step_m?: number | null;
         };
         /**
          * @description What a study of an area stands on: a city's lattice, shared by every study of the city and framed
@@ -3297,7 +3333,7 @@ export interface components {
          * @description ISO 3166-1 alpha-2, of the countries a base is compiled in for.
          * @enum {string}
          */
-        BaseCountry: "FR";
+        BaseCountry: "FR" | "US";
         /**
          * @description Whose bill it lands on.
          *
@@ -6054,6 +6090,11 @@ export interface components {
             release: components["schemas"]["Release"];
             /** @description Its definition's id: `GET /placement/studies/{sha}`. */
             sha: string;
+            /**
+             * Format: uint32
+             * @description Its lattice's own step, as it was frozen; null: read off the people under its area.
+             */
+            step_m: number | null;
             title: string;
             trade: components["schemas"]["GoogleCategory"];
             /** @description RFC 3339. */
@@ -6090,6 +6131,13 @@ export interface components {
             area?: string | null;
             gmbs: number[];
             name: string;
+        };
+        PutStep: {
+            /**
+             * Format: uint32
+             * @description Metres, a multiple of 100 up to 10 km; null: read off the people under the area.
+             */
+            step_m?: number | null;
         };
         Question: {
             /** @description What the assistant does without asking first. */
@@ -7357,6 +7405,7 @@ export type PublishedStudy = components['schemas']['PublishedStudy'];
 export type PullDefinition = components['schemas']['PullDefinition'];
 export type PutArea = components['schemas']['PutArea'];
 export type PutKit = components['schemas']['PutKit'];
+export type PutStep = components['schemas']['PutStep'];
 export type Question = components['schemas']['Question'];
 export type RankIn = components['schemas']['RankIn'];
 export type ReadInternalReads = components['schemas']['ReadInternalReads'];
@@ -12334,6 +12383,139 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AreaFrame"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_step: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutStep"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Area"];
                 };
             };
             /** @description `bad_request` */
@@ -33285,7 +33467,7 @@ export const againOneOf0Values: ReadonlyArray<FlattenedDeepRequired<components>[
 export const answerStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AnswerState"]> = ["working", "writing", "done", "stopped"];
 export const approvalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Approval"]> = ["ask", "spend", "act"];
 export const areaModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AreaMode"]> = ["core", "hull", "point"];
-export const baseCountryValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BaseCountry"]> = ["FR"];
+export const baseCountryValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BaseCountry"]> = ["FR", "US"];
 export const billValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Bill"]> = ["ours", "theirs"];
 export const browserCloseValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["BrowserClose"]> = [4401, 4404, 4409, 4410, 1000, 1001, 1003, 1007];
 export const cadenceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Cadence"]> = ["now", "off", "unread", "hourly", "daily"];

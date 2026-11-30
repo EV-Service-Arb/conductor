@@ -478,6 +478,7 @@ pub(crate) async fn city_frame(s: &ApiState, by: Spender<PlacesRequest>, slug: &
 		country,
 		place: place.clone(),
 		cover,
+		step_m: None, // the frame is the people's, whatever the step
 	};
 	let (center, radius_m) = frame(s, &p, area).await?;
 	Ok((place, sa_places::LatLng { lat: center.lat, lng: center.lng }, radius_m.ceil() as i64))
@@ -546,6 +547,7 @@ async fn define(s: &ApiState, caller: &Caller, area: &str, version: Option<i64>)
 				country,
 				place,
 				cover,
+				step_m: area.step_m,
 			},
 			Mode::Point => Area::Point {
 				slug: area.slug,
@@ -556,6 +558,7 @@ async fn define(s: &ApiState, caller: &Caller, area: &str, version: Option<i64>)
 				},
 				radius_m: area.radius_m as f64,
 				sampling: Sampling::Lattice,
+				step_m: area.step_m,
 			},
 		},
 		category,

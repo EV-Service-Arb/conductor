@@ -118,7 +118,7 @@ export function MapPanel() {
           )}
           {ok && data !== null && studied.status === "ok" && (
             <Resolve view={view} studied={studied}>
-              {(picked) => <DataSection view={view} data={data} ages={legend?.ages ?? null} notice={ok.notice} pulling={ok.pulling} pullFailed={ok.pullFailed} drawn={studied.drawn} mode={picked?.published?.mode ?? studied.area?.mode ?? null} picked={picked?.version ?? null} />}
+              {(picked) => <DataSection view={view} data={data} ages={legend?.ages ?? null} notice={ok.notice} pulling={ok.pulling} pullFailed={ok.pullFailed} drawn={studied.drawn} area={studied.area} published={picked?.published ?? null} picked={picked?.version ?? null} />}
             </Resolve>
           )}
           {ok && data === null && ok.notice !== null && <Note tone="warn">{ok.notice.text}</Note>}
@@ -437,13 +437,19 @@ function Tiers({ shown, trade }: { shown: readonly string[] | null; trade: Trade
   );
 }
 
-function PullButton({ searches, pulling, drawn, mode }: { searches: number; pulling: boolean; drawn: Query; mode: AreaMode }) {
+/** What a study of an area at a step stands on: a city's lattice, which every study of it shares, unless it names its own step. */
+const shared = (mode: AreaMode, step_m: number | null) => mode !== "point" && step_m === null;
+
+/** Each a lattice step the area may name, in metres; none is the one read off its people. */
+const STEPS = [200, 300, 400, 500, 600, 800, 1000, 1200, 1500, 2000, 2500, 3000, 4000, 5000];
+
+function PullButton({ searches, pulling, drawn, shares }: { searches: number; pulling: boolean; drawn: Query; shares: boolean }) {
   const t = useT();
   const held = useTokens();
   const spend = useSpendConfirm();
   const listed = held.status === "ok" ? held.data.prices["placement.search"] : undefined;
-  // a point's lattice is its own: nothing it buys is another study's
-  const price = listed === undefined || held.status !== "ok" ? undefined : mode === "point" ? Math.ceil((listed * held.data.unshared_premium) / 1000) : listed;
+  // a lattice no other study stands on: nothing it buys is another study's
+  const price = listed === undefined || held.status !== "ok" ? undefined : shares ? listed : Math.ceil((listed * held.data.unshared_premium) / 1000);
   return (
     <div className="px-2 py-1">
       <Button size="sm" variant="secondary" className="w-full" disabled={pulling || held.status !== "ok"} onClick={() => void spend.ask(price === undefined ? undefined : searches * price, () => pull(drawn))} title={t(placementKeys.pull.what, "re-asks Google the Places searches this map was built from")}>
@@ -454,11 +460,39 @@ function PullButton({ searches, pulling, drawn, mode }: { searches: number; pull
   );
 }
 
-function DataSection({ view, data, ages, notice, pulling, pullFailed, drawn, mode, picked }: { view: MapView; data: Data; ages: Ages | null; notice: { text: string; missing: number | null } | null; pulling: boolean; pullFailed: string | null; drawn: Query | null; mode: AreaMode | null; picked: CategoryVersion | null }) {
+/** The area's lattice step: the one read off its people, or one of its own, whose searches no other study shares. */
+function StepSelect({ area }: { area: Area }) {
+  const t = useT();
+  const id = useId();
+  const steps = area.step_m === null || STEPS.includes(area.step_m) ? STEPS : [...STEPS, area.step_m].toSorted((a, b) => a - b);
+  const put = (raw: string) =>
+    void ok(api.PUT("/areas/{slug}/step", { params: { path: { slug: area.slug } }, body: { step_m: raw === "" ? null : Number(raw) } })).catch((e: unknown) => notifyFailure(e, t));
+  return (
+    <div className="flex flex-col gap-1 px-2 py-1">
+      <div className="flex items-center gap-2">
+        <label htmlFor={id} className="w-24 shrink-0 text-ink-mid">
+          {t(placementKeys.step, "Grid step")}
+        </label>
+        <NativeSelect id={id} size="sm" value={area.step_m === null ? "" : String(area.step_m)} onChange={(e) => put(e.target.value)}>
+          <NativeSelectOption value="">{t(placementKeys.step.auto, "auto · off its people")}</NativeSelectOption>
+          {steps.map((m) => (
+            <NativeSelectOption key={m} value={String(m)}>
+              {t(placementKeys.step.metres, "{m} m", { m })}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </div>
+      {area.step_m !== null && area.mode !== "point" && <p className="text-caption text-ink-soft">{t(placementKeys.step.premium, "A step of its own shares no search with the city's other studies: each is sold at a point's premium.")}</p>}
+    </div>
+  );
+}
+
+function DataSection({ view, data, ages, notice, pulling, pullFailed, drawn, area, published, picked }: { view: MapView; data: Data; ages: Ages | null; notice: { text: string; missing: number | null } | null; pulling: boolean; pullFailed: string | null; drawn: Query | null; area: Area | null; published: PublishedStudy | null; picked: CategoryVersion | null }) {
   const t = useT();
   const me = useMe();
   const trade = data.trade;
   const shown = tiersShown(view, data);
+  const shares = published !== null ? shared(published.mode, published.step_m) : area !== null ? shared(area.mode, area.step_m) : null;
   return (
     <Section title={t(placementKeys.data, "Data")}>
       {notice !== null && <Note tone="warn">{notice.text}</Note>}
@@ -468,8 +502,9 @@ function DataSection({ view, data, ages, notice, pulling, pullFailed, drawn, mod
         </Fold>
       )}
       {/* a sweep never bought has no trade yet: what it lacks is the notice's */}
-      {drawn !== null && mode !== null && (trade !== null || notice?.missing != null) && api.mayCall("post", "sha" in drawn ? "/placement/studies/{sha}/pull" : "/placement/study/pull", me.permissions) && (
-        <PullButton searches={trade?.searches ?? notice!.missing!} pulling={pulling} drawn={drawn} mode={mode} />
+      {published === null && area !== null && api.mayCall("put", "/areas/{slug}/step", me.permissions) && <StepSelect area={area} />}
+      {drawn !== null && shares !== null && (trade !== null || notice?.missing != null) && api.mayCall("post", "sha" in drawn ? "/placement/studies/{sha}/pull" : "/placement/study/pull", me.permissions) && (
+        <PullButton searches={trade?.searches ?? notice!.missing!} pulling={pulling} drawn={drawn} shares={shares} />
       )}
       {pullFailed !== null && <Note tone="error">{pullFailed}</Note>}
       {trade !== null && trade.categories.length > 0 && (
@@ -529,6 +564,15 @@ function DataSection({ view, data, ages, notice, pulling, pullFailed, drawn, mod
         <span className="w-24 shrink-0 text-ink-mid">{t(placementKeys.opacity, "Opacity {pct}%", { pct: Math.round(view.opacity * 100) })}</span>
         <Slider min={0} max={1} step={0.05} value={view.opacity} onValueChange={(v) => setMapView({ opacity: v })} />
       </div>
+      <button
+        type="button"
+        aria-pressed={view.fade}
+        onClick={() => setMapView({ fade: !view.fade })}
+        className="flex h-(--control-h-sm) items-center gap-2 rounded-control px-2 text-left text-ink-mid hover:bg-hover hover:text-ink"
+      >
+        {view.fade ? <Eye className="size-4 shrink-0" /> : <EyeOff className="size-4 shrink-0" />}
+        <span className="flex-1">{t(placementKeys.fade, "Fade low cells")}</span>
+      </button>
     </Section>
   );
 }

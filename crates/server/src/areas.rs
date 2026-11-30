@@ -1,7 +1,7 @@
 //! Areas (`sa_panel::areas`): geography, everyone's, under `/api/v1`. The kit's list of the
 //! caller's GBPs by one stays `kit`'s.
 
-use axum::{Json, extract::State, http::Method};
+use axum::{Extension, Json, extract::State, http::Method};
 use ev_lib::api::{Body, Ids, JsonSchema, Params, Refusal};
 use gmaps_optimal_placement_core::Cover;
 use jiff::Timestamp;
@@ -44,6 +44,9 @@ pub(crate) struct AreaDto {
 	pub mode: ModeDto,
 	/// A city's: the grid's code for its commune.
 	pub place: Option<String>,
+	/// Metres between its lattice's nodes; null: read off the people under it, a city's shared by
+	/// every study of it.
+	pub step_m: Option<u32>,
 }
 
 /// What a study of an area stands on: a city's lattice, shared by every study of the city and framed
@@ -160,6 +163,7 @@ impl From<Area> for AreaDto {
 				Mode::City { place, .. } => Some(place),
 				Mode::Point => None,
 			},
+			step_m: a.step_m,
 		}
 	}
 }
@@ -182,6 +186,7 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 		ApiRoute::new(M::GET, "/areas", USER, areas),
 		ApiRoute::new(M::GET, "/areas/{slug}", USER, area),
 		ApiRoute::new(M::PUT, "/areas/{slug}", USER, put_area),
+		ApiRoute::new(M::PUT, "/areas/{slug}/step", USER, put_step),
 		ApiRoute::new(M::GET, "/areas/{slug}/frame", USER, frame),
 		ApiRoute::new(M::GET, "/kit/cities", USER, cities),
 		ApiRoute::new(M::GET, "/kit/cities/{place_id}", USER, city),
@@ -233,6 +238,24 @@ async fn put_area(State(s): State<ApiState>, Spends(caller, by): Spends<PlacesRe
 	};
 	let area = s.sign_in.panel.put_area(by, &slug, new, Timestamp::now()).await??;
 	tracing::info!(user_id = %caller.user_id, slug, "area drawn");
+	Ok(Json(area.into()))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "PutStep")]
+pub(crate) struct StepIn {
+	/// Metres, a multiple of 100 up to 10 km; null: read off the people under the area.
+	step_m: Option<u32>,
+}
+
+/// The area `slug`'s lattice at a step of its own, or back on the one read off its people. A study of
+/// one at a step of its own shares no search with another, and each is sold at the unshared premium.
+///
+/// 400 a step that is no multiple of 100 m up to 10 km; 404 no such area; 409 someone else's area.
+async fn put_step(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(SlugIn { slug }): Ids<SlugIn>, Body(StepIn { step_m }): Body<StepIn>) -> ApiResult<Json<AreaDto>> {
+	let area = panel.put_step(caller.user_id, &slug, step_m).await??;
+	tracing::info!(user_id = %caller.user_id, slug, ?step_m, "area stepped");
 	Ok(Json(area.into()))
 }
 

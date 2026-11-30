@@ -77,6 +77,8 @@ pub enum View {
 		tiers_shown: Option<Vec<String>>,
 		/// The heat's opacity, 0 to 1.
 		opacity: Option<f64>,
+		/// Each heat cell as transparent as it is low on the ramp.
+		fade: bool,
 	},
 	/// The assistant, full screen.
 	#[view("/assistant")]

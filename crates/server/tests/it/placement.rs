@@ -150,6 +150,7 @@ impl Conductor {
 				radius_m,
 				city: matches!(mode, Mode::City { .. }).then(|| "ChIJchamalieres".to_owned()),
 				mode,
+				step_m: None,
 				created_by: DevIdentity::named(EMAIL),
 				created_at: now,
 			};
@@ -228,7 +229,7 @@ async fn a_study_is_built_from_the_conductors_rows() {
 	assert_eq!(c.studied().len(), 2, "both kept where `fit` harvests them");
 
 	let (status, catalog) = c.call(Method::GET, "/api/v1/placement/catalog", Value::Null).await;
-	assert_eq!((status, catalog), (StatusCode::OK, json!({ "countries": ["FR"] })));
+	assert_eq!((status, catalog), (StatusCode::OK, json!({ "countries": ["FR", "US"] })));
 }
 
 #[tokio::test]
@@ -293,9 +294,33 @@ async fn a_point_pull_pays_the_unshared_premium_over_a_city_pull() {
 		assert_eq!(status, StatusCode::OK, "{payload}");
 		let bought = i64::try_from(c.searched() - searched).unwrap();
 		assert!(bought > 0, "{area} bought nothing");
-		per_search.push((balance - c.balance().await.as_i64().unwrap()) / bought);
+		per_search.push((balance - c.balance().await.as_i64().unwrap()).div_euclid(bought));
 	}
 	assert_eq!(per_search, [12, 10], "the point at 1.2 times the city");
+}
+
+/// A city at a step of its own stands on a lattice no other study of it shares, and each of its
+/// searches is sold at the unshared premium; back on the step read off its people, it shares again.
+#[tokio::test]
+async fn a_city_at_a_step_of_its_own_pays_the_unshared_premium() {
+	let mut c = Conductor::new(admin(), 10, 10_000).await;
+	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
+	let pull = format!("/api/v1/placement/study/pull?area=chamalieres&version={plumbing}");
+	let mut per_search = Vec::new();
+	for step in [json!(600), Value::Null] {
+		let (status, area) = c.call(Method::PUT, "/api/v1/areas/chamalieres/step", json!({ "step_m": step })).await;
+		assert_eq!((status, &area["step_m"]), (StatusCode::OK, &step), "{area}");
+		let (searched, balance) = (c.searched(), c.balance().await.as_i64().unwrap());
+		let (status, payload) = c.call(Method::POST, &pull, Value::Null).await;
+		assert_eq!(status, StatusCode::OK, "{payload}");
+		assert_eq!(payload["sampling"]["own"], json!(!step.is_null()), "{}", payload["sampling"]);
+		let bought = i64::try_from(c.searched() - searched).unwrap();
+		assert!(bought > 0, "at {step} bought nothing");
+		per_search.push((balance - c.balance().await.as_i64().unwrap()).div_euclid(bought));
+	}
+	assert_eq!(per_search, [12, 10], "its own step at 1.2 times the one read off its people");
+	let (status, _) = c.call(Method::PUT, "/api/v1/areas/chamalieres/step", json!({ "step_m": 650 })).await;
+	assert_eq!(status, StatusCode::BAD_REQUEST, "a step is whole hundreds of metres");
 }
 
 #[tokio::test]
@@ -378,7 +403,7 @@ async fn a_failed_pull_is_charged_what_it_bought_and_owes_it_all_back() {
 	let (status, _) = c.send(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={fails}"), Value::Null).await;
 	assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "a demand over a column the grid lacks builds nothing");
 	let (_, tokens) = c.call(Method::GET, "/api/v1/tokens", Value::Null).await;
-	let bought = NEED / 2 + 1; // one term from every node, and the page behind the first
+	let bought = NEED.div_euclid(2) + 1; // one term from every node, and the page behind the first
 	assert_eq!(c.searched(), bought);
 	assert_eq!(tokens["balance"], 1000 - bought as i64 * SEARCH);
 	let owed = &tokens["kickbacks"][0];

@@ -899,6 +899,15 @@
           },
           "slug": {
             "type": "string"
+          },
+          "step_m": {
+            "description": "Metres between its lattice's nodes; null: read off the people under it, a city's shared by\nevery study of it.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -909,7 +918,8 @@
           "radius_m",
           "city",
           "mode",
-          "place"
+          "place",
+          "step_m"
         ],
         "type": "object"
       },
@@ -940,7 +950,7 @@
         "oneOf": [
           {
             "additionalProperties": false,
-            "description": "A commune, by the code the grid's place column names it with. Its lattice is the city's alone,\nso every study of it shares what any of them bought.",
+            "description": "A commune, by the code the grid's place column names it with. Its lattice is the city's alone,\nso every study of it shares what any of them bought, unless it is at a step of its own.",
             "properties": {
               "country": {
                 "$ref": "#/components/schemas/BaseCountry"
@@ -957,6 +967,15 @@
               },
               "slug": {
                 "type": "string"
+              },
+              "step_m": {
+                "description": "None: read off the people under it.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -991,6 +1010,15 @@
               },
               "slug": {
                 "type": "string"
+              },
+              "step_m": {
+                "description": "None: read off the people under it.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -1174,7 +1202,8 @@
       "BaseCountry": {
         "description": "ISO 3166-1 alpha-2, of the countries a base is compiled in for.",
         "enum": [
-          "FR"
+          "FR",
+          "US"
         ],
         "type": "string"
       },
@@ -9515,6 +9544,15 @@
             "description": "Its definition's id: `GET /placement/studies/{sha}`.",
             "type": "string"
           },
+          "step_m": {
+            "description": "Its lattice's own step, as it was frozen; null: read off the people under its area.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "title": {
             "type": "string"
           },
@@ -9537,6 +9575,7 @@
           "withdrawn_at",
           "area",
           "mode",
+          "step_m",
           "listing",
           "listing_title",
           "trade",
@@ -9667,6 +9706,21 @@
           "name",
           "gmbs"
         ],
+        "type": "object"
+      },
+      "PutStep": {
+        "additionalProperties": false,
+        "properties": {
+          "step_m": {
+            "description": "Metres, a multiple of 100 up to 10 km; null: read off the people under the area.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "Question": {
@@ -18948,6 +19002,188 @@
           "places.profile",
           "places.photo"
         ]
+      }
+    },
+    "/areas/{slug}/step": {
+      "put": {
+        "description": "400 a step that is no multiple of 100 m up to 10 km; 404 no such area; 409 someone else's area.",
+        "operationId": "put_step",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutStep"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Area"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "The area `slug`'s lattice at a step of its own, or back on the one read off its people. A study of one at a step of its own shares no search with another, and each is sold at the unshared premium.",
+        "tags": [
+          "areas"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        }
       }
     },
     "/assistant/archived": {
@@ -47203,6 +47439,10 @@
                 "string",
                 "null"
               ]
+            },
+            "fade": {
+              "description": "Each heat cell as transparent as it is low on the ramp.",
+              "type": "boolean"
             },
             "gmb": {
               "description": "The GBP whose window is open.",

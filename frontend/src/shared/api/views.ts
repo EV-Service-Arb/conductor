@@ -643,6 +643,10 @@ export const VIEWS = {
               "null"
             ]
           },
+          "fade": {
+            "description": "Each heat cell as transparent as it is low on the ramp.",
+            "type": "boolean"
+          },
           "gmb": {
             "description": "The GBP whose window is open.",
             "format": "int64",
