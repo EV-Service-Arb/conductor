@@ -6,6 +6,7 @@
 //! ```text
 //! set:   proxy ── public address ── ip-api through it ── exit in every GBP's country ── sealed + tag
 //!        Multilogin's phone (its model drawn) or Mimic profile made now, its proxy replaced after
+//!        or a phone of the owner's taken as it is, its proxy theirs unless one is pasted
 //! start: GoLogin: profile (made once, its noise kept) ── PUT the fingerprint ── 3-minute token
 //!        Multilogin: Mimic's profile told the place; a 3-hour run token
 //!        ── Launch at the GBP's point (zone and locale its), else the exit's zone, no position
@@ -23,10 +24,10 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-pub use crate::store::browsers::{Browser, Exit, Poses, Provider};
+pub use crate::store::browsers::{Browser, Exit, OwnMultilogin, Poses, Provider};
 use crate::{
 	Panel, Refused, imap,
-	seal::gmail_browser_aad,
+	seal::{gmail_browser_aad, user_multilogin_aad},
 	store::{
 		browsers::{self as db, Fingerprint, Noise, Proxy},
 		gmbs as gmbs_db, tokens as ledger,
@@ -53,17 +54,18 @@ pub struct Stubs<'a> {
 	pub ip_api: &'a str,
 }
 
-/// What a browser needs beyond the database: the providers connected, and the exit's lookup.
+/// What a browser needs beyond the database: GoLogin if connected, where Multilogin's API is (each
+/// owner's own workspace on it), and the exit's lookup.
 pub struct Browsers {
 	gologin: Option<GoLogin>,
-	multilogin: Option<Multilogin>,
+	multilogin: String,
 	exits: Exits,
 }
 impl Browsers {
-	pub fn try_new(gologin_token: Option<Zeroizing<String>>, multilogin_token: Option<Zeroizing<String>>) -> eyre::Result<Self> {
+	pub fn try_new(gologin_token: Option<Zeroizing<String>>) -> eyre::Result<Self> {
 		Ok(Self {
 			gologin: gologin_token.map(|t| GoLogin::try_new("https://api.gologin.com", t)).transpose()?,
-			multilogin: multilogin_token.map(|t| Multilogin::try_new("https://api.multilogin.com", t)).transpose()?,
+			multilogin: "https://api.multilogin.com".to_owned(),
 			exits: Exits {
 				lookup: "http://ip-api.com/json/".to_owned(),
 				public_only: true,
@@ -77,7 +79,7 @@ impl Browsers {
 		let Stubs { gologin, multilogin, ip_api } = stubs;
 		Self {
 			gologin: Some(GoLogin::try_new(gologin, Zeroizing::new("stub".to_owned())).expect("a client")),
-			multilogin: Some(Multilogin::try_new(multilogin, Zeroizing::new("stub".to_owned())).expect("a client")),
+			multilogin: multilogin.to_owned(),
 			exits: Exits {
 				lookup: ip_api.to_owned(),
 				public_only: false,
@@ -85,31 +87,40 @@ impl Browsers {
 		}
 	}
 
-	/// Once [`Self::of`] said its provider is connected.
-	fn gl(&self) -> &GoLogin {
-		self.gologin.as_ref().expect("its provider checked connected")
-	}
-
-	fn ml(&self) -> &Multilogin {
-		self.multilogin.as_ref().expect("its provider checked connected")
-	}
-
-	/// The provider's token was given.
-	fn of(&self, provider: Provider) -> Result<(), Refused> {
-		let connected = match provider {
-			Provider::Gologin => self.gologin.is_some(),
-			Provider::Multilogin | Provider::MultiloginBrowser => self.multilogin.is_some(),
-		};
-		connected.then_some(()).ok_or_else(|| Refused::Unavailable(format!("{provider} not connected")))
+	fn gologin(&self) -> Result<&GoLogin, Refused> {
+		self.gologin.as_ref().ok_or_else(|| Refused::Unavailable("gologin not connected".to_owned()))
 	}
 }
 
 /// A browser as its owner sets it up.
 pub struct NewBrowser {
 	pub provider: Provider,
-	/// A browser's; a cloud phone's model is drawn.
+	/// A browser's; a cloud phone's model is drawn, or its own.
 	pub device: Option<Device>,
-	pub proxy: Zeroizing<String>,
+	/// None: a phone taken as it is keeps its own.
+	pub proxy: Option<Zeroizing<String>>,
+	/// A cloud phone of the owner's Multilogin, taken as it is.
+	pub profile: Option<String>,
+}
+
+/// A cloud phone in a person's own Multilogin.
+pub struct OwnPhone {
+	pub id: String,
+	pub name: String,
+	pub model: String,
+	pub country: String,
+	/// Some gmail's browser already.
+	pub taken: bool,
+}
+
+/// The owner's Multilogin, or what they are told to connect.
+macro_rules! own_multilogin {
+	($panel:expr, $b:expr, $owner:expr) => {
+		match $panel.multilogin($b, $owner).await? {
+			Ok(m) => m,
+			Err(r) => return Ok(Err(r)),
+		}
+	};
 }
 
 /// What a run is for, as the runner keys it: a GBP's point, or the gmail alone.
@@ -131,17 +142,38 @@ macro_rules! said {
 impl Panel {
 	/// The gmail's browser, stored once its proxy goes through, out in its GBPs' country, and is
 	/// no other gmail's; a refusal stores nothing. Provider and device are set once: the proxy
-	/// alone is replaced. Multilogin's profile is made here, its proxy replaced after.
+	/// alone is replaced. Multilogin's profile is made here, its proxy replaced after, or a phone of
+	/// the owner's taken as it is.
 	pub async fn set_browser(&self, b: &Browsers, owner: Uuid, id: i64, new: NewBrowser, now: Timestamp) -> eyre::Result<Result<(), Refused>> {
-		if let Err(r) = b.of(new.provider) {
-			return Ok(Err(r));
-		}
-		match (new.provider, new.device) {
-			(Provider::Multilogin, Some(_)) => return Ok(Err(Refused::Invalid("a cloud phone's model is drawn from Multilogin's: send no device".to_owned()))),
-			(Provider::Gologin | Provider::MultiloginBrowser, None) => return Ok(Err(Refused::Invalid(format!("a {} browser poses as a device: name one", new.provider)))),
+		match (new.provider, new.device, &new.profile) {
+			(Provider::Multilogin, Some(_), _) => return Ok(Err(Refused::Invalid("a cloud phone's model is Multilogin's: send no device".to_owned()))),
+			(Provider::Gologin | Provider::MultiloginBrowser, None, _) => return Ok(Err(Refused::Invalid(format!("a {} browser poses as a device: name one", new.provider)))),
+			(Provider::Gologin | Provider::MultiloginBrowser, _, Some(_)) => return Ok(Err(Refused::Invalid("only a cloud phone is taken as it is".to_owned()))),
 			_ => {}
 		}
-		let proxy = match ProxyUrl::parse(&new.proxy) {
+		let ml = match new.provider {
+			Provider::Gologin => {
+				if let Err(r) = b.gologin() {
+					return Ok(Err(r));
+				}
+				None
+			}
+			Provider::Multilogin | Provider::MultiloginBrowser => Some(own_multilogin!(self, b, owner)),
+		};
+		let taken = match &new.profile {
+			Some(phone) => Some(said!(ml.as_ref().expect("a phone is Multilogin's").listed(phone).await?)),
+			None => None,
+		};
+		let pasted = new.proxy.is_some();
+		let raw = match (new.proxy, &taken) {
+			(Some(p), _) => p,
+			(None, Some(t)) => match &t.proxy {
+				Some(p) => p.clone(),
+				None => return Ok(Err(Refused::Invalid(format!("{} has no proxy in Multilogin: paste one", t.name)))),
+			},
+			(None, None) => return Ok(Err(Refused::Invalid("a proxy is socks5:// or http://, then user:pass@host:port".to_owned()))),
+		};
+		let proxy = match ProxyUrl::parse(&raw) {
 			Ok(p) => p,
 			Err(why) => return Ok(Err(Refused::Invalid(why))),
 		};
@@ -156,7 +188,7 @@ impl Panel {
 			};
 			let set = db::browser(&mut conn, id).await?.map(|(b, _)| b);
 			if let Some(set) = &set
-				&& (set.provider != new.provider || new.device.is_some_and(|d| set.device != Poses::Device(d)))
+				&& (set.provider != new.provider || new.device.is_some_and(|d| set.device != Poses::Device(d)) || new.profile.as_ref().is_some_and(|p| set.profile.as_ref() != Some(p)))
 			{
 				return Ok(Err(Refused::Conflict(format!(
 					"this gmail's browser is {} as {}: a fingerprint is set once; remove it to start another",
@@ -165,6 +197,11 @@ impl Panel {
 			}
 			if db::tag_holder(&mut conn, &tag).await?.is_some_and(|holder| holder != id) {
 				return Ok(Err(Refused::Invalid("another gmail leaves through this proxy: one proxy is one gmail's".to_owned())));
+			}
+			if let Some(p) = &new.profile
+				&& db::profile_holder(&mut conn, p).await?.is_some_and(|holder| holder != id)
+			{
+				return Ok(Err(Refused::Invalid("this phone is another gmail's browser already".to_owned())));
 			}
 			(gmail, set)
 		};
@@ -176,26 +213,34 @@ impl Panel {
 			Ok(p) => p,
 			Err(why) => return Ok(Err(Refused::Invalid(why))),
 		};
-		let (device, profile) = match (&set, new.provider, new.device) {
-			(Some(set), _, _) => {
+		let (device, profile, adopted) = match (&set, new.provider, new.device, taken) {
+			(Some(set), ..) => {
+				let ml = || ml.as_ref().expect("its provider is Multilogin");
 				match (set.provider, &set.profile, &set.device) {
-					(Provider::Multilogin, Some(phone), _) => said!(b.ml().phone_proxy(phone, &proxy).await?),
-					(Provider::MultiloginBrowser, Some(profile), Poses::Device(d)) => said!(b.ml().profile_update(profile, &mimic(&gmail.gmail, *d, &place, &proxy)).await?),
+					(Provider::Multilogin, Some(phone), _) if pasted => said!(ml().phone_proxy(phone, &proxy).await?),
+					(Provider::Multilogin, Some(_), _) => {}
+					(Provider::MultiloginBrowser, Some(profile), Poses::Device(d)) => said!(ml().profile_update(profile, &mimic(&gmail.gmail, *d, &place, &proxy)).await?),
 					(Provider::Gologin, ..) => {}
 					(p, profile, device) => eyre::bail!("gmail {id}'s {p} browser is stored as {device} with profile {profile:?}"),
 				}
-				(set.device.clone(), set.profile.clone())
+				(set.device.clone(), set.profile.clone(), set.adopted)
 			}
-			(None, Provider::Multilogin, None) => {
-				let (phone, model) = said!(b.ml().phone(&gmail.gmail, &proxy).await?);
-				(Poses::Phone(model), Some(phone))
+			(None, Provider::Multilogin, None, Some(t)) => {
+				if pasted {
+					said!(ml.as_ref().expect("a phone is Multilogin's").phone_proxy(&t.id, &proxy).await?);
+				}
+				(Poses::Phone(t.model), Some(t.id), true)
 			}
-			(None, Provider::MultiloginBrowser, Some(d)) => {
-				let made = said!(b.ml().profile_create(&mimic(&gmail.gmail, d, &place, &proxy)).await?);
-				(Poses::Device(d), Some(made))
+			(None, Provider::Multilogin, None, None) => {
+				let (phone, model) = said!(ml.as_ref().expect("a phone is Multilogin's").phone(&gmail.gmail, &proxy).await?);
+				(Poses::Phone(model), Some(phone), false)
 			}
-			(None, Provider::Gologin, Some(d)) => (Poses::Device(d), None),
-			_ => unreachable!("device checked against the provider above"),
+			(None, Provider::MultiloginBrowser, Some(d), None) => {
+				let made = said!(ml.as_ref().expect("Mimic is Multilogin's").profile_create(&mimic(&gmail.gmail, d, &place, &proxy)).await?);
+				(Poses::Device(d), Some(made), false)
+			}
+			(None, Provider::Gologin, Some(d), None) => (Poses::Device(d), None, false),
+			_ => unreachable!("device and profile checked against the provider above"),
 		};
 		let mut tx = self.store.begin_write().await?;
 		if let Err(why) = in_countries(&mut tx, id, &exit).await? {
@@ -208,8 +253,13 @@ impl Panel {
 		if db::tag_holder(&mut tx, &tag).await?.is_some_and(|holder| holder != id) {
 			return Ok(Err(Refused::Invalid("another gmail leaves through this proxy: one proxy is one gmail's".to_owned())));
 		}
+		if let Some(p) = &profile
+			&& db::profile_holder(&mut tx, p).await?.is_some_and(|holder| holder != id)
+		{
+			return Ok(Err(Refused::Invalid("this phone is another gmail's browser already".to_owned())));
+		}
 		let stored = Proxy {
-			sealed: self.seal(&gmail_browser_aad(id), &new.proxy)?,
+			sealed: self.seal(&gmail_browser_aad(id), &raw)?,
 			tag,
 			endpoint: proxy.endpoint(),
 		};
@@ -217,6 +267,7 @@ impl Panel {
 			provider: new.provider,
 			device: &device,
 			profile: profile.as_deref(),
+			adopted,
 		};
 		db::set(&mut tx, id, f, &stored, &exit, now).await?;
 		tx.commit().await.wrap_err("committing a gmail's browser")?;
@@ -260,19 +311,23 @@ impl Panel {
 			Ok(b) => b,
 			Err(r) => return Ok(Err(r)),
 		};
-		if let Err(r) = b.of(browser.provider) {
-			return Ok(Err(r));
-		}
 		match (browser.provider, &browser.profile) {
-			(_, None) => {}
-			(Provider::Gologin, Some(p)) => said!(b.gl().delete(p).await?),
+			(Provider::Gologin, None) => {}
+			(Provider::Gologin, Some(p)) => match b.gologin() {
+				Ok(gl) => said!(gl.delete(p).await?),
+				Err(r) => return Ok(Err(r)),
+			},
 			(Provider::Multilogin, Some(p)) => {
+				let ml = own_multilogin!(self, b, owner);
 				if let Some(m) = &browser.film_material {
-					said!(b.ml().forget_film(m).await?);
+					said!(ml.forget_film(m).await?);
 				}
-				said!(b.ml().phone_delete(p).await?);
+				if !browser.adopted {
+					said!(ml.phone_delete(p).await?);
+				}
 			}
-			(Provider::MultiloginBrowser, Some(p)) => said!(b.ml().profile_delete(p).await?),
+			(Provider::MultiloginBrowser, Some(p)) => said!(own_multilogin!(self, b, owner).profile_delete(p).await?),
+			(p, None) => eyre::bail!("gmail {id}'s {p} browser is stored without its profile"),
 		}
 		let mut tx = self.store.begin_write().await?;
 		db::delete(&mut tx, id).await?;
@@ -287,10 +342,7 @@ impl Panel {
 			Ok(b) => b,
 			Err(r) => return Ok(Err(r)),
 		};
-		if let Err(r) = b.of(Provider::Multilogin) {
-			return Ok(Err(r));
-		}
-		let ml = b.ml();
+		let ml = own_multilogin!(self, b, owner);
 		let material = said!(ml.upload_film(mp4).await?);
 		let mut tx = self.store.begin_write().await?;
 		db::set_film(&mut tx, id, Some(&material)).await?;
@@ -307,10 +359,7 @@ impl Panel {
 			Err(r) => return Ok(Err(r)),
 		};
 		let Some(material) = &browser.film_material else { return Ok(Ok(())) };
-		if let Err(r) = b.of(Provider::Multilogin) {
-			return Ok(Err(r));
-		}
-		said!(b.ml().forget_film(material).await?);
+		said!(own_multilogin!(self, b, owner).forget_film(material).await?);
 		let mut tx = self.store.begin_write().await?;
 		db::set_film(&mut tx, id, None).await?;
 		tx.commit().await.wrap_err("committing a phone's film gone")?;
@@ -349,9 +398,13 @@ impl Panel {
 			};
 			(gmail, browser, sealed, gmb)
 		};
-		if let Err(r) = b.of(browser.provider) {
-			return Ok(Err(r));
-		}
+		let ml = match browser.provider {
+			Provider::Gologin => match b.gologin() {
+				Ok(_) => None,
+				Err(r) => return Ok(Err(r)),
+			},
+			Provider::Multilogin | Provider::MultiloginBrowser => Some(own_multilogin!(self, b, owner)),
+		};
 		if let Some(why) = &browser.checked.error {
 			return Ok(Err(Refused::Conflict(format!("its proxy's last check failed ({why}): test it again"))));
 		}
@@ -407,10 +460,10 @@ impl Panel {
 					},
 					half => eyre::bail!("gmail {id}'s GoLogin profile is half there: {half:?}"),
 				};
-				said!(orbita(b.gl(), &gmail.gmail, device, &place, &proxy, made).await?)
+				said!(orbita(b.gologin().expect("checked connected above"), &gmail.gmail, device, &place, &proxy, made).await?)
 			}
 			(Provider::MultiloginBrowser, Poses::Device(device), Some(profile)) => {
-				let ml = b.ml();
+				let ml = ml.as_ref().expect("made above for Multilogin's");
 				said!(ml.profile_update(&profile, &mimic(&gmail.gmail, device, &place, &proxy)).await?);
 				sa_browsers::Browser::MultiloginBrowser {
 					token: said!(ml.run_token().await?).to_string(),
@@ -419,7 +472,7 @@ impl Panel {
 				}
 			}
 			(Provider::Multilogin, Poses::Phone(_), Some(phone)) => sa_browsers::Browser::MultiloginPhone {
-				token: said!(b.ml().run_token().await?).to_string(),
+				token: said!(ml.as_ref().expect("made above for Multilogin's").run_token().await?).to_string(),
 				phone,
 				geo: place.fix,
 				zone: place.zone,
@@ -438,9 +491,80 @@ impl Panel {
 		}))
 	}
 
+	/// The owner's own Multilogin client, by the token they connected.
+	async fn multilogin(&self, b: &Browsers, owner: Uuid) -> eyre::Result<Result<Multilogin, Refused>> {
+		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a person's Multilogin")?;
+		let Some((_, sealed)) = db::multilogin(&mut conn, owner).await? else {
+			return Ok(Err(Refused::Unavailable("multilogin not connected: connect your Multilogin account".to_owned())));
+		};
+		drop(conn);
+		Ok(Ok(Multilogin::try_new(&b.multilogin, self.unseal(&user_multilogin_aad(owner), &sealed)?)?))
+	}
+
+	pub async fn own_multilogin(&self, user: Uuid) -> eyre::Result<Option<OwnMultilogin>> {
+		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a person's Multilogin")?;
+		Ok(db::multilogin(&mut conn, user).await?.map(|(m, _)| m))
+	}
+
+	/// The user's Multilogin, once its API took `token`: an automation token, as the runner's
+	/// tokens are minted from it.
+	pub async fn set_multilogin(&self, b: &Browsers, user: Uuid, token: Zeroizing<String>, now: Timestamp) -> eyre::Result<Result<OwnMultilogin, Refused>> {
+		let claims = token
+			.split('.')
+			.nth(1)
+			.and_then(|p| base64::Engine::decode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, p.trim_end_matches('=')).ok())
+			.and_then(|p| serde_json::from_slice::<Value>(&p).ok());
+		let Some(claims) = claims else {
+			return Ok(Err(Refused::Invalid("a Multilogin token is its API's automation token, a JWT".to_owned())));
+		};
+		if claims["isAutomation"] != true {
+			return Ok(Err(Refused::Invalid(
+				"this token is a session's: make an automation token (Multilogin → Settings → API)".to_owned(),
+			)));
+		}
+		let Some(workspace) = claims["email"].as_str().filter(|e| !e.is_empty()).map(str::to_owned) else {
+			return Ok(Err(Refused::Invalid("this Multilogin token names no account".to_owned())));
+		};
+		let sealed = self.seal(&user_multilogin_aad(user), &token)?;
+		if let Err(why) = Multilogin::try_new(&b.multilogin, token)?.folders().await? {
+			return Ok(Err(Refused::Invalid(why)));
+		}
+		let mut tx = self.store.begin_write().await?;
+		db::set_multilogin(&mut tx, user, &sealed, &workspace, now).await?;
+		tx.commit().await.wrap_err("committing a person's Multilogin")?;
+		Ok(Ok(OwnMultilogin { workspace, set_at: now }))
+	}
+
+	/// Its gmails' Multilogin browsers say it is not connected until another is.
+	pub async fn remove_multilogin(&self, user: Uuid) -> eyre::Result<Result<(), Refused>> {
+		let mut tx = self.store.begin_write().await?;
+		if !db::delete_multilogin(&mut tx, user).await? {
+			return Ok(Err(Refused::NotFound));
+		}
+		tx.commit().await.wrap_err("committing a person's Multilogin removed")?;
+		Ok(Ok(()))
+	}
+
+	/// The cloud phones in the owner's own Multilogin, to take one as a gmail's.
+	pub async fn own_phones(&self, b: &Browsers, owner: Uuid) -> eyre::Result<Result<Vec<OwnPhone>, Refused>> {
+		let listed = said!(own_multilogin!(self, b, owner).phones().await?);
+		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a person's phones")?;
+		let mut phones = Vec::with_capacity(listed.len());
+		for p in listed {
+			phones.push(OwnPhone {
+				taken: db::profile_holder(&mut conn, &p.id).await?.is_some(),
+				id: p.id,
+				name: p.name,
+				model: p.model,
+				country: p.country,
+			});
+		}
+		Ok(Ok(phones))
+	}
+
 	/// GoLogin's profile, made and its noise read back and kept.
 	async fn gologin_profile(&self, b: &Browsers, id: i64, name: &str, device: Device, place: &Place, proxy: &ProxyUrl) -> eyre::Result<Result<(String, Noise), Refused>> {
-		let gl = b.gl();
+		let gl = b.gologin().expect("checked connected by the launch");
 		let made = said!(gl.create(&fingerprint(name, device, place, proxy, None)).await?);
 		let noise = said!(gl.noise(&made).await?);
 		let mut tx = self.store.begin_write().await?;
@@ -837,17 +961,27 @@ fn mimic(name: &str, device: Device, place: &Place, proxy: &ProxyUrl) -> Value {
 	})
 }
 
-/// Multilogin's API (MULTILOGIN_TOKEN, an automation token): the phones and Mimic profiles, the
+/// A phone in Multilogin's list.
+struct Listed {
+	id: String,
+	name: String,
+	/// Brand and model.
+	model: String,
+	country: String,
+	/// As a pasted one is: `scheme://user:pass@host:port`.
+	proxy: Option<Zeroizing<String>>,
+}
+
+/// Multilogin's API on a person's own automation token: the phones and Mimic profiles, the
 /// Library, and a run's own 3-hour token, which is all the runner gets.
 struct Multilogin {
 	base: String,
 	http: reqwest::Client,
-	folder: tokio::sync::OnceCell<String>,
 }
 
 impl Multilogin {
 	fn try_new(base: &str, token: Zeroizing<String>) -> eyre::Result<Self> {
-		let mut auth = reqwest::header::HeaderValue::from_str(&format!("Bearer {}", *token)).wrap_err("MULTILOGIN_TOKEN is not a header value")?;
+		let mut auth = reqwest::header::HeaderValue::from_str(&format!("Bearer {}", *token)).wrap_err("a Multilogin token is not a header value")?;
 		auth.set_sensitive(true);
 		let headers = reqwest::header::HeaderMap::from_iter([(reqwest::header::AUTHORIZATION, auth)]);
 		let _ = rustls::crypto::ring::default_provider().install_default(); //IGNORED_ERROR: Err is "a provider is already installed", which is all reqwest needs
@@ -858,7 +992,6 @@ impl Multilogin {
 				.timeout(Duration::from_secs(60))
 				.build()
 				.wrap_err("Multilogin's client")?,
-			folder: tokio::sync::OnceCell::new(),
 		})
 	}
 
@@ -894,10 +1027,7 @@ impl Multilogin {
 
 	/// The gmails' folder, made the first time.
 	async fn folder(&self) -> eyre::Result<Result<String, String>> {
-		if let Some(f) = self.folder.get() {
-			return Ok(Ok(f.clone()));
-		}
-		let listed = match self.call(self.http.get(format!("{}/workspace/folders", self.base)), "the folders").await? {
+		let listed = match self.folders().await? {
 			Ok(v) => v,
 			Err(why) => return Ok(Err(why)),
 		};
@@ -921,7 +1051,58 @@ impl Multilogin {
 				Err(why) => return Ok(Err(why)),
 			},
 		};
-		Ok(Ok(self.folder.get_or_init(|| async { id }).await.clone()))
+		Ok(Ok(id))
+	}
+
+	async fn folders(&self) -> eyre::Result<Result<Value, String>> {
+		self.call(self.http.get(format!("{}/workspace/folders", self.base)), "the folders").await
+	}
+
+	/// Every phone of the workspace: one page, as a plan holds at most a hundred.
+	async fn phones(&self) -> eyre::Result<Result<Vec<Listed>, String>> {
+		let v = match self
+			.call(self.http.get(format!("{}/mobile_profiles/phone/list?page=1&page_size=100", self.base)), "the phones")
+			.await?
+		{
+			Ok(v) => v,
+			Err(why) => return Ok(Err(why)),
+		};
+		let items = v["items"].as_array().ok_or_else(|| eyre::eyre!("Multilogin's phone list has no items: {v}"))?;
+		eyre::ensure!(v["total"].as_u64() == Some(items.len() as u64), "Multilogin's phone list spans more than a page: {}", v["total"]);
+		let enc = |s: &str| percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC).to_string();
+		items
+			.iter()
+			.map(|p| {
+				let s = |v: &Value, what: &str| v.as_str().map(str::to_owned).ok_or_else(|| eyre::eyre!("a phone in Multilogin's list without its {what}: {p}"));
+				let e = &p["equipment_info"];
+				let proxy = match &p["proxy"] {
+					Value::Null => None,
+					x => Some(Zeroizing::new(format!(
+						"{}://{}:{}@{}:{}",
+						s(&x["type"], "proxy's type")?,
+						enc(&s(&x["username"], "proxy's username")?),
+						enc(&s(&x["password"], "proxy's password")?),
+						s(&x["server"], "proxy's server")?,
+						x["port"].as_u64().ok_or_else(|| eyre::eyre!("a phone's proxy without its port: {p}"))?
+					))),
+				};
+				Ok(Listed {
+					id: s(&p["id"], "id")?,
+					name: s(&p["serial_name"], "name")?,
+					model: format!("{} {}", s(&e["device_brand"], "brand")?, s(&e["device_model"], "model")?),
+					country: s(&e["country_name"], "country")?,
+					proxy,
+				})
+			})
+			.collect::<eyre::Result<_>>()
+			.map(Ok)
+	}
+
+	async fn listed(&self, id: &str) -> eyre::Result<Result<Listed, String>> {
+		Ok(self
+			.phones()
+			.await?
+			.and_then(|all| all.into_iter().find(|p| p.id == id).ok_or_else(|| format!("your Multilogin has no phone {id}"))))
 	}
 
 	/// A phone on Android [`ANDROID`] leaving through `proxy`, its model drawn once from the Google

@@ -212,6 +212,7 @@ impl ConnectionsDto {
 				checked: b.checked.into(),
 				running,
 				film,
+				adopted: b.adopted,
 			}),
 		}
 	}

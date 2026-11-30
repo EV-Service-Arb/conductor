@@ -22,6 +22,7 @@ import {
   buttonVariants,
 } from "@evinvest/uikit";
 import { Camera, Fingerprint } from "lucide-react";
+import { useResource } from "@evinvest/api/react";
 import { useId, useRef, useState } from "react";
 
 import { DEVICE_NAME, PROVIDER_NAME, browsersUnconnected, uploadFilm, browser as browserKeys } from "@/entities/gmb";
@@ -31,6 +32,8 @@ import { useLocale, useT, account } from "@/shared/i18n";
 import { formatDateTime } from "@/shared/lib/format";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize, useControlSize } from "@/shared/ui/touch";
+
+import { MultiloginAccount, OwnPhonePicker } from "./multilogin";
 
 /** A gmail's antidetect browser: one fingerprint and one session for every GBP it manages, out through its proxy. */
 export function BrowserCard({ gmail, browser, onChanged }: { gmail: number; browser: Browser | null; onChanged: () => void }) {
@@ -112,7 +115,11 @@ export function BrowserCard({ gmail, browser, onChanged }: { gmail: number; brow
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t(browserKeys.remove.title, "Remove the browser?")}</AlertDialogTitle>
-            <AlertDialogDescription>{t(browserKeys.remove.body, "Its profile goes with it: the fingerprint, the cookies, the signed-in session. A new one starts from nothing.")}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {browser?.adopted
+                ? t(browserKeys.remove.adopted, "The phone stays in your Multilogin, as it is; this gmail no longer runs on it.")
+                : t(browserKeys.remove.body, "Its profile goes with it: the fingerprint, the cookies, the signed-in session. A new one starts from nothing.")}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel className={buttonVariants({ variant: "outline", size: button() })}>{t(account.cancel, "Cancel")}</AlertDialogCancel>
@@ -206,7 +213,7 @@ function BrowserForm({
   set: Browser | null;
   busy: boolean;
   onCancel: (() => void) | undefined;
-  onSubmit: (v: { provider: Provider; device: Device | null; proxy: string }) => void;
+  onSubmit: (v: { provider: Provider; device: Device | null; proxy: string | null; profile: string | null }) => void;
 }) {
   const t = useT();
   const id = useId();
@@ -215,15 +222,20 @@ function BrowserForm({
   const [provider, setProvider] = useState<Provider | "">(set?.provider ?? "");
   const [device, setDevice] = useState<Device | "">(set === null || set.provider === "multilogin" ? "" : (set.device as Device));
   const [proxy, setProxy] = useState("");
-  // a cloud phone's model is drawn by the server from Multilogin's
+  const [profile, setProfile] = useState("");
+  const own = useResource(api, "/me/multilogin");
+  // a cloud phone's model is drawn by the server from Multilogin's, or one of the owner's taken as it is
   const phone = provider === "multilogin";
-  const ready = provider !== "" && (phone || device !== "") && proxy.trim() !== "";
+  const multilogin = phone || provider === "multilogin_browser";
+  const connected = !multilogin || (own.status === "ok" && own.data !== null);
+  const taking = phone && set === null && profile !== "";
+  const ready = provider !== "" && connected && (phone || device !== "") && (taking || proxy.trim() !== "");
   return (
     <form
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (ready) onSubmit({ provider, device: phone || device === "" ? null : device, proxy: proxy.trim() });
+        if (ready) onSubmit({ provider, device: phone || device === "" ? null : device, proxy: proxy.trim() === "" ? null : proxy.trim(), profile: taking ? profile : null });
       }}
     >
       <div className="grid gap-3 sm:grid-cols-2">
@@ -239,7 +251,11 @@ function BrowserForm({
           </NativeSelect>
         </Field>
         {phone ? (
-          <p className="self-end text-xs text-ink-soft">{set === null ? t(browserKeys.device.drawn, "A real Android phone; its model is drawn from Multilogin's Google and Samsung ones.") : set.device}</p>
+          set === null && connected ? (
+            <OwnPhonePicker value={profile} onChange={setProfile} />
+          ) : (
+            <p className="self-end text-xs text-ink-soft">{set === null ? t(browserKeys.device.drawn, "A real Android phone; its model is drawn from Multilogin's Google and Samsung ones.") : set.device}</p>
+          )
         ) : (
           <Field>
             <FieldLabel htmlFor={`${id}-device`}>{t(browserKeys.device, "Device")}</FieldLabel>
@@ -264,9 +280,10 @@ function BrowserForm({
           onChange={(e) => setProxy(e.target.value)}
           autoComplete="off"
           spellCheck={false}
-          placeholder="socks5://user:pass@host:port"
+          placeholder={taking ? t(browserKeys.proxy.own, "its own, as Multilogin has it") : "socks5://user:pass@host:port"}
         />
       </Field>
+      {multilogin && set === null && own.status === "ok" && own.data === null && <MultiloginAccount own={null} onChanged={own.reload} />}
       <p className="text-xs text-ink-soft">{(set === null ? t(browserKeys.how, "socks5:// or http://, user:pass@host:port. Kept only once it exits in the country of this gmail's GBPs; the provider and device are set once.") : t(browserKeys.how.replace, "The same profile, out through another proxy; checked before it is kept."))}</p>
       <div className="flex gap-2">
         <Button type="submit" size={button("sm")} disabled={!ready || busy}>

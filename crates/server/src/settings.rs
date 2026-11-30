@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use sa_auth::{Catalog, PermissionSet};
 use sa_core::{notify::Locale, prices::Provider, tokens::Renewal};
-use social_networks_adapters::notify::email::Smtp;
 use sa_panel::seal::DataKey;
+use social_networks_adapters::notify::email::Smtp;
 
 /// The peers' in-cluster origins, by variable: the services the forward reaches. The flake's `consumes`.
 pub const CONSUMED: [&str; 3] = ["PANEL_SITES_URL", "PANEL_REVIEW_ARCHIVE_URL", "PANEL_PLAYBOOK_URL"];
@@ -109,13 +109,9 @@ ev_lib::settings! {
 		/// Where a person's Claude sign-in code is exchanged for its token.
 		claude_oauth_base: String = "https://platform.claude.com",
 		/// GoLogin's API token (app.gologin.com → Settings → API; a paid plan): its browsers'
-		/// profiles. It or MULTILOGIN_TOKEN with PANEL_BROWSERS_URL; none of the three: no browsers.
+		/// profiles; needs PANEL_BROWSERS_URL. Multilogin is each person's own.
 		#[secret]
 		gologin_token: Option<String>,
-		/// Multilogin's automation token (a Pro plan): its cloud phones and browsers, and each run's
-		/// own 3-hour token minted from it.
-		#[secret]
-		multilogin_token: Option<String>,
 		/// sa_browsers' runner, from inside the cluster, e.g. `http://browsers:59130`. Needs
 		/// PANEL_ASSERTION_KEY: it trusts the conductor's assertion alone.
 		panel_browsers_url: Option<String>,
@@ -304,16 +300,15 @@ impl Settings {
 			.map(|dir| sa_server::placement::Placement::new(dir.into()))
 	}
 
-	/// The gmails' browsers: `None` when none of the variables is set; a token without the runner,
-	/// or the runner without a token, is a mistake, named. A provider without its token answers 503.
+	/// The gmails' browsers: `None` without the runner; GOLOGIN_TOKEN without it is a mistake, named.
+	/// GoLogin without its token answers 503.
 	pub fn browsers(&self) -> eyre::Result<Option<sa_server::browser::Connected>> {
 		let set = |v: &Option<String>| v.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned);
-		let (gologin, multilogin) = (set(&self.gologin_token), set(&self.multilogin_token));
-		let url = match (gologin.is_some() || multilogin.is_some(), set(&self.panel_browsers_url)) {
+		let gologin = set(&self.gologin_token);
+		let url = match (gologin.is_some(), set(&self.panel_browsers_url)) {
 			(false, None) => return Ok(None),
-			(true, Some(u)) => u,
-			(true, None) => eyre::bail!("GOLOGIN_TOKEN and MULTILOGIN_TOKEN need PANEL_BROWSERS_URL too"),
-			(false, Some(_)) => eyre::bail!("PANEL_BROWSERS_URL needs GOLOGIN_TOKEN or MULTILOGIN_TOKEN too"),
+			(_, Some(u)) => u,
+			(true, None) => eyre::bail!("GOLOGIN_TOKEN needs PANEL_BROWSERS_URL too"),
 		};
 		let signer = set(&self.panel_assertion_key)
 			.ok_or_else(|| eyre::eyre!("PANEL_BROWSERS_URL needs PANEL_ASSERTION_KEY: the runner trusts the conductor's assertion alone"))?
@@ -324,7 +319,7 @@ impl Settings {
 			raw: &url,
 		})?
 		.to_string();
-		let browsers = sa_panel::browsers::Browsers::try_new(gologin.map(zeroize::Zeroizing::new), multilogin.map(zeroize::Zeroizing::new))?;
+		let browsers = sa_panel::browsers::Browsers::try_new(gologin.map(zeroize::Zeroizing::new))?;
 		Ok(Some(sa_server::browser::Connected::try_new(browsers, &url, signer)?))
 	}
 
@@ -544,7 +539,6 @@ mod tests {
 				"PANEL_OPENAI_BASE_URL",
 				"CLAUDE_OAUTH_BASE",
 				"GOLOGIN_TOKEN",
-				"MULTILOGIN_TOKEN",
 				"PANEL_BROWSERS_URL",
 				"PANEL_GRAFANA_SERVER",
 				"PANEL_GRAFANA_DIR",

@@ -102,10 +102,25 @@ impl Multilogin {
 	}
 }
 
-fn multilogin(stub: Multilogin) -> Router {
+/// A Multilogin token as its API mints one: only its claims are read here.
+fn multilogin_token(automation: bool) -> String {
+	let claims = json!({ "email": "ml@example.com", "isAutomation": automation, "workspaceRole": "owner" });
+	format!("e30.{}.sig", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(claims.to_string()))
+}
+
+/// `proxy`: where ip-api's stub answers, the phone already in the workspace leaving through it.
+fn multilogin(stub: Multilogin, proxy: String) -> Router {
 	let ok = |data: Value| Json(json!({ "data": data, "status": { "error_code": "", "http_code": 200, "message": "" } }));
-	let answer = move |path: &str, body: &Value| match path {
+	let (host, port) = proxy.rsplit_once(':').map(|(h, p)| (h.to_owned(), p.parse::<u16>().unwrap())).unwrap();
+	let made = Arc::new(std::sync::atomic::AtomicBool::new(false));
+	let answer = move |path: &str, body: &Value, made: bool| match path {
+		"/mobile_profiles/phone/list" => json!({ "total": 1, "items": [{
+			"id": "ph-own", "serial_name": "sa/a", "status": 2,
+			"equipment_info": { "device_brand": "Samsung", "device_model": "Galaxy A54 5G", "country_name": "France" },
+			"proxy": { "type": "http", "server": host, "port": port, "username": "fr-own", "password": "s3cr/t" },
+		}] }),
 		"/workspace/automation_token" => json!({ "token": "three-hour-token" }),
+		"/workspace/folders" if made => json!({ "folders": [{ "folder_id": "f-default", "name": "Default folder" }, { "folder_id": "f-sc", "name": "site_conductor" }] }),
 		"/workspace/folders" => json!({ "folders": [{ "folder_id": "f-default", "name": "Default folder" }] }),
 		"/workspace/folder_create" => json!({ "id": "f-sc" }),
 		"/mobile_profiles/phone/brand/list" => json!([{ "surface_brand_name": "Xiaomi", "surface_model_name": "14" }, { "surface_brand_name": "Google", "surface_model_name": "Pixel 7" }]),
@@ -118,7 +133,10 @@ fn multilogin(stub: Multilogin) -> Router {
 		let path = uri.path().to_owned();
 		let body: Value = serde_json::from_slice(&body).unwrap_or_else(|_| json!({ "n": s.0.lock().unwrap().iter().filter(|(p, _)| p.ends_with("upload")).count() }));
 		s.0.lock().unwrap().push((path.clone(), body.clone()));
-		ok(answer(&path, &body))
+		if path == "/workspace/folder_create" {
+			made.store(true, std::sync::atomic::Ordering::Relaxed);
+		}
+		ok(answer(&path, &body, made.load(std::sync::atomic::Ordering::Relaxed)))
 	};
 	Router::new().fallback(handler).with_state(stub)
 }
@@ -176,9 +194,9 @@ impl World {
 	async fn with_runner(runner: Router) -> Self {
 		let stub = GoLogin::default();
 		let gologin_base = serve(gologin(stub.clone())).await;
-		let ml = Multilogin::default();
-		let multilogin_base = serve(multilogin(ml.clone())).await;
 		let proxy = serve(Router::new().route("/json/", get(ip_api))).await;
+		let ml = Multilogin::default();
+		let multilogin_base = serve(multilogin(ml.clone(), proxy.strip_prefix("http://").unwrap().to_owned())).await;
 		let (runner_base, runner_log) = upstream(runner).await;
 
 		let db = TestDb::create().await;
@@ -221,6 +239,9 @@ impl World {
 		);
 		let mut b = Browser::default();
 		b.sign_in(&app).await;
+		let (status, own) = b.call(&app, Method::PUT, "/api/v1/me/multilogin", Some(json!({ "token": multilogin_token(true) }))).await;
+		assert_eq!(status, StatusCode::OK, "{own}");
+		ml.asked();
 		Self {
 			app,
 			b,
@@ -659,6 +680,72 @@ async fn a_cloud_phone_is_made_at_its_set_up_its_model_drawn_its_proxy_replaced_
 }
 
 #[tokio::test]
+async fn multilogin_is_the_owners_own_connected_by_an_automation_token() {
+	let mut w = World::new().await;
+	let (_, own) = w.call(Method::GET, "/api/v1/me/multilogin", None).await;
+	assert_eq!(own["workspace"], "ml@example.com", "{own}");
+	let (status, _) = w.call(Method::DELETE, "/api/v1/me/multilogin", None).await;
+	assert_eq!(status, StatusCode::NO_CONTENT);
+	let (_, own) = w.call(Method::GET, "/api/v1/me/multilogin", None).await;
+	assert_eq!(own, Value::Null);
+	let a = w.gmail("a@gmail.com").await;
+	let (status, refused) = w.set_as(a, "multilogin", None, &w.proxy("fr")).await;
+	assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "no Multilogin but the owner's: {refused}");
+	assert!(w.multilogin.asked().is_empty(), "nothing asked of anyone's");
+
+	let (status, refused) = w.call(Method::PUT, "/api/v1/me/multilogin", Some(json!({ "token": multilogin_token(false) }))).await;
+	assert_eq!(status, StatusCode::BAD_REQUEST, "a session's token lives 30 minutes: {refused}");
+	let (status, own) = w.call(Method::PUT, "/api/v1/me/multilogin", Some(json!({ "token": multilogin_token(true) }))).await;
+	assert_eq!((status, &own["workspace"]), (StatusCode::OK, &json!("ml@example.com")), "{own}");
+	assert_eq!(w.multilogin.paths(), ["/workspace/folders"], "its API asked before it is kept");
+}
+
+#[tokio::test]
+async fn a_phone_of_ones_own_is_taken_as_it_is_and_left_in_ones_multilogin_when_removed() {
+	let mut w = World::new().await;
+	let a = w.gmail("a@gmail.com").await;
+	let b = w.gmail("b@gmail.com").await;
+	let (_, phones) = w.call(Method::GET, "/api/v1/me/multilogin/phones", None).await;
+	assert_eq!(
+		phones,
+		json!([{ "id": "ph-own", "name": "sa/a", "model": "Samsung Galaxy A54 5G", "country": "France", "taken": false }])
+	);
+	w.multilogin.asked();
+
+	let (status, set) = w
+		.call(
+			Method::PUT,
+			&format!("/api/v1/gmails/{a}/browser"),
+			Some(json!({ "provider": "multilogin", "profile": "ph-own" })),
+		)
+		.await;
+	assert_eq!(status, StatusCode::OK, "{set}");
+	assert_eq!(
+		(&set["browser"]["device"], &set["browser"]["endpoint"], &set["browser"]["adopted"]),
+		(&json!("Samsung Galaxy A54 5G"), &json!(w.proxy), &json!(true)),
+		"its own model and proxy: {set}"
+	);
+	assert_eq!(w.multilogin.paths(), ["/mobile_profiles/phone/list"], "nothing made, nothing changed");
+
+	let (status, refused) = w
+		.call(
+			Method::PUT,
+			&format!("/api/v1/gmails/{b}/browser"),
+			Some(json!({ "provider": "multilogin", "profile": "ph-own", "proxy": w.proxy("fr-b") })),
+		)
+		.await;
+	assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+	assert_eq!(w.multilogin.paths(), ["/mobile_profiles/phone/list"], "another gmail's phone is never touched");
+	let (_, phones) = w.call(Method::GET, "/api/v1/me/multilogin/phones", None).await;
+	assert_eq!(phones[0]["taken"], true);
+	w.multilogin.asked();
+
+	let (status, _) = w.call(Method::DELETE, &format!("/api/v1/gmails/{a}/browser"), None).await;
+	assert_eq!(status, StatusCode::NO_CONTENT);
+	assert!(w.multilogin.asked().is_empty(), "the phone stays the owner's");
+}
+
+#[tokio::test]
 async fn multilogins_browser_is_made_in_the_conductors_folder_and_told_the_place_at_each_start() {
 	let mut w = World::new().await;
 	let a = w.gmail("a@gmail.com").await;
@@ -683,8 +770,8 @@ async fn multilogins_browser_is_made_in_the_conductors_folder_and_told_the_place
 	let asked = w.multilogin.asked();
 	assert_eq!(
 		asked.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(),
-		["/profile/update", "/workspace/automation_token"],
-		"the folder known"
+		["/profile/update", "/workspace/automation_token", "/workspace/folders"],
+		"the folder found"
 	);
 	let fp = &asked[0].1["parameters"]["fingerprint"];
 	assert_eq!((&fp["geolocation"]["latitude"], &fp["timezone"]["zone"]), (&json!(45.75), &json!("Europe/Paris")), "{fp}");

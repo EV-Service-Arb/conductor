@@ -2,11 +2,14 @@
 //! its proxy, started on sa_browsers' runner, and driven through the conductor alone.
 //!
 //! ```text
-//! PUT    /api/v1/gmails/{id}/browser {provider, device?, proxy}  → Connections; 400 refused, nothing
-//!                                     stored; 409 provider or device another: DELETE first; a
-//!                                     cloud phone's model is drawn, a browser's device named
+//! PUT    /api/v1/gmails/{id}/browser {provider, device?, proxy?, profile?}  → Connections; 400
+//!                                     refused, nothing stored; 409 provider or device another:
+//!                                     DELETE first; a cloud phone's model is drawn, or `profile`
+//!                                     one of the caller's taken as it is (its proxy unless one is
+//!                                     pasted), a browser's device named
 //! POST   /api/v1/gmails/{id}/browser/test   → Connections, the exit checked again
-//! DELETE /api/v1/gmails/{id}/browser        → 204: stopped, the provider's profile and the session gone
+//! DELETE /api/v1/gmails/{id}/browser        → 204: stopped, the provider's profile (a phone taken: its
+//!                                           film alone) and the session gone
 //! POST   /api/v1/gmails/{id}/browser/start {gmb?}  → 204 once up: at that GBP's point, else nowhere
 //! POST   /api/v1/gmails/{id}/browser/stop   → 204
 //! POST   /api/v1/gmails/{id}/browser/thread {thread}  → 204: a Gmail thread in a new tab of it; 409
@@ -20,9 +23,13 @@
 //!                                           a new one closes the old (4409);
 //!                                           a browser's through the relay here, a phone's the
 //!                                           runner's own, passed through
+//! GET    /api/v1/me/multilogin              → the caller's own Multilogin, or null
+//! PUT    /api/v1/me/multilogin {token}      → it: 400 not an automation token, or Multilogin refused it
+//! DELETE /api/v1/me/multilogin              → 204
+//! GET    /api/v1/me/multilogin/phones       → [OwnPhone]: its cloud phones, to take one as a gmail's
 //! ```
-//! Unset PANEL_BROWSERS_URL: 503 `browsers_not_connected`; a provider without its token, 503
-//! "`<provider>` not connected".
+//! Unset PANEL_BROWSERS_URL: 503 `browsers_not_connected`; GoLogin without GOLOGIN_TOKEN, or
+//! Multilogin without the caller's own, 503 "`<provider>` not connected".
 
 use std::{
 	collections::HashMap,
@@ -49,14 +56,14 @@ use ev_lib::api::{
 use eyre::WrapErr;
 use futures::{SinkExt, StreamExt};
 use jiff::Timestamp;
-use sa_auth::{Assertion, Principal, Service, Signer};
+use sa_auth::{Assertion, Own, Principal, Service, Signer};
 use sa_browsers::{
 	Launch, Profiles,
 	view::{Close, FRAME_MAX, In as ViewerIn, Out as ViewerOut, Tab as TabDto, TouchPhase, web_url},
 };
 use sa_core::prices::{BrowserStart, PhoneTime, Spends};
 use sa_panel::{
-	browsers::{Browsers, LIBRARY_MAX, NewBrowser, Provider, Run},
+	browsers::{Browsers, LIBRARY_MAX, NewBrowser, OwnMultilogin, Provider, Run},
 	gmbs::Event,
 	live::{Ended, Signal},
 	session::SessionKey,
@@ -124,6 +131,8 @@ pub struct BrowserDto {
 	/// Its next launch plays the film uploaded as its back camera; a phone's is in Multilogin's
 	/// Library.
 	pub film: bool,
+	/// A phone of the owner's taken as it was: removing it leaves it in their Multilogin.
+	pub adopted: bool,
 }
 
 #[derive(Clone, Debug, JsonSchema, Serialize)]
@@ -137,10 +146,34 @@ pub struct RunningDto {
 #[serde(deny_unknown_fields)]
 pub struct SetBrowser {
 	pub provider: Provider,
-	/// A browser's; a cloud phone's model is drawn.
+	/// A browser's; a cloud phone's model is drawn, or its own.
 	pub device: Option<sa_browsers::Device>,
-	/// `socks5://` or `http://`, `user:pass@host:port`.
-	pub proxy: String,
+	/// `socks5://` or `http://`, `user:pass@host:port`; none, a phone taken keeps its own.
+	pub proxy: Option<String>,
+	/// A cloud phone of the caller's own Multilogin (`/me/multilogin/phones`), taken as it is.
+	pub profile: Option<String>,
+}
+
+/// A person's own Multilogin: never its token.
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+#[schemars(rename = "OwnMultilogin")]
+pub struct OwnMultiloginDto {
+	/// The account its token is of.
+	pub workspace: String,
+	/// RFC 3339.
+	pub set_at: String,
+}
+
+/// A cloud phone in the caller's own Multilogin.
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+#[schemars(rename = "OwnPhone")]
+pub struct OwnPhoneDto {
+	pub id: String,
+	pub name: String,
+	pub model: String,
+	pub country: String,
+	/// Some gmail's browser already.
+	pub taken: bool,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -157,7 +190,6 @@ pub struct Connected {
 	runner: Runner,
 	viewers: Viewers,
 }
-
 impl Connected {
 	pub fn try_new(browsers: Browsers, runner: &str, signer: Signer) -> eyre::Result<Self> {
 		let _ = rustls::crypto::ring::default_provider().install_default(); //IGNORED_ERROR: Err is "a provider is already installed", which is all reqwest needs
@@ -208,6 +240,14 @@ impl Connected {
 pub struct OpenThread {
 	/// Gmail's X-GM-THRID, hex, as an `email` of a GBP's log names it.
 	pub thread: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "MultiloginToken")]
+pub(crate) struct MultiloginToken {
+	/// An automation token (Multilogin → Settings → API).
+	token: String,
 }
 
 /// sa_browsers' runner, told by the conductor alone.
@@ -292,6 +332,10 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 		ApiRoute::new(M::PUT, "/gmails/{id}/browser/film", SLOW, set_film).layer(|h| h.layer(DefaultBodyLimit::max(FILM_MAX))),
 		ApiRoute::new(M::DELETE, "/gmails/{id}/browser/film", USER, remove_film),
 		ApiRoute::new(M::GET, "/gmails/{id}/browser", USER, viewer),
+		ApiRoute::new(M::GET, "/me/multilogin", USER.needs(Own::Credentials), own_multilogin),
+		ApiRoute::new(M::PUT, "/me/multilogin", USER.needs(Own::Credentials), set_multilogin),
+		ApiRoute::new(M::DELETE, "/me/multilogin", USER.needs(Own::Credentials), remove_multilogin),
+		ApiRoute::new(M::GET, "/me/multilogin/phones", USER.needs(Own::Credentials), own_phones),
 	]
 }
 
@@ -329,11 +373,65 @@ async fn set_browser(State(state): State<ApiState>, Extension(caller): Extension
 	let new = NewBrowser {
 		provider: b.provider,
 		device: b.device,
-		proxy: Zeroizing::new(b.proxy),
+		proxy: b.proxy.map(Zeroizing::new),
+		profile: b.profile,
 	};
 	state.sign_in.panel.set_browser(&c.browsers, caller.user_id, gmail, new, Timestamp::now()).await??;
 	tracing::info!(user_id = %caller.user_id, gmail_id = gmail, "gmail's browser set");
 	connections::answer(&state, caller.user_id, gmail).await.map(Json)
+}
+
+/// The caller's own Multilogin, which their gmails' phones and Multilogin browsers run on; `null`, none.
+async fn own_multilogin(State(state): State<ApiState>, Extension(caller): Extension<Caller>) -> ApiResult<Json<Option<OwnMultiloginDto>>> {
+	Ok(Json(state.sign_in.panel.own_multilogin(caller.user_id).await?.map(OwnMultiloginDto::from)))
+}
+
+/// Connects the caller's own Multilogin by an automation token, kept once its API answers on it:
+/// their plan runs and pays their phones and browsers.
+///
+/// 400 not an automation token, or Multilogin refuses it.
+async fn set_multilogin(State(state): State<ApiState>, Extension(caller): Extension<Caller>, Body(b): Body<MultiloginToken>) -> ApiResult<Json<OwnMultiloginDto>> {
+	let c = connected(&state)?;
+	let set = state
+		.sign_in
+		.panel
+		.set_multilogin(&c.browsers, caller.user_id, Zeroizing::new(b.token.trim().to_owned()), Timestamp::now())
+		.await??;
+	tracing::info!(user_id = %caller.user_id, "a person's Multilogin connected");
+	Ok(Json(set.into()))
+}
+
+/// Disconnects the caller's own Multilogin: their gmails' Multilogin browsers wait for another. 404 none.
+async fn remove_multilogin(State(state): State<ApiState>, Extension(caller): Extension<Caller>) -> ApiResult<NoContent> {
+	state.sign_in.panel.remove_multilogin(caller.user_id).await??;
+	tracing::info!(user_id = %caller.user_id, "a person's Multilogin disconnected");
+	Ok(NoContent)
+}
+
+/// The cloud phones in the caller's own Multilogin, to take one as a gmail's browser.
+async fn own_phones(State(state): State<ApiState>, Extension(caller): Extension<Caller>) -> ApiResult<Json<Vec<OwnPhoneDto>>> {
+	let phones = state.sign_in.panel.own_phones(&connected(&state)?.browsers, caller.user_id).await??;
+	Ok(Json(
+		phones
+			.into_iter()
+			.map(|p| OwnPhoneDto {
+				id: p.id,
+				name: p.name,
+				model: p.model,
+				country: p.country,
+				taken: p.taken,
+			})
+			.collect(),
+	))
+}
+
+impl From<OwnMultilogin> for OwnMultiloginDto {
+	fn from(m: OwnMultilogin) -> Self {
+		Self {
+			workspace: m.workspace,
+			set_at: m.set_at.to_string(),
+		}
+	}
 }
 
 /// Checks the browser's proxy exit again.

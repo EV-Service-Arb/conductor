@@ -255,7 +255,7 @@ Alerts go out by Telegram through the test bot, with `TELEGRAM_TEST_BOT_TOKEN` i
 by mail with `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD` and `MAIL_FROM`.
 
 With `MULTILOGIN_TOKEN` or `GOLOGIN_TOKEN` in the shell (a paid plan's: neither runs without
-one), the stack runs sa_browsers on `BROWSERS_BIND` beside the conductor: Orbita from `.#orbita`,
+one; the conductor takes GoLogin's, a person connects their own Multilogin in the front end), the stack runs sa_browsers on `BROWSERS_BIND` beside the conductor: Orbita from `.#orbita`,
 the Multilogin app on its own Xvfb from `.#mlx` (its `~/mlx` is the user's: a desktop app already
 running holds the launcher's port), a phone's tools from `.#phone-tools`, the sessions in
 `.local/browsers/`. Without either, a gmail's browser says browsers are not connected. A cloud phone

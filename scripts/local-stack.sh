@@ -830,7 +830,6 @@ panel() {
 		PANEL_PLACEMENT_DIR="$placement_dir" \
 		PANEL_BROWSERS_URL="$browsers_origin" \
 		GOLOGIN_TOKEN="${browsers_origin:+${GOLOGIN_TOKEN:-}}" \
-		MULTILOGIN_TOKEN="${browsers_origin:+${MULTILOGIN_TOKEN:-}}" \
 		CLAUDE_CODE_OAUTH_TOKEN="$(claude_token)" \
 		PANEL_GRAFANA_SERVER="$PANEL_GRAFANA_SERVER" \
 		PANEL_GRAFANA_DIR="$state/grafana" \

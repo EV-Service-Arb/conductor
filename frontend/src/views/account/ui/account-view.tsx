@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 
 import { may, useMe } from "@/entities/session";
 import { panelRouteFor } from "@/features/account-chip";
+import { MultiloginCard } from "@/features/set-browser";
 import { useSignOut } from "@/features/sign-out";
 import { api, platformMfe } from "@/shared/api";
 import { go, useAt } from "@/shared/lib/location";
@@ -71,6 +72,7 @@ export function AccountView() {
       )}
       {api.mayCall("put", "/tokens/settings", me.permissions) && <SpendingCard />}
       <RepliesCard />
+      {may(me, "sa:own:credentials") && <MultiloginCard />}
     </PageFrame>
   );
 }

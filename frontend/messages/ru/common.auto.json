@@ -223,6 +223,10 @@
     "en": "Checked {at}",
     "t": "Проверено {at}"
   },
+  "account.connect": {
+    "en": "Connect",
+    "t": "Подключить"
+  },
   "account.gbps": {
     "en": "{n} GBP",
     "t": "{n} GBP"
@@ -1016,8 +1020,8 @@
     "t": "На iPhone или iPad сначала добавьте панель на экран «Домой»: «Поделиться», затем «На экран “Домой”». Откройте её оттуда и вернитесь сюда."
   },
   "alerts.push.refused": {
-    "en": "This browser blocks notifications here: allow them in its site settings, then try again.",
-    "t": "Этот браузер блокирует здесь уведомления: разрешите их в настройках сайта и попробуйте снова."
+    "en": "This browser has notifications blocked for this site, and no page can ask again: click the icon left of the address, switch Notifications to Allow, then press again.",
+    "t": "В этом браузере уведомления для этого сайта заблокированы, и страница не может запросить разрешение повторно: нажмите на значок слева от адресной строки, переключите «Уведомления» в положение «Разрешить», затем нажмите снова."
   },
   "alerts.quiet": {
     "en": "Quiet hours",
@@ -2239,6 +2243,50 @@
     "en": "mobile",
     "t": "мобильный"
   },
+  "browser.multilogin.account": {
+    "en": "Account",
+    "t": "Аккаунт"
+  },
+  "browser.multilogin.connected": {
+    "en": "Connected",
+    "t": "Подключено"
+  },
+  "browser.multilogin.disconnect": {
+    "en": "Disconnect",
+    "t": "Отключить"
+  },
+  "browser.multilogin.done": {
+    "en": "Your Multilogin is connected: your gmails' phones run on it",
+    "t": "Ваш Multilogin подключён: на нём работают телефоны ваших gmail"
+  },
+  "browser.multilogin.how": {
+    "en": "Your own Multilogin runs your gmails' cloud phones and Multilogin browsers, on your plan. Paste an automation token: Multilogin → Settings → API.",
+    "t": "Ваш собственный Multilogin запускает облачные телефоны и браузеры Multilogin для ваших gmail, в рамках вашего тарифа. Вставьте токен автоматизации: Multilogin → Настройки → API."
+  },
+  "browser.multilogin.newPhone": {
+    "en": "A new one, its model drawn",
+    "t": "Новый, с случайно выбранной моделью"
+  },
+  "browser.multilogin.phone": {
+    "en": "Phone",
+    "t": "Телефон"
+  },
+  "browser.multilogin.since": {
+    "en": "Since",
+    "t": "С"
+  },
+  "browser.multilogin.taken": {
+    "en": "in use",
+    "t": "занят"
+  },
+  "browser.multilogin.title": {
+    "en": "Multilogin",
+    "t": "Multilogin"
+  },
+  "browser.multilogin.token": {
+    "en": "Automation token",
+    "t": "Токен автоматизации"
+  },
   "browser.newTab": {
     "en": "New tab",
     "t": "Новая вкладка"
@@ -2303,9 +2351,17 @@
     "en": "Proxy",
     "t": "Прокси"
   },
+  "browser.proxy.own": {
+    "en": "its own, as Multilogin has it",
+    "t": "свой собственный, как задано в Multilogin"
+  },
   "browser.reconnect": {
     "en": "Reconnect",
     "t": "Переподключиться"
+  },
+  "browser.remove.adopted": {
+    "en": "The phone stays in your Multilogin, as it is; this gmail no longer runs on it.",
+    "t": "Телефон остаётся в вашем Multilogin как есть; этот gmail больше на нём не работает."
   },
   "browser.remove.body": {
     "en": "Its profile goes with it: the fingerprint, the cookies, the signed-in session. A new one starts from nothing.",

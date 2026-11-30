@@ -121,8 +121,9 @@ crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`;
   src/mail.rs            /api/v1/mail, /api/v1/gmbs/{id}/mail; Google's mail read and answered by the model, sent, told
   src/review_replies.rs  /api/v1/gmbs/{id}/review_replies: a reply to a review, written by the model as
                          skills/review-replies says
-  src/browser.rs         /api/v1/gmails/{id}/browser{,/test,/start,/stop,/film,/thread}; the runner; the viewer's
-                         socket, the relay between it and a browser's devtools, a phone's passed through
+  src/browser.rs         /api/v1/gmails/{id}/browser{,/test,/start,/stop,/film,/thread}, /api/v1/me/multilogin;
+                         the runner; the viewer's socket, the relay between it and a browser's devtools, a
+                         phone's passed through
   src/tokens.rs          /api/v1/tokens, /api/v1/admin/tokens; review_archive followed and told
   src/trash.rs           /api/v1/trash; the hourly purge
   src/usage.rs           /api/v1/map/load, /api/v1/admin/usage; the services' usage feeds followed
@@ -402,7 +403,7 @@ process tree with the conductor's secrets); the operator drives them from the co
 browser ──WS /api/v1/gmails/{id}/browser (Origin, session, owner)──▶ conductor
    ▲  {frame b64, tabs, dialog}       ▼ {touch, wheel, key, text, navigate, tab}  │ a browser: the relay, the only CDP client
    └──────────────────────────────────────────────────────────────────────────────┤ a phone: each frame checked, passed through
-conductor ── MULTILOGIN_TOKEN: phones, Mimic profiles, the Library, a run's 3 h token ──▶ api.multilogin.com
+conductor ── the owner's own Multilogin token: phones, Mimic profiles, the Library, a run's 3 h token ──▶ api.multilogin.com
 conductor ── GOLOGIN_TOKEN: the profile, its 3-minute token ──▶ api.gologin.com
 conductor ── POST /profiles/{gmail}/launch {Launch}, Conductor ──▶ sa_browsers
    sa_browsers: Orbita headless | the Multilogin app on Xvfb, its launcher → Mimic  ── /cdp → devtools
@@ -414,7 +415,11 @@ conductor ── POST /profiles/{gmail}/launch {Launch}, Conductor ──▶ sa_
   measured phone (`sa_browsers::Device`). A proxy is kept only once one request through it (ip-api)
   comes out in the country of every GBP of the gmail that has one, at a public address; sealed, and
   compared with the others by a keyed tag. Multilogin's phone or profile is made at the set-up, its
-  proxy replaced after; GoLogin's at the first start, its noise drawn by GoLogin then and kept.
+  proxy replaced after, or a phone already in the owner's workspace taken as it is (its model and
+  proxy its own, left there when removed); GoLogin's at the first start, its noise drawn by GoLogin
+  then and kept.
+- **Multilogin is each person's own** (`/me/multilogin`): an automation token, sealed, opens their
+  workspace alone, and their plan runs and pays their phones' minutes. GoLogin is the conductor's.
 - **A start is for a GBP or the gmail.** At a GBP: its point is the position, its zone and its
   country's locale the browser's; for the gmail alone the position is blocked and the exit's zone
   stands. A phone is placed from inside (mock location on every provider, the zone read back) and its
@@ -440,9 +445,9 @@ conductor ── POST /profiles/{gmail}/launch {Launch}, Conductor ──▶ sa_
   launch plays it, `facing.js` before every page's scripts; the file route's label and
   per-`getUserMedia` restart are known tells (emulate_phone_cam). A phone's goes to Multilogin's
   Library, picked in the Multilogin app's Camera panel: no API binds it. Mimic takes none.
-- Without `PANEL_BROWSERS_URL` (and `GOLOGIN_TOKEN` or `MULTILOGIN_TOKEN`, or both; they need
-  `PANEL_ASSERTION_KEY`) every browser route answers 503 "browsers not connected"; a provider without
-  its token, "<provider> not connected".
+- Without `PANEL_BROWSERS_URL` (it needs `PANEL_ASSERTION_KEY`) every browser route answers 503
+  "browsers not connected"; GoLogin without `GOLOGIN_TOKEN`, or Multilogin without the owner's own,
+  "<provider> not connected".
 
 ## Grafana
 
@@ -1554,7 +1559,7 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   listener, on GETs, for that query's life. The public listener never takes a token.
 - **A source is only ever revoked.** `sources` refuses DELETE and any UPDATE but of `revoked_at`
   and a site's `origin` set once from NULL (only a `site` has one); a key id is never reused.
-- **Secrets never sit in the clear.** Sources' HMAC secrets, sessions' tokens, an MCP code's bearer, alerts' notes and destinations' addresses, a gmail's IMAP password, Maps key, proxy and Business Profile client secret and grant, the bodies of its mail with Google and of the replies to it (what they were read as is in the clear), a GBP's documents, and a person's Claude token and OpenAI key are sealed (XChaCha20-Poly1305, what they belong
+- **Secrets never sit in the clear.** Sources' HMAC secrets, sessions' tokens, an MCP code's bearer, alerts' notes and destinations' addresses, a gmail's IMAP password, Maps key, proxy and Business Profile client secret and grant, the bodies of its mail with Google and of the replies to it (what they were read as is in the clear), a GBP's documents, and a person's Claude token, OpenAI key and Multilogin token are sealed (XChaCha20-Poly1305, what they belong
   to as associated data) under `PANEL_DATA_KEY`, whose fingerprint is stored beside each. A
   person's are never read back out: the browser sees a key's last four.
 - **No price beside its use.** What a person is charged is an item of `sa_core::prices` at its
@@ -1611,9 +1616,9 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   enforced, timestamps INTEGER microseconds since the epoch, UUIDs 16-byte blobs.
 - **The conductor's secrets come from the environment only** (`PANEL_DATA_KEY`, `SENTRY_DSN`,
   `RP_CLIENT_SECRET_SA`, `PANEL_ASSERTION_KEY`, `TELEGRAM_BOT_TOKEN`, `SMTP_PASSWORD`, `GOLOGIN_TOKEN`,
-  `MULTILOGIN_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `PANEL_OPENAI_KEY`), through
+  `CLAUDE_CODE_OAUTH_TOKEN`, `PANEL_OPENAI_KEY`), through
   `ev_lib::settings`, and the Google accounts' keys and readers, which the config file names
-  (`{ env = "…" }`); a person's (a gmail's IMAP password, its Maps key, its proxy, its Business Profile client and grant, their Claude token and OpenAI key) through the API, sealed at
+  (`{ env = "…" }`); a person's (a gmail's IMAP password, its Maps key, its proxy, its Business Profile client and grant, their Claude token, OpenAI key and Multilogin token) through the API, sealed at
   once; with `APP_ENV=production` the database, the data key, the four sign-in
   variables, the forward's four and `TOKENS_START_CAP_MULTIPLE` are required at boot
   (`panel --print-required-vars` lists them), and `serve` a Google account in the config file.
@@ -1684,8 +1689,8 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   Egress to `api.gologin.com:443`, `api.multilogin.com:443` and the app's own Multilogin hosts, the
   phones' adb at whatever `ip:port` Multilogin hands out, and through the gmails' proxies: any public
   address. The conductor too dials those proxies (a set-up's check, to `ip-api.com:80` through them),
-  `api.gologin.com:443` and `api.multilogin.com:443`. Multilogin's account auto-stop (Account
-  settings) at 40 min is the backstop by hand.
+  `api.gologin.com:443` and `api.multilogin.com:443`. A Multilogin account's auto-stop (Account
+  settings) at 40 min is the backstop by hand, each person's on their own.
 - **The sandbox's workers, in the conductor's pod.** Up to `MAX` (4) children of the conductor's own
   binary, each capped by its data rlimit at what the binary holds plus twice `HEAP` (24 MiB): the pod's
   memory limit has `MAX` × that (≤ 200 Mi) above the conductor. A worker idles at ~5 MiB of its own (its binary's

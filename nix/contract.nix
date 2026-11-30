@@ -16,7 +16,6 @@
       "TELEGRAM_BOT_TOKEN"
       "SMTP_PASSWORD"
       "GOLOGIN_TOKEN"
-      "MULTILOGIN_TOKEN"
       "CLAUDE_CODE_OAUTH_TOKEN"
       "PANEL_OPENAI_KEY"
     ];
@@ -35,10 +34,9 @@
       # 15 and 500 by default
       "TOKENS_DAILY"
       "TOKENS_CAP"
-      # the gmails' browsers: the runner (sa_browsers, below) with a provider's token or both; unset,
-      # their routes answer 503, and a provider without its token too
+      # the gmails' browsers: the runner (sa_browsers, below), GoLogin by its token, Multilogin each
+      # person's own; unset, their routes answer 503, and GoLogin without its token too
       "GOLOGIN_TOKEN"
-      "MULTILOGIN_TOKEN"
       "PANEL_BROWSERS_URL"
       # the in-page assistant's models: a Claude subscription, and an OpenAI key asked when that does not
       # answer; unset, only people's own answer
@@ -58,7 +56,7 @@
       # concierge's gRPC, at the address it names
       grpcEnv = [ "CONCIERGE_GRPC_ADDR" ];
       # the Bot API; the Places API (the accounts' Places keys); GoLogin's (GOLOGIN_TOKEN) and
-      # Multilogin's (MULTILOGIN_TOKEN) APIs; the Claude API (CLAUDE_CODE_OAUTH_TOKEN) and its sign-in;
+      # Multilogin's (people's own tokens) APIs; the Claude API (CLAUDE_CODE_OAUTH_TOKEN) and its sign-in;
       # OpenAI's (PANEL_OPENAI_KEY, and people's own keys)
       # alerts: the mail relay, Discord, Slack; a push service or a person's own webhook, any https host
       # the meters' baseline: each account's billing export, its service account's token

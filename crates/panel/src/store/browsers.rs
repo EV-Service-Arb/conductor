@@ -3,12 +3,13 @@
 use eyre::WrapErr;
 use jiff::Timestamp;
 use sqlx::SqliteConnection;
+use uuid::Uuid;
 
 use super::{connections::Sealed, from_db, to_db};
 pub use crate::store::connections::Checked;
 
 const COLUMNS: &str = "provider, device, endpoint, provider_profile, noise_canvas, noise_webgl, noise_rects, noise_audio, film_material, \
-	exit_ip, exit_country, exit_city, exit_zone, exit_mobile, set_at, checked_at, check_error, proxy_sealed, data_key_fp";
+	exit_ip, exit_country, exit_city, exit_zone, exit_mobile, set_at, checked_at, check_error, proxy_sealed, data_key_fp, adopted";
 
 /// Who runs a gmail's browser.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, strum::Display, strum::EnumString, strum::IntoStaticStr, schemars::JsonSchema, serde::Serialize, strum::VariantArray)]
@@ -74,9 +75,19 @@ pub struct Browser {
 	pub noise: Option<Noise>,
 	/// A phone's film, in Multilogin's Library.
 	pub film_material: Option<String>,
+	/// A phone of the owner's taken as it was: their workspace keeps it when it is removed.
+	pub adopted: bool,
 	pub exit: Exit,
 	pub set_at: Timestamp,
 	pub checked: Checked,
+}
+
+/// A person's own Multilogin, as they see it: never its token.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OwnMultilogin {
+	/// What the token names its workspace by.
+	pub workspace: String,
+	pub set_at: Timestamp,
 }
 
 /// A proxy as stored: sealed, and its tag.
@@ -107,6 +118,7 @@ struct Row {
 	check_error: Option<String>,
 	proxy_sealed: Vec<u8>,
 	data_key_fp: Vec<u8>,
+	adopted: bool,
 }
 
 pub(crate) async fn browser(conn: &mut SqliteConnection, gmail_id: i64) -> eyre::Result<Option<(Browser, Sealed)>> {
@@ -135,6 +147,7 @@ pub(crate) async fn browser(conn: &mut SqliteConnection, gmail_id: i64) -> eyre:
 		profile: r.provider_profile,
 		noise,
 		film_material: r.film_material,
+		adopted: r.adopted,
 		exit: Exit {
 			ip: r.exit_ip,
 			country: r.exit_country,
@@ -166,6 +179,15 @@ pub(crate) async fn gbp_countries(conn: &mut SqliteConnection, gmail_id: i64) ->
 		.wrap_err("listing a gmail's GBPs' countries")
 }
 
+/// The gmail whose browser is this provider's profile.
+pub(crate) async fn profile_holder(conn: &mut SqliteConnection, profile: &str) -> eyre::Result<Option<i64>> {
+	sqlx::query_scalar("SELECT gmail_id FROM gmail_browsers WHERE provider_profile = $1")
+		.bind(profile)
+		.fetch_optional(&mut *conn)
+		.await
+		.wrap_err("looking a profile up")
+}
+
 /// The gmail holding a proxy of this tag.
 pub(crate) async fn tag_holder(conn: &mut SqliteConnection, tag: &[u8; 32]) -> eyre::Result<Option<i64>> {
 	sqlx::query_scalar("SELECT gmail_id FROM gmail_browsers WHERE proxy_tag = $1")
@@ -180,13 +202,14 @@ pub(crate) struct Fingerprint<'a> {
 	pub provider: Provider,
 	pub device: &'a Poses,
 	pub profile: Option<&'a str>,
+	pub adopted: bool,
 }
 
 /// Checked when set: a refused one is never stored. Provider, device and profile stay once set.
 pub(crate) async fn set(conn: &mut SqliteConnection, gmail_id: i64, f: Fingerprint<'_>, proxy: &Proxy, exit: &Exit, now: Timestamp) -> eyre::Result<()> {
 	sqlx::query(
 		"INSERT INTO gmail_browsers (gmail_id, provider, device, proxy_sealed, data_key_fp, proxy_tag, endpoint, exit_ip, exit_country, exit_city, \
-		 exit_zone, exit_mobile, set_at, checked_at, check_error, provider_profile) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, NULL, $14) \
+		 exit_zone, exit_mobile, set_at, checked_at, check_error, provider_profile, adopted) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, NULL, $14, $15) \
 		 ON CONFLICT (gmail_id) DO UPDATE SET proxy_sealed = excluded.proxy_sealed, data_key_fp = excluded.data_key_fp, proxy_tag = excluded.proxy_tag, \
 		 endpoint = excluded.endpoint, exit_ip = excluded.exit_ip, exit_country = excluded.exit_country, exit_city = excluded.exit_city, \
 		 exit_zone = excluded.exit_zone, exit_mobile = excluded.exit_mobile, set_at = excluded.set_at, checked_at = excluded.checked_at, check_error = NULL",
@@ -205,6 +228,7 @@ pub(crate) async fn set(conn: &mut SqliteConnection, gmail_id: i64, f: Fingerpri
 	.bind(exit.mobile)
 	.bind(to_db(now))
 	.bind(f.profile)
+	.bind(f.adopted)
 	.execute(&mut *conn)
 	.await
 	.wrap_err("setting a gmail's browser")?;
@@ -266,5 +290,50 @@ pub(crate) async fn delete(conn: &mut SqliteConnection, gmail_id: i64) -> eyre::
 		.execute(&mut *conn)
 		.await
 		.wrap_err("deleting a gmail's browser")?;
+	Ok(done.rows_affected() > 0)
+}
+
+pub(crate) async fn multilogin(conn: &mut SqliteConnection, user: Uuid) -> eyre::Result<Option<(OwnMultilogin, Sealed)>> {
+	let row: Option<(Vec<u8>, Vec<u8>, String, i64)> = sqlx::query_as("SELECT token_sealed, data_key_fp, workspace, set_at FROM user_multilogin WHERE user_id = $1")
+		.bind(user)
+		.fetch_optional(&mut *conn)
+		.await
+		.wrap_err("loading a person's Multilogin")?;
+	row.map(|(blob, data_key_fp, workspace, set_at)| {
+		Ok((
+			OwnMultilogin {
+				workspace,
+				set_at: from_db(set_at)?,
+			},
+			Sealed { blob, data_key_fp },
+		))
+	})
+	.transpose()
+}
+
+/// Checked when set: one Multilogin refused is never stored.
+pub(crate) async fn set_multilogin(conn: &mut SqliteConnection, user: Uuid, token: &Sealed, workspace: &str, now: Timestamp) -> eyre::Result<()> {
+	sqlx::query(
+		"INSERT INTO user_multilogin (user_id, token_sealed, data_key_fp, workspace, set_at) VALUES ($1, $2, $3, $4, $5) \
+		 ON CONFLICT (user_id) DO UPDATE SET token_sealed = excluded.token_sealed, data_key_fp = excluded.data_key_fp, workspace = excluded.workspace, set_at = excluded.set_at",
+	)
+	.bind(user)
+	.bind(&token.blob)
+	.bind(&token.data_key_fp)
+	.bind(workspace)
+	.bind(to_db(now))
+	.execute(&mut *conn)
+	.await
+	.wrap_err("setting a person's Multilogin")?;
+	Ok(())
+}
+
+/// `false`: none was set.
+pub(crate) async fn delete_multilogin(conn: &mut SqliteConnection, user: Uuid) -> eyre::Result<bool> {
+	let done = sqlx::query("DELETE FROM user_multilogin WHERE user_id = $1")
+		.bind(user)
+		.execute(&mut *conn)
+		.await
+		.wrap_err("deleting a person's Multilogin")?;
 	Ok(done.rows_affected() > 0)
 }
