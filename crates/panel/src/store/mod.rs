@@ -31,6 +31,7 @@ pub(crate) mod own_alerts;
 pub mod own_models;
 pub(crate) mod placement;
 mod queries_cache;
+pub mod review_replies;
 pub mod sessions;
 pub mod sources;
 pub mod telegram;

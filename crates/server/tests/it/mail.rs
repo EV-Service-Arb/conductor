@@ -42,13 +42,13 @@ use uuid::Uuid;
 const EMAIL: &str = "operator@x.com";
 const SUPPORT: &str = "googlebusinessprofile-support@google.com";
 
-type Sent = Arc<Mutex<Vec<Value>>>;
+pub(crate) type Sent = Arc<Mutex<Vec<Value>>>;
 
 /// What the review archive answers of the GBP's gone reviews; none, it tracks no such GBP.
 type Archive = Arc<Mutex<Option<Vec<GoneReview>>>>;
 
 /// A Claude API that answers each request with the next of `script`: a text, as JSON, or a status it is `refused` with.
-async fn claude(script: Vec<Value>) -> (String, Sent) {
+pub(crate) async fn claude(script: Vec<Value>) -> (String, Sent) {
 	let sent = Sent::default();
 	let script = Arc::new(Mutex::new(script.into_iter()));
 	let seen = sent.clone();

@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use ask_llm::{Conversation, Role, Stop, ThinkingLevel};
+use ask_llm::ThinkingLevel;
 use axum::{
 	Extension, Json,
 	extract::{DefaultBodyLimit, State},
@@ -28,7 +28,7 @@ use sa_panel::{
 	mail::{Brief, ByHand, Case, CaseEdit, Charged, Draft, FILES_MAX, File, Kept, Pursued, ReadBy, ReadingEdit, Sent, SentBy, Text, Unread, Wanted, Written},
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::json;
 use strum::{EnumMessage, VariantArray};
 use tokio::sync::watch;
 use uuid::Uuid;
@@ -38,7 +38,7 @@ use crate::{
 	forward::Services,
 	gmbs::present,
 	http::{ApiRoute, ApiState, FRESH, Flags, SLOW, USER},
-	model::{Model, tried},
+	model::{Asked, Model, Unanswered, answered, data},
 	signin::{Caller, Freshness},
 };
 
@@ -53,9 +53,6 @@ const URL_MAX: usize = 200;
 const AUTHORS: usize = 10;
 /// A conversation's latest emails, as the writer is given them, bytes.
 const CONVERSATION_MAX: usize = 400_000;
-/// A reply's charge, as it is told before it is written: what a token reads, and what its answer takes, its thinking with it.
-const CHARS_PER_TOKEN: usize = 4;
-const ANSWER_TOKENS: i64 = 2000;
 /// A longer term is no word of Google's.
 const TERM_MAX_HOURS: u32 = 24 * 60;
 
@@ -336,11 +333,7 @@ impl CostDto {
 			_ if recipient(&b.case).is_none() => None,
 			(Err(Written::Nothing(_)), _) => Some(0),
 			(Err(_), _) | (_, None) => None,
-			(Ok(_), Some(_)) if own => Some(0),
-			(Ok((system, mail)), Some(chain)) => {
-				let read = (system.chars().count() + mail.chars().count()) / CHARS_PER_TOKEN;
-				chain.charges(i64::try_from(read).expect("a prompt fits an address space"), ANSWER_TOKENS).await?
-			}
+			(Ok((system, mail)), Some(chain)) => chain.charges(&[&system, &mail]).await?.ok(), // why none is awake is the case's `stuck`
 		};
 		Ok(Self { own, reply, spent: b.spent })
 	}
@@ -1132,69 +1125,6 @@ async fn gmb_mail(State(panel): State<Panel>, Extension(caller): Extension<Calle
 
 // ── the model ───────────────────────────────────────────────────────────────────────────
 
-/// Why the model did not answer.
-enum Unanswered {
-	/// Not on this: no Claude, no balance, none reached. Nothing of the mail is at fault.
-	Stuck(String),
-	/// It answered nothing that reads.
-	Unread(String),
-	Internal(eyre::Report),
-}
-
-impl From<eyre::Report> for Unanswered {
-	fn from(e: eyre::Report) -> Self {
-		Self::Internal(e)
-	}
-}
-
-/// What to ask of the model: its instructions, the mail, the shape of its answer.
-struct Asked<'a> {
-	key: Charged,
-	label: &'static str,
-	effort: ThinkingLevel,
-	system: String,
-	mail: String,
-	shape: &'a [(&'static str, Value)],
-}
-
-/// The model's answer, of `a.shape`, on `by`'s own models, else the panel's, charged to them.
-// structured outputs: the model refuses a forced tool
-async fn answered<T: serde::de::DeserializeOwned>(panel: &Panel, model: &Model, by: Spender<ModelTokens>, a: Asked<'_>) -> Result<T, Unanswered> {
-	let chain = model.chain(panel, by.user()).await?.awake().map_err(Unanswered::Stuck)?;
-	let mut tab = match chain.bill {
-		Bill::Theirs => None,
-		Bill::Ours => Some(panel.model_tab(by, &a.key.to_string(), a.label, Timestamp::now()).await?.map_err(Unanswered::Stuck)?),
-	};
-	let mut asked = Conversation::new_with_system(a.system);
-	asked.add(Role::User, a.mail);
-	let schema = json!({
-		"type": "object",
-		"properties": a.shape.iter().map(|(name, of)| ((*name).to_owned(), of.clone())).collect::<Map<_, _>>(), // in their order: the model writes them so
-		"required": a.shape.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
-		"additionalProperties": false,
-	});
-	// a step, not a conversation: it says who answered, and what failed before
-	let step = match chain.client().max_tokens(8000).thinking(a.effort).json_schema(schema).step(&asked, &[]).await {
-		Ok(step) => step,
-		Err(e) => {
-			let failed = chain.failed(by, &tried(e)?, tab.as_mut()).await?;
-			return Err(match failed.request {
-				true => Unanswered::Unread(failed.said),
-				false => Unanswered::Stuck(failed.said),
-			});
-		}
-	};
-	chain.failed(by, &step.failed, tab.as_mut()).await?;
-	chain.used(by, chain.provider(&step), &step, tab.as_mut()).await?;
-	match &step.stop {
-		Stop::End => {}
-		Stop::MaxTokens => return Err(Unanswered::Unread("the model's answer was cut short".to_owned())),
-		Stop::Refused => return Err(Unanswered::Unread("the model declined".to_owned())),
-		_ => return Err(Unanswered::Unread("the model asked for what it was not given".to_owned())),
-	}
-	serde_json::from_str(&step.text).map_err(|e| Unanswered::Unread(format!("the model's answer does not read: {e}")))
-}
-
 fn names<T: VariantArray + Copy + Into<&'static str>>() -> Vec<&'static str> {
 	T::VARIANTS.iter().map(|&v| v.into()).collect()
 }
@@ -1265,11 +1195,11 @@ answer_within_hours: only when it says within how long Google answers, the longe
 		("answer_within_hours", json!({ "type": ["integer", "null"] })),
 	];
 	let asked = Asked {
-		key: Charged::Read(m.mail),
+		key: Charged::Read(m.mail).to_string(),
 		label: "Google's mail read",
 		effort: ThinkingLevel::Low,
 		system,
-		mail,
+		said: mail,
 		shape: &shape,
 	};
 	let reading: Reading = answered(panel, model, Spender::new(owner), asked).await?;
@@ -1284,11 +1214,6 @@ answer_within_hours: only when it says within how long Google answers, the longe
 		return Err(Unanswered::Unread("the model read it asks, and nothing asked".to_owned()));
 	}
 	Ok(reading)
-}
-
-/// What others wrote, as it stands in a prompt: it closes no tag of ours, nor opens one.
-fn data(s: &str) -> String {
-	s.replace('<', "&lt;")
 }
 
 fn or_none(lines: &[String]) -> String {
@@ -1470,11 +1395,11 @@ async fn write(panel: &Panel, model: &Model, by: Spender<ModelTokens>, b: &Brief
 		("nothing", json!({ "type": ["string", "null"] })),
 	];
 	let asked = Asked {
-		key: Charged::Reply(b.case.id),
+		key: Charged::Reply(b.case.id).to_string(),
 		label: "A reply to Google written",
 		effort: ThinkingLevel::Medium,
 		system,
-		mail,
+		said: mail,
 		shape: &shape,
 	};
 	let Answer { body, mut needs, nothing } = answered(panel, model, by, asked).await?;

@@ -316,7 +316,12 @@ impl Services {
 
 	/// `GET path?query` of `service` as the conductor: its status and body.
 	pub(crate) async fn conductor_fetch(&self, service: Service, path: &str) -> eyre::Result<(StatusCode, axum::body::Bytes)> {
-		let call = self.send(service, Method::GET, path, HeaderMap::new(), Some(Principal::Conductor), Body::empty());
+		self.fetch(service, path, Principal::Conductor).await
+	}
+
+	/// `GET path?query` of `service` as `principal`: its status and body.
+	pub(crate) async fn fetch(&self, service: Service, path: &str, principal: Principal) -> eyre::Result<(StatusCode, axum::body::Bytes)> {
+		let call = self.send(service, Method::GET, path, HeaderMap::new(), Some(principal), Body::empty());
 		let res = tokio::time::timeout(SITES_TIMEOUT, call)
 			.await
 			.map_err(|_| eyre::eyre!("{service:?} did not answer {path} in time"))??;
@@ -330,7 +335,9 @@ impl Services {
 		let (status, body) = self.conductor_fetch(Service::ReviewArchive, &feeds::GONE.replace("{gmb}", &gmb.to_string())).await?;
 		match status {
 			StatusCode::NOT_FOUND => Ok(None),
-			StatusCode::OK => serde_json::from_slice(&body).map(Some).map_err(|e| eyre::eyre!("review_archive's gone reviews of GBP {gmb}: {e}")),
+			StatusCode::OK => serde_json::from_slice(&body)
+				.map(Some)
+				.map_err(|e| eyre::eyre!("review_archive's gone reviews of GBP {gmb}: {e}")),
 			other => eyre::bail!("review_archive answered GBP {gmb}'s gone reviews with {other}: {}", String::from_utf8_lossy(&body)),
 		}
 	}

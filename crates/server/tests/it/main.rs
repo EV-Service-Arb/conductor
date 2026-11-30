@@ -28,5 +28,6 @@ mod operations;
 mod paths;
 mod placement;
 mod queries_cache;
+mod review_replies;
 mod signin;
 mod web;

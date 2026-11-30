@@ -9,6 +9,7 @@ use sa_panel::{
 	Panel, Refused,
 	gmbs::Existing,
 	import::Export,
+	review_replies::ReviewReply,
 	testing::{TestDb, panel},
 	tokens::User,
 	trash::Trash,
@@ -71,8 +72,12 @@ async fn connections(db: &TestDb, gmail: i64) -> (i64, i64) {
 	(count("gmail_imap").fetch_one(&pool).await.unwrap(), count("gmail_maps_keys").fetch_one(&pool).await.unwrap())
 }
 
+/// The notes on GBPs and the replies drafted to their reviews.
 async fn notes(db: &TestDb) -> i64 {
-	sqlx::query_scalar("SELECT COUNT(*) FROM gmb_notes").fetch_one(&db.pool().await).await.unwrap()
+	sqlx::query_scalar("SELECT (SELECT COUNT(*) FROM gmb_notes) + (SELECT COUNT(*) FROM review_drafts)")
+		.fetch_one(&db.pool().await)
+		.await
+		.unwrap()
 }
 
 async fn connect(db: &TestDb, gmail: i64) {
@@ -164,12 +169,18 @@ async fn the_purge_ends_a_restore_once_the_kept_days_pass() {
 	let one = p.add_gmb(Some(Spender::new(owner)), existing(trade, gmail.id, ONE, "One"), now()).await.unwrap().unwrap();
 	connect(&db, gmail.id).await;
 	p.set_gmb_note(owner, owner, one.id, Some("the corner shop")).await.unwrap().unwrap();
+	let drafted = ReviewReply {
+		review: "r1".to_owned(),
+		body: "Merci".to_owned(),
+		answers: None,
+	};
+	p.keep_review_reply(owner, one.id, drafted).await.unwrap().unwrap();
 	p.remove_gmail(owner, gmail.id, now()).await.unwrap().unwrap();
 	p.set_trash_settings(owner, 7, None, now()).await.unwrap().unwrap();
 
 	p.purge(now() + days(6), false).await.unwrap();
 	assert_eq!(listed(&p.trash(owner, false).await.unwrap()), (vec![(gmail.id, 1)], vec![]));
-	assert_eq!(notes(&db).await, 1, "the trash keeps its note");
+	assert_eq!(notes(&db).await, 2, "the trash keeps its note and its draft");
 
 	p.purge(now() + days(7), false).await.unwrap();
 	assert_eq!(listed(&p.trash(owner, false).await.unwrap()), (vec![], vec![]), "gone for good");

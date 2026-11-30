@@ -4,13 +4,13 @@ use eyre::WrapErr;
 use jiff::Timestamp;
 use uuid::Uuid;
 
+pub use crate::store::documents::Document;
 use crate::{
 	Panel, Refused,
 	mail::File,
 	seal::gmb_document_aad,
 	store::{connections::Sealed, documents as db, gmbs as gmbs_db},
 };
-pub use crate::store::documents::Document;
 
 /// A document's bytes.
 pub const DOCUMENT_MAX: usize = 10 << 20;

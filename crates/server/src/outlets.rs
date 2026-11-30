@@ -13,9 +13,7 @@ use sa_panel::{
 	telegram::{CallbackId, ChatInfo},
 };
 use serde_json::json;
-use social_networks_adapters::notify::{
-	Button, Entity, Failure, Level, Link, Message as Outgoing, Photo, Rich, discord, email, slack, telegram, webhook, webpush,
-};
+use social_networks_adapters::notify::{Button, Entity, Failure, Level, Link, Message as Outgoing, Photo, Rich, discord, email, slack, telegram, webhook, webpush};
 use url::Url;
 use zeroize::Zeroizing;
 

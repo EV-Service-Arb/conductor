@@ -5,11 +5,12 @@ import { Button, Input, Planned, Skeleton, cn, toast } from "@evinvest/uikit";
 import { ChevronRight, ExternalLink, RefreshCw, Search } from "lucide-react";
 import { useState } from "react";
 
-import { LiveReviews, type Listed, gmbsOf, useGmbTags, useMailCases, windowKeys } from "@/entities/gmb";
+import { LiveReviews, type Listed, TradePicker, gmbsOf, setTrades, trades, useGmbTags, useGmails, useMailCases, useUndoable, windowKeys } from "@/entities/gmb";
 import { over } from "@/entities/mail";
 import { useSpendConfirm } from "@/entities/tokens";
+import { DraftReplies, DraftReply, ReplyDraft, type Replies, useReplies } from "@/features/answer-review";
 import { ok, reviewArchive } from "@/shared/api";
-import type { MailCase } from "@/shared/api/schema";
+import type { Gmb, MailCase } from "@/shared/api/schema";
 import type { Board, BoardCard, LocationSummary, RunDto } from "@/shared/api/services/review_archive";
 import { useLocale, useT } from "@/shared/i18n";
 import { ViewLink } from "@/shared/lib/location";
@@ -50,15 +51,17 @@ function Archived({ listed, asked }: { listed: Listed; asked: MailCase | undefin
         <EmptyState title={t(windowKeys.reviews.unknown, "The archive does not track this GBP")} description={t(windowKeys.reviews.unknownWhy, "Only a verified GBP on Maps has its reviews archived.")} />
       </div>
     );
-  return <Tracked gmb={listed.gmb.id} track={summary.track} reloadTrack={overview.reload} asked={asked} />;
+  return <Tracked gbp={listed.gmb} track={summary.track} reloadTrack={overview.reload} asked={asked} />;
 }
 
-function Tracked({ gmb, track, reloadTrack, asked }: { gmb: number; track: LocationSummary; reloadTrack: () => void; asked: MailCase | undefined }) {
+function Tracked({ gbp, track, reloadTrack, asked }: { gbp: Gmb; track: LocationSummary; reloadTrack: () => void; asked: MailCase | undefined }) {
   const t = useT();
   const locale = useLocale();
+  const gmb = gbp.id;
   const path = { gmb, target: track.target.id };
   const board = useResource(reviewArchive, "/me/gmbs/{gmb}/tracks/{target}/board", { params: { path } });
   const runs = useResource(reviewArchive, "/me/gmbs/{gmb}/tracks/{target}/runs", { params: { path, query: { limit: 30 } } });
+  const drafted = useReplies(gmb);
   const spend = useSpendConfirm();
   const [query, setQuery] = useState("");
   const [on, setOn] = useState<ReadonlySet<Filter>>(new Set());
@@ -72,6 +75,7 @@ function Tracked({ gmb, track, reloadTrack, asked }: { gmb: number; track: Locat
         <ErrorState failure={board.failure} onRetry={board.reload} />
       </div>
     );
+  const replies = drafted.status === "ok" ? { ...drafted.data, gmb, target: track.target.id, reload: drafted.reload } : null;
   const b: Board = board.data;
   const everything = [...b.snapshotted, ...b.suspended, ...b.reinstating, ...b.removed];
   const test: Record<Filter, (c: BoardCard) => boolean> = {
@@ -136,13 +140,13 @@ function Tracked({ gmb, track, reloadTrack, asked }: { gmb: number; track: Locat
         <section className="flex min-w-0 flex-col gap-2">
           <ColumnHead tone="bg-positive" name={t(windowKeys.reviews.active, "Active")} n={b.snapshotted.length} note={track.listed !== null ? t(windowKeys.reviews.listed, "listed by Google {n}", { n: track.listed }) : undefined} />
           <Group tone="bg-accent-warn" name={t(windowKeys.reviews.notResponded, "Not responded")} n={pending.length}>
-            <Button size="xs" variant="outline" planned={t(windowKeys.reviews.draftBoth, "Draft a reply to each unresponded review")}>
-              {t(windowKeys.reviews.draftBothButton, "Draft both replies")}
-            </Button>
+            {replies !== null && <DraftReplies replies={replies} reviews={pending.map((c) => c.review)} />}
           </Group>
-          <List cards={pending} all={all} onAll={() => setAll(true)} gmb={gmb} reload={board.reload} track={reloadTrack} />
+          {drafted.status === "error" && <ErrorState failure={drafted.failure} onRetry={drafted.reload} />}
+          {gbp.trade === null && pending.length > 0 && <NoTrade gbp={gbp} />}
+          <List cards={pending} replies={replies} all={all} onAll={() => setAll(true)} gmb={gmb} reload={board.reload} track={reloadTrack} />
           <Group tone="bg-ink-faint" name={t(windowKeys.reviews.responded, "Responded")} n={answered.length} />
-          <List cards={answered} compact all={all} onAll={() => setAll(true)} gmb={gmb} reload={board.reload} track={reloadTrack} />
+          <List cards={answered} replies={null} compact all={all} onAll={() => setAll(true)} gmb={gmb} reload={board.reload} track={reloadTrack} />
         </section>
         <section className="flex min-w-0 flex-col gap-2 @max-3xl:order-first">
           <ColumnHead tone="bg-accent-error" name={t(windowKeys.reviews.needsAction, "Suspended · Reinstating · To remove")} n={b.suspended.length + b.reinstating.length + b.removed.length} note={t(windowKeys.reviews.needsActionNote, "missing from Google, or flagged by us")} />
@@ -152,13 +156,13 @@ function Tracked({ gmb, track, reloadTrack, asked }: { gmb: number; track: Locat
           <Group tone="bg-accent-error" name={t(windowKeys.reviews.suspended, "Suspended")} n={b.suspended.length}>
             {b.suspended.length > 0 && <Asked c={asked} />}
           </Group>
-          <List cards={b.suspended.filter(keep)} all={all} onAll={() => setAll(true)} gmb={gmb} reload={board.reload} track={reloadTrack} />
+          <List cards={b.suspended.filter(keep)} replies={null} all={all} onAll={() => setAll(true)} gmb={gmb} reload={board.reload} track={reloadTrack} />
           <Group tone="bg-accent-warn" name={t(windowKeys.reviews.reinstating, "Reinstating")} n={b.reinstating.length}>
             {b.reinstating.length > 0 && <Asked c={asked} />}
           </Group>
-          <List cards={b.reinstating.filter(keep)} all={all} onAll={() => setAll(true)} gmb={gmb} reload={board.reload} track={reloadTrack} />
+          <List cards={b.reinstating.filter(keep)} replies={null} all={all} onAll={() => setAll(true)} gmb={gmb} reload={board.reload} track={reloadTrack} />
           <Group tone="bg-ink-faint" name={t(windowKeys.reviews.toRemove, "To remove")} n={b.removed.length} />
-          <List cards={b.removed.filter(keep)} all={all} onAll={() => setAll(true)} gmb={gmb} reload={board.reload} track={reloadTrack} />
+          <List cards={b.removed.filter(keep)} replies={null} all={all} onAll={() => setAll(true)} gmb={gmb} reload={board.reload} track={reloadTrack} />
         </section>
         <Stats track={track} runs={runs.status === "ok" ? runs.data : null} gmb={gmb} />
       </div>
@@ -181,12 +185,34 @@ function ColumnHead({ tone, name, n, note }: { tone: string; name: string; n: nu
 
 function Group({ tone, name, n, children }: { tone: string; name: string; n: number; children?: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-2 pt-1 font-mono text-xs text-ink-soft uppercase">
+    <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-xs text-ink-soft uppercase">
       <span aria-hidden className={cn("size-1.5 rounded-full", tone)} />
       {name}
       <span className="tabular-nums">{n}</span>
       <span className="flex-1" />
       {children}
+    </div>
+  );
+}
+
+/** What its replies lack, set where they are written. */
+function NoTrade({ gbp }: { gbp: Gmb }) {
+  const t = useT();
+  const undoable = useUndoable();
+  const { reload } = useGmails();
+  const give = async (trade: string | null) => {
+    try {
+      undoable(await setTrades([gbp], trade, t));
+    } catch (e) {
+      notifyFailure(e, t);
+    } finally {
+      reload();
+    }
+  };
+  return (
+    <div className="flex flex-col items-start gap-1.5 rounded-lg border border-border px-3 py-2 text-xs text-ink-soft">
+      {t(windowKeys.reviews.noTrade, "A reply names one of its services. Set its trade: they are the keywords of that category.")}
+      <TradePicker value={null} onPick={(trade) => void give(trade)} prompt={t(windowKeys.reviews.setTrade, "Set its trade")} label={t(trades.trade, "Trade")} country={gbp.country?.code ?? null} className="max-w-56" />
     </div>
   );
 }
@@ -203,13 +229,13 @@ function Asked({ c }: { c: MailCase | undefined }) {
   );
 }
 
-function List({ cards, compact = false, all, onAll, gmb, reload, track }: { cards: BoardCard[]; compact?: boolean; all: boolean; onAll: () => void; gmb: number; reload: () => void; track: () => void }) {
+function List({ cards, replies, compact = false, all, onAll, gmb, reload, track }: { cards: BoardCard[]; replies: Replies | null; compact?: boolean; all: boolean; onAll: () => void; gmb: number; reload: () => void; track: () => void }) {
   const t = useT();
   const shown = all ? cards : cards.slice(0, SHOWN);
   return (
     <>
       {shown.map((c) => (
-        <Card key={c.review.id} card={c} compact={compact} gmb={gmb} reload={reload} track={track} />
+        <Card key={c.review.id} card={c} replies={replies} compact={compact} gmb={gmb} reload={reload} track={track} />
       ))}
       {shown.length < cards.length && (
         <button type="button" onClick={onAll} className="self-start text-xs text-ink-soft hover:text-ink">
@@ -220,8 +246,8 @@ function List({ cards, compact = false, all, onAll, gmb, reload, track }: { card
   );
 }
 
-/** A review: by its state a card with what can be done to it, or a line. */
-function Card({ card: { review: r, reinstatement }, compact, gmb, reload, track }: { card: BoardCard; compact: boolean; gmb: number; reload: () => void; track: () => void }) {
+/** A review: by its state a card with what can be done to it, or a line. `replies`: where it may be replied to. */
+function Card({ card: { review: r, reinstatement }, replies, compact, gmb, reload, track }: { card: BoardCard; replies: Replies | null; compact: boolean; gmb: number; reload: () => void; track: () => void }) {
   const t = useT();
   const locale = useLocale();
   const [busy, setBusy] = useState(false);
@@ -249,6 +275,7 @@ function Card({ card: { review: r, reinstatement }, compact, gmb, reload, track 
       </p>
     );
   const gone = r.gone_at !== null;
+  const drafted = replies?.drafts.some((d) => d.review === r.source_review_id) === true;
   return (
     <article className="flex flex-col gap-1.5 rounded-lg border border-border p-3">
       <header className="flex items-baseline gap-2 text-sm">
@@ -270,6 +297,7 @@ function Card({ card: { review: r, reinstatement }, compact, gmb, reload, track 
           {r.reply}
         </p>
       )}
+      {drafted && <ReplyDraft replies={replies!} review={r} />}
       <footer className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
         {r.capture_url !== null ? (
           <a href={`/api/review_archive${r.capture_url}`} target="_blank" rel="noreferrer" className="flex items-center gap-1 hover:text-ink">
@@ -282,11 +310,7 @@ function Card({ card: { review: r, reinstatement }, compact, gmb, reload, track 
         {gone && reinstatement === null && r.gone_at !== null && <span>{t(windowKeys.reviews.goneAt, "went missing {ago}", { ago: ago(r.gone_at, locale) })}</span>}
         {reinstatement !== null && <span>{t(windowKeys.reviews.appealSent, "appealed {ago}", { ago: ago(reinstatement.requested_at, locale) })}</span>}
         <span className="flex-1" />
-        {!gone && r.reply === null && (
-          <Button size="xs" variant="ghost" planned={t(windowKeys.reviews.draft, "Draft a reply with an agent")}>
-            {t(windowKeys.reviews.draftReply, "Draft reply")}
-          </Button>
-        )}
+        {replies !== null && !drafted && <DraftReply replies={replies} review={r} />}
         {gone && reinstatement === null && r.rating === 5 && (
           <>
             <Button size="xs" variant="ghost" planned={t(windowKeys.reviews.appealPlanned, "Send the appeal to Google from here")}>

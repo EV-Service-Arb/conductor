@@ -359,6 +359,18 @@
     "en": "Replace",
     "t": "Заменить"
   },
+  "account.replies": {
+    "en": "Replies to reviews",
+    "t": "Ответы на отзывы"
+  },
+  "account.replies.auto": {
+    "en": "Reply automatically",
+    "t": "Отвечать автоматически"
+  },
+  "account.replies.auto.planned": {
+    "en": "Write and post a reply to every new review by itself, on all your GBPs",
+    "t": "Самостоятельно писать и публиковать ответ на каждый новый отзыв во всех ваших GBP"
+  },
   "account.setAt": {
     "en": "set {at}",
     "t": "задан {at}"
@@ -7979,17 +7991,9 @@
     "en": "Their case",
     "t": "Их случай"
   },
-  "window.reviews.draft": {
-    "en": "Draft a reply with an agent",
-    "t": "Составить ответ с помощью агента"
-  },
-  "window.reviews.draftBoth": {
-    "en": "Draft a reply to each unresponded review",
-    "t": "Составить ответ на каждый отзыв без ответа"
-  },
-  "window.reviews.draftBothButton": {
-    "en": "Draft both replies",
-    "t": "Составить оба ответа"
+  "window.reviews.draftReplies": {
+    "en": "Draft {n, plural, one {# reply} other {# replies}}",
+    "t": "Подготовить {n, plural, one {# ответ} few {# ответа} many {# ответов} other {# ответа}}"
   },
   "window.reviews.draftReply": {
     "en": "Draft reply",
@@ -8027,6 +8031,10 @@
     "en": "New 7d",
     "t": "Новые за 7 д"
   },
+  "window.reviews.noTrade": {
+    "en": "A reply names one of its services. Set its trade: they are the keywords of that category.",
+    "t": "Ответ называет одну из услуг. Укажите её отрасль: это ключевые слова её категории."
+  },
   "window.reviews.nonFive": {
     "en": "Non-5★",
     "t": "Не 5★"
@@ -8055,9 +8063,69 @@
     "en": "Removed",
     "t": "Удалённые"
   },
+  "window.reviews.repliesBusy": {
+    "en": "Writing {at} of {of}",
+    "t": "Пишется {at} из {of}"
+  },
+  "window.reviews.repliesLeft": {
+    "en": "{n} left over",
+    "t": "Осталось {n}"
+  },
+  "window.reviews.repliesPartly": {
+    "en": "{n} of {of} replies drafted",
+    "t": "Подготовлено ответов: {n} из {of}"
+  },
+  "window.reviews.repliesWritten": {
+    "en": "{n, plural, one {# reply} other {# replies}} drafted",
+    "t": "{n, plural, one {Подготовлен # ответ} few {Подготовлено # ответа} many {Подготовлено # ответов} other {Подготовлено # ответа}}"
+  },
   "window.reviews.reply": {
     "en": "Owner",
     "t": "Владелец"
+  },
+  "window.reviews.replyAgain": {
+    "en": "Rewrite",
+    "t": "Переписать"
+  },
+  "window.reviews.replyBroke": {
+    "en": "No tokens left",
+    "t": "Токены закончились"
+  },
+  "window.reviews.replyBusy": {
+    "en": "Writing",
+    "t": "Пишется"
+  },
+  "window.reviews.replyCopied": {
+    "en": "Reply copied",
+    "t": "Ответ скопирован"
+  },
+  "window.reviews.replyCopy": {
+    "en": "Copy",
+    "t": "Копировать"
+  },
+  "window.reviews.replyCost": {
+    "en": "≈ {n} tokens",
+    "t": "≈ {n} токенов"
+  },
+  "window.reviews.replyMoved": {
+    "en": "The reply changed since",
+    "t": "Ответ с тех пор изменился"
+  },
+  "window.reviews.replyOwn": {
+    "en": "on your own model",
+    "t": "на вашей собственной модели"
+  },
+  "window.reviews.replyRewritten": {
+    "en": "Reply to {author} written again",
+    "t": "Ответ для {author} написан заново"
+  },
+  "window.reviews.replyStale": {
+    "en": "The review was edited since this was written.",
+    "t": "Отзыв был изменён после написания ответа."
+  },
+  "window.reviews.replyText": {
+    "en": "The reply to {author}",
+    "t": "Ответ для {author}"
   },
   "window.reviews.responded": {
     "en": "Responded",
@@ -8094,6 +8162,10 @@
   "window.reviews.search": {
     "en": "Text or author",
     "t": "Текст или автор"
+  },
+  "window.reviews.setTrade": {
+    "en": "Set its trade",
+    "t": "Указать отрасль"
   },
   "window.reviews.shown": {
     "en": "The rating Google shows, over time",

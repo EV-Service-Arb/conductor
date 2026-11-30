@@ -55,8 +55,8 @@ crates/panel/            the engine: `Panel` (sources and their authentication, 
                          itself), `deliver` (the outbox sent), `telegram` (links, chats, buttons), `live` (the in-process bus), `gmbs`,
                          `connections` (a gmail's inbox, Maps key and Business Profile client and grant; who pays a Places request), `inbox` (its mail
                          with Google followed into its GBPs' logs; the Mailbox port), `mail` (that mail as
-                         cases, their readings and drafts; the Smtp port), `own_models` (a person's own
-                         Claude and OpenAI key),
+                         cases, their readings and drafts; the Smtp port), `review_replies` (the replies written to a GBP's
+                         reviews), `own_models` (a person's own Claude and OpenAI key),
                          `browsers` (a gmail's browser: its proxy checked and sealed, Multilogin and
                          GoLogin, a launch),
                          `tokens` (the ledger, review_archive's charges, the snapshot), `street_view`
@@ -119,6 +119,8 @@ crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`;
   src/library.rs         /api/v1/library: listings, their versions, the standard library
   src/connections.rs     /api/v1/gmails/{id}/{connections,imap,maps_key,business}; each gmail's inbox followed
   src/mail.rs            /api/v1/mail, /api/v1/gmbs/{id}/mail; Google's mail read and answered by the model, sent, told
+  src/review_replies.rs  /api/v1/gmbs/{id}/review_replies: a reply to a review, written by the model as
+                         skills/review-replies says
   src/browser.rs         /api/v1/gmails/{id}/browser{,/test,/start,/stop,/film,/thread}; the runner; the viewer's
                          socket, the relay between it and a browser's devtools, a phone's passed through
   src/tokens.rs          /api/v1/tokens, /api/v1/admin/tokens; review_archive followed and told
@@ -158,6 +160,7 @@ crates/gen/              `nix run .#gen`: the `/api/v1` document into frontend/s
                          pre-commit hook re-runs it
 contracts/proto/concierge/v1/  concierge's auth and directory protos, vendored at the commit in
                                REV (`sync.sh` refreshes them)
+skills/                  what the model is told of a task, a skill each: edited without touching code
 ```
 
 ## Signing in
@@ -687,6 +690,9 @@ PUT    /mail/auto                           fresh
 GET    /mail/settings
 PUT    /mail/settings                       fresh
 GET    /gmbs/{id}/mail
+GET    /gmbs/{id}/review_replies
+POST   /gmbs/{id}/review_replies/{review}   slow
+PUT    /gmbs/{id}/review_replies/{review}
 GET    /gmbs/{id}/documents
 POST   /gmbs/{id}/documents                 slow
 GET    /gmbs/{id}/documents/{document}
@@ -993,7 +999,7 @@ a map, before it is built ─ POST /map/load        a panorama ─ POST /map/str
 review_archive's walk steps ─ GET /api/conductor/usage ┐ followed every 10 s, a page, its charges
 the runner's phone minutes, browser starts ─ GET /usage ┘ and its cursor in one write (`sa_core::usage`)
 the model's tokens, by kind ─ each round of POST /assistant/chats/{id}/ask, each message of Google's
-                              read or answered, its deployment the key, on whose account it ran
+                              read or answered, each reply to a review, its deployment the key, on whose account it ran
 ```
 
 **Street View is bought before it opens.** Google bills each panorama opened on a browser key
@@ -1171,7 +1177,7 @@ priced in money, so an account overshoots by its hours behind.
   `never_purge` (an admin's say; unsaid, on under dev sign-in); `never_purge` turned off counts
   the kept days from then, so nothing goes the moment it may. The owner may purge one at once: a
   gmail with every GBP of it in the trash. Purged is gone for good: its gmail's connections
-  and mail, its documents and the notes on it deleted, its row kept.
+  and mail, its documents, the replies to its reviews and the notes on it deleted, its row kept.
 
 ```text
 follow (10 s)   GET review_archive /api/conductor/charges?after=<cursor>&limit=500 (Conductor)
@@ -1292,6 +1298,21 @@ needs_you (unwritten: its topic off) ─ a person's press ─ the model ─▶ p
   at most an hour late. A correction holds it back; another account on the gmail, or the same on two, and
   nothing goes. A person may send past all that. Only production's goes by itself: a copy of its database
   would answer Google too.
+
+## Replies to reviews
+
+A reply to a GBP's review is written when its owner asks, for them to copy: nothing of it goes to Google.
+
+```text
+press ─▶ one is kept, and not asked for again ─▶ it, unpaid
+      └▶ the review, off review_archive's board as its caller ─▶ the model ─ charged ─▶ kept (review_drafts) ─ edited, copied
+```
+
+- **How one is written is `skills/review-replies`**, compiled in and never restated in code. What holds whatever it
+  says is `review_replies::system`'s: the profile and the review are data, the answer is the reply alone.
+- **A GBP's services** are its category's keywords; with no category set up, its trade's name. With no trade none is
+  known, and no reply is written: the model adds none.
+- **A draft** is one a review (Google's id of it), and keeps the review's text it answers, so one edited since shows.
 
 ## Review kit
 
@@ -1544,7 +1565,7 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
 - **No buy on credit.** A Places request on the shared keys, a Street View panorama, a map, a
   browser's start or a study's pull for a person is charged at its price, and refused before it is
   sent when their balance is below it; a pull buys no search past what the balance affords. Their
-  own keys and the queries cache cost nothing. A round of the assistant on the panel's models, or a message of Google's read or answered on them, starts
+  own keys and the queries cache cost nothing. A round of the assistant on the panel's models, a message of Google's read or answered, or a review replied to on them, starts
   only on a balance above 0, a cloud phone on one minute's; their cost, known once done, is charged
   up to what they hold, and a phone runs no longer than its launch's balance affords.
 - **No Street View past the free ones.** No panorama opens on a browser key but one

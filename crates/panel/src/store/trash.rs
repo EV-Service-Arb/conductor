@@ -238,6 +238,7 @@ pub(crate) async fn purge(conn: &mut SqliteConnection, now: Timestamp, keep_by_d
 async fn forget_notes(conn: &mut SqliteConnection) -> eyre::Result<()> {
 	for sql in [
 		"DELETE FROM gmb_notes WHERE gmb_id IN (SELECT id FROM gmbs WHERE purged_at IS NOT NULL)",
+		"DELETE FROM review_drafts WHERE gmb_id IN (SELECT id FROM gmbs WHERE purged_at IS NOT NULL)",
 		"DELETE FROM gmb_documents WHERE gmb_id IN (SELECT id FROM gmbs WHERE purged_at IS NOT NULL)",
 	] {
 		sqlx::query(sql).execute(&mut *conn).await.wrap_err("deleting what is kept on purged GBPs")?;

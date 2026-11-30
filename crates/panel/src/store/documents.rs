@@ -43,19 +43,21 @@ pub(crate) async fn of_gmb(conn: &mut SqliteConnection, gmb: i64) -> eyre::Resul
 }
 
 pub(crate) async fn add(conn: &mut SqliteConnection, gmb: i64, file: &File, sealed: &Sealed, given_for: Option<&str>, by: Uuid, now: Timestamp) -> eyre::Result<i64> {
-	sqlx::query_scalar("INSERT INTO gmb_documents (gmb_id, name, kind, size, bytes_sealed, data_key_fp, given_for, added_by, added_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id")
-		.bind(gmb)
-		.bind(&file.name)
-		.bind(&file.kind)
-		.bind(i64::try_from(file.bytes.len()).expect("a document's size is bounded"))
-		.bind(&sealed.blob)
-		.bind(&sealed.data_key_fp)
-		.bind(given_for)
-		.bind(by)
-		.bind(to_db(now))
-		.fetch_one(&mut *conn)
-		.await
-		.wrap_err("keeping a document")
+	sqlx::query_scalar(
+		"INSERT INTO gmb_documents (gmb_id, name, kind, size, bytes_sealed, data_key_fp, given_for, added_by, added_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id",
+	)
+	.bind(gmb)
+	.bind(&file.name)
+	.bind(&file.kind)
+	.bind(i64::try_from(file.bytes.len()).expect("a document's size is bounded"))
+	.bind(&sealed.blob)
+	.bind(&sealed.data_key_fp)
+	.bind(given_for)
+	.bind(by)
+	.bind(to_db(now))
+	.fetch_one(&mut *conn)
+	.await
+	.wrap_err("keeping a document")
 }
 
 /// Its name, its media type, its bytes sealed.

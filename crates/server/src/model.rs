@@ -7,7 +7,9 @@ use std::{
 	sync::{Arc, Mutex},
 };
 
-use ask_llm::{Attempt, Client, Failure, Recoverable, Response, Source, Step, Unrecoverable, Usage, config::AppConfig, providers::claude::ClaudeModel};
+use ask_llm::{
+	Attempt, Client, Conversation, Failure, Recoverable, Response, Role, Source, Step, Stop, ThinkingLevel, Unrecoverable, Usage, config::AppConfig, providers::claude::ClaudeModel,
+};
 use ev_lib::api::Refusal;
 use jiff::{SignedDuration, Timestamp};
 use sa_core::{
@@ -15,6 +17,7 @@ use sa_core::{
 	usage::Bill,
 };
 use sa_panel::{Panel, own_models::Own, usage::Tab};
+use serde_json::{Map, Value, json};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -26,6 +29,10 @@ use crate::{
 /// How long a source whose account failed is not asked by mail, which asks every minute: each failure is
 /// an event, and alerting keeps one open 15 min past its last.
 const REST: SignedDuration = SignedDuration::from_mins(15);
+
+/// A charge, as it is told before it is asked for: what a token reads, and what an answer takes, its thinking with it.
+const CHARS_PER_TOKEN: usize = 4;
+const ANSWER_TOKENS: i64 = 2000;
 
 /// Whose account failed, ours (`None`) or a person's, until it answers.
 type Resting = HashMap<(Option<Uuid>, Provider), Rest>;
@@ -151,7 +158,7 @@ impl Chain<'_> {
 	/// Those not refused and not resting, for what asks by itself; `Err`, why none is.
 	pub(crate) fn awake(mut self) -> Result<Self, String> {
 		if self.is_empty() {
-			return Err("No model to read mail with: connect your own Claude or OpenAI.".to_owned());
+			return Err("No model to ask: connect your own Claude or OpenAI.".to_owned());
 		}
 		let (now, whose, bill) = (Timestamp::now(), self.whose(), self.bill);
 		let mut why = Vec::new();
@@ -179,16 +186,22 @@ impl Chain<'_> {
 			.fallback_chain(self.asked.iter().map(|own| self.model.source(own.provider, &own.secret, self.bill)))
 	}
 
-	/// What an answer of `written` tokens to a prompt of `read` is charged on ours, asked now; `None`, none is awake.
-	pub(crate) async fn charges(self, read: i64, written: i64) -> eyre::Result<Option<i64>> {
-		let Ok(awake) = self.awake() else {
-			return Ok(None); // why none is, is told where it is asked
+	/// What an answer to `prompt` is charged, asked now, about; `Err`, why none would answer.
+	pub(crate) async fn charges(self, prompt: &[&str]) -> eyre::Result<Result<i64, String>> {
+		if self.bill == Bill::Theirs && self.asked.iter().any(|own| !own.refused) {
+			return Ok(Ok(0));
+		}
+		let awake = match self.awake() {
+			Ok(awake) => awake,
+			Err(why) => return Ok(Err(why)),
 		};
 		let (prices, _) = awake.panel.spending(awake.user).await?;
-		let used = awake.asked[0].provider.used([read, 0, 0, written]);
+		let read = prompt.iter().map(|p| p.chars().count()).sum::<usize>() / CHARS_PER_TOKEN;
+		let read = i64::try_from(read).expect("a prompt fits an address space");
+		let used = awake.asked[0].provider.used([read, 0, 0, ANSWER_TOKENS]);
 		let owed: i64 = used.iter().map(|(item, units)| prices[item] * units).sum();
 		let per = used[0].0.per();
-		Ok(Some((owed + per - 1).div_euclid(per)))
+		Ok(Ok((owed + per - 1).div_euclid(per)))
 	}
 
 	/// Who gave an answer's first `step`.
@@ -360,6 +373,77 @@ pub(crate) fn billed(failure: &Failure) -> Option<Usage> {
 /// Input, cache write, cache read, output.
 pub(crate) fn counts(usage: Usage) -> [i64; 4] {
 	[usage.input, usage.cache_write, usage.cached_input, usage.output].map(i64::from)
+}
+
+/// Why the model did not answer.
+pub(crate) enum Unanswered {
+	/// Not now: none to ask, no balance, none reached. Nothing of what was asked is at fault.
+	Stuck(String),
+	/// It answered nothing that reads.
+	Unread(String),
+	Internal(eyre::Report),
+}
+
+impl From<eyre::Report> for Unanswered {
+	fn from(e: eyre::Report) -> Self {
+		Self::Internal(e)
+	}
+}
+
+/// What to ask of the model.
+pub(crate) struct Asked<'a> {
+	/// Its charges' key and label in the ledger.
+	pub(crate) key: String,
+	pub(crate) label: &'static str,
+	pub(crate) effort: ThinkingLevel,
+	/// Its instructions.
+	pub(crate) system: String,
+	pub(crate) said: String,
+	/// Its answer's.
+	pub(crate) shape: &'a [(&'static str, Value)],
+}
+
+/// The model's answer, of `a.shape`, on `by`'s own models, else the panel's, charged to them.
+// structured outputs: the model refuses a forced tool
+pub(crate) async fn answered<T: serde::de::DeserializeOwned>(panel: &Panel, model: &Model, by: Spender<ModelTokens>, a: Asked<'_>) -> Result<T, Unanswered> {
+	let chain = model.chain(panel, by.user()).await?.awake().map_err(Unanswered::Stuck)?;
+	let mut tab = match chain.bill {
+		Bill::Theirs => None,
+		Bill::Ours => Some(panel.model_tab(by, &a.key, a.label, Timestamp::now()).await?.map_err(Unanswered::Stuck)?),
+	};
+	let mut asked = Conversation::new_with_system(a.system);
+	asked.add(Role::User, a.said);
+	let schema = json!({
+		"type": "object",
+		"properties": a.shape.iter().map(|(name, of)| ((*name).to_owned(), of.clone())).collect::<Map<_, _>>(), // in their order: the model writes them so
+		"required": a.shape.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+		"additionalProperties": false,
+	});
+	// a step, not a conversation: it says who answered, and what failed before
+	let step = match chain.client().max_tokens(8000).thinking(a.effort).json_schema(schema).step(&asked, &[]).await {
+		Ok(step) => step,
+		Err(e) => {
+			let failed = chain.failed(by, &tried(e)?, tab.as_mut()).await?;
+			return Err(match failed.request {
+				true => Unanswered::Unread(failed.said),
+				false => Unanswered::Stuck(failed.said),
+			});
+		}
+	};
+	chain.failed(by, &step.failed, tab.as_mut()).await?;
+	chain.used(by, chain.provider(&step), &step, tab.as_mut()).await?;
+	match &step.stop {
+		Stop::End => {}
+		Stop::MaxTokens => return Err(Unanswered::Unread("the model's answer was cut short".to_owned())),
+		Stop::Refused => return Err(Unanswered::Unread("the model declined".to_owned())),
+		_ => return Err(Unanswered::Unread("the model asked for what it was not given".to_owned())),
+	}
+	serde_json::from_str(&step.text).map_err(|e| Unanswered::Unread(format!("the model's answer does not read: {e}")))
+}
+
+/// What others wrote, as it stands in a prompt: it closes no tag of ours, nor opens one.
+pub(crate) fn data(s: &str) -> String {
+	s.replace('<', "&lt;")
 }
 
 /// Who was asked and why each did not answer; `Err`, nobody was.

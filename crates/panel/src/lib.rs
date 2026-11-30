@@ -5,7 +5,8 @@
 //! not sit in the clear. [`session`] is signing in through concierge and the sessions that
 //! follow; [`access`] the access requests; [`gmbs`] people's gmails and the GMBs they manage;
 //! [`connections`] a gmail's inbox and Maps key, and who pays for a Places request; [`inbox`] its mail
-//! with Google followed into its GBPs' logs; [`mail`] that mail as cases, read and answered; [`browsers`]
+//! with Google followed into its GBPs' logs; [`mail`] that mail as cases, read and answered;
+//! [`review_replies`] the replies written to a GBP's reviews; [`browsers`]
 //! a gmail's antidetect browser; [`own_models`] a person's own Claude
 //! and OpenAI key, which their assistant runs on;
 //! [`tokens`] their balances and review_archive's charges, and [`import`] both from there;
@@ -41,6 +42,7 @@ pub mod oauth;
 pub mod own_alerts;
 pub mod own_models;
 pub mod placement;
+pub mod review_replies;
 pub mod seal;
 pub mod session;
 mod smtp;

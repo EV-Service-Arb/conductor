@@ -13,6 +13,7 @@ import { go, useAt } from "@/shared/lib/location";
 import { useLocale, useT, nav, account } from "@/shared/i18n";
 import { EmptyState } from "@/shared/ui/empty-state";
 
+import { RepliesCard } from "./replies-card";
 import { SpendingCard } from "./spending-card";
 
 const TIMEOUT_MS = 8000;
@@ -69,6 +70,7 @@ export function AccountView() {
         />
       )}
       {api.mayCall("put", "/tokens/settings", me.permissions) && <SpendingCard />}
+      <RepliesCard />
     </PageFrame>
   );
 }
