@@ -375,8 +375,9 @@ point       a circle of its own (≤ placement's MAX_RADIUS_M), on a lattice not
 
 A city's circle is the grid's, never sent: the area built alone (free) frames it, shown before it
 is saved (`GET /areas/{slug}/frame`) and kept on its row, for the kit and the map. Every study of
-one city shares what any of them bought; a point shares nothing, so its pull is sold at
-`UNSHARED_PREMIUM` (Tokens and GBPs). Whatever a pull is of, the circle it frames is bounded. Its competitors are tiered by which of its Google categories' searches found
+one city shares what any of them bought; a point shares nothing, nor does an area at a lattice step
+of its own (`PUT /areas/{slug}/step`, none being the one placement reads off its people), so their
+pulls are sold at `UNSHARED_PREMIUM` (Tokens and GBPs). Whatever a pull is of, the circle it frames is bounded. Its competitors are tiered by which of its Google categories' searches found
 them, first match wins: the trade's (its name and each keyword), then one per additional category
 (its name alone), Excluded checked before any. Each additional tier weighs against the trade's 1,
 as each keyword against the trade's name. A published study keeps its definition, the area's
@@ -707,6 +708,7 @@ DELETE /kits/{slug}
 GET    /areas
 GET    /areas/{slug}
 PUT    /areas/{slug}
+PUT    /areas/{slug}/step
 GET    /areas/{slug}/frame
 GET    /placement/catalog                   study:read
 GET    /placement/study                     study:read, slow
@@ -955,9 +957,9 @@ nothing.
 review_archive's lookups are its caller's too: the conductor buys them (Queries cache, the buy).
 
 **A study's pull is sold per search** (`placement.search`) the conductor buys for it, on the
-caller's own keys first, then the house's rotation, under the same lock. A study whose area is no
-city pays `sa_core::prices::UNSHARED_PREMIUM` thousandths of that price a search, rounded up: its
-lattice is its own, so nothing it buys is another study's. `GET /tokens` says it
+caller's own keys first, then the house's rotation, under the same lock. A study whose lattice no
+other shares (placement's `Area::shared`) pays `sa_core::prices::UNSHARED_PREMIUM` thousandths of
+that price a search, rounded up: nothing it buys is another study's. `GET /tokens` says it
 (`unshared_premium`), so no reader writes it again:
 
 ```text

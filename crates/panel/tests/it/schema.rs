@@ -948,6 +948,7 @@ async fn circles_become_points() {
 			center: gmaps_optimal_placement_core::LatLng { lat: 45.78, lng: 3.07 },
 			radius_m: 1000.,
 			sampling: gmaps_optimal_placement_core::Sampling::Lattice,
+			step_m: None,
 		}
 	);
 	assert_eq!((def.category, def.target), (None, None));

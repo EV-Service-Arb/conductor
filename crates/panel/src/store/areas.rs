@@ -8,9 +8,9 @@ use uuid::Uuid;
 use super::{from_db, to_db};
 use crate::areas::{Area, Mode};
 
-const AREA: &str = "SELECT slug, name, country, city, mode, place, lat, lng, radius_m, created_by, created_at FROM areas";
+const AREA: &str = "SELECT slug, name, country, city, mode, place, lat, lng, radius_m, step_m, created_by, created_at FROM areas";
 
-type AreaRow = (String, String, String, Option<String>, String, Option<String>, f64, f64, i64, Uuid, i64);
+type AreaRow = (String, String, String, Option<String>, String, Option<String>, f64, f64, i64, Option<u32>, Uuid, i64);
 
 pub async fn area(conn: &mut SqliteConnection, slug: &str) -> eyre::Result<Option<Area>> {
 	let row: Option<AreaRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{AREA} WHERE slug = $1")))
@@ -29,7 +29,7 @@ pub async fn areas(conn: &mut SqliteConnection) -> eyre::Result<Vec<Area>> {
 	rows.into_iter().map(area_of).collect()
 }
 
-/// Over what the slug held.
+/// Over what the slug held, its step kept.
 pub async fn put_area(conn: &mut SqliteConnection, a: &Area) -> eyre::Result<()> {
 	sqlx::query(
 		"INSERT INTO areas (slug, name, country, city, mode, place, lat, lng, radius_m, created_by, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) \
@@ -60,7 +60,17 @@ pub async fn put_area(conn: &mut SqliteConnection, a: &Area) -> eyre::Result<()>
 	Ok(())
 }
 
-fn area_of((slug, name, country, city, mode, place, lat, lng, radius_m, created_by, created_at): AreaRow) -> eyre::Result<Area> {
+pub async fn put_step(conn: &mut SqliteConnection, slug: &str, step_m: Option<u32>) -> eyre::Result<()> {
+	sqlx::query("UPDATE areas SET step_m = $1 WHERE slug = $2")
+		.bind(step_m)
+		.bind(slug)
+		.execute(&mut *conn)
+		.await
+		.wrap_err("writing an area's step")?;
+	Ok(())
+}
+
+fn area_of((slug, name, country, city, mode, place, lat, lng, radius_m, step_m, created_by, created_at): AreaRow) -> eyre::Result<Area> {
 	let mode = match (mode.as_str(), place) {
 		("point", None) => Mode::Point,
 		("core", Some(place)) => Mode::City { place, cover: Cover::Core },
@@ -75,6 +85,7 @@ fn area_of((slug, name, country, city, mode, place, lat, lng, radius_m, created_
 		radius_m,
 		city,
 		mode,
+		step_m,
 		created_by,
 		created_at: from_db(created_at)?,
 	})

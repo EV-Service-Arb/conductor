@@ -120,6 +120,7 @@ impl Shelf {
 			radius_m: testing::RADIUS_M as i64,
 			city: None,
 			mode: Mode::Point,
+			step_m: None,
 			created_by: DevIdentity::named(ANN),
 			created_at: now,
 		};

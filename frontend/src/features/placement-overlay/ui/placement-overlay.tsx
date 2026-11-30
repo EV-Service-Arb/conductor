@@ -51,6 +51,9 @@ export function PlacementOverlay({ map }: { map: google.maps.Map }) {
     live?.opacity(view.opacity);
   }, [live, view.opacity]);
   useEffect(() => {
+    live?.fade(view.fade);
+  }, [live, view.fade]);
+  useEffect(() => {
     live?.hideImputed(view.hideImputed);
   }, [live, view.hideImputed]);
 

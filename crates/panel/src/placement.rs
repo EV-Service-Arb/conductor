@@ -1,5 +1,5 @@
 //! A study's pull, sold per Places search at the admin's price of [`PlacementRequest::Search`], times
-//! [`UNSHARED_PREMIUM`] for a study whose area is no city.
+//! [`UNSHARED_PREMIUM`] for a study whose lattice no other shares: a point's, or a city's at a step of its own.
 //!
 //! ```text
 //! pull(user, area): the person's turn held, the search priced — budget = balance ÷ its price
@@ -171,9 +171,9 @@ impl Panel {
 		let rate = ledger::rate(&mut tx, PlacementRequest::Search.into()).await?;
 		let balance = ledger::renewed(&mut tx, user, Timestamp::now(), &self.renewal).await?;
 		tx.commit().await.wrap_err("committing a renewal")?;
-		let price = match area {
-			Area::City { .. } => rate.price(),
-			Area::Point { .. } => (rate.price() * UNSHARED_PREMIUM + 999).div_euclid(1000),
+		let price = match area.shared() {
+			true => rate.price(),
+			false => (rate.price() * UNSHARED_PREMIUM + 999).div_euclid(1000),
 		};
 		Ok(Ok(Pull {
 			panel: self.clone(),
