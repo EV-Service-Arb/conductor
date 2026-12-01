@@ -223,12 +223,11 @@ each replica named as under the cluster's `/pvc`: `panel-data/panel.db`,
 whole. Whoever needs a copy of prod's queries cache takes it so (the placement CLI's
 `queries_cache`). A stack's state takes no history: what it lacks of it, prod's index excepts.
 
-Prod's queries cache is the one authority, every state a copy that gives back what it bought: at
-start (a kept state) and at exit the stack runs `queries-cache-sync <state>`, which sends prod
-every version of an answer the state holds and prod lacks (`panel queries-cache`, run in prod's
-pod over `PROD_SSH` and `kubectl exec`). What prod held at the last sync is kept in the state,
-so a state with nothing new asks prod nothing. A failed sync is a warning naming its rerun, `nix
-run .#queries-cache-sync -- <state>`.
+At start (a kept state) and at exit the stack runs `queries-cache-sync <state>`, which gives
+prod every version of an answer the state holds and prod lacks, and the state every one prod
+holds and it lacks, a gop one with its node (`panel queries-cache`, run in prod's pod over
+`PROD_SSH` and `kubectl exec`). A failed sync is a warning naming its rerun, `nix run
+.#queries-cache-sync -- <state>`.
 
 ## Google
 

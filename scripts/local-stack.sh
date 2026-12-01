@@ -109,7 +109,7 @@ dev [--port <n>] [--reset] [--role admin|operator] [--from-prod] [--no-peers] [-
   --from-prod: prod's panel.db, sites_panel.db and review_archive.db from their litestream replicas
   (prod-restore, the keys from ../devops's sops), and review_archive's blobs over ssh (PROD_SSH, rsync into
   result/prod-blobs/, which --reset keeps), into a state with none of them; one with all of them keeps its copy.
-  Whatever the state's conductor holds of the queries cache that prod lacks goes to prod at start and at exit
+  At start and at exit the state's queries cache and prod's each take what the other holds and it lacks
   (queries-cache-sync).
   Dev sign-in is one user whatever --role (DEV_EMAIL, at the top of the script): prod's, when copied.
   dev (--dev): --watch without the landings. A conductor or its next dev already on their ports is
@@ -498,7 +498,7 @@ local_print() {
 	done | sha256sum
 }
 drop_copy() {
-	rm -rf "$state/panel.db"* "$state/queries_history.db"* "$state/queries_cache.prod-index" "$state/sites_panel.db"* "$state/review_archive" "$state/secrets" "$state/data-key" "$state/local-at-copy"
+	rm -rf "$state/panel.db"* "$state/queries_history.db"* "$state/sites_panel.db"* "$state/review_archive" "$state/secrets" "$state/data-key" "$state/local-at-copy"
 	mkdir -p "$state/secrets"
 }
 if [ "$fixed" = 1 ] && [ "$from_prod" = 0 ] && [ "$state" != "$root/.local" ] && [ -e "$root/.local/panel.db" ]; then
@@ -888,10 +888,10 @@ fresh=0
 if [ "$run_panel" = 1 ]; then
 	[ -e "$state/panel.db" ] || fresh=1
 fi
-# What this state's conductor holds of the queries cache, into prod's: what it bought is everyone's
+# what either queries cache bought is everyone's
 sync_queries() {
 	PANEL_BIN="$PANEL_BIN" "$QUERIES_CACHE_SYNC" "$state" ||
-		warn "prod's queries cache did not take what $state holds: rerun \`PANEL_BIN=$PANEL_BIN nix run $root#queries-cache-sync -- $state\`"
+		warn "prod's queries cache and $state's did not sync: rerun \`PANEL_BIN=$PANEL_BIN nix run $root#queries-cache-sync -- $state\`"
 }
 # a kept state's, which a run stopped past its trap, or whose sync failed, left behind
 if [ "$run_panel" = 1 ] && [ "$fresh" = 0 ] && [ "$restore" = 0 ]; then

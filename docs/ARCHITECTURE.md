@@ -562,10 +562,11 @@ PUT    /api/queries_cache/{scheme}/{key}         {answer, request, bought: {item
   503). The trade-off: for its 60 s the assertion is good for any buy, not only the request's
   own, so review_archive, which already charges the person for its walks, can spend their tokens
   on Places for that long.
-- **Prod's is the one authority; every other conductor works on a copy and gives back what it
-  bought.** `panel queries-cache index` lists every version held, `export --except <index>` the
-  ones that index lacks, `import` keeps those, each as of its own `fetched_at`: run at both ends
-  by `scripts/queries-cache-sync.sh` (docs/LOCAL.md, Prod's data). A copy of prod's `panel.db`
+- **Prod's and every other conductor's give each other what the other lacks.** `panel
+  queries-cache index` lists every version held, `export --except <index>` the ones that index
+  lacks, a gop one with the node it was first asked from, `import` keeps those, each as of its own
+  `fetched_at`, and notes the node: run both ways by `scripts/queries-cache-sync.sh` (docs/LOCAL.md,
+  Prod's data). A copy of prod's `panel.db`
   needs none of its history: what it lacks of it is excepted by prod's index.
 
 ## The conductor's API, `/api/v1`

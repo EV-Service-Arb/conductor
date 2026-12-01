@@ -303,3 +303,33 @@ async fn a_node_is_kept_with_its_first_mask_and_found_by_where_it_stands() {
 	assert_eq!(nodes("south=45.7&north=45.8&west=3&east=3.1").await, vec![node]);
 	assert!(nodes("south=45.7&north=45.8&west=3.1&east=3.2").await.is_empty());
 }
+
+/// A gop version carries the node it was first asked from, so the other end finds it by where it
+/// stands; an index read off stdin, as prod's export is fed one over ssh.
+#[tokio::test]
+async fn a_synced_answer_brings_the_node_it_was_asked_from() {
+	use gmaps_optimal_placement_core::{Node, grid::Bbox};
+
+	let (here, there) = (TestDb::create().await, TestDb::create().await);
+	let node = Node {
+		at: [45.78, 3.07],
+		tile: Bbox {
+			lat: [45.777, 45.783],
+			lon: [3.066, 3.074],
+		},
+		step_m: 600.,
+		raw_m: 612.5,
+	};
+	let request = "gop asked";
+	let at = Timestamp::from_second(1_800_000_000).unwrap();
+	let store = here.store().await;
+	store.keep_query(Scheme::Gop, Key::of(request), "{}", request, None, at).await.unwrap().unwrap();
+	store.asked_from(Key::of(request), "places.id", &node).await.unwrap();
+
+	let lacking = panel(&here, &["export", "--except", "/dev/stdin"], panel(&there, &["index"], b"").as_bytes());
+	panel(&there, &["import"], lacking.as_bytes());
+
+	let there = there.store().await;
+	assert_eq!(there.gop_nodes(node.tile).await.unwrap(), vec![node]);
+	assert_eq!(there.asked_from(Key::of(request), "places.*", &node).await.unwrap(), "places.id");
+}
