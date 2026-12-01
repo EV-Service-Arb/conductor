@@ -642,6 +642,7 @@ POST   /gmails/{id}/{imap,maps_key,browser,business}/test
 DELETE /gmails/{id}/{imap,maps_key,browser,business}
 POST   /gmails/{id}/business/consent
 POST   /gmails/{id}/browser/{start,stop,thread}  start: slow
+POST   /gmails/{id}/browser/pull            slow
 PUT    /gmails/{id}/browser/film            slow
 DELETE /gmails/{id}/browser/film
 GET    /gmbs/{resolve,suggest}
