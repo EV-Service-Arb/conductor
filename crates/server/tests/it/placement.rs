@@ -491,6 +491,30 @@ async fn a_definition_is_pulled_as_a_study_is() {
 	assert_eq!(c.balance().await, 1000 - (NEED as i64 + 1) * SEARCH);
 }
 
+/// A pull is heard as it goes: each round of what it lacks, each search of it answered with what is
+/// spent so far, and its end last.
+#[tokio::test]
+async fn a_definition_pulled_tells_each_search_as_it_is_answered() {
+	let mut c = Conductor::new(admin(), 8, 1000).await;
+
+	let (_, events) = c.send(Method::POST, "/api/v1/placement/pull", pulling(definition(testing::RADIUS_M, None), json!("every"))).await;
+	let events = String::from_utf8(events).unwrap();
+	let told: Vec<(&str, Value)> = events
+		.split("\n\n")
+		.filter_map(|e| {
+			Some((
+				e.lines().find_map(|l| l.strip_prefix("event: "))?,
+				serde_json::from_str(e.lines().find_map(|l| l.strip_prefix("data: "))?).unwrap(),
+			))
+		})
+		.collect();
+	let asked: usize = told.iter().filter(|(e, _)| *e == "round").map(|(_, d)| d["nodes"].as_array().unwrap().len()).sum();
+	let answered: Vec<&Value> = told.iter().filter(|(e, _)| *e == "answered").map(|(_, d)| d).collect();
+	assert_eq!((asked, answered.len()), (NEED + 1, NEED + 1), "{events}");
+	assert_eq!(answered.last().unwrap()["tokens"], json!((NEED as i64 + 1) * SEARCH));
+	assert_eq!(told.last().unwrap().0, "pulled");
+}
+
 #[tokio::test]
 async fn a_definition_unaffordable_ends_refused() {
 	let mut c = Conductor::new(admin(), 8, 20).await;

@@ -11,8 +11,8 @@
 //! GET  /placement/studies/{sha}             a published one, as the study above
 //! POST /placement/studies/{sha}/pull        as the pull above, charged to whoever pulls
 //! POST /placement/pull                      a Definition handed in whole, and which of the answers
-//!                                             held are asked again, as the pull above; its end
-//!                                             an event, the stream kept alive until it
+//!                                             held are asked again, as the pull above; each round
+//!                                             and each search of it answered an event, as is its end
 //! POST /library/studies                     publish: on a released version, or releasing it
 //! GET  /library/studies?trade&country&area
 //! POST /library/studies/{sha}/withdraw
@@ -40,6 +40,7 @@ use ev_lib::api::{
 	Body, Created, GenContext, Ids, JsonSchema, OperationOutput, Params, Refusal,
 	openapi::{MediaType, Operation, Response as Answer, SchemaObject, StatusCode as Status},
 };
+use futures::StreamExt;
 use gmaps_optimal_placement::{Held, Work};
 use gmaps_optimal_placement_core::{Area, Ask, Country, Cover, Definition, LatLng, Node, SEARCH_TEXT, Sampling, definition::MAX_RADIUS_M, grid::Bbox};
 use jiff::Timestamp;
@@ -268,7 +269,8 @@ impl OperationOutput for Pulling {
 
 	fn operation_response(_: &mut GenContext, _: &mut Operation) -> Option<Answer> {
 		Some(Answer {
-			description: "`pulled` or `refused`, once it ends.".to_owned(),
+			description: "`round` (each search's `Ask.node.at`, and a search's price) and `answered` (its node, and the tokens spent so far) as it goes; `pulled` or `refused` once it ends."
+				.to_owned(),
 			content: [("text/event-stream".into(), MediaType::default())].into_iter().collect(),
 			..Answer::default()
 		})
@@ -330,22 +332,22 @@ async fn opened(s: &ApiState, p: &Placement, def: Definition) -> ApiResult<Paylo
 async fn pull(State(s): State<ApiState>, Spends(caller, _): Spends<PlacementRequest, Caller>, Params(at): Params<StudyIn>) -> ApiResult<Payload> {
 	let p = connected(&s)?.clone();
 	let def = define(&s, &caller, &at.area, at.version).await?;
-	pulled(&s, &caller, &p, def, Again::Every).await
+	pulled(&s, &caller, &p, def, Again::Every, &|_| ()).await
 }
 
 /// Builds a published study again, buying what it lacks at the caller's tokens, as a pull does.
 async fn pull_published_study(State(s): State<ApiState>, Spends(caller, _): Spends<PlacementRequest, Caller>, Ids(ShaIn { sha }): Ids<ShaIn>) -> ApiResult<Payload> {
 	let p = connected(&s)?.clone();
 	let def = s.sign_in.panel.published_study(caller.user_id, &sha, Timestamp::now()).await??.definition;
-	pulled(&s, &caller, &p, def, Again::Every).await
+	pulled(&s, &caller, &p, def, Again::Every, &|_| ()).await
 }
 
 /// Builds a definition again, its area and category kept here or not, buying what it lacks, and again
 /// what it says, at the caller's tokens, as a pull does.
 ///
 /// 400 a definition placement refuses, or one framing a circle past what a study frames; 503
-/// placement not connected. Its end is the answer's one event: `pulled`, or `refused`
-/// with the refusal a pull answers.
+/// placement not connected. Each round of what it lacks is an event, `round`, and each search of it
+/// answered one, `answered`; its end is the last: `pulled`, or `refused` with the refusal a pull answers.
 async fn pull_definition(
 	State(s): State<ApiState>,
 	Spends(caller, _): Spends<PlacementRequest, Caller>,
@@ -360,28 +362,36 @@ async fn pull_definition(
 			format!("{} frames {radius_m} m, past a study's {MAX_RADIUS_M} m", def.area.slug()),
 		));
 	}
+	// its end goes down the same channel as the rest, so it is the last event
+	let (tx, rx) = tokio::sync::mpsc::unbounded_channel(); //UNBOUNDED: one event per round and per search bought, both bounded by the definition
 	let end = async move {
+		let told = |e: Event| tx.send(e).expect("the stream holds both ends");
 		let pull = async {
 			opened(&s, &p, def.clone()).await?; // what does not build buys nothing
-			pulled(&s, &caller, &p, def, again).await
+			pulled(&s, &caller, &p, def, again, &told).await
 		};
 		let ended = tokio::time::timeout(PULL_BOUND, pull).await;
 		let ended = ended.unwrap_or_else(|_| Err(Refusal::new(Code::Unavailable, "stopped part-way, out of time: pulled again, it buys the rest")));
-		Ok::<_, Infallible>(match ended {
+		told(match ended {
 			Ok(_) => Event::default().event("pulled").data("{}"),
 			Err(refused) => Event::default().event("refused").json_data(refused).expect("a refusal serialises"),
-		})
+		});
 	};
-	Ok(Pulling(Sse::new(futures::stream::once(end)).keep_alive(KeepAlive::default()).into_response()))
+	let events = futures::stream::select(
+		futures::stream::unfold(rx, |mut rx| async { rx.recv().await.map(|e| (Ok::<_, Infallible>(e), rx)) }),
+		futures::stream::once(end).filter_map(|()| std::future::ready(None)),
+	);
+	Ok(Pulling(Sse::new(events).keep_alive(KeepAlive::default()).into_response()))
 }
 
-/// `def` built again, what it lacks and what is asked `again` bought at `caller`'s tokens.
-async fn pulled(s: &ApiState, caller: &Caller, p: &Placement, def: Definition, again: Again) -> ApiResult<Payload> {
+/// `def` built again, what it lacks and what is asked `again` bought at `caller`'s tokens; `told`
+/// hears each round and each search of it answered.
+async fn pulled(s: &ApiState, caller: &Caller, p: &Placement, def: Definition, again: Again, told: &(impl Fn(Event) + Sync)) -> ApiResult<Payload> {
 	let sha = def.id();
 	let slot = p.slot(&sha);
 	let mut slot = slot.lock().await;
 	let mut held = s.sign_in.panel.pull(caller.user_id, &def.area).await??;
-	let pulled = match bought(s, p, &def, &mut held, again).await {
+	let pulled = match bought(s, p, &def, &mut held, again, told).await {
 		Ok(()) => built(s, p, def).await,
 		Err(e) => Err(e),
 	};
@@ -393,7 +403,7 @@ async fn pulled(s: &ApiState, caller: &Caller, p: &Placement, def: Definition, a
 
 /// Every search `def` lacks, bought: it is asked again after each round, since whether another page
 /// is behind one is known only once it is answered.
-async fn bought(s: &ApiState, p: &Placement, def: &Definition, held: &mut sa_panel::placement::Pull, again: Again) -> ApiResult<()> {
+async fn bought(s: &ApiState, p: &Placement, def: &Definition, held: &mut sa_panel::placement::Pull, again: Again, told: &(impl Fn(Event) + Sync)) -> ApiResult<()> {
 	let since = match again {
 		Again::Every => held.since(&def.id()).await?,
 		Again::OlderS(s) => Timestamp::now() - jiff::SignedDuration::from_secs(s.into()),
@@ -411,6 +421,8 @@ async fn bought(s: &ApiState, p: &Placement, def: &Definition, held: &mut sa_pan
 		if asked.is_empty() && need > held.budget() {
 			return Err(Refusal::new(Code::Unaffordable, held.unaffordable(need)));
 		}
+		let round = serde_json::json!({ "nodes": asks.iter().map(|a| a.node.at).collect::<Vec<_>>(), "price": held.price() });
+		told(Event::default().event("round").json_data(round).expect("a round serialises"));
 		for a in &asks {
 			// what was bought is answered, so asking it again would never end
 			if !asked.insert(a.body.clone()) {
@@ -422,6 +434,8 @@ async fn bought(s: &ApiState, p: &Placement, def: &Definition, held: &mut sa_pan
 				e @ (sa_places::Error::Api { .. } | sa_places::Error::Exhausted(_)) => Refusal::new(Code::BadGateway, format!("{e}")),
 				e => eyre::eyre!(e).wrap_err("buying a study's search").into(),
 			})?;
+			let answered = serde_json::json!({ "node": a.node.at, "tokens": held.spent() });
+			told(Event::default().event("answered").json_data(answered).expect("an answer serialises"));
 		}
 	}
 }

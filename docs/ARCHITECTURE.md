@@ -362,6 +362,7 @@ POST /placement/study/pull?…        ─ since: when the first pull since the s
      a whole pull forgets since; a stopped one keeps it, so its retry buys only what it did not
 POST /placement/pull ─ a Definition, and which held answers are asked again (every, older_s, nothing) ─▶ as a
      study's pull, which asks every one: for a host without the catalog, placement's CLI
+     ◀── events: round (each search's node, a search's price) · answered (its node, tokens spent) · pulled | refused
 ```
 
 A study is an area and a category version: the version is its whole definition, the area applies
