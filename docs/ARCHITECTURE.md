@@ -604,6 +604,10 @@ DELETE /me/claude                           own:credentials
 GET    /me/openai                           own:credentials
 PUT    /me/openai                           own:credentials
 DELETE /me/openai                           own:credentials
+GET    /me/multilogin                       own:credentials
+PUT    /me/multilogin                       own:credentials
+DELETE /me/multilogin                       own:credentials
+GET    /me/multilogin/phones                own:credentials
 GET    /openapi.json
 GET    /live                                socket
 GET    /sources                             sources:manage
