@@ -71,12 +71,13 @@ enum Cmd {
 enum QueriesCacheCmd {
 	/// Every version held, the latest and the history's: a JSON line `[scheme, key, fetched_at]` each.
 	Index,
-	/// Every version held that `--except` (an `index`'s output) lacks, a JSON line each.
+	/// Every version held that `--except` (an `index`'s output) lacks, a JSON line each, a gop one with
+	/// the node it was first asked from.
 	Export {
 		#[arg(long)]
 		except: std::path::PathBuf,
 	},
-	/// `export`'s lines from stdin, each kept as of its own `fetched_at`.
+	/// `export`'s lines from stdin, each kept as of its own `fetched_at`, and its node noted.
 	Import,
 }
 
@@ -296,7 +297,11 @@ async fn queries_cache(store: &Store, cmd: QueriesCacheCmd) -> eyre::Result<()> 
 					.query_version(*scheme, *key, *at)
 					.await?
 					.ok_or_else(|| eyre::eyre!("{scheme} {key} as of {at}: indexed, then gone"))?;
-				serde_json::to_writer(&mut out, &version)?;
+				let asked_from = match scheme {
+					Scheme::Gop => store.noted(*key).await?,
+					Scheme::Places => None,
+				};
+				serde_json::to_writer(&mut out, &Line { version, asked_from })?;
 				writeln!(out)?;
 			}
 			tracing::info!(versions = lacking.len(), "exported");
@@ -304,11 +309,15 @@ async fn queries_cache(store: &Store, cmd: QueriesCacheCmd) -> eyre::Result<()> 
 		QueriesCacheCmd::Import => {
 			let mut kept = 0_usize;
 			for (n, line) in std::io::stdin().lock().lines().enumerate() {
-				let v: sa_core::queries_cache::Version = serde_json::from_str(&line?).wrap_err_with(|| format!("line {}", n + 1))?;
+				let Line { version: v, asked_from } = serde_json::from_str(&line?).wrap_err_with(|| format!("line {}", n + 1))?;
 				store
 					.keep_query(v.scheme, v.key, &v.answer.to_string(), &v.request, None, v.fetched_at)
 					.await?
 					.wrap_err_with(|| format!("line {}: {} {}", n + 1, v.scheme, v.key))?;
+				if let Some((mask, node)) = asked_from {
+					let kept = store.asked_from(v.key, &mask, &node).await?;
+					eyre::ensure!(kept == mask, "line {}: {} was noted here with the mask {kept:?}, and there with {mask:?}", n + 1, v.key);
+				}
 				kept += 1;
 			}
 			tracing::info!(versions = kept, "imported");
@@ -316,6 +325,14 @@ async fn queries_cache(store: &Store, cmd: QueriesCacheCmd) -> eyre::Result<()> 
 	}
 	out.flush()?;
 	Ok(())
+}
+
+/// A line of `queries-cache export` and `import`.
+#[derive(serde::Deserialize, serde::Serialize)]
+struct Line {
+	#[serde(flatten)]
+	version: sa_core::queries_cache::Version,
+	asked_from: Option<(String, gmaps_optimal_placement_core::Node)>,
 }
 
 /// What alerts go out through, as configured.

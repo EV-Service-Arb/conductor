@@ -57,6 +57,17 @@ impl Store {
 		Ok(mask)
 	}
 
+	/// The mask and node gop `key` was first asked with, if it was noted.
+	pub async fn noted(&self, key: Key) -> eyre::Result<Option<(String, Node)>> {
+		let row: Option<(String, String)> = sqlx::query_as("SELECT mask, node FROM queries_cache_nodes WHERE key = $1")
+			.bind(&key.0[..])
+			.fetch_optional(self.pool())
+			.await
+			.wrap_err("reading a node")?;
+		row.map(|(mask, n)| Ok((mask, serde_json::from_str(&n).wrap_err_with(|| format!("a node kept is not one: {n}"))?)))
+			.transpose()
+	}
+
 	/// The nodes gop answers were asked from, inside `within`.
 	pub async fn gop_nodes(&self, within: Bbox) -> eyre::Result<Vec<Node>> {
 		let rows: Vec<String> = sqlx::query_scalar("SELECT DISTINCT node FROM queries_cache_nodes WHERE lat BETWEEN $1 AND $2 AND lng BETWEEN $3 AND $4")

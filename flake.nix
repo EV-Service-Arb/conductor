@@ -52,7 +52,7 @@
           runtimeInputs = with pkgs; [ coreutils git litestream sops yq-go ];
           text = builtins.readFile ./scripts/prod-restore.sh;
         };
-        # a state's answers into prod's queries cache; PANEL_BIN the caller's, so local-stack builds no conductor of Nix's for it
+        # a state's queries cache and prod's, each given what the other lacks; PANEL_BIN the caller's, so local-stack builds no conductor of Nix's for it
         queriesCacheSync = pkgs.writeShellApplication {
           name = "queries-cache-sync";
           runtimeInputs = with pkgs; [ coreutils openssh ];
@@ -512,7 +512,7 @@
               name = "queries-cache-sync";
               text = ''PANEL_BIN="''${PANEL_BIN:-${bin}/bin/panel}" exec ${lib.getExe queriesCacheSync} "$@"'';
             });
-            meta.description = "a local state's answers (<state>: its panel.db and queries_history.db) into prod's queries cache (docs/LOCAL.md)";
+            meta.description = "a local state's queries cache (<state>: its panel.db and queries_history.db) and prod's, each given what the other lacks (docs/LOCAL.md)";
           };
           # Same service account locally, through impersonation, so a dry run reads with exactly the rights a tick has.
           guard = {
