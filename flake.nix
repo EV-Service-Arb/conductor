@@ -194,6 +194,7 @@
         # exports as of the commit it is built from; what it holds each to is the definition the conductor publishes beside it.
         guardProject = "gen-lang-client-0759123990"; # where the guard runs, and evinvest's export lives
         guardRegion = "europe-west1";
+        guardRepo = "EV-Service-Arb/site_conductor"; # its release tags deploy the guard
         guardSa = "sa-guard@${guardProject}.iam.gserviceaccount.com"; # an account id is 6 to 30 characters
         guard = rustPlatform.buildRustPackage {
           pname = "guard";
@@ -530,12 +531,12 @@
             });
             meta.description = "what the guard's tick would set now, setting nothing; args go to `guard` (tick, read, plan <read.json>)";
           };
-          # Idempotent: rerun after a change to crates/guard or an account added, with every account's billing owner among gcloud's logins.
-          guard-deploy = {
+          # Idempotent: rerun after an account is added or a project newly billed to one, with every account's billing owner among gcloud's logins.
+          guard-setup = {
             type = "app";
             program = lib.getExe (pkgs.writeShellApplication {
-              name = "guard-deploy";
-              runtimeInputs = [ pkgs.google-cloud-sdk pkgs.skopeo pkgs.jq pkgs.gnused ];
+              name = "guard-setup";
+              runtimeInputs = [ pkgs.google-cloud-sdk pkgs.jq pkgs.gnused ];
               text = ''
                 P=${guardProject} R=${guardRegion} SA=${guardSa}
                 exports='${guardExports (import ./nix/google.nix)}'
@@ -581,20 +582,42 @@
 
                 gcloud artifacts repositories describe guard --project "$P" --location "$R" >/dev/null 2>&1 ||
                   gcloud artifacts repositories create guard --project "$P" --location "$R" --repository-format docker
-                image="$R-docker.pkg.dev/$P/guard/guard:$(basename ${guardImage} | cut -c1-32)"
-                skopeo copy --insecure-policy --dest-creds "oauth2accesstoken:$(gcloud auth print-access-token)" docker-archive:${guardImage} "docker://$image"
-                gcloud run jobs deploy guard --project "$P" --region "$R" --image "$image" --service-account "$SA" --max-retries 0 --task-timeout 300s
-                GUARD_EXPORTS=$exports GUARD_PROJECT=$P GOOGLE_OAUTH_ACCESS_TOKEN=$(gcloud auth print-access-token --impersonate-service-account="$SA") ${guard}/bin/guard tick --dry-run
-                read -rp "guard-deploy: the tick above is what goes live, now and every 15 minutes. Go? [y/N] " go
-                [ "$go" = y ] || { echo "guard-deploy: the job is deployed, nothing runs it" >&2; exit 1; }
+                # A release tag's workflow (.github/workflows/guard.yml) deploys it, as the guard itself
+                gcloud iam workload-identity-pools describe github --project "$P" --location global >/dev/null 2>&1 ||
+                  gcloud iam workload-identity-pools create github --project "$P" --location global
+                gcloud iam workload-identity-pools providers describe site-conductor --project "$P" --location global --workload-identity-pool github >/dev/null 2>&1 ||
+                  gcloud iam workload-identity-pools providers create-oidc site-conductor --project "$P" --location global --workload-identity-pool github \
+                    --issuer-uri https://token.actions.githubusercontent.com --attribute-mapping google.subject=assertion.sub,attribute.repository=assertion.repository \
+                    --attribute-condition "assertion.repository == '${guardRepo}' && assertion.ref.startsWith('refs/tags/v')"
+                gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$P" --role roles/iam.workloadIdentityUser \
+                  --member "principalSet://iam.googleapis.com/projects/$(gcloud projects describe "$P" --format 'value(projectNumber)')/locations/global/workloadIdentityPools/github/attribute.repository/${guardRepo}" >/dev/null
+                gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$P" --member "serviceAccount:$SA" --role roles/iam.serviceAccountUser >/dev/null # its job runs as itself
+                for role in roles/run.developer roles/artifactregistry.writer; do
+                  gcloud projects add-iam-policy-binding "$P" --member "serviceAccount:$SA" --role "$role" --condition None >/dev/null
+                done
                 run="https://run.googleapis.com/v2/projects/$P/locations/$R/jobs/guard:run"
                 if gcloud scheduler jobs describe guard --project "$P" --location "$R" >/dev/null 2>&1; then verb=update; else verb=create; fi
                 gcloud scheduler jobs "$verb" http guard --project "$P" --location "$R" --schedule '*/15 * * * *' \
                   --uri "$run" --http-method POST --oauth-service-account-email "$SA"
+              '';
+            });
+            meta.description = "the guard's service account, its rights on each account in nix/google.nix (granted as its billing owner), the export's tables, its schedule, and the release tag's way in to deploy it: once, and after an account is added";
+          };
+          # What a release tag's workflow runs (.github/workflows/guard.yml), as the guard
+          guard-deploy = {
+            type = "app";
+            program = lib.getExe (pkgs.writeShellApplication {
+              name = "guard-deploy";
+              runtimeInputs = [ pkgs.google-cloud-sdk pkgs.skopeo ];
+              text = ''
+                P=${guardProject} R=${guardRegion}
+                image="$R-docker.pkg.dev/$P/guard/guard:$(basename ${guardImage} | cut -c1-32)"
+                skopeo copy --insecure-policy --dest-creds "oauth2accesstoken:$(gcloud auth print-access-token)" docker-archive:${guardImage} "docker://$image"
+                gcloud run jobs deploy guard --project "$P" --region "$R" --image "$image" --service-account ${guardSa} --max-retries 0 --task-timeout 300s
                 gcloud run jobs execute guard --project "$P" --region "$R" --wait
               '';
             });
-            meta.description = "(re)deploy the guard to Cloud Run from this commit, its accounts nix/google.nix's, as each one's billing owner: after a change to crates/guard or an account added";
+            meta.description = "the guard to Cloud Run from this commit, then a tick of it";
           };
           local-stack = { type = "app"; program = lib.getExe localStack; meta.description = "the conductor, its Grafana, sites_panel, review_archive and the landings, wired together on this machine (docs/LOCAL.md)"; };
         };

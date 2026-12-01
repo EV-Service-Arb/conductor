@@ -1070,9 +1070,9 @@ a buy of an item on a meter ─ each account's standing (`meters::standing`):
 ```
 
 **The guard holds the money at Google, out of the cluster.** A Cloud Run job every 15 minutes
-(`nix run .#guard`: a dry run; `.#guard-deploy`: from this commit, as the billing owner, after a change
-to crates/guard or an account added), so it holds while the cluster is down, to the definition last
-published, and billing.admin stays out of it. Every API enabled on a billed
+(`nix run .#guard`: a dry run), deployed by each release tag (.github/workflows/guard.yml), so it holds
+while the cluster is down, to the definition that release's conductor last published, and billing.admin
+stays out of the cluster. Every API enabled on a billed
 project falls in one class, which the guard derives and the config never restates
 (docs/spec/google.md, `google.guarded`):
 
@@ -1104,8 +1104,9 @@ which the next read of the bill brings back: the admin's meters card and sa-mete
 slice's day and month, its levers, the APIs spending with no lever and those disabled, and
 whether it holds the definition the conductor publishes now. To add an account: its *Standard usage cost* export
 into a dataset, a service account with BigQuery Data Viewer on it and Job User on its project (its
-key the `reader`), an entry here with its `since`, then `guard-deploy` (it makes the dataset's
-`definition` table, the reader its editor); then its hold in the meters card: its credits as the
+key the `reader`), an entry here with its `since`, then `nix run .#guard-setup` as its billing
+owner, again for a project newly billed to it (the guard's rights there, the dataset's `definition`
+table, the reader its editor); then its hold in the meters card: its credits as the
 console's Credits page reads them, `unguarded` from the guard's dry run (`nix run .#guard`: what it
 would disable and what it refuses, never guessed).
 

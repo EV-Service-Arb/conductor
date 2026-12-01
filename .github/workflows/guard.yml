@@ -1,0 +1,31 @@
+# Hand-written; v_flakes leaves it alone. A release tag deploys the guard (crates/guard) from it, so it reads the
+# definitions that release's conductor publishes. It signs in as the guard, by the way in `nix run .#guard-setup` made.
+name: guard
+on:
+  push:
+    tags:
+      - v[0-9]+.*
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: guard
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04 # Cloud Run runs amd64 images
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: true
+      - uses: DeterminateSystems/nix-installer-action@main
+        with:
+          extra-conf: |
+            lazy-trees = true
+            extra-substituters = https://valeratrades.cachix.org
+            extra-trusted-public-keys = valeratrades.cachix.org-1:gXVwhzO5YB+BaiEJYT48qZgzdaErGQew6xtZcz4Fo1Q=
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/457304112528/locations/global/workloadIdentityPools/github/providers/site-conductor
+          service_account: sa-guard@gen-lang-client-0759123990.iam.gserviceaccount.com
+      - run: nix run .#guard-deploy
