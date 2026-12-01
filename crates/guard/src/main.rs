@@ -909,8 +909,8 @@ fn seen(google: &Google, table: &str, now: Timestamp, month: &str, day_began: Ti
 							project: p.clone(),
 							api: api.clone(),
 							id: id.to_owned(),
-							value: flat["details"]["value"].as_str().map_or(Ok(-1), str::parse)?, // no value is unlimited
-							today: today.get(api.as_str()).copied().unwrap_or(0),                 // no series: no request today
+							value: flat["details"]["value"].as_str().map_or(Ok(0), str::parse)?, // proto3 JSON leaves a 0 out; unlimited is -1 or i64::MAX
+							today: today.get(api.as_str()).copied().unwrap_or(0),                // no series: no request today
 						});
 					}
 				}
