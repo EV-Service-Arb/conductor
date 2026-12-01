@@ -32,3 +32,48 @@ test("the composer offers three levels of acting on its own, and a question carr
   await assistant.locator("textarea").press("Enter");
   expect((await asked).postDataJSON()).toMatchObject({ text: "buy a map", approval: "spend" });
 });
+
+test("the mic dictates at the caret, the words still being heard included", async ({ page, viewport }) => {
+  test.skip(viewport !== null && viewport.width < 768, "the assistant opens folded on a phone");
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.SpeechRecognition = w.webkitSpeechRecognition = class {
+      onresult: ((e: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+      start() {
+        w.heard = this;
+      }
+      stop() {
+        this.onend?.();
+      }
+      abort() {
+        this.onend?.();
+      }
+    };
+  });
+  await page.goto("/");
+  const assistant = page.locator(ASSISTANT);
+  const field = assistant.locator("textarea");
+  await field.fill("How is doing?");
+  await field.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(6, 6));
+  await assistant.getByRole("button", { name: "Dictate" }).click();
+  const say = (...results: string[]) =>
+    page.evaluate((rs) => (window as unknown as { heard: { onresult: (e: unknown) => void } }).heard.onresult({ results: rs.map((transcript) => [{ transcript }]) }), results);
+  await say("Ly");
+  await expect(field).toHaveValue("How is Ly doing?");
+  await say("Lyon", " today");
+  await expect(field).toHaveValue("How is Lyon today doing?");
+  await assistant.getByRole("button", { name: "Stop dictating" }).click();
+  await expect(assistant.getByRole("button", { name: "Dictate" })).toBeVisible();
+});
+
+test("a browser without speech recognition is offered no mic", async ({ page, viewport }) => {
+  test.skip(viewport !== null && viewport.width < 768, "the assistant opens folded on a phone");
+  await page.addInitScript(() => {
+    for (const name of ["SpeechRecognition", "webkitSpeechRecognition"]) Object.defineProperty(window, name, { value: undefined });
+  });
+  await page.goto("/");
+  await expect(page.locator(ASSISTANT).locator("textarea")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator(ASSISTANT).getByRole("button", { name: "Dictate" })).toHaveCount(0);
+});

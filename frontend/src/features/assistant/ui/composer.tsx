@@ -12,16 +12,18 @@ import {
   DropdownMenuTrigger,
   IconButton,
   cn,
+  toast,
 } from "@evinvest/uikit";
-import { AtSign, ChevronDown, FileText, MapPin, Paperclip, Plus, Slash, X } from "lucide-react";
+import { AtSign, ChevronDown, FileText, MapPin, Mic, Paperclip, Plus, Slash, X } from "lucide-react";
 import Image from "next/image";
 import { type RefObject, useEffect, useImperativeHandle, useRef, useState } from "react";
 
 import { type Listed, narrowed, useGmails } from "@/entities/gmb";
 import type { Attachment, Mention } from "@/shared/api/schema";
-import { type T, useT } from "@/shared/i18n";
+import { type T, useLocale, useT } from "@/shared/i18n";
 
 import { type Approval, openNew, setApproval } from "../model/chat";
+import { useVoice } from "../model/voice";
 import { assistant } from "@/entities/assistant";
 
 export interface Draft {
@@ -93,6 +95,9 @@ export function Composer({
   const root = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const field = () => root.current?.querySelector("textarea") ?? null;
+  const voice = useVoice(useLocale(), (error) =>
+    toast.error(error === "not-allowed" ? t(assistant.voice.blocked, "The microphone is blocked for this site") : t(assistant.voice.failed, "Dictation stopped: {error}", { error })),
+  );
   // A chat opened, the panel unfolded: either way the next thing is to type.
   useEffect(() => field()?.focus(), []);
 
@@ -162,7 +167,18 @@ export function Composer({
     setPicking(null);
   };
 
+  const dictate = () => {
+    if (voice === null) throw new Error("the mic shows only where there is a voice");
+    if (voice.listening) return voice.stop();
+    const el = field();
+    const from = el?.selectionStart ?? draft.text.length;
+    const before = draft.text.slice(0, from);
+    const after = draft.text.slice(el?.selectionEnd ?? from);
+    voice.start((said) => setDraft((d) => ({ ...d, text: withSaid(before, said, after) })));
+  };
+
   const send = (text: string) => {
+    voice?.cancel();
     onSend({ ...draft, text });
     setDraft(() => EMPTY);
     setPicking(null);
@@ -203,7 +219,10 @@ export function Composer({
       <ChatComposer
         className={SURFACE}
         value={draft.text}
-        onValueChange={(text) => setDraft((d) => ({ ...d, text, mentions: d.mentions.filter((m) => text.includes(`@${m.label}`)) }))}
+        onValueChange={(text) => {
+          voice?.cancel(); // what is typed now would be overwritten by what is heard next
+          setDraft((d) => ({ ...d, text, mentions: d.mentions.filter((m) => text.includes(`@${m.label}`)) }));
+        }}
         onSend={send}
         streaming={streaming}
         onStop={onStop}
@@ -253,6 +272,18 @@ export function Composer({
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
+            {voice !== null && (
+              <IconButton
+                size="sm"
+                className="rounded-full"
+                pressed={voice.listening}
+                aria-label={voice.listening ? t(assistant.voice.stop, "Stop dictating") : t(assistant.voice, "Dictate")}
+                tooltip={voice.listening ? t(assistant.voice.stop, "Stop dictating") : t(assistant.voice, "Dictate")}
+                onClick={dictate}
+              >
+                <Mic />
+              </IconButton>
+            )}
             <ApprovalChip approval={approval} t={t} />
           </>
         }
@@ -293,6 +324,14 @@ export function Composer({
       />
     </div>
   );
+}
+
+/** `said` put between `before` and `after`, with a space where words would touch. */
+function withSaid(before: string, said: string, after: string): string {
+  if (said === "") return before + after;
+  const lead = before === "" || /\s$/.test(before) ? "" : " ";
+  const trail = after === "" || /^\s/.test(after) ? "" : " ";
+  return `${before}${lead}${said}${trail}${after}`;
 }
 
 function Option({ active, onHover, onChoose, children }: { active: boolean; onHover: () => void; onChoose: () => void; children: React.ReactNode }) {

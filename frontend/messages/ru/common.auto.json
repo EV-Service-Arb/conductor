@@ -1987,6 +1987,22 @@
     "en": "View only · shared by {name}",
     "t": "Только просмотр · поделился {name}"
   },
+  "assistant.voice": {
+    "en": "Dictate",
+    "t": "Диктовать"
+  },
+  "assistant.voice.blocked": {
+    "en": "The microphone is blocked for this site",
+    "t": "Микрофон заблокирован для этого сайта"
+  },
+  "assistant.voice.failed": {
+    "en": "Dictation stopped: {error}",
+    "t": "Диктовка остановлена: {error}"
+  },
+  "assistant.voice.stop": {
+    "en": "Stop dictating",
+    "t": "Остановить диктовку"
+  },
   "assistant.worked": {
     "en": "Worked for {time}",
     "t": "Работал {time}"
