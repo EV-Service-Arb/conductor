@@ -56,6 +56,16 @@ impl Pull {
 		}
 	}
 
+	/// A search's.
+	pub fn price(&self) -> i64 {
+		self.price
+	}
+
+	/// What the pull has bought so far, in tokens.
+	pub fn spent(&self) -> i64 {
+		self.price * i64::try_from(self.bought.load(Ordering::SeqCst)).expect("a count of searches")
+	}
+
 	/// What a person is told when the sweep needs more than [`Self::budget`].
 	pub fn unaffordable(&self, need: u64) -> String {
 		format!(

@@ -2618,8 +2618,8 @@ export interface paths {
         /**
          * Builds a definition again, its area and category kept here or not, buying what it lacks, and again what it says, at the caller's tokens, as a pull does.
          * @description 400 a definition placement refuses, or one framing a circle past what a study frames; 503
-         *     placement not connected. Its end is the answer's one event: `pulled`, or `refused`
-         *     with the refusal a pull answers.
+         *     placement not connected. Each round of what it lacks is an event, `round`, and each search of it
+         *     answered one, `answered`; its end is the last: `pulled`, or `refused` with the refusal a pull answers.
          */
         post: operations["pull_definition"];
         delete?: never;
@@ -31313,7 +31313,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description `pulled` or `refused`, once it ends. */
+            /** @description `round` (each search's `Ask.node.at`, and a search's price) and `answered` (its node, and the tokens spent so far) as it goes; `pulled` or `refused` once it ends. */
             200: {
                 headers: {
                     [name: string]: unknown;
