@@ -774,8 +774,7 @@ if [ "$watch" = 1 ] && { [ "$run_panel" = 1 ] || busy "$WEB_DEV_PORT"; }; then
 fi
 sites_origin="http://127.0.0.1:$SITES_PORT"
 review_archive_origin="http://127.0.0.1:$REVIEW_ARCHIVE_PORT"
-# the placement CLI's work dir: what this conductor studies is what its viewer opens
-placement_dir="${XDG_CACHE_HOME:-$HOME/.cache}/gmaps_optimal_placement"
+placement_dir="${XDG_CACHE_HOME:-$HOME/.cache}/sa_conductor/placement" # its archives outlive --reset
 # playbook_web where it runs, else nowhere: the conductor's variable is required, and the forward answers 502 for it
 playbook_origin="http://127.0.0.1:9"
 if [ -n "$PLAYBOOK_PORT" ] && { [ "$run_playbook" = 1 ] || answers "$PLAYBOOK_PORT"; }; then

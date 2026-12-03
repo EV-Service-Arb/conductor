@@ -27,8 +27,7 @@ conductor ◀── pulls (Conductor) ── review_archive /api/conductor/{char
 conductor ─── pushes (Conductor) ─▶ review_archive /api/conductor/gmbs   GMBs, balances, the cursor
 conductor ── GET <origin>/.well-known/sa-site, public :443 ──────▶ each site key's landing
 landings ──────────────────────── direct, in-cluster ────────────▶ sites /api/internal
-review_archive, laptops ────────────────── open, rate-limited ─▶ conductor /api/queries_cache: what was paid for
-review_archive ── its request's User assertion, handed back ──▶ conductor /api/queries_cache/places/{key}/buy
+review_archive ── its request's User assertion, handed back, in-cluster ─▶ conductor /api/queries_cache/places/{key}/buy
 conductor ─── (Conductor) launch, stop, devtools ─────────────────▶ sa_browsers /profiles/{gmail}/…
 ```
 
@@ -84,7 +83,7 @@ crates/places/           Google Places: a place from what a person pastes (an id
                          search), its point; suggestions as one types (Autocomplete, no session
                          token); a locality's viewport, the one around a point (Geocoding), a
                          place's review link; every request through the queries cache (in process,
-                         or `Remote` over /api/queries_cache), then the payer's own keys, then the
+                         or bought by the conductor, `Remote`), then the payer's own keys, then the
                          rotation its purse pays for; the Google accounts (`Account`) the rotation's
                          keys are on; review_archive takes it too, buying through the conductor (`Remote`)
 crates/guard/            sa_guard, the guard: every enabled API of each account's billed projects held by a
@@ -108,7 +107,7 @@ crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`;
   src/connected.rs       GET /sources/sites: each site key's landing report beside sites' view
   src/access.rs          /api/v1/access/requests
   src/ingest.rs          the signed requests: authenticated here, forwarded to sites
-  src/queries_cache.rs   /api/queries_cache: the queries cache, open
+  src/queries_cache.rs   /api/queries_cache: the queries cache's buy, review_archive's
   src/forward.rs         the services behind the origin; `Services`, the one client and signing
                          key every call to them goes through
   src/grafana.rs         Grafana: its process, /grafana/, the viewers' tokens and the loopback
@@ -265,10 +264,10 @@ second block below to it.
 /api/playbook             public
 /api                      public                  the conductor's own, and nothing else's
 /api/v1                   public
-/api/queries_cache        public, rate-limited    open to everyone
 /api/alerts               public, rate-limited    mail's one-click unsubscribe, open
 /api/ingest               in-cluster
 /api/kit                  in-cluster
+/api/queries_cache        in-cluster
 /auth                     public, rate-limited
 /mcp                      public
 /mcp/register             public, rate-limited    open (RFC 7591)
@@ -360,9 +359,6 @@ GET  /placement/studies/{sha} ─────── a published study's frozen D
 POST /placement/study/pull?…        ─ since: when the first pull since the study's last whole one began
      asks ─▶ [Ask], each bought into the queries cache (`gop`), asked again until none ─▶ build ◀── the payload
      a whole pull forgets since; a stopped one keeps it, so its retry buys only what it did not
-POST /placement/pull ─ a Definition, and which held answers are asked again (every, older_s, nothing) ─▶ as a
-     study's pull, which asks every one: for a host without the catalog, placement's CLI
-     ◀── events: round (each search's node, a search's price) · answered (its node, tokens spent) · pulled | refused
 ```
 
 A study is an area and a category version: the version is its whole definition, the area applies
@@ -388,9 +384,8 @@ geometry frozen in it (areas move); loading it builds over the same queries cach
 The conductor decides what cannot be studied, by why (`another_country`,
 `unstudied`: an area in a country placement holds no base for); the front end only renders it. A study
 never spends; a pull (`sa:placement:study:spend`) buys the Places searches it lacks at the puller's
-tokens (Tokens and GBPs). Placement buys nothing: the conductor is the one center of data
-ingestion, and what placement derives, for a map or for training, it derives from what the
-conductor holds. Unset, those routes answer 503 and the map says placement is not connected.
+tokens (Tokens and GBPs). The library buys nothing here: what a study reads, the conductor bought.
+Unset, those routes answer 503 and the map says placement is not connected.
 
 ## Browsers
 
@@ -519,19 +514,9 @@ when the key is issued, or once with `PUT /sources/{key_id}/origin` for a key is
 
 ## Queries cache
 
-What a paid query was answered — Places searches and details, placement's search volumes — is
-kept here once per query, for anyone who might ask it again: sa_places and placement's studies in
-this process, review_archive in the cluster, a laptop's placement CLI over the public origin.
-
-```text
-GET    /api/queries_cache/gop/nodes              ?south&north&west&east → 200 [Node]
-GET    /api/queries_cache/{scheme}/{key}         200 {answer, fetched_at} | 404
-POST   /api/queries_cache/{scheme}/{key}/claim   {fresh_since?} → 200 {state: stored, answer, fetched_at}
-                                                 | {state: granted, until} | {state: held, until}
-DELETE /api/queries_cache/{scheme}/{key}/claim   204: the buy failed
-PUT    /api/queries_cache/{scheme}/{key}         {answer, request, bought: {item, bill: ours|theirs} | null}
-                                                 → 204; 400 unless key = SHA-256(request)
-```
+What a paid query was answered — Places searches and details — is
+kept here once per query, for whoever in this process asks it again: sa_places and placement's
+studies. Over HTTP there is only its buy, review_archive's (below).
 
 - **A key is its query's SHA-256**, under its client's scheme: `places` (sa_places: method,
   URL, field mask, body) and `gop` (placement: Google's URL, body; a study's Places searches the
@@ -539,9 +524,9 @@ PUT    /api/queries_cache/{scheme}/{key}         {answer, request, bought: {item
 - **A `gop` answer keeps the node placement asked it from**, and its field mask, noted the first
   time placement is served it (`queries_cache_nodes`), never in its key: a study finds what is held
   near its own nodes by them. One served for another mask than it was noted with is an error.
-- **Buying is claim, buy, PUT.** A claim holds the key 30 s; whoever else asks waits on it and is
+- **Buying is claim, buy, keep.** A claim holds the key 30 s; whoever else asks waits on it and is
   served what was bought. A failed buy gives the claim up; a holder that dies lets it lapse.
-- **A PUT says what it bought** (`bought`: the catalog item and whose key, null for an answer kept
+- **A keep says what it bought** (`bought`: the catalog item and whose key, null for an answer kept
   from another bought): counted as a use in the write that keeps it.
 - **Every version is kept, the latest served.** The latest answer per key is `queries_cache`'s
   row in `panel.db`; every older version is in the history, `queries_history.db`
@@ -551,10 +536,9 @@ PUT    /api/queries_cache/{scheme}/{key}         {answer, request, bought: {item
   `fresh_since` is a reader's age limit, or its re-ask.
 - **Every version keeps its request**, and the store refuses one whose key is not its SHA-256,
   whoever writes it.
-- **Open to everyone**, reads and writes: bounded as ingest, a body ≤ 8 MiB, and rate-limited per
-  client at the edge.
 - **review_archive buys through the conductor** (`sa_places::Remote`), holding no key and no
-  list: `POST /places/{key}/buy`, `{request, fresh_since?, gbp?}`, carries the User assertion the
+  list: `POST /places/{key}/buy` in-cluster, `{request, fresh_since?, gbp?}` (≤ 64 KiB, bounded as
+  ingest), carries the User assertion the
   conductor signed on the request it serves (`x-sa-assertion`, `sa_auth::vouched`). The conductor
   buys as it would for that person's own request: the GBP's gmail's key, their other gmails', then
   the rotation at the price; `{answer}`, or why not (`BuyRefused`: 400 not a request sa_places
@@ -735,7 +719,6 @@ GET    /placement/study                     study:read, slow
 POST   /placement/study/pull                study:spend, fresh, slow
 GET    /placement/studies/{sha}             study:read, slow
 POST   /placement/studies/{sha}/pull        study:spend, fresh, slow
-POST   /placement/pull                      study:spend, fresh, slow
 GET    /kit/cities
 GET    /kit/cities/{place_id}
 GET    /kit/locality
@@ -1016,7 +999,7 @@ priced, never refused for want of a price.
 bill, who told), counted where it happens:
 
 ```text
-a Google answer bought, any service ─ PUT /api/queries_cache, `bought` ─ in the write keeping it
+a Google answer bought ─ the queries cache's keep, `bought` ─ in the write keeping it
 a map, before it is built ─ POST /map/load        a panorama ─ POST /map/street_view   (each charged in its write)
 review_archive's walk steps ─ GET /api/conductor/usage ┐ followed every 10 s, a page, its charges
 the runner's phone minutes, browser starts ─ GET /usage ┘ and its cursor in one write (`sa_core::usage`)
@@ -1604,7 +1587,7 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
 - **A note is in the outbox before the cursor passes it**: the page and the cursor move in one
   transaction. **So is a charge in the ledger**, and a page is taken only from where the cursor
   stands.
-- **A Google answer is paid for once.** Every billed answer, from any service or machine, is
+- **A Google answer is paid for once.** Every billed answer, from any service, is
   looked up in the queries cache before it is bought, claimed while it is bought and kept after;
   a place a search returned is not asked about again. Placement's requests sit in their own scheme. A key is
   of the request's body with its objects' keys sorted.
@@ -1665,8 +1648,8 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   URLs and egress devops derives.
 - **The landings, outbound on :443.** The Connected sites page asks each site key's origin; the
   origins are data, so the egress is public :443, not a host list.
-- **Ingest and the kit stay inside the cluster.** Their senders reach them by service DNS;
-  the IngressRoute that publishes `sa.evinvest.ltd` must not route `/api/ingest` nor `/api/kit`,
+- **Ingest, the kit and the queries cache's buy stay inside the cluster.** Their senders reach them by service DNS;
+  the IngressRoute that publishes `sa.evinvest.ltd` must not route `/api/ingest`, `/api/kit` nor `/api/queries_cache`,
   and the NetworkPolicy lets in only the pods that send.
 - **sites_panel within reach, and only through here.** The conductor calls `PANEL_SITES_URL` for
   everything it forwards and for its hubs; sites has no public route of its own (the landings
@@ -1721,8 +1704,7 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
 - **`/api/v1/live` through the public IngressRoute, as a WebSocket.** Nothing in front may buffer
   the response or strip `Upgrade` / `Connection` / `Origin`, and an idle timeout on the way must
   be longer than the 25 s ping.
-- **Rate-limit `/auth`, `/api/alerts`, `/api/hooks`, `/api/queries_cache` and `/mcp/{register,authorize,token}` per client IP at Traefik**; the
-  conductor bounds how many run at once, not who starts them. `/api/queries_cache` is public and
-  open: laptops buy through it, and this is its one guard.
+- **Rate-limit `/auth`, `/api/alerts`, `/api/hooks` and `/mcp/{register,authorize,token}` per client IP at Traefik**; the
+  conductor bounds how many run at once, not who starts them.
 - **One pod, a volume, litestream.** One writer: one replica, rolled out with `Recreate`. No
   init container: `serve` migrates on start.

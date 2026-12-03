@@ -220,8 +220,7 @@ for its point and profile.
 The restore is `nix run .#prod-restore -- <replica>=<path>…` (`GITOPS_DIR` and `DEVOPS_DIR` set),
 each replica named as under the cluster's `/pvc`: `panel-data/panel.db`,
 `panel-data/queries_history.db`, …; a file already at a path is replaced once its restore is
-whole. Whoever needs a copy of prod's queries cache takes it so (the placement CLI's
-`queries_cache`). A stack's state takes no history: what it lacks of it, prod's index excepts.
+whole. A stack's state takes no history: what it lacks of it, prod's index excepts.
 
 At start (a kept state) and at exit the stack runs `queries-cache-sync <state>`, which gives
 prod every version of an answer the state holds and prod lacks, and the state every one prod
@@ -236,9 +235,9 @@ names another): `{ inherit (import ~/s/ev/_sa/site_conductor/nix/google.nix) sli
 `{ env = "GOOGLE_MAPS_KEY_EVINVEST"; }` from the shell. The stack refuses to start without the
 file; `google = [ ];` is no account: a GMB is added by its place id alone and `/` has no map.
 Answers are kept in the conductor's queries cache, `.local/panel.db`, and given to prod's (Prod's
-data, above); review_archive is pointed at it. The
-conductor studies in the CLI's work dir (`PANEL_PLACEMENT_DIR`), so the CLI's viewer opens what it
-studied.
+data, above); review_archive is pointed at it. Placement's
+work dir (`PANEL_PLACEMENT_DIR`, its public archives) is `~/.cache/sa_conductor/placement`, kept across
+`--reset`.
 
 ## The assistant
 
