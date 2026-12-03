@@ -194,7 +194,7 @@
         # exports as of the commit it is built from; what it holds each to is the definition the conductor publishes beside it.
         guardProject = "gen-lang-client-0759123990"; # where the guard runs, and evinvest's export lives
         guardRegion = "europe-west1";
-        guardRepo = "EV-Service-Arb/conductor"; # its release tags deploy the guard
+        guardRepoId = "1397824160"; # EV-Service-Arb/conductor's GitHub id, which a rename keeps: its release tags deploy the guard
         guardSa = "sa-guard@${guardProject}.iam.gserviceaccount.com"; # an account id is 6 to 30 characters
         guard = rustPlatform.buildRustPackage {
           pname = "guard";
@@ -586,12 +586,15 @@
                 # A release tag's workflow (.github/workflows/guard.yml) deploys it, as the guard itself
                 gcloud iam workload-identity-pools describe github --project "$P" --location global >/dev/null 2>&1 ||
                   gcloud iam workload-identity-pools create github --project "$P" --location global
-                gcloud iam workload-identity-pools providers describe site-conductor --project "$P" --location global --workload-identity-pool github >/dev/null 2>&1 ||
-                  gcloud iam workload-identity-pools providers create-oidc site-conductor --project "$P" --location global --workload-identity-pool github \
-                    --issuer-uri https://token.actions.githubusercontent.com --attribute-mapping google.subject=assertion.sub,attribute.repository=assertion.repository \
-                    --attribute-condition "assertion.repository == '${guardRepo}' && assertion.ref.startsWith('refs/tags/v')"
+                flags=(--issuer-uri https://token.actions.githubusercontent.com --attribute-mapping "google.subject=assertion.sub,attribute.repository_id=assertion.repository_id"
+                  --attribute-condition "assertion.repository_id == '${guardRepoId}' && assertion.ref.startsWith('refs/tags/v')")
+                if gcloud iam workload-identity-pools providers describe site-conductor --project "$P" --location global --workload-identity-pool github >/dev/null 2>&1; then
+                  gcloud iam workload-identity-pools providers update-oidc site-conductor --project "$P" --location global --workload-identity-pool github "''${flags[@]}"
+                else
+                  gcloud iam workload-identity-pools providers create-oidc site-conductor --project "$P" --location global --workload-identity-pool github "''${flags[@]}"
+                fi
                 gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$P" --role roles/iam.workloadIdentityUser \
-                  --member "principalSet://iam.googleapis.com/projects/$(gcloud projects describe "$P" --format 'value(projectNumber)')/locations/global/workloadIdentityPools/github/attribute.repository/${guardRepo}" >/dev/null
+                  --member "principalSet://iam.googleapis.com/projects/$(gcloud projects describe "$P" --format 'value(projectNumber)')/locations/global/workloadIdentityPools/github/attribute.repository_id/${guardRepoId}" >/dev/null
                 gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$P" --member "serviceAccount:$SA" --role roles/iam.serviceAccountUser >/dev/null # its job runs as itself
                 for role in roles/run.developer roles/artifactregistry.writer; do
                   gcloud projects add-iam-policy-binding "$P" --member "serviceAccount:$SA" --role "$role" --condition None >/dev/null
