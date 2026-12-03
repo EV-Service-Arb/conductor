@@ -2626,28 +2626,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/placement/pull": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Builds a definition again, its area and category kept here or not, buying what it lacks, and again what it says, at the caller's tokens, as a pull does.
-         * @description 400 a definition placement refuses, or one framing a circle past what a study frames; 503
-         *     placement not connected. Each round of what it lacks is an event, `round`, and each search of it
-         *     answered one, `answered`; its end is the last: `pulled`, or `refused` with the refusal a pull answers.
-         */
-        post: operations["pull_definition"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/placement/studies/{sha}": {
         parameters: {
             query?: never;
@@ -3115,14 +3093,6 @@ export interface components {
              */
             secret: string;
         };
-        Additional: {
-            google: components["schemas"]["Gcid"];
-            /**
-             * Format: double
-             * @description A competitor of its tier against one of the trade's.
-             */
-            weight: number;
-        };
         /**
          * @description An additional Google category and what one competitor of its tier weighs against one of the
          *     trade's.
@@ -3146,11 +3116,6 @@ export interface components {
             place?: string | null;
             /** @description One of the GBP's `next`. */
             state: components["schemas"]["State"];
-        };
-        /** @description Which of the answers held for a study its pull asks again. What is not held is bought whichever. */
-        Again: "nothing" | "every" | {
-            /** Format: uint32 */
-            older_s: number;
         };
         Alert: {
             /** Format: date-time */
@@ -3308,37 +3273,6 @@ export interface components {
             place: string;
             /** Format: int64 */
             radius_m: number;
-        };
-        /**
-         * @description Where a study stands. Its searches are asked from the nodes of a sampling lattice
-         *     (docs/ARCHITECTURE.md, Held, and a pull).
-         */
-        AreaInput: {
-            country: components["schemas"]["BaseCountry"];
-            cover: components["schemas"]["Cover"];
-            /** @constant */
-            kind: "city";
-            place: string;
-            slug: string;
-            /**
-             * Format: uint32
-             * @description None: read off the people under it.
-             */
-            step_m?: number | null;
-        } | {
-            center: components["schemas"]["LatLng2"];
-            country: components["schemas"]["BaseCountry"];
-            /** @constant */
-            kind: "point";
-            /** Format: double */
-            radius_m: number;
-            sampling: components["schemas"]["Sampling"];
-            slug: string;
-            /**
-             * Format: uint32
-             * @description None: read off the people under it.
-             */
-            step_m?: number | null;
         };
         /**
          * @description What a study of an area stands on: a city's lattice, shared by every study of the city and framed
@@ -3713,26 +3647,6 @@ export interface components {
             /** @description Oldest first, since it was set up. */
             moves: components["schemas"]["CategoryMove"][];
         };
-        /**
-         * @description A trade set up for a country: everything a study of it reads, whichever area it is applied to.
-         *     Its competitors are tiered by which of its Google categories' searches found them, first match
-         *     wins (docs/ARCHITECTURE.md, Placement).
-         */
-        CategoryInput: {
-            /** @description A tier each after the trade's, in this order: what the search of its exact name returns. */
-            additional: components["schemas"]["Additional"][];
-            country: components["schemas"]["BaseCountry"];
-            /** @description None: no demand surface, and nothing that reads one. */
-            demand?: components["schemas"]["Demand"] | null;
-            excluded: components["schemas"]["Excluded"];
-            /** @description [`keywords`]' form, the trade's name among them at weight 1. */
-            keywords: components["schemas"]["KeywordInput"][];
-            /**
-             * @description Tier 1, what its searches return, and the weight of 1 the rest is weighed against: searched by
-             *     its name and by each keyword. Its name is what a study is called by.
-             */
-            trade: components["schemas"]["Gcid"];
-        };
         /** @description A move of a category's head. */
         CategoryMove: {
             /** @description RFC 3339. */
@@ -3952,16 +3866,6 @@ export interface components {
              */
             read: string;
         };
-        Definition: {
-            area: components["schemas"]["AreaInput"];
-            /** @description None is the area on its own: the grid's layers, and not one billed call. */
-            category?: components["schemas"]["CategoryInput"] | null;
-            /**
-             * @description A ranking study: where one business ranks for the category's terms, node by node of the
-             *     area's sampling. Asked with the category's terms, so it needs one.
-             */
-            target?: components["schemas"]["Target2"] | null;
-        };
         /** @description What the country's grid means to the trade, per cell. */
         Demand: {
             /** @description Derived before `expr` reads them, in order. */
@@ -4161,11 +4065,6 @@ export interface components {
          * @enum {string}
          */
         GbpRole: "owner" | "manager";
-        /** @description One of Google's Business Profile categories, named in the country's language. */
-        Gcid: {
-            id: string;
-            name: string;
-        };
         /**
          * @description Who beyond the owner and members may read a chat by its link.
          *
@@ -4706,12 +4605,6 @@ export interface components {
             shows: string;
         };
         LatLng: {
-            /** Format: double */
-            lat: number;
-            /** Format: double */
-            lng: number;
-        };
-        LatLng2: {
             /** Format: double */
             lat: number;
             /** Format: double */
@@ -6185,10 +6078,6 @@ export interface components {
             /** @description RFC 3339. */
             withdrawn_at: string | null;
         };
-        PullDefinition: {
-            again: components["schemas"]["Again"];
-            definition: components["schemas"]["Definition"];
-        };
         /** @description What a pull did. */
         Pulled: {
             added: components["schemas"]["PulledGmb"][];
@@ -6380,14 +6269,6 @@ export interface components {
             stream: string | null;
         };
         /**
-         * @description How a point's nodes are laid out.
-         *
-         *     - `lattice`: A square lattice anchored on the centre.
-         *     - `rings`: A node on the centre, a ranking's on its target, and 6k on the ring k steps out (docs/rings.typ).
-         * @enum {string}
-         */
-        Sampling: "lattice" | "rings";
-        /**
          * @description - `percentile`: Rank, not magnitude — these quantities are heavy-tailed and a linear ramp shows one hot pixel.
          * @enum {string}
          */
@@ -6398,7 +6279,7 @@ export interface components {
          *     - `conductor`: At the buy, before Google is asked.
          *     - `review_archive`: After the fact, through its charge feed.
          *     - `browsers`: sa_browsers' runner: charged as its usage feed is taken, to whom each use names.
-         *     - `placement`: gmaps_optimal_placement's studies: what a pull bought, charged at the conductor's forward.
+         *     - `placement`: Placement's studies: what a pull bought, charged at its end.
          * @enum {string}
          */
         Scope: "conductor" | "review_archive" | "browsers" | "placement";
@@ -6843,18 +6724,6 @@ export interface components {
         } | {
             binding: string;
         };
-        /** @description The business a ranking study follows, and how far from it. */
-        Target2: {
-            at: components["schemas"]["LatLng2"];
-            name: string;
-            /** @description Places' id. */
-            place_id: string;
-            /**
-             * Format: uint8
-             * @description Its rank is read at every node this close to `at`.
-             */
-            radius_km: number;
-        };
         /** @description A link to the bot whose `/start` makes the chat the caller's private destination. */
         TelegramLink: {
             /** @description `https://t.me/<bot>?start=<token>`, alive 10 min. */
@@ -7245,11 +7114,9 @@ export type AddSlack = components['schemas']['AddSlack'];
 export type AddSource = components['schemas']['AddSource'];
 export type AddWebhook = components['schemas']['AddWebhook'];
 export type AddedWebhook = components['schemas']['AddedWebhook'];
-export type Additional = components['schemas']['Additional'];
 export type AdditionalCategory = components['schemas']['AdditionalCategory'];
 export type AdditionalIn = components['schemas']['AdditionalIn'];
 export type Advance = components['schemas']['Advance'];
-export type Again = components['schemas']['Again'];
 export type Alert = components['schemas']['Alert'];
 export type AlertButton = components['schemas']['AlertButton'];
 export type AlertHours = components['schemas']['AlertHours'];
@@ -7267,7 +7134,6 @@ export type AnswerState = components['schemas']['AnswerState'];
 export type Approval = components['schemas']['Approval'];
 export type Area = components['schemas']['Area'];
 export type AreaFrame = components['schemas']['AreaFrame'];
-export type AreaInput = components['schemas']['AreaInput'];
 export type AreaMode = components['schemas']['AreaMode'];
 export type Areas = components['schemas']['Areas'];
 export type Ask = components['schemas']['Ask'];
@@ -7301,7 +7167,6 @@ export type Catalog = components['schemas']['Catalog'];
 export type Categories = components['schemas']['Categories'];
 export type Category = components['schemas']['Category'];
 export type CategoryHistory = components['schemas']['CategoryHistory'];
-export type CategoryInput = components['schemas']['CategoryInput'];
 export type CategoryMove = components['schemas']['CategoryMove'];
 export type CategorySettings = components['schemas']['CategorySettings'];
 export type CategoryVersion = components['schemas']['CategoryVersion'];
@@ -7323,7 +7188,6 @@ export type CostInput = components['schemas']['CostInput'];
 export type Country = components['schemas']['Country'];
 export type Cover = components['schemas']['Cover'];
 export type CreditInput = components['schemas']['CreditInput'];
-export type Definition = components['schemas']['Definition'];
 export type Demand = components['schemas']['Demand'];
 export type Destination = components['schemas']['Destination'];
 export type DestinationKind = components['schemas']['DestinationKind'];
@@ -7348,7 +7212,6 @@ export type FlowKindDto = components['schemas']['FlowKindDto'];
 export type Flows = components['schemas']['Flows'];
 export type GbpCountry = components['schemas']['GbpCountry'];
 export type GbpRole = components['schemas']['GbpRole'];
-export type Gcid = components['schemas']['Gcid'];
 export type GeneralAccess = components['schemas']['GeneralAccess'];
 export type Gmail = components['schemas']['Gmail'];
 export type GmailForPerson = components['schemas']['GmailForPerson'];
@@ -7394,7 +7257,6 @@ export type KitTarget = components['schemas']['KitTarget'];
 export type Kits = components['schemas']['Kits'];
 export type LabelPhoto = components['schemas']['LabelPhoto'];
 export type LatLng = components['schemas']['LatLng'];
-export type LatLng2 = components['schemas']['LatLng2'];
 export type Layer = components['schemas']['Layer'];
 export type Ledger = components['schemas']['Ledger'];
 export type LedgerEntry = components['schemas']['LedgerEntry'];
@@ -7506,7 +7368,6 @@ export type Provider = components['schemas']['Provider'];
 export type PublishStudy = components['schemas']['PublishStudy'];
 export type PublishedStudies = components['schemas']['PublishedStudies'];
 export type PublishedStudy = components['schemas']['PublishedStudy'];
-export type PullDefinition = components['schemas']['PullDefinition'];
 export type Pulled = components['schemas']['Pulled'];
 export type PulledGmb = components['schemas']['PulledGmb'];
 export type PutArea = components['schemas']['PutArea'];
@@ -7527,7 +7388,6 @@ export type ReviewReplyEdit = components['schemas']['ReviewReplyEdit'];
 export type Role = components['schemas']['Role'];
 export type Rule = components['schemas']['Rule'];
 export type Running = components['schemas']['Running'];
-export type Sampling = components['schemas']['Sampling'];
 export type Scale = components['schemas']['Scale'];
 export type Scope = components['schemas']['Scope'];
 export type SetAlertHours = components['schemas']['SetAlertHours'];
@@ -7570,7 +7430,6 @@ export type Switch = components['schemas']['Switch'];
 export type Tab = components['schemas']['Tab'];
 export type TabDto = components['schemas']['TabDto'];
 export type Target = components['schemas']['Target'];
-export type Target2 = components['schemas']['Target2'];
 export type TelegramLink = components['schemas']['TelegramLink'];
 export type Tier = components['schemas']['Tier'];
 export type Title = components['schemas']['Title'];
@@ -31470,138 +31329,6 @@ export interface operations {
             };
         };
     };
-    pull_definition: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PullDefinition"];
-            };
-        };
-        responses: {
-            /** @description `round` (each search's `Ask.node.at`, and a search's price) and `answered` (its node, and the tokens spent so far) as it goes; `pulled` or `refused` once it ends. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/event-stream": unknown;
-                };
-            };
-            /** @description `bad_request` */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description `unauthenticated` */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description `unaffordable` */
-            402: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description `csrf`, `forbidden` */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description `not_found` */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description `conflict` */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description `too_large` */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description `another_country`, `unstudied`, `unreleased_category` */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description `too_many` */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description `internal` */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description `bad_gateway` */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description `unavailable`, `browsers_not_connected` */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     published_study: {
         parameters: {
             query?: never;
@@ -34211,7 +33938,6 @@ type ReadonlyArray<T> = [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
 export const actionStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ActionState"]> = ["proposed", "done"];
-export const againOneOf0Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Again"]> = ["nothing"];
 export const answerStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AnswerState"]> = ["working", "writing", "done", "stopped"];
 export const approvalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Approval"]> = ["ask", "spend", "act"];
 export const areaModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AreaMode"]> = ["core", "hull", "point"];
@@ -34254,7 +33980,6 @@ export const pricedItemValues: ReadonlyArray<FlattenedDeepRequired<components>["
 export const providerValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Provider"]> = ["multilogin", "multilogin_browser", "gologin"];
 export const roleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Role"]> = ["owner", "member", "viewer"];
 export const ruleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Rule"]> = ["new_lead", "contact_overdue", "booked", "payment_received", "invoice_paid", "review_new", "review_changed", "review_gone", "review_reappeared", "scan_failed", "tokens_low", "browser_stopped", "kickback", "access_granted", "access_requested", "source_silent", "invoice_lost", "calendar_lost", "google_mail", "connection_lost", "assistant_waiting", "release_out", "trash_purge", "feed_stalled", "meter_held"];
-export const samplingValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Sampling"]> = ["lattice", "rings"];
 export const scaleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Scale"]> = ["linear", "percentile"];
 export const scopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Scope"]> = ["conductor", "review_archive", "browsers", "placement"];
 export const sortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Sort"]> = ["rank", "recent", "used"];

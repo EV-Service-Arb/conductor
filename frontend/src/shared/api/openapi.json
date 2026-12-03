@@ -336,24 +336,6 @@
         ],
         "type": "object"
       },
-      "Additional": {
-        "additionalProperties": false,
-        "properties": {
-          "google": {
-            "$ref": "#/components/schemas/Gcid"
-          },
-          "weight": {
-            "description": "A competitor of its tier against one of the trade's.",
-            "format": "double",
-            "type": "number"
-          }
-        },
-        "required": [
-          "google",
-          "weight"
-        ],
-        "type": "object"
-      },
       "AdditionalCategory": {
         "description": "An additional Google category and what one competitor of its tier weighs against one of the\ntrade's.",
         "properties": {
@@ -413,37 +395,6 @@
           "state"
         ],
         "type": "object"
-      },
-      "Again": {
-        "description": "Which of the answers held for a study its pull asks again. What is not held is bought whichever.",
-        "oneOf": [
-          {
-            "enum": [
-              "nothing"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "every",
-            "description": "Every one, but for what a pull that stopped part-way bought.",
-            "type": "string"
-          },
-          {
-            "additionalProperties": false,
-            "description": "Every one fetched this many seconds ago or before.",
-            "properties": {
-              "older_s": {
-                "format": "uint32",
-                "minimum": 0,
-                "type": "integer"
-              }
-            },
-            "required": [
-              "older_s"
-            ],
-            "type": "object"
-          }
-        ]
       },
       "Alert": {
         "properties": {
@@ -944,94 +895,6 @@
           "radius_m"
         ],
         "type": "object"
-      },
-      "AreaInput": {
-        "description": "Where a study stands. Its searches are asked from the nodes of a sampling lattice\n(docs/ARCHITECTURE.md, Held, and a pull).",
-        "oneOf": [
-          {
-            "additionalProperties": false,
-            "description": "A commune, by the code the grid's place column names it with. Its lattice is the city's alone,\nso every study of it shares what any of them bought, unless it is at a step of its own.",
-            "properties": {
-              "country": {
-                "$ref": "#/components/schemas/BaseCountry"
-              },
-              "cover": {
-                "$ref": "#/components/schemas/Cover"
-              },
-              "kind": {
-                "const": "city",
-                "type": "string"
-              },
-              "place": {
-                "type": "string"
-              },
-              "slug": {
-                "type": "string"
-              },
-              "step_m": {
-                "description": "None: read off the people under it.",
-                "format": "uint32",
-                "minimum": 0,
-                "type": [
-                  "integer",
-                  "null"
-                ]
-              }
-            },
-            "required": [
-              "kind",
-              "slug",
-              "country",
-              "place",
-              "cover"
-            ],
-            "type": "object"
-          },
-          {
-            "additionalProperties": false,
-            "description": "A circle named by hand, on a lattice of its own that nothing else shares.",
-            "properties": {
-              "center": {
-                "$ref": "#/components/schemas/LatLng2"
-              },
-              "country": {
-                "$ref": "#/components/schemas/BaseCountry"
-              },
-              "kind": {
-                "const": "point",
-                "type": "string"
-              },
-              "radius_m": {
-                "format": "double",
-                "type": "number"
-              },
-              "sampling": {
-                "$ref": "#/components/schemas/Sampling"
-              },
-              "slug": {
-                "type": "string"
-              },
-              "step_m": {
-                "description": "None: read off the people under it.",
-                "format": "uint32",
-                "minimum": 0,
-                "type": [
-                  "integer",
-                  "null"
-                ]
-              }
-            },
-            "required": [
-              "kind",
-              "slug",
-              "country",
-              "center",
-              "radius_m",
-              "sampling"
-            ],
-            "type": "object"
-          }
-        ]
       },
       "AreaMode": {
         "description": "What a study of an area stands on: a city's lattice, shared by every study of the city and framed\nby its people (`core` about its centre, `hull` about any), or a point's own.",
@@ -2187,59 +2050,6 @@
         ],
         "type": "object"
       },
-      "CategoryInput": {
-        "additionalProperties": false,
-        "description": "A trade set up for a country: everything a study of it reads, whichever area it is applied to.\nIts competitors are tiered by which of its Google categories' searches found them, first match\nwins (docs/ARCHITECTURE.md, Placement).",
-        "properties": {
-          "additional": {
-            "description": "A tier each after the trade's, in this order: what the search of its exact name returns.",
-            "items": {
-              "$ref": "#/components/schemas/Additional"
-            },
-            "type": "array"
-          },
-          "country": {
-            "$ref": "#/components/schemas/BaseCountry"
-          },
-          "demand": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Demand"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "None: no demand surface, and nothing that reads one."
-          },
-          "excluded": {
-            "$ref": "#/components/schemas/Excluded"
-          },
-          "keywords": {
-            "description": "[`keywords`]' form, the trade's name among them at weight 1.",
-            "items": {
-              "$ref": "#/components/schemas/KeywordInput"
-            },
-            "type": "array"
-          },
-          "trade": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/Gcid"
-              }
-            ],
-            "description": "Tier 1, what its searches return, and the weight of 1 the rest is weighed against: searched by\nits name and by each keyword. Its name is what a study is called by."
-          }
-        },
-        "required": [
-          "trade",
-          "country",
-          "additional",
-          "keywords",
-          "excluded"
-        ],
-        "type": "object"
-      },
       "CategoryMove": {
         "description": "A move of a category's head.",
         "properties": {
@@ -2876,40 +2686,6 @@
           "read",
           "left",
           "ends"
-        ],
-        "type": "object"
-      },
-      "Definition": {
-        "additionalProperties": false,
-        "properties": {
-          "area": {
-            "$ref": "#/components/schemas/AreaInput"
-          },
-          "category": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CategoryInput"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "None is the area on its own: the grid's layers, and not one billed call."
-          },
-          "target": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Target2"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "A ranking study: where one business ranks for the category's terms, node by node of the\narea's sampling. Asked with the category's terms, so it needs one."
-          }
-        },
-        "required": [
-          "area"
         ],
         "type": "object"
       },
@@ -3586,23 +3362,6 @@
           "manager"
         ],
         "type": "string"
-      },
-      "Gcid": {
-        "additionalProperties": false,
-        "description": "One of Google's Business Profile categories, named in the country's language.",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "type": "object"
       },
       "GeneralAccess": {
         "description": "Who beyond the owner and members may read a chat by its link.\n\n- `view`: Everyone in Service-Arb: a signed-in holder of any `sa` permission.",
@@ -5169,23 +4928,6 @@
         "type": "object"
       },
       "LatLng": {
-        "properties": {
-          "lat": {
-            "format": "double",
-            "type": "number"
-          },
-          "lng": {
-            "format": "double",
-            "type": "number"
-          }
-        },
-        "required": [
-          "lat",
-          "lng"
-        ],
-        "type": "object"
-      },
-      "LatLng2": {
         "properties": {
           "lat": {
             "format": "double",
@@ -9664,22 +9406,6 @@
         ],
         "type": "object"
       },
-      "PullDefinition": {
-        "additionalProperties": false,
-        "properties": {
-          "again": {
-            "$ref": "#/components/schemas/Again"
-          },
-          "definition": {
-            "$ref": "#/components/schemas/Definition"
-          }
-        },
-        "required": [
-          "definition",
-          "again"
-        ],
-        "type": "object"
-      },
       "Pulled": {
         "description": "What a pull did.",
         "properties": {
@@ -10276,14 +10002,6 @@
         ],
         "type": "object"
       },
-      "Sampling": {
-        "description": "How a point's nodes are laid out.\n\n- `lattice`: A square lattice anchored on the centre.\n- `rings`: A node on the centre, a ranking's on its target, and 6k on the ring k steps out (docs/rings.typ).",
-        "enum": [
-          "lattice",
-          "rings"
-        ],
-        "type": "string"
-      },
       "Scale": {
         "description": "- `percentile`: Rank, not magnitude — these quantities are heavy-tailed and a linear ramp shows one hot pixel.",
         "enum": [
@@ -10293,7 +10011,7 @@
         "type": "string"
       },
       "Scope": {
-        "description": "Where it happens: who counts it and charges for it.\n\n- `conductor`: At the buy, before Google is asked.\n- `review_archive`: After the fact, through its charge feed.\n- `browsers`: sa_browsers' runner: charged as its usage feed is taken, to whom each use names.\n- `placement`: gmaps_optimal_placement's studies: what a pull bought, charged at the conductor's forward.",
+        "description": "Where it happens: who counts it and charges for it.\n\n- `conductor`: At the buy, before Google is asked.\n- `review_archive`: After the fact, through its charge feed.\n- `browsers`: sa_browsers' runner: charged as its usage feed is taken, to whom each use names.\n- `placement`: Placement's studies: what a pull bought, charged at its end.",
         "enum": [
           "conductor",
           "review_archive",
@@ -11510,36 +11228,6 @@
             "type": "object"
           }
         ]
-      },
-      "Target2": {
-        "additionalProperties": false,
-        "description": "The business a ranking study follows, and how far from it.",
-        "properties": {
-          "at": {
-            "$ref": "#/components/schemas/LatLng2"
-          },
-          "name": {
-            "type": "string"
-          },
-          "place_id": {
-            "description": "Places' id.",
-            "type": "string"
-          },
-          "radius_km": {
-            "description": "Its rank is read at every node this close to `at`.",
-            "format": "uint8",
-            "maximum": 255,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "place_id",
-          "name",
-          "at",
-          "radius_km"
-        ],
-        "type": "object"
       },
       "TelegramLink": {
         "description": "A link to the bot whose `/start` makes the chat the caller's private destination.",
@@ -44231,176 +43919,6 @@
           "unstudied": 422
         },
         "x-permission": "sa:placement:study:read"
-      }
-    },
-    "/placement/pull": {
-      "post": {
-        "description": "400 a definition placement refuses, or one framing a circle past what a study frames; 503\nplacement not connected. Each round of what it lacks is an event, `round`, and each search of it\nanswered one, `answered`; its end is the last: `pulled`, or `refused` with the refusal a pull answers.",
-        "operationId": "pull_definition",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PullDefinition"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "text/event-stream": {}
-            },
-            "description": "`round` (each search's `Ask.node.at`, and a search's price) and `answered` (its node, and the tokens spent so far) as it goes; `pulled` or `refused` once it ends."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "`bad_request`"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "`unauthenticated`"
-          },
-          "402": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "`unaffordable`"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "`csrf`, `forbidden`"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "`not_found`"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "`conflict`"
-          },
-          "413": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "`too_large`"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "`another_country`, `unstudied`, `unreleased_category`"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "`too_many`"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "`internal`"
-          },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "`bad_gateway`"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "`unavailable`, `browsers_not_connected`"
-          }
-        },
-        "summary": "Builds a definition again, its area and category kept here or not, buying what it lacks, and again what it says, at the caller's tokens, as a pull does.",
-        "tags": [
-          "placement"
-        ],
-        "x-errors": {
-          "another_country": 422,
-          "bad_gateway": 502,
-          "bad_request": 400,
-          "browsers_not_connected": 503,
-          "conflict": 409,
-          "csrf": 403,
-          "forbidden": 403,
-          "internal": 500,
-          "not_found": 404,
-          "too_large": 413,
-          "too_many": 429,
-          "unaffordable": 402,
-          "unauthenticated": 401,
-          "unavailable": 503,
-          "unreleased_category": 422,
-          "unstudied": 422
-        },
-        "x-permission": "sa:placement:study:spend",
-        "x-spends": [
-          "placement.search"
-        ]
       }
     },
     "/placement/studies/{sha}": {

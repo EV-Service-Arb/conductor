@@ -75,7 +75,7 @@ pub enum Scope {
 	ReviewArchive,
 	/// sa_browsers' runner: charged as its usage feed is taken, to whom each use names.
 	Browsers,
-	/// gmaps_optimal_placement's studies: what a pull bought, charged at the conductor's forward.
+	/// Placement's studies: what a pull bought, charged at its end.
 	Placement,
 }
 
