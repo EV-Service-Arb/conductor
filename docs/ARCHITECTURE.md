@@ -1651,7 +1651,7 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
 - **Grafana's memory.** ~340 MB at its peak, ~185 of it its binary's pages, and its Infinity plugin
   server ~80 MB at a board's load, ~110 under a sustained one: the pod's limit has room for both
   above the conductor. Its dir is `/data/grafana`, unreplicated: provisioned again on every start.
-- **The contract** (`nix eval .#containers.<system>.panel.contract`) names the port (the flake's `port`),
+- **The contract** (`nix eval '.#containers.<system>."".contract'`) names the port (the flake's `port`),
   `/health`, `APP_ENV=production`, the variables required, secret and optional,
   `PANEL_DB_PATH`, the volume (`/data`) and the SQLite files on it to replicate, what the ingress
   must not publish or must rate-limit, and the egress; what is not `container.implement`'s is
@@ -1661,7 +1661,7 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   `--print-provided-paths` disagree.
 - **What it provides and consumes, by contract name.** `provides.ingest` is
   `/api/ingest/v1/events`, `provides.kit` `/api/kit/v1`, `provides.queries_cache` `/api/queries_cache`; `consumes` names the peers behind `PANEL_SITES_URL` (`sites_panel`),
-  `PANEL_REVIEW_ARCHIVE_URL` (`review_archive`) and `PANEL_PLAYBOOK_URL` (`playbook_web`), whose
+  `PANEL_REVIEW_ARCHIVE_URL` (`review_archive`) and `PANEL_PLAYBOOK_URL` (`playbook`), whose
   URLs and egress devops derives.
 - **The landings, outbound on :443.** The Connected sites page asks each site key's origin; the
   origins are data, so the egress is public :443, not a host list.

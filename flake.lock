@@ -314,11 +314,11 @@
         "rust-overlay": "rust-overlay"
       },
       "locked": {
-        "lastModified": 1796068440,
-        "narHash": "sha256-ni5MpRPIi4axIRleNJo4kmsafKwL0gITAB9rNbzDAbg=",
+        "lastModified": 1796316920,
+        "narHash": "sha256-45L/D2ATa/zsfbmtUOU8lCDi3oU8QH+7iPumYsUd3Y0=",
         "owner": "valeratrades",
         "repo": "v_flakes",
-        "rev": "22f7dbd979ebe919e47e7d674d83afb70162e6a3",
+        "rev": "ca3e5ce39a9288925760c22e5883f49e4267fb76",
         "type": "github"
       },
       "original": {

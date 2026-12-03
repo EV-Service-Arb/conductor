@@ -4,14 +4,7 @@ use std::{collections::BTreeSet, process::Command};
 
 fn contract() -> serde_json::Value {
 	let out = Command::new("nix")
-		.args([
-			"eval",
-			"--json",
-			"--file",
-			concat!(env!("CARGO_MANIFEST_DIR"), "/../../nix/contract.nix"),
-			"--apply",
-			r#"f: f { pname = "panel"; }"#,
-		])
+		.args(["eval", "--json", "--file", concat!(env!("CARGO_MANIFEST_DIR"), "/../../nix/contract.nix")])
 		.output()
 		.expect("nix is on PATH: the dev shell's and CI's");
 	assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -32,7 +25,15 @@ fn strings(v: &serde_json::Value) -> BTreeSet<String> {
 fn the_contract_is_what_the_binary_requires_mounts_and_forwards() {
 	let c = contract();
 	let deploy = &c["deploy"];
-	assert_eq!(strings(&deploy["requiredEnv"]), printed(&["--print-required-vars", "production"]), "deploy.requiredEnv");
+	let config = c["configSecretEnv"].as_object().expect("an attrset");
+	let required_secrets = c["secretEnv"]
+		.as_object()
+		.expect("an attrset")
+		.iter()
+		.filter(|(k, v)| v.as_str().expect("required or optional") == "required" && !config.contains_key(*k))
+		.map(|(k, _)| k.clone());
+	let required: BTreeSet<String> = strings(&deploy["requiredEnv"]).into_iter().chain(required_secrets).collect();
+	assert_eq!(required, printed(&["--print-required-vars", "production"]), "deploy.requiredEnv and secretEnv's required");
 	assert_eq!(
 		strings(&deploy["ingress"]["rateLimitPathPrefixes"]),
 		printed(&["--print-paths", "rate-limited"]),

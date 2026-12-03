@@ -1,47 +1,48 @@
 # The conductor's deploy contract, beside what `container.implement` records; a file of its own for crates/server/tests/it/contract.rs.
-{ pname }:
+let
+  # what the config file reads: the file itself (/etc/settings/sa_conductor.json) and each Google account's secret
+  # slots, which a config that names them cannot load without; devops builds both from google_env.nix
+  configSecretEnv = { "sa_conductor.json" = "required"; } // builtins.mapAttrs (_: _: "required") (import ./google_env.nix "SA_GOOGLE").vars;
+in
 {
+  inherit configSecretEnv;
+  # Every key of its Secret it reads; the rest of the "required" ones are Settings::required_var_names("production").
+  secretEnv = configSecretEnv // {
+    PANEL_DATA_KEY = "required";
+    RP_CLIENT_SECRET_SA = "required";
+    PANEL_ASSERTION_KEY = "required";
+    SENTRY_DSN = "optional";
+    # needs the forward (it sends sites' notes)
+    TELEGRAM_BOT_TOKEN = "optional";
+    # alerts by mail; SMTP_HOST, SMTP_USERNAME and MAIL_FROM are the container's own env
+    SMTP_PASSWORD = "optional";
+    # GoLogin's browsers; unset, its routes answer 503
+    GOLOGIN_TOKEN = "optional";
+    # the in-page assistant's models: a Claude subscription, and an OpenAI key asked when that does not answer
+    CLAUDE_CODE_OAUTH_TOKEN = "optional";
+    PANEL_OPENAI_KEY = "optional";
+  };
+
   # What the deploy must provide, beyond what `container.implement` records: plain data on the contract,
   # read by the devops generator. crates/server/tests/it/contract.rs holds it to the binary's `--print-*`.
   deploy = {
-    # Settings::required_var_names("production"): the pod exits 78 without any of them.
-    # PANEL_DB_PATH and PANEL_HISTORY_DB_PATH are the container's own env (the flake's); the rest the deploy supplies.
-    requiredEnv = [ "PANEL_DB_PATH" "PANEL_HISTORY_DB_PATH" "PANEL_DATA_KEY" "PANEL_PUBLIC_ORIGIN" "CONCIERGE_PUBLIC_ORIGIN" "CONCIERGE_GRPC_ADDR" "RP_CLIENT_SECRET_SA" "PANEL_ASSERTION_KEY" "PANEL_REVIEW_ARCHIVE_URL" "PANEL_PLAYBOOK_URL" "PANEL_SITES_URL" "TOKENS_START_CAP_MULTIPLE" ];
-    # from the sops-backed Secret, never literal env
-    secretEnv = [
-      "PANEL_DATA_KEY"
-      "SENTRY_DSN"
-      "RP_CLIENT_SECRET_SA"
-      "PANEL_ASSERTION_KEY"
-      "TELEGRAM_BOT_TOKEN"
-      "SMTP_PASSWORD"
-      "GOLOGIN_TOKEN"
-      "CLAUDE_CODE_OAUTH_TOKEN"
-      "PANEL_OPENAI_KEY"
-    ];
-    # TELEGRAM_BOT_TOKEN needs the forward (it sends sites' notes).
+    # With secretEnv's "required" from the binary's settings, Settings::required_var_names("production"): the pod
+    # exits 78 without any of them. PANEL_DB_PATH and PANEL_HISTORY_DB_PATH are the container's own env (the flake's).
+    requiredEnv = [ "PANEL_DB_PATH" "PANEL_HISTORY_DB_PATH" "PANEL_PUBLIC_ORIGIN" "CONCIERGE_PUBLIC_ORIGIN" "CONCIERGE_GRPC_ADDR" "PANEL_REVIEW_ARCHIVE_URL" "PANEL_PLAYBOOK_URL" "PANEL_SITES_URL" "TOKENS_START_CAP_MULTIPLE" ];
     optionalEnv = [
-      "SENTRY_DSN"
-      "TELEGRAM_BOT_TOKEN"
       "TELEGRAM_BOT_USERNAME"
       "TELEGRAM_LOCALE"
       # alerts by mail, with SMTP_PASSWORD (SMTP_PORT 587 by default); the rest is the container's own env
       "SMTP_HOST"
       "SMTP_PORT"
       "SMTP_USERNAME"
-      "SMTP_PASSWORD"
       "MAIL_FROM"
       # 15 and 500 by default
       "TOKENS_DAILY"
       "TOKENS_CAP"
-      # the gmails' browsers: the runner (sa_browsers, below), GoLogin by its token, Multilogin each
-      # person's own; unset, their routes answer 503, and GoLogin without its token too
-      "GOLOGIN_TOKEN"
+      # the gmails' browsers: the runner (sa_browsers), GoLogin by its token, Multilogin each person's own;
+      # unset, their routes answer 503
       "PANEL_BROWSERS_URL"
-      # the in-page assistant's models: a Claude subscription, and an OpenAI key asked when that does not
-      # answer; unset, only people's own answer
-      "CLAUDE_CODE_OAUTH_TOKEN"
-      "PANEL_OPENAI_KEY"
     ];
     ingress = {
       # in-cluster only, by service DNS: the landings' and bots' ingest, the landings' review kit
@@ -80,6 +81,6 @@
   consumes = {
     PANEL_SITES_URL = "sites_panel";
     PANEL_REVIEW_ARCHIVE_URL = "review_archive";
-    PANEL_PLAYBOOK_URL = "playbook_web";
+    PANEL_PLAYBOOK_URL = "playbook";
   };
 }

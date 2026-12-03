@@ -138,7 +138,7 @@
           inherit pkgs pname rs js;
           enable = true;
           inherit oldestSupportedVersion;
-          containerRelease = { registry = "ghcr.io/ev-service-arb"; };
+          containerRelease = { };
           figma = { on = "publish"; }; # the render needs .local's data, the peers and a browser key, which only a developer's machine has
           jobs.default = true;
           jobs.errors.install.packages = [ "ffmpeg" ]; # crates/browsers/tests/runner.rs cuts its films with ffmpeg
@@ -369,7 +369,7 @@
         orbita = import ./nix/orbita.nix { inherit pkgs; } "151";
         multilogin = import ./nix/multilogin.nix { inherit pkgs; };
 
-        contract = import ./nix/contract.nix { inherit pname; };
+        contract = import ./nix/contract.nix;
         inherit (contract) provides consumes;
         deploy = contract.deploy // {
           # The Google accounts (docs/ARCHITECTURE.md, Google accounts): a literal mounted here, each
@@ -377,9 +377,10 @@
           configFile = configPath;
         };
         containerStd = v_flakes.container.implement {
-          inherit pkgs pname;
+          inherit pkgs;
           containers."" = {
             inherit port;
+            inherit (contract) secretEnv;
             mounts = [ "/data" ];
             sqlite = [ dbPath historyDbPath ];
             # Grafana's own sqlite: its state is provisioned again on every start
@@ -408,7 +409,7 @@
         };
         # `implement` knows no key for these, and throws on one it does not know.
         extra = {
-          ${pname} = deploy // { inherit provides consumes; };
+          "" = deploy // { inherit provides consumes; };
         };
         containers = lib.mapAttrs (name: c: c // { contract = c.contract // extra.${name}; }) containerStd.containers;
 
