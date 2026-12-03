@@ -101,19 +101,18 @@ const OWN: [Path; 15] = [
 		rate_limited: false,
 		published: true,
 	},
-	// open to everyone: the edge's limit is its only guard
-	Path {
-		prefix: "/api/queries_cache",
-		rate_limited: true,
-		published: true,
-	},
 	// mail's one-click unsubscribe
 	Path {
 		prefix: "/api/alerts",
 		rate_limited: true,
 		published: true,
 	},
-	// in-cluster only: the landings' and bots' ingest, the landings' review kit
+	// in-cluster only: the landings' and bots' ingest, the landings' review kit, review_archive's buy
+	Path {
+		prefix: "/api/queries_cache",
+		rate_limited: false,
+		published: false,
+	},
 	Path {
 		prefix: "/api/ingest",
 		rate_limited: false,

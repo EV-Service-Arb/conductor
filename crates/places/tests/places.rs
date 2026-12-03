@@ -20,7 +20,7 @@ use sa_core::{
 	queries_cache::{Claim, Key, Put, Scheme, Stored},
 };
 use sa_places::{
-	Ask, Error, Google, InOrder, Keys, LatLng, Payer, Pending, QueriesCache, Rank, Remote, Spent,
+	Ask, Error, Google, InOrder, Keys, LatLng, Payer, Pending, QueriesCache, Rank, Spent,
 	parse::{Parsed, parse},
 };
 use serde_json::{Value, json};
@@ -391,11 +391,31 @@ async fn the_rotation_asks_the_best_standing_account_and_none_ranked_out() {
 	check(vec![None, None, None], None).await;
 }
 
+/// A queries cache that answers nothing.
+#[derive(Debug)]
+struct Down;
+
+impl QueriesCache for Down {
+	fn get(&self, _: Scheme, _: Key) -> Pending<'_, Option<Stored>> {
+		Box::pin(std::future::ready(Err(Error::QueriesCache("down".into()))))
+	}
+
+	fn claim(&self, _: Scheme, _: Key, _: Option<jiff::Timestamp>) -> Pending<'_, Claim> {
+		Box::pin(std::future::ready(Err(Error::QueriesCache("down".into()))))
+	}
+
+	fn put(&self, _: Scheme, _: Key, _: Put) -> Pending<'_, ()> {
+		Box::pin(std::future::ready(Err(Error::QueriesCache("down".into()))))
+	}
+
+	fn release(&self, _: Scheme, _: Key) -> Pending<'_, ()> {
+		Box::pin(std::future::ready(Err(Error::QueriesCache("down".into()))))
+	}
+}
+
 #[tokio::test]
 async fn a_queries_cache_out_of_reach_buys_nothing() {
-	let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap(); // dropped: nothing listens there
-	let unreachable = Remote::try_new(&format!("http://{closed}/api/queries_cache")).unwrap();
-	let (s, google, server) = google_on(&["k"], Arc::new(unreachable)).await;
+	let (s, google, server) = google_on(&["k"], Arc::new(Down)).await;
 	let got = google.details(PROCOPE, Ask::Cached, &Payer::house()).await.unwrap_err();
 	server.abort();
 	assert!(matches!(got, Error::QueriesCache(_)), "{got:#}");

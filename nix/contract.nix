@@ -45,13 +45,13 @@ in
       "PANEL_BROWSERS_URL"
     ];
     ingress = {
-      # in-cluster only, by service DNS: the landings' and bots' ingest, the landings' review kit
-      # (docs/ARCHITECTURE.md, Deploy requirements)
-      excludePathPrefixes = [ "/api/ingest" "/api/kit" ];
+      # in-cluster only, by service DNS: the landings' and bots' ingest, the landings' review kit,
+      # review_archive's buy (docs/ARCHITECTURE.md, Deploy requirements)
+      excludePathPrefixes = [ "/api/ingest" "/api/kit" "/api/queries_cache" ];
       # per client IP at the edge; the conductor bounds concurrency, not who calls. /api/hooks/booking:
       # the booking providers' webhooks, forwarded to sites (public, signature-checked there).
-      # /api/queries_cache: open to everyone, so this is its only guard. /mcp/register: open too.
-      rateLimitPathPrefixes = [ "/auth" "/api/alerts" "/api/hooks/booking" "/api/queries_cache" "/mcp/register" "/mcp/authorize" "/mcp/token" ];
+      # /mcp/register: open to everyone, so this is its only guard.
+      rateLimitPathPrefixes = [ "/auth" "/api/alerts" "/api/hooks/booking" "/mcp/register" "/mcp/authorize" "/mcp/token" ];
     };
     egress = {
       # concierge's gRPC, at the address it names
@@ -73,7 +73,7 @@ in
     ingest = "/api/ingest/v1/events";
     # the landings' review kit pages (docs/ARCHITECTURE.md, Review kit)
     kit = "/api/kit/v1";
-    # the queries cache (docs/ARCHITECTURE.md, Queries cache): review_archive's and placement's
+    # the queries cache's buy (docs/ARCHITECTURE.md, Queries cache): review_archive's
     queries_cache = "/api/queries_cache";
   };
   # The services the forward reaches (docs/ARCHITECTURE.md, Forward), by contract name: devops

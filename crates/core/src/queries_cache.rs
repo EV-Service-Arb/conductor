@@ -1,13 +1,8 @@
-//! The queries cache's wire: what was paid for a query, kept by the conductor under
-//! `/api/queries_cache` for everyone, so nobody pays for the same query twice wherever it runs
-//! (docs/ARCHITECTURE.md, Queries cache).
+//! The queries cache: what was paid for a query, kept by the conductor, so nobody pays for the
+//! same query twice (docs/ARCHITECTURE.md, Queries cache). Over HTTP, only its buy:
 //!
 //! ```text
-//! GET    /api/queries_cache/{scheme}/{key}         → 200 Stored | 404
-//! POST   /api/queries_cache/{scheme}/{key}/claim   ClaimBody → 200 Claim
-//! DELETE /api/queries_cache/{scheme}/{key}/claim   → 204
-//! PUT    /api/queries_cache/{scheme}/{key}         Put → 204
-//! POST   /api/queries_cache/places/{key}/buy       BuyBody, x-sa-assertion → 200 {answer} | BuyRefused
+//! POST /api/queries_cache/places/{key}/buy   BuyBody, x-sa-assertion → 200 {answer} | BuyRefused
 //! ```
 
 use std::{fmt, str::FromStr};
@@ -29,8 +24,8 @@ pub const LEASE: jiff::SignedDuration = jiff::SignedDuration::from_secs(30);
 pub enum Scheme {
 	/// `sa_places`: the conductor's and review_archive's Places requests.
 	Places,
-	/// gmaps_optimal_placement's requests, [`gop`]'s digest: a study's Places searches, bought by
-	/// the conductor for a pull, and its keyword volumes.
+	/// Placement's requests, [`gop`]'s digest: a study's Places searches, bought by the conductor
+	/// for a pull. Never over HTTP.
 	Gop,
 }
 
@@ -103,12 +98,6 @@ impl<'de> Deserialize<'de> for Key {
 pub struct Stored {
 	pub answer: serde_json::Value,
 	pub fetched_at: Timestamp,
-}
-
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
-pub struct ClaimBody {
-	/// An answer fetched before this is as good as none: a reader's age limit, or a re-ask.
-	pub fresh_since: Option<Timestamp>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -184,9 +173,4 @@ pub struct Version {
 /// What a [`Scheme::Gop`] key is the digest of: the request's URL, as Google serves it, and its body.
 pub fn gop(url: &str, body: &str) -> String {
 	format!("{url}\n{body}")
-}
-
-/// A query's path under the cache's URL (`<origin>/api/queries_cache`, what a client is given).
-pub fn under(scheme: Scheme, key: Key) -> String {
-	format!("/{scheme}/{key}")
 }

@@ -1,11 +1,11 @@
-//! The queries cache: what was paid for a Places query, kept by the conductor for everyone
+//! The queries cache: what was paid for a Places query, kept by the conductor
 //! (`sa_core::queries_cache`), and bought by it for a caller elsewhere ([`Remote`]). One answer per
-//! query, so none is bought twice wherever it is asked; refusals are never kept.
+//! query, so none is bought twice; refusals are never kept.
 
 use std::{future::Future, pin::Pin, time::Duration};
 
 use jiff::Timestamp;
-use sa_core::queries_cache::{BuyBody, BuyRefused, Claim, ClaimBody, Key, Put, Scheme, Stored, under};
+use sa_core::queries_cache::{BuyBody, BuyRefused, Claim, Key, Put, Scheme, Stored};
 
 use crate::Error;
 
@@ -20,9 +20,8 @@ pub trait QueriesCache: Send + Sync + std::fmt::Debug {
 	fn release(&self, scheme: Scheme, key: Key) -> Pending<'_, ()>;
 }
 
-/// The conductor's queries cache over HTTP: its open verbs, and its buy for review_archive
-/// (`POST <cache>/places/{key}/buy`), the person its assertion names paying (docs/ARCHITECTURE.md,
-/// Queries cache).
+/// The conductor's buy for review_archive (`POST <cache>/places/{key}/buy`), the person its
+/// assertion names paying (docs/ARCHITECTURE.md, Queries cache).
 #[derive(Debug)]
 pub struct Remote {
 	http: reqwest::Client,
@@ -42,28 +41,9 @@ impl Remote {
 		})
 	}
 
-	/// `under` the cache's URL: its status and body.
-	async fn send(&self, method: reqwest::Method, under: &str, body: Vec<u8>) -> Result<(reqwest::StatusCode, String), Error> {
-		let resp = self
-			.http
-			.request(method, format!("{}{under}", self.url))
-			.header(reqwest::header::CONTENT_TYPE, "application/json")
-			.body(body)
-			.send()
-			.await
-			.map_err(|e| Error::QueriesCache(format!("{} did not answer: {e}", self.url)))?;
-		let status = resp.status();
-		let text = resp.text().await.map_err(|e| Error::QueriesCache(format!("{} answered {status}, cut off: {e}", self.url)))?;
-		Ok((status, text))
-	}
-
-	fn refused(&self, under: &str, (status, text): (reqwest::StatusCode, String)) -> Error {
-		Error::QueriesCache(format!("{}{under}: {status}: {text}", self.url))
-	}
-
 	async fn buy(&self, req: &Request<'_>, fresh_since: Option<Timestamp>, who: Vouched<'_>) -> Result<serde_json::Value, Error> {
 		assert_eq!(req.scheme, Scheme::Places, "only sa_places' own requests are bought for another");
-		let path = format!("{}/buy", under(req.scheme, req.key()));
+		let path = format!("/places/{}/buy", req.key());
 		let body = BuyBody {
 			request: req.preimage(),
 			fresh_since,
@@ -142,49 +122,5 @@ impl Request<'_> {
 
 	pub fn key(&self) -> Key {
 		Key::of(&self.preimage())
-	}
-}
-
-impl QueriesCache for Remote {
-	fn get(&self, scheme: Scheme, key: Key) -> Pending<'_, Option<Stored>> {
-		Box::pin(async move {
-			let path = under(scheme, key);
-			match self.send(reqwest::Method::GET, &path, Vec::new()).await? {
-				(reqwest::StatusCode::OK, text) => Ok(Some(serde_json::from_str(&text)?)),
-				(reqwest::StatusCode::NOT_FOUND, _) => Ok(None),
-				answer => Err(self.refused(&path, answer)),
-			}
-		})
-	}
-
-	fn claim(&self, scheme: Scheme, key: Key, fresh_since: Option<Timestamp>) -> Pending<'_, Claim> {
-		Box::pin(async move {
-			let path = format!("{}/claim", under(scheme, key));
-			let body = serde_json::to_vec(&ClaimBody { fresh_since })?;
-			match self.send(reqwest::Method::POST, &path, body).await? {
-				(reqwest::StatusCode::OK, text) => Ok(serde_json::from_str(&text)?),
-				answer => Err(self.refused(&path, answer)),
-			}
-		})
-	}
-
-	fn put(&self, scheme: Scheme, key: Key, put: Put) -> Pending<'_, ()> {
-		Box::pin(async move {
-			let path = under(scheme, key);
-			match self.send(reqwest::Method::PUT, &path, serde_json::to_vec(&put)?).await? {
-				(reqwest::StatusCode::NO_CONTENT, _) => Ok(()),
-				answer => Err(self.refused(&path, answer)),
-			}
-		})
-	}
-
-	fn release(&self, scheme: Scheme, key: Key) -> Pending<'_, ()> {
-		Box::pin(async move {
-			let path = format!("{}/claim", under(scheme, key));
-			match self.send(reqwest::Method::DELETE, &path, Vec::new()).await? {
-				(reqwest::StatusCode::NO_CONTENT, _) => Ok(()),
-				answer => Err(self.refused(&path, answer)),
-			}
-		})
 	}
 }
