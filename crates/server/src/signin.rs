@@ -5,6 +5,8 @@
 //!                      PKCE verifier sealed into the pre-login cookie
 //!                      → 302 concierge /api/auth/authorize?client_id=sa&…&code_challenge
 //!                      [&prompt=select_account, as asked]
+//!                      [&login_hint=<user id>, as asked: concierge makes that account of the
+//!                      browser's the active one]
 //!                      [as=<email>: dev sign-in only, else 400; sealed in the pre-login]
 //! GET /auth/callback   state from the cookie = state in the URL (constant time), and the
 //!                      state not redeemed before, else 400 and the code is never presented;
@@ -199,6 +201,7 @@ impl sa_core::prices::Payer for Caller {
 pub struct Login {
 	return_to: Option<String>,
 	prompt: Option<Prompt>,
+	login_hint: Option<Uuid>,
 	#[serde(rename = "as")]
 	dev_as: Option<String>,
 }
@@ -225,7 +228,7 @@ pub async fn login(State(s): State<SignIn>, Query(q): Query<Login>) -> Response 
 			.into_response(),
 		);
 	}
-	to_concierge(&s, q.return_to.as_deref(), q.dev_as.as_deref(), None, q.prompt)
+	to_concierge(&s, q.return_to.as_deref(), q.dev_as.as_deref(), None, q.prompt, q.login_hint)
 }
 
 #[derive(Deserialize)]
@@ -460,7 +463,7 @@ pub async fn logout(State(s): State<SignIn>, headers: HeaderMap) -> Response {
 
 /// Sends the browser to concierge with a fresh pre-login: the callback then signs it in, or opens
 /// the session `grant` gives an MCP client.
-pub(crate) fn to_concierge(s: &SignIn, return_to: Option<&str>, dev_as: Option<&str>, grant: Option<&Grant>, prompt: Option<Prompt>) -> Response {
+pub(crate) fn to_concierge(s: &SignIn, return_to: Option<&str>, dev_as: Option<&str>, grant: Option<&Grant>, prompt: Option<Prompt>, login_hint: Option<Uuid>) -> Response {
 	let begun = match s.panel.begin_sign_in(return_to, dev_as, grant, Timestamp::now()) {
 		Ok(b) => b,
 		Err(e) => {
@@ -481,7 +484,7 @@ pub(crate) fn to_concierge(s: &SignIn, return_to: Option<&str>, dev_as: Option<&
 		format!("{}?code={DEV_CODE}&state={}", s.redirect_uri(), begun.state)
 	} else {
 		format!(
-			"{}/api/auth/authorize?client_id={CLIENT_ID}&redirect_uri={}&response_type=code&state={}&code_challenge={}&code_challenge_method=S256{}",
+			"{}/api/auth/authorize?client_id={CLIENT_ID}&redirect_uri={}&response_type=code&state={}&code_challenge={}&code_challenge_method=S256{}{}",
 			s.config.concierge_origin,
 			encode(&s.redirect_uri()),
 			begun.state,
@@ -490,6 +493,7 @@ pub(crate) fn to_concierge(s: &SignIn, return_to: Option<&str>, dev_as: Option<&
 				Some(Prompt::SelectAccount) => "&prompt=select_account",
 				None => "",
 			},
+			login_hint.map(|u| format!("&login_hint={u}")).unwrap_or_default(),
 		)
 	};
 	let Ok(location) = HeaderValue::from_str(&location) else {

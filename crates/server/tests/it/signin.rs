@@ -1310,3 +1310,17 @@ async fn switching_account_asks_concierge_for_the_chooser_and_leaves_the_browser
 
 	assert_eq!(b.get(&app, "/auth/login?prompt=login").await.status, StatusCode::BAD_REQUEST, "no other prompt is passed on");
 }
+
+/// concierge's account chip sends a browser holding several accounts here with the one to make
+/// active; the hint goes on to concierge's authorize, and only a user id is one.
+#[tokio::test]
+async fn a_login_hint_is_passed_on_to_concierge() {
+	let db = TestDb::create().await;
+	let (app, _, _) = setup(&db).await;
+	let mut b = Browser::default();
+	let login = b.get(&app, &format!("/auth/login?login_hint={ADMIN}&return_to=%2Freview_archive")).await;
+	assert_eq!(login.status, StatusCode::FOUND);
+	let location = login.headers[header::LOCATION].to_str().unwrap();
+	assert!(location.ends_with(&format!("&login_hint={ADMIN}")), "{location}");
+	assert_eq!(b.get(&app, "/auth/login?login_hint=admin%40evinvest.ltd").await.status, StatusCode::BAD_REQUEST);
+}
