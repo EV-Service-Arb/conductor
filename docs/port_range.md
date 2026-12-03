@@ -8,7 +8,7 @@ elsewhere (a worktree's stack, under `nix run .#local-stack -- --port-offset <n>
 
 The tens, in order from the start of the range:
 
-1. site_conductor
+1. conductor
 2. review_archive
 3. sites: sites/panel first, then the landings (aquafix, vifnet, debouchage)
 4. playbook

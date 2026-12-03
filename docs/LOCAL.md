@@ -231,7 +231,7 @@ holds and it lacks, a gop one with its node (`panel queries-cache`, run in prod'
 ## Google
 
 The conductor's Google accounts are `~/.config/sa_conductor.nix`'s `google` (`SA_CONDUCTOR_CONFIG`
-names another): `{ inherit (import ~/s/ev/_sa/site_conductor/nix/google.nix) slices; google = (import ~/s/ev/_sa/site_conductor/nix/google.nix).accounts; }`, its keys
+names another): `{ inherit (import ~/s/ev/_sa/conductor/nix/google.nix) slices; google = (import ~/s/ev/_sa/conductor/nix/google.nix).accounts; }`, its keys
 `{ env = "GOOGLE_MAPS_KEY_EVINVEST"; }` from the shell. The stack refuses to start without the
 file; `google = [ ];` is no account: a GMB is added by its place id alone and `/` has no map.
 Answers are kept in the conductor's queries cache, `.local/panel.db`, and given to prod's (Prod's

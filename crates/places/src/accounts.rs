@@ -3,7 +3,7 @@
 
 use std::ops::Deref;
 
-/// One Google billing account, as site_conductor's `nix/google.nix` lists it.
+/// One Google billing account, as the conductor's `nix/google.nix` lists it.
 // r[impl google.keys-on-accounts]
 #[derive(Clone)]
 #[cfg_attr(feature = "settings", derive(v_utils::macros::ConfigJsonSchema, v_utils::macros::MyConfigPrimitives))]

@@ -183,7 +183,7 @@ if [ "${LOCAL_STACK_SHELL:-}" != "$root" ]; then
 	[ -z "${GITHUB_ACTIONS:-}" ] || shell=ci # no dev tools
 	exec nix develop "$root#$shell" -c env LOCAL_STACK_SHELL="$root" "$0" ${argv[@]+"${argv[@]}"}
 fi
-# The others sit beside the conductor's main checkout (_sa/{site_conductor,review_archive,
+# The others sit beside the conductor's main checkout (_sa/{conductor,review_archive,
 # sites/{panel,aquafix,vifnet,debouchage}}), also when this is one of its worktrees.
 main_checkout="$(dirname "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)")"
 # Where the conductor's code is built from. --fixed: a copy no one edits, in a dir named by its content, building into this
@@ -599,10 +599,10 @@ prefixed() {
 # stack needs every part
 unbuilt() {
 	local locked head hint=""
-	locked="$(grep -m1 -o 'site_conductor?branch=main#[0-9a-f]*' "$2/Cargo.lock" | cut -d'#' -f2)" || true # no sa_* locked: no hint
+	locked="$(grep -m1 -o 'conductor?branch=main#[0-9a-f]*' "$2/Cargo.lock" | cut -d'#' -f2)" || true # no sa_* locked: no hint
 	head="$(git -C "$root" rev-parse HEAD)"
 	[ -z "$locked" ] || [ "$locked" = "$head" ] ||
-		hint="; its Cargo.lock has sa_* at ${locked:0:7}, this checkout is at ${head:0:7}: [patch.\"https://github.com/EV-Service-Arb/site_conductor\"] in $2/.cargo/config.toml points them at $root/crates"
+		hint="; its Cargo.lock has sa_* at ${locked:0:7}, this checkout is at ${head:0:7}: [patch.\"https://github.com/EV-Service-Arb/conductor\"] in $2/.cargo/config.toml points them at $root/crates"
 	[ "$dev" = 1 ] || die "$1 did not build$hint"
 	warn "skipping $1: it did not build$hint (see $state/logs/); the conductor answers 502 for it"
 }

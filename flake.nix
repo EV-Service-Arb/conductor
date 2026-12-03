@@ -151,7 +151,7 @@
         };
         readme = v_flakes.readme-fw {
           inherit pkgs;
-          pname = "site_conductor"; # CI keys the badge gist by the repo name, not the binary's
+          pname = "conductor"; # CI keys the badge gist by the repo name, not the binary's
           defaults = true;
           inherit oldestSupportedVersion;
           rootDir = ./.;
@@ -194,7 +194,7 @@
         # exports as of the commit it is built from; what it holds each to is the definition the conductor publishes beside it.
         guardProject = "gen-lang-client-0759123990"; # where the guard runs, and evinvest's export lives
         guardRegion = "europe-west1";
-        guardRepo = "EV-Service-Arb/site_conductor"; # its release tags deploy the guard
+        guardRepo = "EV-Service-Arb/conductor"; # its release tags deploy the guard
         guardSa = "sa-guard@${guardProject}.iam.gserviceaccount.com"; # an account id is 6 to 30 characters
         guard = rustPlatform.buildRustPackage {
           pname = "guard";
