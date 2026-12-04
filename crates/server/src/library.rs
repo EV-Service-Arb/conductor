@@ -15,12 +15,12 @@ use axum::{Extension, Json, extract::State, http::Method, response::NoContent};
 use ev_lib::api::{Body, Created, Ids, JsonSchema, Params};
 use jiff::Timestamp;
 use sa_auth::Library;
-use sa_core::gbp::Country;
 use sa_panel::{
 	Panel,
 	gmbs::GoogleCategory,
 	library::{Detail, Kind, Listing, NewListing, Published, Release, Sort},
 };
+use sa_wire::gbp::Country;
 use serde::{Deserialize, Serialize};
 
 use crate::{

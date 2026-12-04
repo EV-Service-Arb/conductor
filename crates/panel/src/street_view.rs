@@ -8,11 +8,9 @@
 
 use eyre::WrapErr;
 use jiff::Timestamp;
-use sa_core::{
-	prices::{Item, Spender, StreetViewLoad},
-	usage::Bill,
-};
+use sa_core::usage::Bill;
 use sa_places::LatLng;
+use sa_wire::prices::{Item, Spender, StreetViewLoad};
 
 use crate::{
 	Panel, Refused, meters,
@@ -40,7 +38,7 @@ impl Panel {
 			return Ok(Err(Refused::Closed));
 		}
 		let item = Item::from(StreetViewLoad::Panorama);
-		let meter = item.meter().expect("a panorama is on Google's meter");
+		let meter = sa_core::meters::of(item).expect("a panorama is on Google's meter");
 		if let Some(why) = meters::gauge(&mut tx, account, meter, now).await?.refuses(1) {
 			return Ok(Err(Refused::Conflict(why)));
 		}

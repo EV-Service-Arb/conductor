@@ -9,11 +9,12 @@ use std::collections::BTreeSet;
 
 use eyre::WrapErr;
 use jiff::Timestamp;
-use sa_core::{
-	gbp::{Country, OnGoogle, Role, State},
+use sa_core::gbp::{Role, State};
+use sa_places::{Ask, LatLng, Place, Suggestion};
+use sa_wire::{
+	gbp::{Country, OnGoogle},
 	prices::{PlacesRequest, Spender},
 };
-use sa_places::{Ask, LatLng, Place, Suggestion};
 use uuid::Uuid;
 
 use crate::{
@@ -232,7 +233,7 @@ fn spots(spots: Vec<Spot>) -> Result<Vec<Spot>, Refused> {
 fn google_country(place: Option<&Place>) -> Result<Option<Country>, Refused> {
 	match place.and_then(|p| p.country.as_deref()) {
 		None => Ok(None),
-		Some(c) => c.parse().map(Some).map_err(|e: sa_core::Invalid| Refused::Invalid(format!("Google places it in a {e}"))),
+		Some(c) => c.parse().map(Some).map_err(|e: sa_wire::Invalid| Refused::Invalid(format!("Google places it in a {e}"))),
 	}
 }
 

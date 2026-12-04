@@ -23,8 +23,8 @@ use axum::{
 };
 use jiff::Timestamp;
 use sa_auth::Own;
-use sa_core::agent::Approval;
 use sa_panel::oauth::{Client, Grant, TokenRequest};
+use sa_wire::agent::Approval;
 use serde::Deserialize;
 use serde_json::{Value, json};
 

@@ -7,10 +7,7 @@ use std::collections::BTreeMap;
 use jiff::{SignedDuration, Timestamp};
 use sa_alerts::{Call, NotePage};
 use sa_auth::{PermissionSet, SA_OPERATOR, Service, SourceKind};
-use sa_core::{
-	ids::{BrandId, SiteOrigin},
-	notify::{Failure, Locale, Rendered},
-};
+use sa_core::notify::{Failure, Locale, Rendered};
 use sa_panel::{
 	access::Asker,
 	alerts::{Address, Directory, DirectoryError, Feeds, Hub, Identity, Message, Outlets},
@@ -20,6 +17,7 @@ use sa_panel::{
 	telegram::{Account, CallbackId, Chat, ChatInfo, Update},
 	testing::{SourceKey, TestDb, panel_with, sign},
 };
+use sa_wire::ids::{BrandId, SiteOrigin};
 use serde_json::json;
 use zeroize::Zeroizing;
 

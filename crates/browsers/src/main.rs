@@ -232,7 +232,7 @@ async fn used(State(runner): State<Runner>, Query(After { after, limit }): Query
 	};
 	let used = runner.0.usage.page(from..from.saturating_add(limit));
 	let next = used.last().map_or(after, |u| u.id);
-	Json(sa_core::usage::UsagePage { used, next }).into_response()
+	Json(sa_wire::usage::UsagePage { used, next }).into_response()
 }
 
 async fn list(State(runner): State<Runner>) -> Response {

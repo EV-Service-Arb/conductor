@@ -31,8 +31,8 @@ use std::{collections::BTreeMap, future::Future};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use eyre::WrapErr;
 use jiff::{SignedDuration, Timestamp};
-use sa_alerts::{Audience, Button, Call, NotePage, Rule, Tier};
-use sa_auth::{Actor, PermissionSet, Pii, Service};
+use sa_alerts::{Button, Call, NotePage, Rule, Tier};
+use sa_auth::{Actor, Invoices, Leads, PermissionSet, Pii, Places, SA_ADMIN, Service, Sources};
 use sa_core::{
 	alerts::{Cadence, Cadences, Filter, Method, Subject},
 	notify::{self, Failure, Locale, Note, Rendered},
@@ -91,6 +91,14 @@ const RECHECKS: i64 = 20;
 /// Notes of an inbox read at once.
 const INBOX_PAGE: i64 = 50;
 
+/// How the hub routes a rule's notes: what it is about, whom it is for, and who may hear of it.
+pub trait Routed {
+	fn family(self) -> Family;
+	fn audience(self) -> Audience;
+	/// Whether `permissions` open it; owning the GMB, or being the person, is the hub's to check.
+	fn open_to(self, permissions: &PermissionSet) -> bool;
+}
+
 /// concierge's `GetMe`: the port the hub confirms a user's access through.
 pub trait Directory: Sync {
 	fn me(&self, access: &str) -> impl Future<Output = Result<Identity, DirectoryError>> + Send;
@@ -124,6 +132,62 @@ pub trait Outlets: Sync {
 	fn chat(&self, chat: &str) -> impl Future<Output = Result<ChatInfo, Failure>> + Send;
 	/// Whether `user` administers `chat` on Telegram.
 	fn is_admin(&self, chat: i64, user: i64) -> impl Future<Output = Result<bool, Failure>> + Send;
+}
+
+/// Whom a rule's note is for.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Audience {
+	/// Everyone holding what opens the rule.
+	Permission,
+	/// The owners of the GMBs the note names.
+	GmbOwners,
+	/// The one person it is about.
+	Person,
+}
+
+/// What a rule is about, as a person sorts their alerts.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, VariantArray, strum::AsRefStr, strum::EnumString, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum Family {
+	Leads,
+	Reviews,
+	Profiles,
+	Money,
+	Panel,
+	Team,
+}
+
+impl Routed for Rule {
+	fn family(self) -> Family {
+		match self {
+			Self::NewLead | Self::ContactOverdue | Self::Booked | Self::PaymentReceived | Self::InvoicePaid | Self::InvoiceLost | Self::CalendarLost => Family::Leads,
+			Self::ReviewNew | Self::ReviewChanged | Self::ReviewGone | Self::ReviewReappeared | Self::ScanFailed => Family::Reviews,
+			Self::GoogleMail | Self::ConnectionLost => Family::Profiles,
+			Self::TokensLow | Self::BrowserStopped | Self::Kickback => Family::Money,
+			Self::AssistantWaiting | Self::AccessGranted | Self::ReleaseOut | Self::TrashPurge => Family::Panel,
+			Self::AccessRequested | Self::SourceSilent | Self::FeedStalled | Self::MeterHeld => Family::Team,
+		}
+	}
+
+	fn audience(self) -> Audience {
+		match self.family() {
+			Family::Leads | Family::Team => Audience::Permission,
+			Family::Reviews => Audience::GmbOwners,
+			Family::Profiles | Family::Money | Family::Panel => Audience::Person,
+		}
+	}
+
+	fn open_to(self, permissions: &PermissionSet) -> bool {
+		match self {
+			Self::NewLead | Self::ContactOverdue | Self::Booked => permissions.may(Leads::Edit),
+			Self::InvoicePaid | Self::InvoiceLost => permissions.may(Invoices::Create),
+			Self::CalendarLost => permissions.may(Places::Edit),
+			Self::PaymentReceived | Self::SourceSilent | Self::FeedStalled | Self::MeterHeld => permissions.may(Sources::Manage),
+			Self::AccessRequested => SA_ADMIN.members.iter().all(|member| permissions.iter().any(|held| held == *member)),
+			_ => true,
+		}
+	}
 }
 
 /// Where a destination is reached. Serialized, what is sealed of it; Telegram's is its chat.
@@ -994,7 +1058,7 @@ async fn reschedule(tx: &mut sqlx::SqliteConnection, user: Uuid, now: Timestamp)
 	Ok(())
 }
 
-fn schedule(h: &Hours) -> Result<sa_core::alerts::Hours, sa_core::Invalid> {
+fn schedule(h: &Hours) -> Result<sa_core::alerts::Hours, sa_wire::Invalid> {
 	sa_core::alerts::Hours::try_new(&h.tz, h.daily, h.quiet, h.snoozed_until)
 }
 
@@ -1005,4 +1069,42 @@ fn open_rules(gmbs: bool, permissions: &PermissionSet) -> impl Iterator<Item = R
 /// Whether a rule is open to a user holding `permissions`, and a GMB if `gmbs`.
 fn open(rule: Rule, permissions: &PermissionSet, gmbs: bool) -> bool {
 	rule.open_to(permissions) && (rule.audience() != Audience::GmbOwners || gmbs)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn permission_rules_are_scoped_and_gmb_rules_open_to_owners() {
+		let operator: PermissionSet = sa_auth::SA_OPERATOR.members.iter().copied().collect();
+		let admin: PermissionSet = SA_ADMIN.members.iter().copied().collect();
+		let nobody: PermissionSet = std::iter::empty::<&str>().collect();
+		assert!(Rule::Booked.open_to(&operator));
+		assert!(Rule::NewLead.open_to(&operator));
+		assert!(Rule::ContactOverdue.open_to(&operator));
+		assert!(!Rule::PaymentReceived.open_to(&operator));
+		assert!(!Rule::SourceSilent.open_to(&operator));
+		assert!(!Rule::AccessRequested.open_to(&operator));
+		assert!(Rule::VARIANTS.iter().all(|r| r.open_to(&admin)));
+		for rule in Rule::VARIANTS {
+			assert_eq!(
+				rule.open_to(&nobody),
+				rule.audience() != Audience::Permission,
+				"{rule}: owning the GMB, being the person is the hub's to check"
+			);
+		}
+	}
+
+	#[test]
+	fn a_rules_family_is_its_feeds() {
+		for rule in Rule::VARIANTS {
+			let feed = match rule.family() {
+				Family::Leads => Some(Service::Sites),
+				Family::Reviews => Some(Service::ReviewArchive),
+				Family::Profiles | Family::Money | Family::Panel | Family::Team => None,
+			};
+			assert_eq!(rule.feed(), feed, "{rule}");
+		}
+	}
 }

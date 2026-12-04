@@ -7,9 +7,9 @@ use axum::{
 	routing::get,
 };
 use sa_auth::{Keys, Principal, Service, Signer};
-use sa_core::feeds::GoneReview;
 use sa_panel::testing::{TestDb, admin, panel};
 use sa_server::testing::{Browser, Log, SEED, services, upstream};
+use sa_wire::feeds::GoneReview;
 
 async fn setup(db: &TestDb) -> (Router, Log) {
 	let (base, seen) = upstream(Router::new()).await;

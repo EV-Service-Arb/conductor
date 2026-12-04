@@ -11,10 +11,7 @@ use axum::{
 };
 use jiff::{SignedDuration, Timestamp};
 use sa_auth::{Principal, Service};
-use sa_core::{
-	gbp::{Country, OnGoogle},
-	prices::{ClaudeTokens, Item, Provider, Spender},
-};
+use sa_core::prices::Provider;
 use sa_panel::{
 	Panel,
 	categories::{Body as Settings, Key},
@@ -30,6 +27,10 @@ use sa_server::{
 	model::Model,
 	signin::{SignIn, SignInConfig},
 	testing::{Browser, Log, ORIGIN, origins, sandbox, services, upstream},
+};
+use sa_wire::{
+	gbp::{Country, OnGoogle},
+	prices::{ClaudeTokens, Item, Spender},
 };
 use serde_json::{Value, json};
 use uuid::Uuid;

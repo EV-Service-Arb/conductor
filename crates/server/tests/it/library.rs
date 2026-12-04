@@ -18,7 +18,6 @@ use axum::{
 };
 use gmaps_optimal_placement::testing;
 use sa_auth::PermissionSet;
-use sa_core::prices::{Item, PlacementRequest};
 use sa_panel::{
 	areas::{Area, Mode},
 	import::Export,
@@ -28,6 +27,7 @@ use sa_panel::{
 };
 use sa_places::{Google, Keys, LatLng};
 use sa_server::{concierge::DevIdentity, placement::Placement, testing::Browser};
+use sa_wire::prices::{Item, PlacementRequest};
 use serde_json::{Value, json};
 
 const ANN: &str = "ann@localhost";

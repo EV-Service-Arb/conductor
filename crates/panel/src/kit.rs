@@ -12,11 +12,11 @@ use std::{
 use eyre::WrapErr;
 use image::{DynamicImage, ImageDecoder, ImageReader, codecs::jpeg::JpegEncoder};
 use jiff::{SignedDuration, Timestamp};
-use sa_core::{
+use sa_places::LatLng;
+use sa_wire::{
 	gbp::Country,
 	prices::{PlacesRequest, Spender},
 };
-use sa_places::LatLng;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -593,7 +593,7 @@ impl Panel {
 
 	/// The owner's kit `slug`, made or over what it was. `Conflict`: a GBP not theirs.
 	pub async fn put_kit(&self, owner: Uuid, slug: &str, kit: PutKit, now: Timestamp) -> eyre::Result<Result<(), Refused>> {
-		if !sa_core::ids::is_slug(slug) || slug.contains('_') || slug == "new" {
+		if !sa_wire::ids::is_slug(slug) || slug.contains('_') || slug == "new" {
 			return Ok(Err(Refused::Invalid(format!("{slug:?}: a kit's link is 1–64 of a-z, 0-9 and -, not \"new\""))));
 		}
 		let name = kit.name.trim();
@@ -712,7 +712,7 @@ impl Panel {
 	/// `next`, in one write transaction. A review first seen is matched once, greedily by time, to
 	/// the oldest copy on its GBP within `POSTED_WITHIN` before it whose words it carries; after
 	/// that only its `gone_at` follows. How many were taken.
-	pub async fn take_reviews(&self, page: sa_core::feeds::ReviewPage, after: i64) -> eyre::Result<usize> {
+	pub async fn take_reviews(&self, page: sa_wire::feeds::ReviewPage, after: i64) -> eyre::Result<usize> {
 		let last = page.reviews.last().map_or(after, |r| r.seq);
 		eyre::ensure!(page.next == last, "review_archive answered next {} for a page ending at {last}", page.next);
 		let mut prev = after;

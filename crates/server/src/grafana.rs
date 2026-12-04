@@ -174,7 +174,7 @@ impl Grafana {
 			.chain([(CONDUCTOR.to_owned(), "/api/v1".to_owned())])
 			.map(|(name, prefix)| {
 				// Infinity joins the url and a query's url as strings: the queries' start with `/`
-				json!({"name": name, "uid": name, "type": sa_core::dashboards::INFINITY, "url": format!("http://{at}{prefix}"), "jsonData": {"allowedHosts": [format!("http://{at}{prefix}/")]}})
+				json!({"name": name, "uid": name, "type": sa_wire::dashboards::INFINITY, "url": format!("http://{at}{prefix}"), "jsonData": {"allowedHosts": [format!("http://{at}{prefix}/")]}})
 			})
 			.collect();
 		let dashboards = self.dir.join("dashboards");

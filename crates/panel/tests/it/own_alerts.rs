@@ -3,11 +3,6 @@
 use jiff::{SignedDuration, Timestamp};
 use sa_alerts::Rule;
 use sa_auth::{PermissionSet, SA_ADMIN, Service};
-use sa_core::{
-	prices::{Item, PhoneTime},
-	tokens::ChargePage,
-	usage::{UsagePage, Used},
-};
 use sa_panel::{
 	Panel,
 	access::Asker,
@@ -16,6 +11,11 @@ use sa_panel::{
 	seal::DataKey,
 	testing::{TestDb, panel_with, priced},
 	tokens::{Change, User},
+};
+use sa_wire::{
+	prices::{Item, PhoneTime},
+	tokens::ChargePage,
+	usage::{UsagePage, Used},
 };
 use uuid::Uuid;
 

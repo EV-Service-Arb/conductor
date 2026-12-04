@@ -261,7 +261,7 @@ impl Store {
 }
 
 fn parse_scheme(s: &str) -> eyre::Result<Scheme> {
-	s.parse().map_err(|e: sa_core::Invalid| eyre::eyre!(e.0))
+	s.parse().map_err(|e: sa_wire::Invalid| eyre::eyre!(e.0))
 }
 
 fn from_key(key: Vec<u8>) -> eyre::Result<Key> {

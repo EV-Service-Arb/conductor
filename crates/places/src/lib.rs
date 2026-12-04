@@ -20,7 +20,8 @@ use parse::Parsed;
 use queries_cache::Request;
 pub use queries_cache::{Pending, QueriesCache};
 pub use sa_core::geo::{LatLng, Viewport};
-use sa_core::{prices::PlacesRequest, queries_cache::Scheme};
+use sa_core::queries_cache::Scheme;
+use sa_wire::prices::PlacesRequest;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 

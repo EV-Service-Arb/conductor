@@ -4774,8 +4774,8 @@ dependencies = [
  "rustix",
  "rustls",
  "sa_auth",
- "sa_core",
  "sa_trace",
+ "sa_wire",
  "schemars 1.2.3",
  "serde",
  "serde_json",
@@ -4804,16 +4804,12 @@ dependencies = [
 name = "sa_core"
 version = "0.1.0"
 dependencies = [
- "axum",
- "ev_lib 0.34.2",
- "futures",
  "hex",
  "hmac 0.13.0",
- "http-body-util",
  "jiff 0.2.46",
  "regex",
  "sa_alerts",
- "sa_auth",
+ "sa_wire",
  "schemars 1.2.3",
  "serde",
  "serde_json",
@@ -4821,9 +4817,7 @@ dependencies = [
  "strum",
  "subtle",
  "thiserror 2.0.21",
- "tokio",
  "url",
- "uuid",
 ]
 
 [[package]]
@@ -4883,6 +4877,7 @@ dependencies = [
  "sa_panel",
  "sa_places",
  "sa_trace",
+ "sa_wire",
  "schemars 1.2.3",
  "serde",
  "serde_json",
@@ -4913,8 +4908,8 @@ dependencies = [
  "jiff 0.2.46",
  "reqwest",
  "rustls",
- "sa_auth",
  "sa_core",
+ "sa_wire",
  "schemars 1.2.3",
  "serde",
  "serde_json",
@@ -4978,6 +4973,7 @@ dependencies = [
  "sa_sandbox",
  "sa_server",
  "sa_trace",
+ "sa_wire",
  "schemars 1.2.3",
  "serde",
  "serde_json",
@@ -5008,6 +5004,27 @@ dependencies = [
  "serde_json",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "sa_wire"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "ev_lib 0.34.2",
+ "futures",
+ "http-body-util",
+ "jiff 0.2.46",
+ "regex",
+ "sa_auth",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "strum",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+ "uuid",
 ]
 
 [[package]]

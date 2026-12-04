@@ -19,7 +19,6 @@ use gmaps_optimal_placement::testing;
 use gmaps_optimal_placement_core::Cover;
 use jiff::Timestamp;
 use sa_auth::PermissionSet;
-use sa_core::prices::{Item, PlacementRequest};
 use sa_panel::{
 	Panel,
 	areas::{Area, Mode},
@@ -34,6 +33,7 @@ use sa_server::{
 	placement::Placement,
 	testing::{Browser, upstream},
 };
+use sa_wire::prices::{Item, PlacementRequest};
 use serde_json::{Value, json};
 
 const PLUMBER: &str = "gcid:plumber";

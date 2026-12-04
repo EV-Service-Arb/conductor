@@ -12,11 +12,9 @@ use ask_llm::{
 };
 use ev_lib::api::Refusal;
 use jiff::{SignedDuration, Timestamp};
-use sa_core::{
-	prices::{ModelTokens, Provider, Spender},
-	usage::Bill,
-};
+use sa_core::{prices::Provider, usage::Bill};
 use sa_panel::{Panel, own_models::Own, usage::Tab};
+use sa_wire::prices::{ModelTokens, Spender};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 use zeroize::Zeroizing;

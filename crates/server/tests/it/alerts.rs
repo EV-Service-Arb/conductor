@@ -24,9 +24,7 @@ use sa_alerts::{Rule, Tier};
 use sa_auth::{PermissionSet, Principal, Service};
 use sa_core::{
 	alerts::{Cadence, Cadences},
-	gbp::{Country, OnGoogle},
 	notify::Locale,
-	prices::Spender,
 };
 use sa_panel::{
 	Panel, Refused,
@@ -44,6 +42,10 @@ use sa_server::{
 	forward::{Forward, Services, Upstreams},
 	outlets::Networks,
 	testing::{Browser, Log, SEED, upstream},
+};
+use sa_wire::{
+	gbp::{Country, OnGoogle},
+	prices::Spender,
 };
 use serde_json::{Value, json};
 use social_networks_adapters::notify::{Entity, Rich, telegram, webhook};
@@ -832,8 +834,8 @@ async fn a_silent_source_is_told_to_admins_once_a_day() {
 		.add_source(
 			"aquafix-site",
 			sa_auth::SourceKind::Site,
-			[sa_core::ids::BrandId::parse("aquafix").unwrap()].into_iter().collect(),
-			Some(sa_core::ids::SiteOrigin::parse("https://aquafix.top").unwrap()),
+			[sa_wire::ids::BrandId::parse("aquafix").unwrap()].into_iter().collect(),
+			Some(sa_wire::ids::SiteOrigin::parse("https://aquafix.top").unwrap()),
 		)
 		.await
 		.unwrap()
@@ -842,8 +844,8 @@ async fn a_silent_source_is_told_to_admins_once_a_day() {
 		.add_source(
 			"vifnet-site",
 			sa_auth::SourceKind::Site,
-			[sa_core::ids::BrandId::parse("vifnet").unwrap()].into_iter().collect(),
-			Some(sa_core::ids::SiteOrigin::parse("https://vifnet.site").unwrap()),
+			[sa_wire::ids::BrandId::parse("vifnet").unwrap()].into_iter().collect(),
+			Some(sa_wire::ids::SiteOrigin::parse("https://vifnet.site").unwrap()),
 		)
 		.await
 		.unwrap()

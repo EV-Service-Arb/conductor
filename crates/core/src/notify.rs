@@ -7,14 +7,12 @@ use std::str::FromStr;
 use hmac::{Hmac, KeyInit, Mac};
 use jiff::{SignedDuration, Timestamp};
 use sa_alerts::{Rule, is_button_id};
+use sa_wire::Invalid;
 use serde_json::{Value, json};
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
 
-use crate::{
-	Invalid,
-	mail::{Kind, State, Why},
-};
+use crate::mail::{Kind, State, Why};
 
 /// How long a source may send nothing before the admins hear of it.
 pub const SOURCE_SILENCE: SignedDuration = SignedDuration::from_hours(24);

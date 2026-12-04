@@ -33,17 +33,19 @@ conductor ─── (Conductor) launch, stop, devtools ────────�
 A cargo workspace; dependencies point inwards only.
 
 ```text
-crates/core/             no I/O: the queries cache's wire, a GBP's states and moves, its country and language, and the
-                         snapshot the services are told (`gbp`; review_archive takes it too), Google's
-                         mail: its kinds, its cases, whose turn one is (`mail`),
-                         brand ids, the HMAC of a signed request and its window, the
-                         conductor's own alert messages, when a destination is told and of what (`alerts`), the buttons' signed data, retry and
-                         pacing, tokens' renewal and a charge's split, the charge feed's
-                         page (`tokens::ChargePage`; review_archive takes it too), and what
-                         costs (`prices`: every tool a vendor bills us or we bill a person for, its
-                         items), a service's feed of what it spent (`usage`), and the vendors'
-                         meters each item draws on, their free units, list prices and stops (`meters`), and a
-                         Google account's definition less its secrets (`google`): its slices, credits, digest
+crates/wire/             sa_wire, no I/O: what a service and the conductor say to each other, and all a service
+                         links of it but sa_auth and sa_alerts: the feeds' paths and pages (`feeds`), a GBP as
+                         the services are told of it and its snapshot (`gbp`), brand ids and a site's origin
+                         (`ids`), every costly item and what an operation spends or buys (`prices`), the charge
+                         feed's page (`tokens`), a service's usage feed (`usage`), an agent's tool (`agent`),
+                         a service's dashboards (`dashboards`)
+crates/core/             no I/O, the conductor's own: the queries cache's keys and claims, a GBP's states and
+                         moves, Google's mail: its kinds, its cases, whose turn one is (`mail`), the HMAC of a
+                         signed request and its window, the conductor's own alert messages, when a destination
+                         is told and of what (`alerts`), the buttons' signed data, retry and pacing, tokens'
+                         renewal and a charge's split, what an item costs and is charged (`prices`), and the
+                         vendors' meters each item draws on, their free units, list prices and stops (`meters`),
+                         and a Google account's definition less its secrets (`google`): its slices, credits, digest
 crates/panel/            the engine: `Panel` (sources and their authentication, sessions, access
                          requests, the hubs' state), `seal` (XChaCha20-Poly1305 at rest), `store`
                          (SQLite, migrations/ applied on open, writes BEGIN IMMEDIATE; the queries
@@ -67,7 +69,7 @@ crates/panel/            the engine: `Panel` (sources and their authentication, 
                          (listings, their versions, published studies), `kit` (the review kit: a category's drafts, the offer, an owner's kits and their tally, the posted reviews matched to copies), `areas` (geography,
                          everyone's: the kit's links and studies' frames, a city's lattice or a point's)
 crates/alerts/           no I/O: the alert rules, and the notes a service publishes to the
-                         conductor and their check; sites and review_archive take it too
+                         conductor and their check; how the hub routes a rule is sa_panel's (`alerts::Routed`)
 crates/auth/             the `sa` permissions (concierge_iam derives), the aliases `sa:operator` /
                          `sa:admin`, and the assertion: a User, a Source or the Conductor, for one
                          request of one service
@@ -286,7 +288,7 @@ second block below to it.
   upgraded through the forward) never go up; `Set-Cookie` and `x-sa-spent` never come down.
   Everything else passes (`Idempotency-Key`).
 - **A key handed per call.** A service's write whose operation states what it buys at most
-  (`x-quote`, Places items: `sa_core::prices::Buys`) is held whole both ways (64 KiB up). Under the
+  (`x-quote`, Places items: `sa_wire::prices::Buys`) is held whole both ways (64 KiB up). Under the
   caller's purse the conductor picks the key as a buy here would (Who pays: the GBP its `{gmb}` path
   parameter names first, their other gmails', then the rotation by rank), quotes a rotation key's
   call at the price and refuses it (402) below, and hands it (`x-sa-places-key`). What the service
@@ -432,7 +434,7 @@ conductor ── POST /profiles/{gmail}/launch {Launch}, Conductor ──▶ sa_
   the time it should take, stop, removal, idle, the cap, SIGTERM), the stop retried until `statuses` reads it stopped, and a recorded one
   stopped before the runner serves again. The launch brings a 3-hour token, past the 180 billed
   minutes Multilogin caps a session at: the runner holds no long-lived one.
-- **What it spent, the runner tells** (`GET /usage`, `sa_core::usage`): a phone's run at its stop,
+- **What it spent, the runner tells** (`GET /usage`, `sa_wire::usage`): a phone's run at its stop,
   its minutes from just before `phone/start` (on disk with its record), a started one whole; it is
   counted if its start was answered or it was read running at the stop, so one stopped already
   when a restarted runner reads it is not counted twice. A browser's start, once up. Each names
@@ -478,7 +480,7 @@ conductor ── GET /dashboards (Conductor), every 60 s, conditional ──▶ 
   beyond it allowed; written, with the dashboards' provider and the conductor's own dashboards,
   before Grafana starts.
 - **Dashboards are the services':** coupled to a service's API, they ship with its release, built
-  over its document (`sa_core::dashboards`): a query names an operation, and a field its JSONata
+  over its document (`sa_wire::dashboards`): a query names an operation, and a field its JSONata
   reads that the answer lacks fails the build. A
   service that has them says so (`sa_auth::Service::dashboards`), and its `GET /dashboards` answers a JSON
   array of them, each with its `uid`, and an ETag. A pull that fails — no answer, a 404, a uid
@@ -557,7 +559,7 @@ person.
 **One table, everything derived** (ev_lib `api`): `http::api_routes` is what the router is built
 from; each operation's request and answer are its handler's signature, its description the
 handler's `///`, its id the handler's name, its permission its gate's, and what it spends its
-`sa_core::prices::Spends<Tool, _>` (`x-spends`: the tool's items), which hands the handler the
+`sa_wire::prices::Spends<Tool, _>` (`x-spends`: the tool's items), which hands the handler the
 `Spender` that whatever buys takes. `GET /openapi.json` is that document, narrowed to the operations the caller's
 permissions open; the front end's client and types are generated from it (`nix run .#gen`), and
 an agent's tools read it. Below, the overview (a test holds it to the table), its permissions
@@ -807,7 +809,7 @@ lacking `need`: it asks, then reads `/me` every 30 s and goes on to `continue` (
 every later request names and `DELETE` ends; JSON answers, SSE where it asks the user) as the
 signed-in user, the only MCP of the services: `search` and `call` over the catalog (`tools.rs`),
 `execute` and `poll` (Code mode, below), and each operation
-a service marks its own tool (`x-tool`, `sa_core::agent::Tool`) as `<service>_<operation_id>`
+a service marks its own tool (`x-tool`, `sa_wire::agent::Tool`) as `<service>_<operation_id>`
 (`playbook_search`), its parameters and body the tool's input, a text answer handed on as it
 came. Its instructions are the documents' descriptions, the conductor's then each service's. A
 call runs as their own request would, through the gate or the forward, unless the approval level
@@ -831,8 +833,8 @@ DELETE /mcp           its session ends, the sandbox's with it
 ```
 
 - **One approval level, at the gate.** `ask` proposes what destroys or spends, `spend` runs what
-  spends, `act` runs both; what speaks to someone outside (`sa_core::agent::Outward`) is held as what
-  destroys (`sa_core::agent::Approval`; `Hints::held_by`, which `call`, an
+  spends, `act` runs both; what speaks to someone outside (`sa_wire::agent::Outward`) is held as what
+  destroys (`sa_wire::agent::Approval`; `Hints::held_by`, which `call`, an
   operation's own tool and a cell's relay all ask). The in-page assistant is told it with each
   question (the composer's chip); an MCP client's is its grant's scope, chosen on the consent page
   and kept on its session: `spend`, `act`, or neither for `ask` (`scopes_supported`). A call that
@@ -920,7 +922,7 @@ closes              4401 the session ended   1001 the server is stopping
   values changes it).
 - **What a service changed** comes from its feed, `GET /api/conductor/changes` (NDJSON, a
   Conductor assertion; sites and review_archive): one follower per service puts each `changed`
-  line (`sa_core::feeds::Line`) on the bus as it came, and each `resync`. A service sends
+  line (`sa_wire::feeds::Line`) on the bus as it came, and each `resync`. A service sends
   `resync` first on every connection and a `ping` every 25 s; a feed that ends, fails, or says
   nothing for 60 s is followed again after 1 s, doubling to 30 s, so what was missed meanwhile is
   read again. One that answers 404 has none yet: said once, asked again every 60 s.
@@ -973,7 +975,7 @@ their `confirm_above` (100 unsaid) asks them first.
 
 **A price is a cost times a multiplier.** A token is worth what we spend for it
 (`sa_core::prices::TOKEN_USD_MICROS`: 1 000 tokens a dollar), so a balance reads as money. Every costly action
-is an item of `sa_core::prices`: each tool declares its items there once (an enum, a variant's message
+is an item of `sa_wire::prices`: each tool declares its items there once (an enum, a variant's message
 its name and its doc what it is) with where it happens, its unit and how many its cost is for (a
 model's tokens: a million). Both halves are the admin's:
 
@@ -997,7 +999,7 @@ bill, who told), counted where it happens:
 a Google answer bought ─ the queries cache's keep, `bought` ─ in the write keeping it
 a map, before it is built ─ POST /map/load        a panorama ─ POST /map/street_view   (each charged in its write)
 review_archive's walk steps ─ GET /api/conductor/usage ┐ followed every 10 s, a page, its charges
-the runner's phone minutes, browser starts ─ GET /usage ┘ and its cursor in one write (`sa_core::usage`)
+the runner's phone minutes, browser starts ─ GET /usage ┘ and its cursor in one write (`sa_wire::usage`)
 the model's tokens, by kind ─ each round of POST /assistant/chats/{id}/ask, each message of Google's
                               read or answered, each reply to a review, its deployment the key, on whose account it ran
 ```
@@ -1182,14 +1184,14 @@ priced in money, so an account overshoots by its hours behind.
 
 ```text
 follow (10 s)   GET review_archive /api/conductor/charges?after=<cursor>&limit=500 (Conductor)
-                → an `sa_core::tokens::ChargePage`
+                → an `sa_wire::tokens::ChargePage`
                 → one write transaction, taken only if the cursor is still `after`: each charge's
                 payers (subs) renewed, what it `used` priced (each item's cost when the run ended,
                 its multiplier now) and split over them within their balances, a
                 `charge` row each (service, key `run:<id>`, label), what a failed walk owes back
                 as kick-backs, the cursor moved; an unknown sub fails the page, the cursor stays
 push (a change, a page, 60 s)
-                PUT review_archive /api/conductor/gmbs (Conductor), an `sa_core::gbp::Snapshot`: every GBP that ever had a place
+                PUT review_archive /api/conductor/gmbs (Conductor), an `sa_wire::gbp::Snapshot`: every GBP that ever had a place
                 ({id, gmail_id, gmail, owner, place_id, state, country, name, address,
                 removed, enabled}), what every user's balance, renewed, affords of walks (`allowances`:
                 steps at the dearest `walk.*` price, or `unbounded` while every one is 0) and the cursor
@@ -1234,7 +1236,7 @@ push (a change, a page, 60 s)
   log its record. Acting as another, the actor's own, never the subject's. It is deleted with its
   GBP's purge, and with its writer.
 - **The review kit** is below.
-- **A GBP's country** (FR, US, CA, GB: `sa_core::gbp::Country`, the one country → review
+- **A GBP's country** (FR, US, CA, GB: `sa_wire::gbp::Country`, the one country → review
   language table) follows the point's rule: Google's (its address), else set by hand
   (`PUT /gmbs/{id}/country`); a Sync brings Google's over one set by hand.
 
@@ -1560,7 +1562,7 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
 - **Secrets never sit in the clear.** Sources' HMAC secrets, sessions' tokens, an MCP code's bearer, alerts' notes and destinations' addresses, a gmail's IMAP password, Maps key, proxy and Business Profile client secret and grant, the bodies of its mail with Google and of the replies to it (what they were read as is in the clear), a GBP's documents, and a person's Claude token, OpenAI key and Multilogin token are sealed (XChaCha20-Poly1305, what they belong
   to as associated data) under `PANEL_DATA_KEY`, whose fingerprint is stored beside each. A
   person's are never read back out: the browser sees a key's last four.
-- **No price beside its use.** What a person is charged is an item of `sa_core::prices` at its
+- **No price beside its use.** What a person is charged is an item of `sa_wire::prices` at its
   cost times its multiplier, both the admin's, and a study sharing no lattice at the one premium
   declared beside them (`UNSHARED_PREMIUM`); no price is written where it is spent. What a model's tokens
   list for at its provider is told beside the answer, unknown where not known, and never charged.

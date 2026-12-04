@@ -11,7 +11,7 @@ use std::{
 
 use eyre::WrapErr;
 use jiff::Timestamp;
-use sa_core::{prices::Item, usage::Used};
+use sa_wire::{prices::Item, usage::Used};
 use uuid::Uuid;
 
 const FILE: &str = "usage.jsonl";

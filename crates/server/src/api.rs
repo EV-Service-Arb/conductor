@@ -15,11 +15,11 @@ use ev_lib::api::{
 	schemars::{Schema, SchemaGenerator, json_schema},
 };
 use sa_auth::{Members, SourceKind, Sources};
-use sa_core::{
+use sa_panel::{Panel, Refused};
+use sa_wire::{
 	Invalid,
 	ids::{BrandId, SiteOrigin},
 };
-use sa_panel::{Panel, Refused};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -230,14 +230,14 @@ async fn list_sources(State(panel): State<Panel>) -> ApiResult<Json<SourcesDto>>
 #[serde(deny_unknown_fields)]
 pub(crate) struct AddSource {
 	/// A lowercase slug of 1–64 of `[a-z0-9_-]`, never reused.
-	#[schemars(pattern(sa_core::ids::SLUG_PATTERN))]
+	#[schemars(pattern(sa_wire::ids::SLUG_PATTERN))]
 	key_id: String,
 	#[schemars(with = "KeyedSourceKind")]
 	kind: SourceKind,
 	/// At least one.
 	brands: BTreeSet<BrandId>,
 	/// A `site` key's landing, `https://<domain>[:port]`; no other kind has one.
-	#[schemars(pattern(sa_core::ids::SITE_ORIGIN_PATTERN))]
+	#[schemars(pattern(sa_wire::ids::SITE_ORIGIN_PATTERN))]
 	origin: Option<String>,
 }
 
@@ -272,7 +272,7 @@ async fn add_source(State(panel): State<Panel>, Extension(caller): Extension<Cal
 	if !kind.keyed() {
 		return Err(Refusal::new(Code::BadRequest, format!("a key of kind {kind} is not issued: it is written without one")));
 	}
-	if !sa_core::ids::is_slug(&b.key_id) {
+	if !sa_wire::ids::is_slug(&b.key_id) {
 		return Err(Refusal::new(Code::BadRequest, "key_id is a lowercase slug of 1–64 of [a-z0-9_-]"));
 	}
 	if b.brands.is_empty() {
@@ -294,7 +294,7 @@ async fn add_source(State(panel): State<Panel>, Extension(caller): Extension<Cal
 
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct KeyId {
-	#[schemars(pattern(sa_core::ids::SLUG_PATTERN))]
+	#[schemars(pattern(sa_wire::ids::SLUG_PATTERN))]
 	pub(crate) key_id: String,
 }
 

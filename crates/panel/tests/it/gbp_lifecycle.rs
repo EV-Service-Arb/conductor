@@ -3,16 +3,17 @@
 //! place.
 
 use jiff::Timestamp;
-use sa_core::{
-	gbp::{Country, OnGoogle, State},
-	prices::Spender,
-};
+use sa_core::gbp::State;
 use sa_panel::{
 	Panel, Refused,
 	gmbs::{Edit, Existing, Gmb, Unplaced},
 	import::Export,
 	testing::{TestDb, panel},
 	tokens::User,
+};
+use sa_wire::{
+	gbp::{Country, OnGoogle},
+	prices::Spender,
 };
 use uuid::Uuid;
 

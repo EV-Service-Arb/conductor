@@ -10,7 +10,7 @@ use std::{path::Path, sync::Arc, time::Duration};
 
 use eyre::WrapErr;
 use sa_browsers::{Browser, Launch};
-use sa_core::prices::{BrowserStart, Item};
+use sa_wire::prices::{BrowserStart, Item};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::{Notify, oneshot, watch};

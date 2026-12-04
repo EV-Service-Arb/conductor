@@ -1,7 +1,7 @@
-//! The conductor's own Grafana dashboards, over its `/api/v1` (`sa_core::dashboards`).
+//! The conductor's own Grafana dashboards, over its `/api/v1` (`sa_wire::dashboards`).
 
 use ev_lib::api::{OpenApi, op_id};
-use sa_core::dashboards::{Board, Column, Panel, Query, Select};
+use sa_wire::dashboards::{Board, Column, Panel, Query, Select};
 use serde_json::{Value, json};
 
 use crate::grafana::CONDUCTOR;

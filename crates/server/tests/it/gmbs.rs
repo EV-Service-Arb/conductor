@@ -12,10 +12,6 @@ use axum::{
 	routing::get,
 };
 use sa_auth::PermissionSet;
-use sa_core::{
-	gbp::{Country, OnGoogle},
-	prices::{Item, PlacesRequest, Spender},
-};
 use sa_panel::{
 	Panel,
 	categories::{Body as Settings, Key},
@@ -30,6 +26,10 @@ use sa_server::{
 	http,
 	signin::{SignIn, SignInConfig},
 	testing::{Browser, ORIGIN},
+};
+use sa_wire::{
+	gbp::{Country, OnGoogle},
+	prices::{Item, PlacesRequest, Spender},
 };
 use serde_json::{Value, json};
 

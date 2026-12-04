@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use eyre::WrapErr;
 use jiff::Timestamp;
-use sa_core::{gbp::Country, ids::BrandId};
+use sa_wire::{gbp::Country, ids::BrandId};
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 

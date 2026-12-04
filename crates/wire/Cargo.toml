@@ -1,0 +1,44 @@
+[package]
+name = "sa_wire"
+description = "What a service and the conductor say to each other: the feeds, a GBP's snapshot, brand ids, what costs and what was spent, an agent's tool, a service's dashboards"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+
+[package.metadata.docs.rs]
+features = ["api"]
+
+[features]
+# a service's end of the wire, in its router: what an operation spends (`prices::Spends`, `prices::Buys`), an agent tool (`agent::Tool`), the change feed (`feeds::changes`), its dashboards
+api = ["dep:axum", "dep:ev_lib", "dep:futures", "dep:tokio"]
+
+[dependencies]
+axum = { workspace = true, optional = true }
+ev_lib = { workspace = true, features = ["api"], optional = true }
+futures = { workspace = true, optional = true }
+jiff = { workspace = true, features = ["serde"] }
+regex.workspace = true
+sa_auth.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+strum.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, optional = true }
+url.workspace = true
+uuid = { workspace = true, features = ["serde"] }
+
+[dev-dependencies]
+http-body-util.workspace = true
+tokio.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+required-features = ["api"]
+
+[lints]
+workspace = true

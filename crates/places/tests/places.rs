@@ -15,14 +15,12 @@ use axum::{
 	routing::{get, post},
 };
 use jiff::Timestamp;
-use sa_core::{
-	prices::PlacesRequest,
-	queries_cache::{Claim, Key, Put, Scheme, Stored},
-};
+use sa_core::queries_cache::{Claim, Key, Put, Scheme, Stored};
 use sa_places::{
 	Ask, Error, Google, InOrder, Keys, LatLng, Payer, Pending, QueriesCache, Rank, Spent,
 	parse::{Parsed, parse},
 };
+use sa_wire::prices::PlacesRequest;
 use serde_json::{Value, json};
 
 /// What an ended trial returns.

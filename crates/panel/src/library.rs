@@ -5,7 +5,7 @@
 use eyre::WrapErr;
 use gmaps_optimal_placement_core::Definition;
 use jiff::Timestamp;
-use sa_core::gbp::Country;
+use sa_wire::gbp::Country;
 use uuid::Uuid;
 
 use crate::{

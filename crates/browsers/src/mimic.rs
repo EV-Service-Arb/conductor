@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use eyre::WrapErr;
-use sa_core::prices::{BrowserStart, Item};
+use sa_wire::prices::{BrowserStart, Item};
 use serde_json::Value;
 
 use crate::{

@@ -17,7 +17,6 @@ use axum::{
 };
 use base64::Engine;
 use sa_auth::{Principal, Service};
-use sa_core::prices::{BrowserStart, Item, PhoneTime};
 use sa_panel::{
 	Panel,
 	browsers::{Browsers, Stubs},
@@ -31,6 +30,7 @@ use sa_server::{
 	signin::{SignIn, SignInConfig},
 	testing::{Browser, Log, ORIGIN, SEED, upstream},
 };
+use sa_wire::prices::{BrowserStart, Item, PhoneTime};
 use serde_json::{Value, json};
 
 /// ip-api, as each proxy's user comes out: `fr`, `us`, else refused.

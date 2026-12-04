@@ -164,7 +164,7 @@ pub struct Cost {
 	pub charged: i64,
 }
 
-/// The model's tokens, by how its provider bills them ([`sa_core::prices::ModelTokens`]).
+/// The model's tokens, by how its provider bills them ([`sa_wire::prices::ModelTokens`]).
 #[derive(Clone, Debug, Default, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields)]
 #[schemars(rename = "ModelUsed")]

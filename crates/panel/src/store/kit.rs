@@ -526,7 +526,7 @@ pub async fn move_posted_cursor(conn: &mut SqliteConnection, moved: std::ops::Ra
 }
 
 /// `false`: a review already known; only its `gone_at` follows.
-pub async fn post(conn: &mut SqliteConnection, r: &sa_core::feeds::Review) -> eyre::Result<bool> {
+pub async fn post(conn: &mut SqliteConnection, r: &sa_wire::feeds::Review) -> eyre::Result<bool> {
 	let known: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM kit_posted WHERE review_id = $1)")
 		.bind(&r.review_id)
 		.fetch_one(&mut *conn)

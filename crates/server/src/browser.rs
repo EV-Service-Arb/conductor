@@ -64,13 +64,13 @@ use sa_browsers::{
 	Launch, Profiles,
 	view::{Close, FRAME_MAX, In as ViewerIn, Out as ViewerOut, Tab as TabDto, TouchPhase, web_url},
 };
-use sa_core::prices::{BrowserStart, PhoneTime, PlacesRequest, Spender, Spends};
 use sa_panel::{
 	browsers::{Browsers, LIBRARY_MAX, NewBrowser, OwnMultilogin, Provider, Run},
 	gmbs::Event,
 	live::{Ended, Signal},
 	session::SessionKey,
 };
+use sa_wire::prices::{BrowserStart, PhoneTime, PlacesRequest, Spender, Spends};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{broadcast::error::RecvError, oneshot};

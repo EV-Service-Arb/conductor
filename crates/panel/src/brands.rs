@@ -7,7 +7,7 @@ use std::{collections::BTreeSet, io::Cursor};
 use eyre::WrapErr;
 use image::{ImageFormat, ImageReader};
 use jiff::Timestamp;
-use sa_core::{gbp::Country, ids::BrandId};
+use sa_wire::{gbp::Country, ids::BrandId};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 

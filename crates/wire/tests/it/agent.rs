@@ -5,7 +5,7 @@ use axum::{
 	http::{Method, request::Parts},
 };
 use ev_lib::api::{Guard, Malformed, Refusal, Route, document};
-use sa_core::agent::Tool;
+use sa_wire::agent::Tool;
 
 #[derive(Clone, Copy)]
 struct Open;

@@ -18,7 +18,7 @@ use eyre::WrapErr;
 use icu_locale::{LanguageIdentifier, LocaleExpander};
 use jiff::Timestamp;
 use sa_browsers::{Device, Launch};
-use sa_core::prices::{BrowserStart, Item, PhoneTime, Spender};
+use sa_wire::prices::{BrowserStart, Item, PhoneTime, Spender};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;

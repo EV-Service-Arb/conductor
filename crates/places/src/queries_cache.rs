@@ -28,7 +28,7 @@ pub struct Request<'a> {
 	/// Whose key it is: [`Scheme::Gop`] for a search of a study's.
 	pub scheme: Scheme,
 	/// How Google bills it; not part of the key, the mask decides it.
-	pub sku: sa_core::prices::PlacesRequest,
+	pub sku: sa_wire::prices::PlacesRequest,
 	/// What it asks about, as a person reads it: a place id, a search's text.
 	pub subject: &'a str,
 }

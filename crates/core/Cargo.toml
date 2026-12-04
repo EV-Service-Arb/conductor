@@ -1,6 +1,6 @@
 [package]
 name = "sa_core"
-description = "The conductor without I/O: a GBP's states, country and snapshot, source signatures, brand ids, the Telegram rules and messages"
+description = "The conductor without I/O: a GBP's states, source signatures, the Telegram rules and messages, Google's mail, prices and meters"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -8,23 +8,13 @@ license.workspace = true
 repository.workspace = true
 readme.workspace = true
 
-[package.metadata.docs.rs]
-features = ["api"]
-
-[features]
-# a service's end of the conductor's wire, in its router: what an operation spends (`prices::Spends`), an agent tool (`agent::Tool`), the change feed (`feeds::changes`)
-api = ["dep:axum", "dep:ev_lib", "dep:futures", "dep:tokio"]
-
 [dependencies]
-axum = { workspace = true, optional = true }
-ev_lib = { workspace = true, features = ["api"], optional = true }
-futures = { workspace = true, optional = true }
 hex.workspace = true
 hmac.workspace = true
 jiff = { workspace = true, features = ["serde", "tzdb-bundle-always"] }
 regex.workspace = true
 sa_alerts.workspace = true
-sa_auth.workspace = true
+sa_wire.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -32,18 +22,7 @@ sha2.workspace = true
 strum.workspace = true
 subtle.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, optional = true }
 url.workspace = true
-uuid = { workspace = true, features = ["serde"] }
-
-[dev-dependencies]
-http-body-util.workspace = true
-tokio.workspace = true
-
-[[test]]
-name = "it"
-path = "tests/it/main.rs"
-required-features = ["api"]
 
 [lints]
 workspace = true

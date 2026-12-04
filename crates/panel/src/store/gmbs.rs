@@ -5,8 +5,9 @@ use std::collections::{BTreeSet, HashMap};
 
 use eyre::WrapErr;
 use jiff::Timestamp;
-use sa_core::gbp::{Country, Managed, Role, State};
+use sa_core::gbp::{Role, State};
 use sa_places::LatLng;
+use sa_wire::gbp::{Country, Managed};
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 

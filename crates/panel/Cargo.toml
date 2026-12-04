@@ -38,6 +38,7 @@ sa_browsers.workspace = true
 sa_core.workspace = true
 sa_places.workspace = true
 sa_trace = { workspace = true, optional = true }
+sa_wire.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true

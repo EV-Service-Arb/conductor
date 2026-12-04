@@ -11,9 +11,9 @@ use axum::{
 	routing::get,
 };
 use sa_auth::{Principal, Service, SourceKind};
-use sa_core::ids::{BrandId, SiteOrigin};
 use sa_panel::testing::{TestDb, admin, operator, panel};
 use sa_server::testing::{Browser, app, upstream};
+use sa_wire::ids::{BrandId, SiteOrigin};
 use serde_json::{Value, json};
 
 fn report(brand: &str) -> Value {

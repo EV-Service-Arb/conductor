@@ -4,7 +4,7 @@
 
 use ev_lib::{api::JsonSchema, views::Views};
 use sa_auth::{Members, Own, Sources, Tokens};
-use sa_core::gbp::Country;
+use sa_wire::gbp::Country;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -43,7 +43,7 @@ pub enum View {
 		/// The alert open in it.
 		alert: Option<i64>,
 		alert_tier: Option<sa_alerts::Tier>,
-		alert_family: Option<sa_alerts::Family>,
+		alert_family: Option<sa_panel::alerts::Family>,
 		/// The unread alone.
 		alert_unread: bool,
 		/// Where they go and when, not the inbox.
@@ -115,7 +115,7 @@ pub enum View {
 		/// The one opened.
 		open: Option<i64>,
 		tier: Option<sa_alerts::Tier>,
-		family: Option<sa_alerts::Family>,
+		family: Option<sa_panel::alerts::Family>,
 		/// The unread alone.
 		unread: bool,
 	},

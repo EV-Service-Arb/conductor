@@ -3,7 +3,7 @@
 
 use eyre::WrapErr;
 use jiff::{SignedDuration, Timestamp};
-use sa_core::agent::Approval;
+use sa_wire::agent::Approval;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;

@@ -16,13 +16,14 @@ use axum::{
 use ev_lib::api::{Body, Ids, JsonSchema, Params, Refusal};
 use jiff::Timestamp;
 use sa_auth::{Own, Principal, Service, Tokens};
-use sa_core::{
-	prices::{Item, Scope, TOKEN_USD_MICROS, UNSHARED_PREMIUM},
-	tokens::ChargePage,
-};
+use sa_core::prices::{TOKEN_USD_MICROS, UNSHARED_PREMIUM};
 use sa_panel::{
 	Panel,
 	tokens::{Change, Entry, Flow, FlowKind, Kickback, Kind, Owed, Priced},
+};
+use sa_wire::{
+	prices::{Item, Scope},
+	tokens::ChargePage,
 };
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
@@ -184,7 +185,7 @@ pub struct BalanceDto {
 pub async fn run(panel: Panel, services: Services, shutdown: watch::Receiver<bool>) {
 	let follow = repeat("following review_archive's charges", FOLLOW_EVERY, std::future::pending, shutdown.clone(), || async {
 		let Some(after) = panel.charges_after().await? else { return Ok(Pass::Closed) };
-		let (status, answer) = call(&services, Method::GET, &format!("{}?after={after}&limit={PAGE}", sa_core::feeds::CHARGES), None).await?;
+		let (status, answer) = call(&services, Method::GET, &format!("{}?after={after}&limit={PAGE}", sa_wire::feeds::CHARGES), None).await?;
 		match status {
 			StatusCode::NOT_FOUND => return Ok(Pass::NotCutOver),
 			StatusCode::OK => {}
@@ -198,13 +199,13 @@ pub async fn run(panel: Panel, services: Services, shutdown: watch::Receiver<boo
 			return Ok(Pass::Closed); // the GBPs reviews are of arrive with the import
 		}
 		let after = panel.reviews_after().await?;
-		let (status, answer) = call(&services, Method::GET, &format!("{}?after={after}&limit={PAGE}", sa_core::feeds::REVIEWS), None).await?;
+		let (status, answer) = call(&services, Method::GET, &format!("{}?after={after}&limit={PAGE}", sa_wire::feeds::REVIEWS), None).await?;
 		match status {
 			StatusCode::NOT_FOUND => return Ok(Pass::NotCutOver),
 			StatusCode::OK => {}
 			other => eyre::bail!("review_archive answered its reviews with {other}: {}", String::from_utf8_lossy(&answer)),
 		}
-		let page: sa_core::feeds::ReviewPage = serde_json::from_slice(&answer).map_err(|e| eyre::eyre!("review_archive's reviews: {e}"))?;
+		let page: sa_wire::feeds::ReviewPage = serde_json::from_slice(&answer).map_err(|e| eyre::eyre!("review_archive's reviews: {e}"))?;
 		Ok(Pass::Done(panel.take_reviews(page, after).await?))
 	});
 	let push = repeat(
@@ -215,7 +216,7 @@ pub async fn run(panel: Panel, services: Services, shutdown: watch::Receiver<boo
 		|| async {
 			let Some(snapshot) = panel.snapshot(Timestamp::now()).await? else { return Ok(Pass::Closed) };
 			let body = serde_json::to_vec(&snapshot).expect("a snapshot serializes");
-			let (status, answer) = call(&services, Method::PUT, sa_core::feeds::GMBS, Some(body)).await?;
+			let (status, answer) = call(&services, Method::PUT, sa_wire::feeds::GMBS, Some(body)).await?;
 			match status {
 				StatusCode::NOT_FOUND => Ok(Pass::NotCutOver),
 				StatusCode::NO_CONTENT => Ok(Pass::Done(0)),

@@ -61,10 +61,10 @@ use eyre::WrapErr;
 use jiff::Timestamp;
 use sa_auth::SourceKind;
 use sa_core::{
-	ids::{BrandId, SiteOrigin},
 	signature::{self, SignatureError},
 	tokens::Renewal,
 };
+use sa_wire::ids::{BrandId, SiteOrigin};
 use zeroize::Zeroizing;
 
 pub use crate::store::sources::Grant;
@@ -190,7 +190,7 @@ impl Panel {
 	/// Registers a source that may write events of `kind` for `brands`, with a fresh
 	/// secret; a site's with its `origin`. `None` when the key id is taken.
 	pub async fn add_source(&self, key_id: &str, kind: SourceKind, brands: BTreeSet<BrandId>, origin: Option<SiteOrigin>) -> eyre::Result<Option<NewSource>> {
-		eyre::ensure!(sa_core::ids::is_slug(key_id), "a key id is a lowercase slug of 1–64 of [a-z0-9_-]");
+		eyre::ensure!(sa_wire::ids::is_slug(key_id), "a key id is a lowercase slug of 1–64 of [a-z0-9_-]");
 		eyre::ensure!(!brands.is_empty(), "a source writes for at least one brand");
 		eyre::ensure!(kind.keyed(), "a key of kind {kind} is not issued: it is written without one");
 		eyre::ensure!(origin.is_some() == (kind == SourceKind::Site), "a site key has an origin, and no other kind has one");
@@ -235,7 +235,7 @@ impl Panel {
 			signature: request.signature,
 			body: request.body,
 		};
-		if !sa_core::ids::is_slug(request.key_id) {
+		if !sa_wire::ids::is_slug(request.key_id) {
 			return Err(IngestError::Unauthorized("unknown key"));
 		}
 		let Some(source) = self.store.active_source(request.key_id).await? else {

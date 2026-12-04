@@ -3,7 +3,7 @@
 
 use eyre::WrapErr;
 use jiff::Timestamp;
-use sa_core::gbp::Country;
+use sa_wire::gbp::Country;
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 

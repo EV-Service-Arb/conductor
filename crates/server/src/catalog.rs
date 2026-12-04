@@ -24,7 +24,7 @@ use ev_lib::{
 use eyre::WrapErr;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use sa_auth::{PermissionSet, Principal, Service};
-use sa_core::prices::{Item, Units};
+use sa_wire::prices::{Item, Units};
 use serde_json::{Map, Value};
 use strum::VariantArray;
 use tokio::sync::watch;

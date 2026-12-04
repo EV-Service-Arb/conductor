@@ -8,14 +8,15 @@ use std::collections::{BTreeMap, HashSet};
 use axum::{Extension, Json, extract::State, http::Method, response::NoContent};
 use ev_lib::api::{Body, Created, Ids, JsonSchema, Params, Refusal};
 use jiff::Timestamp;
-use sa_core::{
-	gbp::{Country, OnGoogle, Role, State as GbpState},
-	prices::{PlacesRequest, Spends, StreetViewLoad},
-};
+use sa_core::gbp::{Role, State as GbpState};
 use sa_panel::{
 	Panel, Refused,
 	categories::Mine,
 	gmbs::{Edit, Existing, Gmail, Gmb, GoogleCategory, Note, Unplaced},
+};
+use sa_wire::{
+	gbp::{Country, OnGoogle},
+	prices::{PlacesRequest, Spends, StreetViewLoad},
 };
 use serde::{Deserialize, Serialize};
 

@@ -10,14 +10,12 @@ use axum::{
 };
 use ev_lib::api::{Body, Ids, JsonSchema, Refusal};
 use sa_auth::{Principal, Service};
-use sa_core::{
-	prices::{ModelTokens, Spends},
-	usage::Bill,
-};
+use sa_core::usage::Bill;
 use sa_panel::{
 	Panel, Refused,
 	review_replies::{Replies, ReviewReply},
 };
+use sa_wire::prices::{ModelTokens, Spends};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 

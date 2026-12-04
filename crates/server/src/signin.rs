@@ -166,7 +166,7 @@ pub struct Caller {
 	pub actor: Option<sa_auth::Actor>,
 	/// What an MCP client's grant lets it do without asking; `None`: a browser's, whose assistant is told with each question.
 	#[serde(skip)]
-	pub granted: Option<sa_core::agent::Approval>,
+	pub granted: Option<sa_wire::agent::Approval>,
 }
 
 impl Caller {
@@ -189,7 +189,7 @@ impl<S: Send + Sync> FromRequestParts<S> for Caller {
 
 impl OperationInput for Caller {}
 
-impl sa_core::prices::Payer for Caller {
+impl sa_wire::prices::Payer for Caller {
 	type Who = Uuid;
 
 	fn payer(&self) -> Uuid {

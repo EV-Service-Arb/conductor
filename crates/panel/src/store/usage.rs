@@ -1,11 +1,12 @@
-//! Every costly action, as it was done or told ([`sa_core::prices::Item`]), only ever added; where
+//! Every costly action, as it was done or told ([`sa_wire::prices::Item`]), only ever added; where
 //! each service's feed of them is read up to; and what a unit of each costs us.
 
 use std::{collections::BTreeMap, ops::Range};
 
 use eyre::WrapErr;
 use jiff::Timestamp;
-use sa_core::{prices::Item, usage::Bill};
+use sa_core::usage::Bill;
+use sa_wire::prices::Item;
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 

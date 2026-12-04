@@ -59,6 +59,7 @@ sa_places = { path = "crates/places", version = "0.1.0" }
 sa_sandbox = { path = "crates/sandbox", version = "0.1.0" }
 sa_server = { path = "crates/server", version = "0.1.0" }
 sa_trace = { path = "crates/trace", version = "0.1.0" }
+sa_wire = { path = "crates/wire", version = "0.1.0" }
 schemars = { version = "1.2.3", features = ["uuid1", "jiff02"] }
 seccompiler = "0.5.0"
 serde = { version = "1.0.229", features = ["derive"] }

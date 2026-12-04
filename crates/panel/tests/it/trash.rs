@@ -1,10 +1,6 @@
 //! What is removed waits in its owner's trash, restorable, until it is purged.
 
 use jiff::{SignedDuration, Timestamp};
-use sa_core::{
-	gbp::{Country, OnGoogle},
-	prices::Spender,
-};
 use sa_panel::{
 	Panel, Refused,
 	gmbs::Existing,
@@ -13,6 +9,10 @@ use sa_panel::{
 	testing::{TestDb, panel},
 	tokens::User,
 	trash::Trash,
+};
+use sa_wire::{
+	gbp::{Country, OnGoogle},
+	prices::Spender,
 };
 use uuid::Uuid;
 

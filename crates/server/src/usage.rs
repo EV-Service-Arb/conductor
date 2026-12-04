@@ -13,11 +13,12 @@ use axum::{
 use ev_lib::api::{JsonSchema, Params, Refusal};
 use jiff::Timestamp;
 use sa_auth::{Principal, Service, Tokens};
-use sa_core::{
-	prices::{Item, MapLoad, Scope, Spends},
-	usage::{Bill, UsagePage},
-};
+use sa_core::usage::Bill;
 use sa_panel::{Panel, usage::Day};
+use sa_wire::{
+	prices::{Item, MapLoad, Scope, Spends},
+	usage::UsagePage,
+};
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
@@ -205,7 +206,7 @@ impl Feed {
 	async fn page(&self, after: i64) -> eyre::Result<Option<UsagePage>> {
 		let (status, answer) = match &self.from {
 			From::ReviewArchive(services) => {
-				let path = format!("{}?after={after}&limit={PAGE}", sa_core::feeds::USAGE);
+				let path = format!("{}?after={after}&limit={PAGE}", sa_wire::feeds::USAGE);
 				let sent = services.send(Service::ReviewArchive, Method::GET, &path, HeaderMap::new(), Some(Principal::Conductor), Body::empty());
 				let res = tokio::time::timeout(CALL_TIMEOUT, sent)
 					.await

@@ -6,11 +6,11 @@ use gmaps_optimal_placement_core::{
 	definition::{MAX_RADIUS_M, MAX_STEP_M, STEP_UNIT_M},
 };
 use jiff::Timestamp;
-use sa_core::{
+use sa_places::{LatLng, Locality, Suggestion};
+use sa_wire::{
 	gbp::Country,
 	prices::{PlacesRequest, Spender},
 };
-use sa_places::{LatLng, Locality, Suggestion};
 use uuid::Uuid;
 
 use crate::{Panel, Refused, store::areas as db};
@@ -68,7 +68,7 @@ impl Panel {
 	/// (Places), else its centre's.
 	pub async fn put_area(&self, by: Spender<PlacesRequest>, slug: &str, new: NewArea, now: Timestamp) -> eyre::Result<Result<Area, Refused>> {
 		let user = by.user();
-		if !sa_core::ids::is_slug(slug) || slug.contains('_') {
+		if !sa_wire::ids::is_slug(slug) || slug.contains('_') {
 			return Ok(Err(Refused::Invalid(format!("{slug:?}: an area's link is lowercase letters, digits and dashes"))));
 		}
 		let NewArea { name, center, radius_m, city, mode } = new;

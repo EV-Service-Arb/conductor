@@ -12,7 +12,6 @@ use axum::{
 	routing::get,
 };
 use gmaps_optimal_placement::testing;
-use sa_core::prices::{Item, PlacesRequest};
 use sa_panel::{
 	import::Export,
 	seal::DataKey,
@@ -26,6 +25,7 @@ use sa_server::{
 	signin::{SignIn, SignInConfig},
 	testing::{Browser, ORIGIN, upstream},
 };
+use sa_wire::prices::{Item, PlacesRequest};
 use serde_json::{Value, json};
 
 /// The locality every place id names: Chamalières, its point one the grid places there.

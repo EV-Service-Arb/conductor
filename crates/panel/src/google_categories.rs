@@ -3,7 +3,7 @@
 
 use std::{collections::BTreeMap, sync::LazyLock};
 
-use sa_core::{Invalid, gbp::Country};
+use sa_wire::{Invalid, gbp::Country};
 use serde::Deserialize;
 
 /// The front end's languages: every category is named in each, beside its countries' languages.

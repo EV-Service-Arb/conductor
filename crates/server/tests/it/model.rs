@@ -14,7 +14,7 @@ use axum::{
 	routing::post,
 };
 use jiff::Timestamp;
-use sa_core::prices::{Item, OpenAiTokens, Provider};
+use sa_core::prices::Provider;
 use sa_panel::{
 	Panel,
 	import::Export,
@@ -27,6 +27,7 @@ use sa_server::{
 	signin::{SignIn, SignInConfig},
 	testing::{Browser, ORIGIN, origins},
 };
+use sa_wire::prices::{Item, OpenAiTokens};
 use serde_json::{Value, json};
 use tracing::Level;
 use tracing_subscriber::layer::SubscriberExt as _;

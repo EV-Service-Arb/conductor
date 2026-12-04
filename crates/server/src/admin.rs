@@ -10,8 +10,8 @@ use axum::{
 use ev_lib::api::{Body, Created, Ids, JsonSchema};
 use jiff::Timestamp;
 use sa_auth::{Sources, Tokens};
-use sa_core::ids::SiteOrigin;
 use sa_panel::{Panel, import::Export};
+use sa_wire::ids::SiteOrigin;
 use serde::Deserialize;
 
 use crate::{
@@ -38,7 +38,7 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 #[serde(deny_unknown_fields)]
 pub(crate) struct Origin {
 	/// `https://<domain>[:port]`, no path.
-	#[schemars(pattern(sa_core::ids::SITE_ORIGIN_PATTERN))]
+	#[schemars(pattern(sa_wire::ids::SITE_ORIGIN_PATTERN))]
 	origin: String,
 }
 

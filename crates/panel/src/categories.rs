@@ -6,7 +6,7 @@
 use eyre::WrapErr;
 use gmaps_optimal_placement_core::{Additional as Tier, Category, Demand, Excluded, Gcid, Keyword};
 use jiff::Timestamp;
-use sa_core::{Invalid, gbp::Country};
+use sa_wire::{Invalid, gbp::Country};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 

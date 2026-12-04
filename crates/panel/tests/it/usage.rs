@@ -5,16 +5,16 @@
 use std::collections::BTreeSet;
 
 use jiff::Timestamp;
-use sa_core::{
-	prices::{BrowserStart, Item, PhoneTime, Scope, WalkStep},
-	tokens::{Charge, ChargePage},
-	usage::{UsagePage, Used},
-};
 use sa_panel::{
 	Panel,
 	import::Export,
 	testing::{TestDb, panel},
 	tokens::User,
+};
+use sa_wire::{
+	prices::{BrowserStart, Item, PhoneTime, Scope, WalkStep},
+	tokens::{Charge, ChargePage},
+	usage::{UsagePage, Used},
 };
 use uuid::Uuid;
 

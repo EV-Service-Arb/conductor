@@ -14,8 +14,8 @@ use std::{
 
 use axum::http::HeaderMap;
 use futures::{FutureExt, StreamExt, future::BoxFuture, stream::FuturesUnordered};
-use sa_core::agent::Approval;
 use sa_sandbox::{Answer, CALLS, Call, Down, Ended, IDLE, LIMIT, MAX, OUTPUT, Until, Up, WAIT, WORKER};
+use sa_wire::agent::Approval;
 use serde::Serialize;
 use tokio::{
 	io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},

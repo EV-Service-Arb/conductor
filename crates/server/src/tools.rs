@@ -14,8 +14,8 @@ use ev_lib::api::{
 	JsonSchema,
 	openapi::{Operation, ReferenceOr},
 };
-use sa_core::{agent::Approval, prices::Item};
 use sa_sandbox::{Answer, Call};
+use sa_wire::{agent::Approval, prices::Item};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tower::ServiceExt;

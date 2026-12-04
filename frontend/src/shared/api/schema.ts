@@ -5751,7 +5751,7 @@ export interface components {
          * @enum {string}
          */
         Method: "email" | "telegram" | "discord" | "slack" | "push" | "webhook";
-        /** @description The model's tokens, by how its provider bills them ([`sa_core::prices::ModelTokens`]). */
+        /** @description The model's tokens, by how its provider bills them ([`sa_wire::prices::ModelTokens`]). */
         ModelUsed: {
             /** Format: int64 */
             cache_read: number;
@@ -5882,7 +5882,7 @@ export interface components {
             on: boolean;
         };
         /**
-         * @description A [`State`] on Google: every one but a draft.
+         * @description A GBP's state on Google: every one but a draft's.
          *
          *     - `verifying`: Waiting on Google's verification.
          *     - `verified`: Live: its track is walked.

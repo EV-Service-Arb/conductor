@@ -4,8 +4,8 @@
 
 use axum::http::StatusCode;
 use jiff::{SignedDuration, Timestamp};
-use sa_core::{gbp::Country, ids::BrandId};
 use sa_panel::{Refused, brands::NewBrand, gmbs::Edit, testing::TestDb};
+use sa_wire::{gbp::Country, ids::BrandId};
 use serde_json::json;
 
 use super::kit::{kit, png};

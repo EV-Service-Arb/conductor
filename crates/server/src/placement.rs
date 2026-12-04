@@ -37,15 +37,15 @@ use gmaps_optimal_placement::{Held, Work};
 use gmaps_optimal_placement_core::{Area, Ask, Country, Cover, Definition, LatLng, Node, SEARCH_TEXT, Sampling, grid::Bbox};
 use jiff::Timestamp;
 use sa_auth::Study;
-use sa_core::{
-	gbp,
-	prices::{PlacementRequest, PlacesRequest, Spender, Spends},
-	queries_cache::{Key, Scheme, gop},
-};
+use sa_core::queries_cache::{Key, Scheme, gop};
 use sa_panel::{
 	areas::Mode,
 	library::{NewListing, Release},
 	store::Store,
+};
+use sa_wire::{
+	gbp,
+	prices::{PlacementRequest, PlacesRequest, Spender, Spends},
 };
 use serde::{Deserialize, Serialize};
 use strum::VariantArray;

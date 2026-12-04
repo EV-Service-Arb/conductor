@@ -1,12 +1,7 @@
-//! A person's tokens: how a balance renews, how a charge falls on its payers, and the charge feed
-//! review_archive serves (`GET /api/conductor/charges`). Balances are a ledger's sum; this is the
-//! arithmetic, the ledger is the engine's.
-
-use std::collections::BTreeMap;
+//! A person's tokens: how a balance renews, and how a charge falls on its payers. Balances are a
+//! ledger's sum; this is the arithmetic, the ledger is the engine's.
 
 use jiff::{SignedDuration, Timestamp};
-use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 /// How balances renew.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -20,13 +15,13 @@ pub struct Renewal {
 }
 
 impl Renewal {
-	pub fn validate(self) -> Result<Self, crate::Invalid> {
+	pub fn validate(self) -> Result<Self, sa_wire::Invalid> {
 		let Self { daily, cap, start_cap_multiple } = self;
 		if daily < 0 || cap < 0 {
-			return Err(crate::Invalid::new(format!("TOKENS_DAILY ({daily}) and TOKENS_CAP ({cap}) are 0 or more")));
+			return Err(sa_wire::Invalid::new(format!("TOKENS_DAILY ({daily}) and TOKENS_CAP ({cap}) are 0 or more")));
 		}
 		if !start_cap_multiple.is_finite() || start_cap_multiple < 0. {
-			return Err(crate::Invalid::new(format!("TOKENS_START_CAP_MULTIPLE ({start_cap_multiple}) is a finite multiple, 0 or more")));
+			return Err(sa_wire::Invalid::new(format!("TOKENS_START_CAP_MULTIPLE ({start_cap_multiple}) is a finite multiple, 0 or more")));
 		}
 		Ok(self)
 	}
@@ -69,36 +64,6 @@ pub fn split<W: Clone>(cost: i64, payers: &[(W, i64)]) -> Vec<(W, i64)> {
 		})
 		.filter(|(_, paid)| *paid > 0)
 		.collect()
-}
-
-/// What a walk did, for the conductor to charge at its prices.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Charge {
-	/// Ascending, never reused.
-	pub id: i64,
-	/// `run:<run id>`.
-	pub key: String,
-	/// Who pays, by `sub`; never empty.
-	pub payers: Vec<Uuid>,
-	/// What the run did, in each item's units.
-	pub used: BTreeMap<crate::prices::Item, i64>,
-	/// The run failed or met a failure: what each paid is owed back.
-	pub kick_back: bool,
-	/// The place, as the ledger names it.
-	pub label: String,
-	/// When the run ended.
-	pub at: Timestamp,
-}
-
-/// A page of the charge feed.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct ChargePage {
-	/// Ascending by id.
-	pub charges: Vec<Charge>,
-	/// The last id of the page; `after` for an empty one.
-	pub next: i64,
 }
 
 #[cfg(test)]

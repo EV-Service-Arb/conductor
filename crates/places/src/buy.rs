@@ -3,10 +3,10 @@
 use std::{sync::Arc, time::Duration};
 
 use sa_core::{
-	prices::PlacesRequest,
 	queries_cache::{Claim, Put, Scheme},
 	usage::{Bill, Billed},
 };
+use sa_wire::prices::PlacesRequest;
 use serde_json::Value;
 use zeroize::Zeroizing;
 
@@ -178,17 +178,17 @@ impl Here {
 				},
 			)
 			.await?;
-		if req.scheme == Scheme::Places && req.sku == sa_core::prices::PlacesRequest::Search {
+		if req.scheme == Scheme::Places && req.sku == sa_wire::prices::PlacesRequest::Search {
 			self.keep_hits(req, &answer).await?;
 		}
 		if let Some(hold) = hold {
 			let label = match req.sku {
-				sa_core::prices::PlacesRequest::Details => format!("Places details · {}", req.subject),
-				sa_core::prices::PlacesRequest::Search => format!("Places search · {:?}", req.subject),
-				sa_core::prices::PlacesRequest::Autocomplete => format!("Places autocomplete · {:?}", req.subject),
-				sa_core::prices::PlacesRequest::Geocode => format!("Geocoding · {}", req.subject),
-				sa_core::prices::PlacesRequest::Profile => format!("Places profile · {}", req.subject),
-				sa_core::prices::PlacesRequest::Photo => format!("Places photo · {}", req.subject),
+				sa_wire::prices::PlacesRequest::Details => format!("Places details · {}", req.subject),
+				sa_wire::prices::PlacesRequest::Search => format!("Places search · {:?}", req.subject),
+				sa_wire::prices::PlacesRequest::Autocomplete => format!("Places autocomplete · {:?}", req.subject),
+				sa_wire::prices::PlacesRequest::Geocode => format!("Geocoding · {}", req.subject),
+				sa_wire::prices::PlacesRequest::Profile => format!("Places profile · {}", req.subject),
+				sa_wire::prices::PlacesRequest::Photo => format!("Places photo · {}", req.subject),
 			};
 			hold.paid(Bought { key, sku: req.sku, label }).await?;
 		}

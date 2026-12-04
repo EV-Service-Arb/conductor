@@ -5,12 +5,12 @@ use axum::{Extension, Json, extract::State, http::Method};
 use ev_lib::api::{Body, Ids, JsonSchema, Params, Refusal};
 use gmaps_optimal_placement_core::Cover;
 use jiff::Timestamp;
-use sa_core::prices::{PlacesRequest, Spender, Spends};
 use sa_panel::{
 	Panel,
 	areas::{Area, Mode, NewArea},
 };
 use sa_places::{LatLng, Locality, Viewport};
+use sa_wire::prices::{PlacesRequest, Spender, Spends};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -197,7 +197,7 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 /// A path's area.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct SlugIn {
-	#[schemars(pattern(sa_core::ids::SLUG_PATTERN))]
+	#[schemars(pattern(sa_wire::ids::SLUG_PATTERN))]
 	pub(crate) slug: String,
 }
 

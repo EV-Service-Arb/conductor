@@ -4,7 +4,6 @@
 use std::sync::Mutex;
 
 use jiff::Timestamp;
-use sa_core::{gbp::Country, prices::Spender};
 use sa_panel::{
 	gmbs::{Event, EventKind, Existing},
 	import::Export,
@@ -14,6 +13,7 @@ use sa_panel::{
 	testing::{TestDb, panel_with},
 	tokens::User,
 };
+use sa_wire::{gbp::Country, prices::Spender};
 use uuid::Uuid;
 
 fn now() -> Timestamp {
@@ -89,7 +89,7 @@ async fn a_thread_naming_a_gbp_is_its_and_one_naming_none_the_gmails_each_once()
 	let gbp = |place: &str, name: &str| Existing {
 		gmail_id: gmail,
 		place: place.to_owned(),
-		state: sa_core::gbp::OnGoogle::Verified,
+		state: sa_wire::gbp::OnGoogle::Verified,
 		name: Some(name.to_owned()),
 		country: Some(Country::FR),
 		trade: None,

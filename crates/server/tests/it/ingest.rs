@@ -10,12 +10,12 @@ use axum::{
 };
 use jiff::Timestamp;
 use sa_auth::{Principal, Service, SourceKind};
-use sa_core::ids::BrandId;
 use sa_panel::testing::{Signed, SourceKey, TestDb, admin, panel, sign, sign_get};
 use sa_server::{
 	http::Limits,
 	testing::{Log, app, app_with, upstream},
 };
+use sa_wire::ids::BrandId;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -46,7 +46,7 @@ async fn with_source(db: &TestDb) -> (sa_panel::Panel, String) {
 	let panel = panel(db).await;
 	let brands = [BrandId::parse("aquafix").unwrap(), BrandId::parse("vifnet").unwrap()].into();
 	let secret = panel
-		.add_source("aquafix-site", SourceKind::Site, brands, Some(sa_core::ids::SiteOrigin::parse("https://aquafix.top").unwrap()))
+		.add_source("aquafix-site", SourceKind::Site, brands, Some(sa_wire::ids::SiteOrigin::parse("https://aquafix.top").unwrap()))
 		.await
 		.unwrap()
 		.unwrap()

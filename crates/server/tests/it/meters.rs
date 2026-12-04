@@ -10,10 +10,7 @@ use axum::{
 	http::{Method, StatusCode},
 };
 use jiff::{SignedDuration, Timestamp};
-use sa_core::{
-	google::{Allow, Hold},
-	prices::{Item, MapLoad, PlacesRequest, StreetViewLoad},
-};
+use sa_core::google::{Allow, Hold};
 use sa_panel::{
 	Panel,
 	import::Export,
@@ -28,6 +25,7 @@ use sa_server::{
 	signin::{SignIn, SignInConfig},
 	testing::{Browser, ORIGIN},
 };
+use sa_wire::prices::{Item, MapLoad, PlacesRequest, StreetViewLoad};
 use serde_json::{Value, json};
 
 const EMAIL: &str = "dev@localhost";

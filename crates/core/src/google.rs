@@ -5,10 +5,9 @@ use std::collections::BTreeMap;
 
 use jiff::{Timestamp, civil::Date};
 use regex::Regex;
+use sa_wire::Invalid;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-
-use crate::Invalid;
 
 /// Credit types that draw a balance down; every other type is a discount.
 pub const BALANCES: &str = "('FREE_TRIAL', 'PROMOTION')";

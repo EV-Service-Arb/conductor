@@ -48,11 +48,11 @@ use axum::{
 use ev_lib::api::Refusal;
 use sa_auth::Service;
 use sa_browsers::view::Close;
-use sa_core::feeds::Line;
 use sa_panel::{
 	live::{Change, Ended, Signal},
 	session::SessionKey,
 };
+use sa_wire::feeds::Line;
 use serde::Serialize;
 use tokio::sync::broadcast::{self, error::RecvError};
 use tracing::Instrument;
@@ -430,7 +430,7 @@ async fn feed(services: &Services, service: Service, bus: &sa_panel::live::Bus) 
 		.send(
 			service,
 			axum::http::Method::GET,
-			sa_core::feeds::CHANGES,
+			sa_wire::feeds::CHANGES,
 			HeaderMap::new(),
 			Some(sa_auth::Principal::Conductor),
 			axum::body::Body::empty(),

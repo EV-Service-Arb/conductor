@@ -12,10 +12,7 @@ use axum::{
 	routing::post,
 };
 use jiff::Timestamp;
-use sa_core::{
-	prices::{ClaudeTokens, Item, Provider},
-	usage::Bill,
-};
+use sa_core::{prices::Provider, usage::Bill};
 use sa_panel::{
 	Panel,
 	import::Export,
@@ -29,6 +26,7 @@ use sa_server::{
 	signin::{SignIn, SignInConfig},
 	testing::{Browser, ORIGIN, origins},
 };
+use sa_wire::prices::{ClaudeTokens, Item};
 use serde_json::{Value, json};
 use uuid::Uuid;
 

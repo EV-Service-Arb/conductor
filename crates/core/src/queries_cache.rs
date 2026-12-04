@@ -4,10 +4,9 @@
 use std::{fmt, str::FromStr};
 
 use jiff::Timestamp;
+use sa_wire::Invalid;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-
-use crate::Invalid;
 
 /// How long a claim holds a key while its holder buys.
 pub const LEASE: jiff::SignedDuration = jiff::SignedDuration::from_secs(30);

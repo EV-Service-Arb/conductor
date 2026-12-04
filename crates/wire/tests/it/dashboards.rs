@@ -7,7 +7,7 @@ use axum::{
 	http::{Method, request::Parts},
 };
 use ev_lib::api::{Guard, JsonSchema, Malformed, OpenApi, Params, Refusal, Route, document, op_id};
-use sa_core::dashboards::{Board, Column, Panel, Query, Select};
+use sa_wire::dashboards::{Board, Column, Panel, Query, Select};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 

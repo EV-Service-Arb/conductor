@@ -1,7 +1,7 @@
 //! The change feed's two ends agree: what `feeds::changes` streams parses as `feeds::Line`.
 
 use http_body_util::BodyExt;
-use sa_core::feeds::{Line, changes};
+use sa_wire::feeds::{Line, changes};
 use tokio::sync::broadcast;
 
 #[tokio::test]

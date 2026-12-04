@@ -10,13 +10,7 @@ use axum::{
 	routing::{get, post},
 };
 use jiff::{SignedDuration, Timestamp};
-use sa_core::{
-	feeds::{GONE_MAX, GoneReview},
-	gbp::Country,
-	mail::Settings,
-	notify::Locale,
-	prices::{ClaudeTokens, Item, Provider, Spender},
-};
+use sa_core::{mail::Settings, notify::Locale, prices::Provider};
 use sa_panel::{
 	Panel,
 	gmbs::Existing,
@@ -34,6 +28,11 @@ use sa_server::{
 	model::Model,
 	signin::{SignIn, SignInConfig},
 	testing::{Browser, ORIGIN, origins, services, upstream},
+};
+use sa_wire::{
+	feeds::{GONE_MAX, GoneReview},
+	gbp::Country,
+	prices::{ClaudeTokens, Item, Spender},
 };
 use serde_json::{Value, json};
 use tracing::Level;
@@ -151,7 +150,7 @@ impl World {
 		let new = Existing {
 			gmail_id: gmail,
 			place: "ChIJLU7jZClu5kcR4PcOOO6p3I0".into(),
-			state: sa_core::gbp::OnGoogle::Verifying,
+			state: sa_wire::gbp::OnGoogle::Verifying,
 			name: Some("Plomberie Dupont - Lyon".into()),
 			country: Some(Country::FR),
 			trade: None,

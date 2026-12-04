@@ -5,10 +5,8 @@ use std::sync::{Arc, Mutex};
 use jiff::{SignedDuration, Timestamp};
 use sa_alerts::Tier;
 use sa_core::{
-	gbp::Country,
 	mail::{DraftState, Halt, Kind, Method, Outcome, QuietBecause, Reading, Said, Settings, Settled, State, Topic, Why, attempt},
 	notify::Locale,
-	prices::Spender,
 };
 use sa_panel::{
 	Panel, Refused,
@@ -22,6 +20,7 @@ use sa_panel::{
 	testing::{Outbox, TestDb, panel_sending},
 	tokens::User,
 };
+use sa_wire::{gbp::Country, prices::Spender};
 use uuid::Uuid;
 
 const SUPPORT: &str = "googlebusinessprofile-support@google.com";
@@ -100,7 +99,7 @@ impl World {
 			let new = Existing {
 				gmail_id: gmail,
 				place: place.to_owned(),
-				state: sa_core::gbp::OnGoogle::Verifying,
+				state: sa_wire::gbp::OnGoogle::Verifying,
 				name: Some(name.to_owned()),
 				country: Some(Country::FR),
 				trade: None,
@@ -1847,7 +1846,7 @@ async fn a_gbp_under_another_gmail_is_known_where_the_gmails_own_are_not_named()
 	let new = Existing {
 		gmail_id: other,
 		place: "ChIJ5WkNXjZw5kcRxEYGmlxqu3g".to_owned(),
-		state: sa_core::gbp::OnGoogle::Verifying,
+		state: sa_wire::gbp::OnGoogle::Verifying,
 		name: Some("L'Artisan - Bron".to_owned()),
 		country: Some(Country::FR),
 		trade: None,
@@ -1870,7 +1869,7 @@ async fn the_mail_of_a_gbp_not_here_is_never_a_siblings() {
 	let new = Existing {
 		gmail_id: w.gmail,
 		place: "ChIJ5WkNXjZw5kcRxEYGmlxqu3g".to_owned(),
-		state: sa_core::gbp::OnGoogle::Verifying,
+		state: sa_wire::gbp::OnGoogle::Verifying,
 		name: Some("Plomberie Dupont - Lyon, Nord".to_owned()),
 		country: Some(Country::FR),
 		trade: None,

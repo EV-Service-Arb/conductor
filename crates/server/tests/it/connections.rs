@@ -14,10 +14,6 @@ use axum::{
 	response::{IntoResponse, Response},
 	routing::get,
 };
-use sa_core::{
-	gbp::Allowance,
-	prices::{Item, MapLoad, PlacesRequest, Scope},
-};
 use sa_panel::{
 	Panel,
 	import::Export,
@@ -31,6 +27,10 @@ use sa_server::{
 	http,
 	signin::{SignIn, SignInConfig},
 	testing::{Browser, ORIGIN},
+};
+use sa_wire::{
+	gbp::Allowance,
+	prices::{Item, MapLoad, PlacesRequest, Scope},
 };
 use serde_json::{Value, json};
 
@@ -480,7 +480,7 @@ fn archive(places: &str) -> Router {
 	Router::new().route("/openapi.json", get(move || std::future::ready(Json(document.clone())))).route(
 		"/me/gmbs/{gmb}/tracks/{target}/relink",
 		axum::routing::post(move |headers: HeaderMap| async move {
-			let key = headers[sa_core::prices::KEY_HEADER].to_str().unwrap().to_owned();
+			let key = headers[sa_wire::prices::KEY_HEADER].to_str().unwrap().to_owned();
 			let asked = reqwest::Client::new()
 				.get(format!("{places}/{FLORE}"))
 				.header("x-goog-api-key", &key)
@@ -491,16 +491,16 @@ fn archive(places: &str) -> Router {
 			let status = asked.status();
 			let body = asked.text().await.unwrap();
 			if status.is_success() {
-				let spent = [(sa_core::prices::SPENT_HEADER, r#"{"places.details":1}"#)];
+				let spent = [(sa_wire::prices::SPENT_HEADER, r#"{"places.details":1}"#)];
 				return (spent, Json(json!({ "place_id": FLORE }))).into_response();
 			}
-			let refused = sa_core::prices::KeyRefused {
-				code: sa_core::prices::KEY_REFUSED.to_owned(),
+			let refused = sa_wire::prices::KeyRefused {
+				code: sa_wire::prices::KEY_REFUSED.to_owned(),
 				error: "Places refused the key".to_owned(),
 				status: status.as_u16(),
 				body,
 			};
-			([(sa_core::prices::SPENT_HEADER, "{}")], (StatusCode::BAD_GATEWAY, Json(refused))).into_response()
+			([(sa_wire::prices::SPENT_HEADER, "{}")], (StatusCode::BAD_GATEWAY, Json(refused))).into_response()
 		}),
 	)
 }
@@ -549,14 +549,14 @@ async fn no_key_reaches_a_service_but_one_the_conductor_hands() {
 			&w.app,
 			Method::PATCH,
 			"/api/review_archive/me/settings",
-			&[(sa_core::prices::KEY_HEADER, "a-key-of-the-callers")],
+			&[(sa_wire::prices::KEY_HEADER, "a-key-of-the-callers")],
 			true,
 		)
 		.await;
 	assert_eq!(status, StatusCode::OK);
 	let seen = w.seen.lock().unwrap().pop().unwrap();
 	assert!(
-		seen.headers.get(sa_core::prices::KEY_HEADER).is_none(),
+		seen.headers.get(sa_wire::prices::KEY_HEADER).is_none(),
 		"an operation that buys nothing is handed nothing, and a caller's own never passes"
 	);
 }

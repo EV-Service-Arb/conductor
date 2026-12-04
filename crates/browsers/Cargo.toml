@@ -30,8 +30,8 @@ reqwest.workspace = true
 rustix.workspace = true
 rustls.workspace = true
 sa_auth = { workspace = true, features = ["axum"] }
-sa_core.workspace = true
 sa_trace.workspace = true
+sa_wire.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true

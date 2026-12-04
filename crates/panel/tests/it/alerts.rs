@@ -367,7 +367,12 @@ async fn a_network_that_hangs_delays_no_other() {
 	s.networks.hung.lock().unwrap().push(hook());
 	assert_eq!(s.lead(now).await, 2);
 	let meanwhile = async {
-		let sent = async || sqlx::query_scalar::<_, i64>("SELECT count(*) FROM alert_outbox WHERE state = 'sent'").fetch_one(s.panel.store().pool()).await.unwrap();
+		let sent = async || {
+			sqlx::query_scalar::<_, i64>("SELECT count(*) FROM alert_outbox WHERE state = 'sent'")
+				.fetch_one(s.panel.store().pool())
+				.await
+				.unwrap()
+		};
 		while sent().await == 0 {
 			tokio::time::sleep(std::time::Duration::from_millis(5)).await;
 		}

@@ -13,11 +13,9 @@ use std::sync::{Arc, Mutex};
 
 use eyre::WrapErr;
 use jiff::Timestamp;
-use sa_core::{
-	prices::{Item, PlacesRequest, Rate, Spender, Units},
-	usage::Bill,
-};
+use sa_core::{prices::Rate, usage::Bill};
 use sa_places::{Bought, Hold, Payer, Pending, Purse};
+use sa_wire::prices::{Item, PlacesRequest, Spender, Units};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 

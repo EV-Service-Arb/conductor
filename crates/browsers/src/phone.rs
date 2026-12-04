@@ -13,7 +13,7 @@ use std::{path::Path, sync::Arc, time::Duration};
 
 use eyre::WrapErr;
 use jiff::Timestamp;
-use sa_core::prices::{Item, PhoneTime};
+use sa_wire::prices::{Item, PhoneTime};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;

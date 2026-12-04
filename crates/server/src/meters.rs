@@ -21,12 +21,12 @@ use sa_auth::Tokens;
 use sa_core::{
 	google::Hold,
 	meters::{ALL, Meter, Stop, Vendor},
-	prices::Item,
 };
 use sa_panel::{
 	Panel,
 	meters::{Bill, Gauge, Reader, Synced},
 };
+use sa_wire::prices::Item;
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 

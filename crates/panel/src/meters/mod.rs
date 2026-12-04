@@ -20,9 +20,9 @@ use jiff::{Timestamp, civil::Date};
 use sa_core::{
 	google::{Definition, Hold},
 	meters::{ALL, Meter, Stop, Vendor},
-	prices::{Item, MapLoad, PlacesRequest, StreetViewLoad},
 };
 use sa_places::{Account, Accounts, Pending};
+use sa_wire::prices::{Item, MapLoad, PlacesRequest, StreetViewLoad};
 use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
 
@@ -236,7 +236,7 @@ pub(crate) async fn standing(conn: &mut SqliteConnection, account: &Account, met
 impl sa_places::Rank for ByStanding {
 	fn rank<'a>(&'a self, sku: PlacesRequest, accounts: &'a [String]) -> Pending<'a, Vec<Option<u8>>> {
 		Box::pin(async move {
-			let meter = Item::from(sku).meter().expect("every Places SKU is on Google's meter");
+			let meter = sa_core::meters::of(Item::from(sku)).expect("every Places SKU is on Google's meter");
 			let ranks = async {
 				let mut conn = self.store.pool().acquire().await.wrap_err("a connection for the accounts' standing")?;
 				let mut ranks = Vec::with_capacity(accounts.len());
@@ -310,7 +310,7 @@ impl Panel {
 	/// The account the browser's map loads on: of those with a browser key, the first standing
 	/// lowest for a map and a panorama; `None`, none stands.
 	pub async fn map_account(&self, now: Timestamp) -> eyre::Result<Option<&Account>> {
-		let meters = [Item::from(MapLoad::Map), Item::from(StreetViewLoad::Panorama)].map(|i| i.meter().expect("the browser's loads are on Google's meters"));
+		let meters = [Item::from(MapLoad::Map), Item::from(StreetViewLoad::Panorama)].map(|i| sa_core::meters::of(i).expect("the browser's loads are on Google's meters"));
 		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for the accounts' standing")?;
 		let mut best: Option<(u8, &Account)> = None;
 		for a in self.accounts.iter().filter(|a| a.provides.browser.is_some()) {

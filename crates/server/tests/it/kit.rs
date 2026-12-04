@@ -17,11 +17,6 @@ use axum::{
 };
 use jiff::{SignedDuration, Timestamp};
 use sa_auth::SourceKind;
-use sa_core::{
-	gbp::{Country, OnGoogle},
-	ids::{BrandId, SiteOrigin},
-	prices::{Item, PlacesRequest, Spender},
-};
 use sa_panel::{
 	Panel,
 	brands::NewBrand,
@@ -38,6 +33,11 @@ use sa_server::{
 	concierge::DevIdentity,
 	http,
 	testing::{Browser, app_with, upstream},
+};
+use sa_wire::{
+	gbp::{Country, OnGoogle},
+	ids::{BrandId, SiteOrigin},
+	prices::{Item, PlacesRequest, Spender},
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -448,7 +448,7 @@ async fn a_review_carrying_a_copys_words_is_of_it_and_its_going_is_followed() {
 	assert_eq!(k.event(json!({ "view": view, "copied": offered[0].0 })).await, StatusCode::NO_CONTENT);
 
 	let seen = Timestamp::now() + SignedDuration::from_mins(5);
-	let review = |seq: i64, id: &str, text: &str, gone_at: Option<Timestamp>| sa_core::feeds::Review {
+	let review = |seq: i64, id: &str, text: &str, gone_at: Option<Timestamp>| sa_wire::feeds::Review {
 		seq,
 		review_id: id.to_owned(),
 		gmb_id: k.seven,
@@ -457,7 +457,7 @@ async fn a_review_carrying_a_copys_words_is_of_it_and_its_going_is_followed() {
 		first_seen: seen,
 		gone_at,
 	};
-	let page = sa_core::feeds::ReviewPage {
+	let page = sa_wire::feeds::ReviewPage {
 		reviews: vec![
 			review(1, "r-copy", "Quick and CLEAN work, the draft was right!", None),
 			review(2, "r-other", "Terrible service", None),
@@ -466,7 +466,7 @@ async fn a_review_carrying_a_copys_words_is_of_it_and_its_going_is_followed() {
 	};
 	assert_eq!(k.panel.take_reviews(page.clone(), 0).await.unwrap(), 2);
 	assert!(k.panel.take_reviews(page, 0).await.is_err(), "a page is taken from where the cursor stands");
-	let gone = sa_core::feeds::ReviewPage {
+	let gone = sa_wire::feeds::ReviewPage {
 		reviews: vec![review(3, "r-copy", "Quick and CLEAN work, the draft was right!", Some(seen + SignedDuration::from_mins(1)))],
 		next: 3,
 	};

@@ -123,7 +123,7 @@ async fn events(State(f): State<Forward>, headers: HeaderMap, body: Body) -> Res
 		tracing::debug!(error = %e, "ingest: refused on the timestamp");
 		return error(StatusCode::UNAUTHORIZED, STALE_MESSAGE);
 	}
-	if !sa_core::ids::is_slug(key_id) {
+	if !sa_wire::ids::is_slug(key_id) {
 		return error(StatusCode::UNAUTHORIZED, REFUSED_MESSAGE);
 	}
 	let body = match to_bytes(body, MAX_BODY).await {

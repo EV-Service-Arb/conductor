@@ -15,13 +15,13 @@ use axum::{
 };
 use ev_lib::api::{Body, ErrorCode, Ids, JsonSchema, Refusal};
 use jiff::{SignedDuration, Timestamp};
-use sa_core::{
-	agent::Approval,
-	prices::{ModelTokens, Spender, Spends},
-	usage::Bill,
-};
+use sa_core::usage::Bill;
 use sa_panel::{assistant::Chat, usage::Tab};
 use sa_sandbox::{Call, Until};
+use sa_wire::{
+	agent::Approval,
+	prices::{ModelTokens, Spender, Spends},
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;

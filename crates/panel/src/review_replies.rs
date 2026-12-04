@@ -2,7 +2,7 @@
 //! the drafts kept, one a review.
 
 use eyre::WrapErr;
-use sa_core::gbp::Country;
+use sa_wire::gbp::Country;
 use uuid::Uuid;
 
 pub use crate::store::review_replies::ReviewReply;

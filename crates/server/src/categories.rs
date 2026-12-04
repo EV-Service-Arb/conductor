@@ -14,13 +14,13 @@ use axum::{Extension, Json, extract::State, http::Method, response::NoContent};
 use ev_lib::api::{Body, Ids, JsonSchema};
 use gmaps_optimal_placement_core::{Demand, Excluded, Keyword};
 use jiff::Timestamp;
-use sa_core::gbp::Country;
 use sa_panel::{
 	Panel,
 	categories::{Additional, Body as Settings, Key, Mine, Move, Version, Why},
 	gmbs::GoogleCategory,
 	library::Released,
 };
+use sa_wire::gbp::Country;
 use serde::{Deserialize, Serialize};
 
 use crate::{

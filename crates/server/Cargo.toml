@@ -44,11 +44,12 @@ sa_alerts.workspace = true
 sa_auth = { workspace = true, features = ["axum", "catalog"] }
 sa_browsers.workspace = true
 sa_contracts.workspace = true
-sa_core = { workspace = true, features = ["api"] }
+sa_core.workspace = true
 sa_panel.workspace = true
 sa_places = { workspace = true, features = ["settings"] }
 sa_sandbox.workspace = true
 sa_trace.workspace = true
+sa_wire = { workspace = true, features = ["api"] }
 schemars.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["preserve_order"] } # a schema's properties are written in their order (mail.rs); ask_llm turns it on too

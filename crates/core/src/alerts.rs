@@ -5,14 +5,12 @@ use std::collections::BTreeSet;
 
 use jiff::{SignedDuration, Timestamp, civil, tz::TimeZone};
 use sa_alerts::Tier;
+use sa_wire::Invalid;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use strum::{AsRefStr, EnumString, VariantArray};
 
-use crate::{
-	Invalid,
-	notify::{Locale, Rendered},
-};
+use crate::notify::{Locale, Rendered};
 
 /// How long a note may stay unread in the panel before an `unread` destination is told of it.
 pub const UNREAD_AFTER: SignedDuration = SignedDuration::from_mins(10);
@@ -167,12 +165,21 @@ impl Hours {
 		let at = self.snoozed_until.filter(|until| *until > at).unwrap_or(at); // not snoozed: as it was
 		let Some((from, to)) = self.quiet else { return at };
 		let here = at.to_zoned(self.tz.clone()).datetime();
-		let quiet = if from < to { from <= here.time() && here.time() < to } else { here.time() >= from || here.time() < to };
+		let quiet = if from < to {
+			from <= here.time() && here.time() < to
+		} else {
+			here.time() >= from || here.time() < to
+		};
 		if !quiet {
 			return at;
 		}
 		// the hour clocks repeat says `to` twice
-		let repeated = self.tz.to_ambiguous_zoned(here.date().to_datetime(to)).later().expect("every time of a day has a later one").timestamp();
+		let repeated = self
+			.tz
+			.to_ambiguous_zoned(here.date().to_datetime(to))
+			.later()
+			.expect("every time of a day has a later one")
+			.timestamp();
 		Some(repeated).filter(|r| *r > at).map_or(self.next(at, to), |r| r.min(self.next(at, to)))
 	}
 
@@ -222,7 +229,11 @@ pub fn digest(notes: &[(Tier, Rendered)], locale: Locale) -> Rendered {
 		out.append(&note.cut(DIGEST_ITEM_CHARS));
 	}
 	if let Some(more) = count.checked_sub(DIGEST_ITEMS).filter(|n| *n > 0) {
-		out.push(&if ru { format!("\n\nИ ещё {more} в панели") } else { format!("\n\nAnd {more} more in the panel") });
+		out.push(&if ru {
+			format!("\n\nИ ещё {more} в панели")
+		} else {
+			format!("\n\nAnd {more} more in the panel")
+		});
 	}
 	out
 }
@@ -252,11 +263,19 @@ mod tests {
 		assert_eq!(due(Cadence::Now, Tier::Info, noon), Some((at(noon), false)));
 		assert_eq!(due(Cadence::Off, Tier::Urgent, noon), None);
 		assert_eq!(due(Cadence::Unread, Tier::Urgent, night), Some((at("2026-11-24T22:40:00Z"), false)), "urgent pierces the night");
-		assert_eq!(due(Cadence::Now, Tier::Important, night), Some((at("2026-11-25T06:00:00Z"), true)), "held to 7:00, with the rest of the night");
+		assert_eq!(
+			due(Cadence::Now, Tier::Important, night),
+			Some((at("2026-11-25T06:00:00Z"), true)),
+			"held to 7:00, with the rest of the night"
+		);
 		assert_eq!(due(Cadence::Hourly, Tier::Info, "2026-11-24T11:20:00Z"), Some((at("2026-11-24T12:00:00Z"), true)));
 		assert_eq!(due(Cadence::Hourly, Tier::Info, "2026-11-24T20:20:00Z"), Some((at("2026-11-25T06:00:00Z"), true)));
 		assert_eq!(due(Cadence::Daily, Tier::Info, noon), Some((at("2026-11-25T08:00:00Z"), true)));
-		assert_eq!(due(Cadence::Daily, Tier::Info, "2026-11-25T08:00:00Z"), Some((at("2026-11-26T08:00:00Z"), true)), "never at the moment itself");
+		assert_eq!(
+			due(Cadence::Daily, Tier::Info, "2026-11-25T08:00:00Z"),
+			Some((at("2026-11-26T08:00:00Z"), true)),
+			"never at the moment itself"
+		);
 		let snoozed = Hours::try_new("UTC", 0, None, Some(at("2026-11-24T13:00:00Z"))).unwrap();
 		assert_eq!(snoozed.due(Cadence::Now, Tier::Info, at(noon)).unwrap().at, at("2026-11-24T13:00:00Z"));
 		assert_eq!(snoozed.due(Cadence::Now, Tier::Urgent, at(noon)).unwrap().at, at(noon));
@@ -288,9 +307,18 @@ mod tests {
 		assert!(filter.passes(&[]), "about no GBP");
 		assert!(filter.passes(&[subject(7, 2, "gcid:plumber"), subject(8, 1, "gcid:plumber")]));
 		assert!(!filter.passes(&[subject(7, 2, "gcid:plumber"), subject(8, 1, "gcid:locksmith")]), "no one GBP is in both");
-		let a_gmail = [Subject { gmail: Some(1), ..Subject::default() }];
+		let a_gmail = [Subject {
+			gmail: Some(1),
+			..Subject::default()
+		}];
 		assert!(!filter.passes(&a_gmail));
-		assert!(Filter { gmails: [1].into(), ..Filter::default() }.passes(&a_gmail));
+		assert!(
+			Filter {
+				gmails: [1].into(),
+				..Filter::default()
+			}
+			.passes(&a_gmail)
+		);
 	}
 
 	#[test]

@@ -1,4 +1,4 @@
-//! What our tools spend on vendors ([`sa_core::prices::Item`]): done here, told by the queries
+//! What our tools spend on vendors ([`sa_wire::prices::Item`]): done here, told by the queries
 //! cache's buyers, or read from each service's usage feed.
 //!
 //! ```text
@@ -15,9 +15,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use eyre::WrapErr;
 use jiff::Timestamp;
-use sa_core::{
-	prices::{Item, MapLoad, ModelTokens, Rate, Scope, Spender, Tool},
-	usage::{Bill, UsagePage},
+use sa_core::{prices::Rate, usage::Bill};
+use sa_wire::{
+	prices::{Item, MapLoad, ModelTokens, Scope, Spender, Tool},
+	usage::UsagePage,
 };
 
 pub use crate::store::usage::{Cost, Day};

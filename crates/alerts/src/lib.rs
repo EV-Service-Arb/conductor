@@ -2,7 +2,7 @@
 //! conductor.
 
 use jiff::Timestamp;
-use sa_auth::{Invoices, Leads, PermissionSet, Places, SA_ADMIN, Service, Sources};
+use sa_auth::Service;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -20,30 +20,6 @@ pub enum Tier {
 	Important,
 	/// Minutes cost money.
 	Urgent,
-}
-
-/// Whom a rule's note is for.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Audience {
-	/// Everyone holding what opens the rule.
-	Permission,
-	/// The owners of the GMBs the note names.
-	GmbOwners,
-	/// The one person it is about.
-	Person,
-}
-
-/// What a rule is about, as a person sorts their alerts.
-#[derive(AsRefStr, Clone, Copy, Debug, Deserialize, EnumString, Eq, Hash, JsonSchema, Ord, PartialEq, PartialOrd, Serialize, VariantArray)]
-#[serde(rename_all = "snake_case")]
-#[strum(serialize_all = "snake_case")]
-pub enum Family {
-	Leads,
-	Reviews,
-	Profiles,
-	Money,
-	Panel,
-	Team,
 }
 
 #[derive(AsRefStr, Clone, Copy, Debug, Deserialize, Display, EnumString, Eq, Hash, JsonSchema, Ord, PartialEq, PartialOrd, Serialize, VariantArray)]
@@ -89,29 +65,22 @@ pub enum Rule {
 impl Rule {
 	/// The service whose feed publishes it; `None`: the conductor's own.
 	pub const fn feed(self) -> Option<Service> {
-		match self.family() {
-			Family::Leads => Some(Service::Sites),
-			Family::Reviews => Some(Service::ReviewArchive),
-			Family::Profiles | Family::Money | Family::Panel | Family::Team => None,
-		}
-	}
-
-	pub const fn family(self) -> Family {
 		match self {
-			Self::NewLead | Self::ContactOverdue | Self::Booked | Self::PaymentReceived | Self::InvoicePaid | Self::InvoiceLost | Self::CalendarLost => Family::Leads,
-			Self::ReviewNew | Self::ReviewChanged | Self::ReviewGone | Self::ReviewReappeared | Self::ScanFailed => Family::Reviews,
-			Self::GoogleMail | Self::ConnectionLost => Family::Profiles,
-			Self::TokensLow | Self::BrowserStopped | Self::Kickback => Family::Money,
-			Self::AssistantWaiting | Self::AccessGranted | Self::ReleaseOut | Self::TrashPurge => Family::Panel,
-			Self::AccessRequested | Self::SourceSilent | Self::FeedStalled | Self::MeterHeld => Family::Team,
-		}
-	}
-
-	pub const fn audience(self) -> Audience {
-		match self.family() {
-			Family::Leads | Family::Team => Audience::Permission,
-			Family::Reviews => Audience::GmbOwners,
-			Family::Profiles | Family::Money | Family::Panel => Audience::Person,
+			Self::NewLead | Self::ContactOverdue | Self::Booked | Self::PaymentReceived | Self::InvoicePaid | Self::InvoiceLost | Self::CalendarLost => Some(Service::Sites),
+			Self::ReviewNew | Self::ReviewChanged | Self::ReviewGone | Self::ReviewReappeared | Self::ScanFailed => Some(Service::ReviewArchive),
+			Self::GoogleMail
+			| Self::ConnectionLost
+			| Self::TokensLow
+			| Self::BrowserStopped
+			| Self::Kickback
+			| Self::AssistantWaiting
+			| Self::AccessGranted
+			| Self::ReleaseOut
+			| Self::TrashPurge
+			| Self::AccessRequested
+			| Self::SourceSilent
+			| Self::FeedStalled
+			| Self::MeterHeld => None,
 		}
 	}
 
@@ -142,18 +111,6 @@ impl Rule {
 			| Self::AccessGranted
 			| Self::ReleaseOut
 			| Self::TrashPurge => Tier::Info,
-		}
-	}
-
-	/// Whether `permissions` open it; owning the GMB, or being the person, is the hub's to check.
-	pub fn open_to(self, permissions: &PermissionSet) -> bool {
-		match self {
-			Self::NewLead | Self::ContactOverdue | Self::Booked => permissions.may(Leads::Edit),
-			Self::InvoicePaid | Self::InvoiceLost => permissions.may(Invoices::Create),
-			Self::CalendarLost => permissions.may(Places::Edit),
-			Self::PaymentReceived | Self::SourceSilent | Self::FeedStalled | Self::MeterHeld => permissions.may(Sources::Manage),
-			Self::AccessRequested => SA_ADMIN.members.iter().all(|member| permissions.iter().any(|held| held == *member)),
-			_ => true,
 		}
 	}
 }
@@ -222,7 +179,7 @@ impl Note {
 		if self.rule.feed() != Some(feed) {
 			return Err(fail(format!("rule belongs to {}, not {feed}", self.rule.feed().map_or("the conductor", Service::as_str))));
 		}
-		if self.rule.audience() == Audience::GmbOwners && self.gmbs.is_empty() {
+		if self.rule.feed() == Some(Service::ReviewArchive) && self.gmbs.is_empty() {
 			return Err(fail("GMB-owned rule has no GMBs".into()));
 		}
 		if let Some(link) = &self.link
@@ -328,28 +285,6 @@ mod tests {
 		assert!("review_low".parse::<Rule>().is_err());
 		assert_eq!(Rule::ReviewGone.feed(), Some(Service::ReviewArchive));
 		assert_eq!(Rule::SourceSilent.feed(), None);
-		assert_eq!(Rule::ReviewGone.audience(), Audience::GmbOwners);
-	}
-
-	#[test]
-	fn permission_rules_are_scoped_and_gmb_rules_open_to_owners() {
-		let operator: PermissionSet = sa_auth::SA_OPERATOR.members.iter().copied().collect();
-		let admin: PermissionSet = SA_ADMIN.members.iter().copied().collect();
-		let nobody: PermissionSet = std::iter::empty::<&str>().collect();
-		assert!(Rule::Booked.open_to(&operator));
-		assert!(Rule::NewLead.open_to(&operator));
-		assert!(Rule::ContactOverdue.open_to(&operator));
-		assert!(!Rule::PaymentReceived.open_to(&operator));
-		assert!(!Rule::SourceSilent.open_to(&operator));
-		assert!(!Rule::AccessRequested.open_to(&operator));
-		assert!(Rule::VARIANTS.iter().all(|r| r.open_to(&admin)));
-		for rule in Rule::VARIANTS {
-			assert_eq!(
-				rule.open_to(&nobody),
-				rule.audience() != Audience::Permission,
-				"{rule}: owning the GMB, being the person is the hub's to check"
-			);
-		}
 	}
 
 	#[test]

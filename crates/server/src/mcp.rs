@@ -23,8 +23,8 @@ use axum::{
 	routing::post,
 };
 use futures::{SinkExt, StreamExt, channel::mpsc};
-use sa_core::agent::Approval;
 use sa_sandbox::{Call, Ended, IDLE, Until};
+use sa_wire::agent::Approval;
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 use uuid::Uuid;

@@ -1,7 +1,6 @@
 //! A GMB's switch: its owner's to turn, and what review_archive's snapshot carries.
 
 use jiff::Timestamp;
-use sa_core::{gbp::Country, prices::Spender};
 use sa_panel::{
 	Refused,
 	gmbs::Existing,
@@ -9,6 +8,7 @@ use sa_panel::{
 	testing::{TestDb, panel},
 	tokens::User,
 };
+use sa_wire::{gbp::Country, prices::Spender};
 use uuid::Uuid;
 
 fn now() -> Timestamp {
@@ -55,7 +55,7 @@ async fn a_gmb_is_switched_by_its_owner_and_review_archive_is_told() {
 	let existing = |place: &str, name: &str| Existing {
 		gmail_id: gmail.id,
 		place: place.to_owned(),
-		state: sa_core::gbp::OnGoogle::Verified,
+		state: sa_wire::gbp::OnGoogle::Verified,
 		name: Some(name.to_owned()),
 		country: Some(Country::FR),
 		trade: Some(trade.clone()),

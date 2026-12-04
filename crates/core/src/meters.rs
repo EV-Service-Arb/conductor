@@ -10,9 +10,8 @@
 use std::{fmt, str::FromStr};
 
 use jiff::{Timestamp, tz::TimeZone};
+use sa_wire::prices::Item;
 use serde::{Serialize, Serializer};
-
-use crate::prices::Item;
 
 /// The slice of every account's `allow` (nix/google.nix) the meters fall in.
 pub const SLICE: &str = "maps";
@@ -69,8 +68,13 @@ pub struct Meter {
 impl Meter {
 	/// The items drawing on it.
 	pub fn items(&'static self) -> impl Iterator<Item = Item> {
-		Item::all().filter(move |i| i.meter() == Some(self))
+		Item::all().filter(move |i| of(*i) == Some(self))
 	}
+}
+
+/// The vendor's meter `item` draws on, if it has one.
+pub fn of(item: Item) -> Option<&'static Meter> {
+	item.meter_key().map(|k| k.parse().expect("a meter prop names one of meters::ALL"))
 }
 
 macro_rules! metered {

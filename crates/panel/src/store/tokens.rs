@@ -6,9 +6,10 @@ use std::{collections::BTreeMap, ops::Range};
 use eyre::WrapErr;
 use jiff::Timestamp;
 use sa_core::{
-	prices::{Item, Rate},
+	prices::Rate,
 	tokens::{Renewal, accrue},
 };
+use sa_wire::prices::Item;
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
