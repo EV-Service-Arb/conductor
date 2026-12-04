@@ -136,14 +136,14 @@ async fn kick_backs_waiting_to_be_claimed_are_told_once_a_grant_each() {
 		.unwrap();
 	let failed = |id: i64| -> ChargePage {
 		serde_json::from_value(serde_json::json!({
-			"charges": [{"id": id, "key": format!("run:{id}"), "label": "Plomberie Dupont", "at": now(), "payers": [s.user], "spent": 5, "used": {"walk.open": 1}, "kick_back": true}],
+			"charges": [{"id": id, "key": format!("run:{id}"), "label": "Plomberie Dupont", "at": now(), "payers": [s.user], "used": {"walk.open": 1}, "kick_back": true}],
 			"next": id,
 		}))
 		.unwrap()
 	};
 	s.panel.take_charges(failed(1), 0, now()).await.unwrap();
 	s.panel.take_charges(failed(2), 1, now()).await.unwrap();
-	assert_eq!(s.titles().await, ["5 tokens back: a walk failed"]);
+	assert_eq!(s.titles().await, ["7 tokens back: a walk failed"], "a walk.open at the conductor's price for it, 7");
 	let grant = || Change::Grant { n: 20, note: "sorry".into() };
 	s.panel.change_balance(s.user, grant(), "admin@localhost", now()).await.unwrap().unwrap();
 	s.panel.change_balance(s.user, grant(), "admin@localhost", now()).await.unwrap().unwrap();
@@ -152,10 +152,10 @@ async fn kick_backs_waiting_to_be_claimed_are_told_once_a_grant_each() {
 	assert_eq!(
 		s.titles().await,
 		[
-			"5 tokens back: a walk failed",
+			"7 tokens back: a walk failed",
 			"20 tokens granted to you",
 			"20 tokens granted to you",
-			"5 tokens back: a walk failed"
+			"7 tokens back: a walk failed"
 		]
 	);
 }

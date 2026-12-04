@@ -286,9 +286,19 @@ second block below to it.
   `key_id`, kind, brands, and the SHA-256 of the body its MAC covered), or the **Conductor**
   itself (its hubs). The services verify it with the public half (`PANEL_ASSERTION_KEYS`,
   several while a key rotates) and trust nothing else.
-- **Hygiene:** the browser's `Cookie`, any inbound `x-sa-assertion` and `x-sa-csrf`, an MCP
-  client's bearer, and hop-by-hop headers (`Upgrade` included: nothing is upgraded through the
-  forward) never go up; `Set-Cookie` never comes down. Everything else passes (`Idempotency-Key`).
+- **Hygiene:** the browser's `Cookie`, any inbound `x-sa-assertion`, `x-sa-csrf` and
+  `x-sa-places-key`, an MCP client's bearer, and hop-by-hop headers (`Upgrade` included: nothing is
+  upgraded through the forward) never go up; `Set-Cookie` and `x-sa-spent` never come down.
+  Everything else passes (`Idempotency-Key`).
+- **A key handed per call.** A service's write whose operation states what it buys at most
+  (`x-quote`, Places items: `sa_core::prices::Buys`) is held whole both ways (64 KiB up). Under the
+  caller's purse the conductor picks the key as a buy here would (Who pays: the GBP its `{gmb}` path
+  parameter names first, their other gmails', then the rotation by rank), quotes a rotation key's
+  call at the price and refuses it (402) below, and hands it (`x-sa-places-key`). What the service
+  answers it bought on it (`x-sa-spent`, success or refusal) is counted as used and, on the rotation's,
+  charged; Google refusing the key as spent (`502 places_refused`, Google's status and body) sits it
+  out and the call is made again on the next. A conductor that buys nothing, or holds no key, hands
+  none.
 - **Gates:** a gated read takes the cached `GetMe`, a gated write asks concierge afresh. A write
   under a service's API needs the conductor's CSRF header, or an MCP client's bearer.
 - **A path stays under its upstream prefix:** a `.` or `..` segment, `%2e`, `%2f`, `%5c` and `\`
@@ -1189,18 +1199,20 @@ priced in money, so an account overshoots by its hours behind.
 follow (10 s)   GET review_archive /api/conductor/charges?after=<cursor>&limit=500 (Conductor)
                 → an `sa_core::tokens::ChargePage`
                 → one write transaction, taken only if the cursor is still `after`: each charge's
-                payers (subs) renewed, its cost split over them within their balances, a
+                payers (subs) renewed, what it `used` priced (each item's cost when the run ended,
+                its multiplier now) and split over them within their balances, a
                 `charge` row each (service, key `run:<id>`, label), what a failed walk owes back
                 as kick-backs, the cursor moved; an unknown sub fails the page, the cursor stays
 push (a change, a page, 60 s)
                 PUT review_archive /api/conductor/gmbs (Conductor), an `sa_core::gbp::Snapshot`: every GBP that ever had a place
                 ({id, gmail_id, gmail, owner, place_id, state, country, name, address,
-                removed, enabled}), every user's balance renewed, the cursor they were read at and
-                every price, from one transaction; review_archive gives each live one its track
-                and meters its walks at those prices
+                removed, enabled}), what every user's balance, renewed, affords of walks (`allowances`:
+                steps at the dearest `walk.*` price, or `unbounded` while every one is 0) and the cursor
+                they were read at, from one transaction; review_archive gives each live one its track
+                and stops its walks at those steps
 ```
 
-- **The archive's allowance** is that snapshot's balance less its own charges past the cursor,
+- **The archive's allowance** is that snapshot's steps less its own charges' steps past the cursor,
   so a walk is neither counted twice nor missed, and walks go on while the conductor is away.
   Two services spending one balance could overlap by at most a walk each; holds come with a
   second spender.
@@ -1568,7 +1580,7 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
 - **A use is counted once, where it happens**: a Google answer bought in the write that keeps it, a
   service's through its feed, taken only from where its cursor stands, a model's as it answers, by the
   model that did, whether or not the answer served.
-- **No buy on credit.** A Places request on the shared keys, a Street View panorama, a map, a
+- **No buy on credit.** A Places request on the shared keys (a service's on a key handed it too), a Street View panorama, a map, a
   browser's start or a study's pull for a person is charged at its price, and refused before it is
   sent when their balance is below it; a pull buys no search past what the balance affords. Their
   own keys and the queries cache cost nothing. A round of the assistant on the panel's models, a message of Google's read or answered, or a review replied to on them, starts

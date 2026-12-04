@@ -117,7 +117,6 @@ async fn a_walks_charge_keeps_what_its_steps_cost_us_split_as_it_is_paid() {
 		id: 1,
 		key: "run:1".to_owned(),
 		payers: vec![a, b],
-		spent: 30,
 		used: [(Item::from(WalkStep::Open), 2), (WalkStep::Step.into(), 9)].into(),
 		kick_back: false,
 		label: "Somewhere".to_owned(),
@@ -126,6 +125,10 @@ async fn a_walks_charge_keeps_what_its_steps_cost_us_split_as_it_is_paid() {
 	assert_eq!(p.take_charges(ChargePage { charges: vec![charge], next: 1 }, 0, Timestamp::now()).await.unwrap(), 1);
 	for who in [a, b] {
 		let (_, entry) = &p.ledger(who, None, 1).await.unwrap().unwrap()[0];
-		assert_eq!((entry.delta, entry.cost), (-15, Some(10_000)), "2 opens at 1 token and 9 steps at 2: 20 tokens' worth, halved");
+		assert_eq!(
+			(entry.delta, entry.cost),
+			(-10, Some(10_000)),
+			"at the conductor's prices: 2 opens at 1 token and 9 steps at 2, 20 tokens, halved"
+		);
 	}
 }

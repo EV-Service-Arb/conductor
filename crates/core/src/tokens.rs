@@ -71,9 +71,8 @@ pub fn split<W: Clone>(cost: i64, payers: &[(W, i64)]) -> Vec<(W, i64)> {
 		.collect()
 }
 
-/// What a walk cost, for the conductor to charge.
+/// What a walk did, for the conductor to charge at its prices.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct Charge {
 	/// Ascending, never reused.
 	pub id: i64,
@@ -81,9 +80,7 @@ pub struct Charge {
 	pub key: String,
 	/// Who pays, by `sub`; never empty.
 	pub payers: Vec<Uuid>,
-	/// Tokens; more than 0.
-	pub spent: i64,
-	/// What the run did, in each item's units: what it cost us.
+	/// What the run did, in each item's units.
 	pub used: BTreeMap<crate::prices::Item, i64>,
 	/// The run failed or met a failure: what each paid is owed back.
 	pub kick_back: bool,

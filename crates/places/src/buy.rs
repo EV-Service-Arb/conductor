@@ -4,10 +4,12 @@
 use std::{sync::Arc, time::Duration};
 
 use sa_core::{
+	prices::PlacesRequest,
 	queries_cache::{Claim, Put, Scheme},
 	usage::{Bill, Billed},
 };
 use serde_json::Value;
+use zeroize::Zeroizing;
 
 use crate::{Bought, Error, Hold, Keys, Payer, Pending, QueriesCache, Rank, Spent, keys, queries_cache::Request, said};
 
@@ -51,19 +53,8 @@ impl Here {
 	async fn buy(&self, http: &reqwest::Client, req: &Request<'_>, payer: &Payer<'_>) -> Result<(Value, Option<Box<dyn Hold>>, Option<String>), Error> {
 		let mut tried = Vec::new();
 		let mut hold: Option<Box<dyn Hold>> = None;
-		let mut rank = None;
 		loop {
-			let (api_key, account) = match self.keys.own(&payer.own, &tried) {
-				Some(key) => (key, None),
-				None => {
-					let rank = match &rank {
-						Some(r) => r,
-						None => rank.insert(self.rank.rank(req.sku, &self.keys.accounts()).await?),
-					};
-					let (account, key) = self.keys.rotation(&payer.own, &tried, rank).map_err(Error::Exhausted)?;
-					(key, Some(account))
-				}
-			};
+			let (api_key, account) = self.key(req.sku, payer, &tried).await?;
 			if account.is_some()
 				&& hold.is_none()
 				&& let Some(purse) = payer.purse
@@ -92,25 +83,38 @@ impl Here {
 				})?;
 				return Ok((answer, hold, account));
 			}
-			match (Spent::of(&text), account) {
-				(Some(why), _) => {
-					self.keys.sit_out(&api_key, why);
-					tried.push(api_key);
-				}
-				(None, None) => {
-					return Err(Error::OwnKey {
-						tail: keys::tail(&api_key).to_owned(),
-						said: said(&text),
-					});
-				}
-				(None, Some(_)) => {
-					return Err(Error::Api {
-						asked: format!("{} {}", req.method, req.url),
-						status: status.as_u16(),
-						body: text,
-					});
-				}
+			self.refused(&api_key, account.as_deref(), format!("{} {}", req.method, req.url), status.as_u16(), text)?;
+			tried.push(api_key);
+		}
+	}
+
+	/// The first key not sitting out and not `tried`: the payer's own, then the rotation's by its
+	/// accounts' rank for `sku`; with its account, `None` for the payer's own.
+	pub(crate) async fn key(&self, sku: PlacesRequest, payer: &Payer<'_>, tried: &[Zeroizing<String>]) -> Result<(Zeroizing<String>, Option<String>), Error> {
+		if !self.spend {
+			return Err(Error::Unbought);
+		}
+		if let Some(key) = self.keys.own(&payer.own, tried) {
+			return Ok((key, None));
+		}
+		let rank = self.rank.rank(sku, &self.keys.accounts()).await?;
+		let (account, key) = self.keys.rotation(&payer.own, tried, &rank).map_err(Error::Exhausted)?;
+		Ok((key, Some(account)))
+	}
+
+	/// Google's refusal of `key` (on `account`, `None`: the payer's own): `Ok` once it sits out a
+	/// window Google says is spent; else the error to tell.
+	pub(crate) fn refused(&self, key: &str, account: Option<&str>, asked: String, status: u16, body: String) -> Result<(), Error> {
+		match (Spent::of(&body), account) {
+			(Some(why), _) => {
+				self.keys.sit_out(key, why);
+				Ok(())
 			}
+			(None, None) => Err(Error::OwnKey {
+				tail: keys::tail(key).to_owned(),
+				said: said(&body),
+			}),
+			(None, Some(_)) => Err(Error::Api { asked, status, body }),
 		}
 	}
 

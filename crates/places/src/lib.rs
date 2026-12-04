@@ -323,6 +323,18 @@ impl Google {
 	pub fn sat_out(&self, key: &str) -> Option<Spent> {
 		self.buyer.keys.out(key)
 	}
+
+	/// The key to hand another service buying `sku` for `payer`, as a buy here would pick it: their
+	/// own first, then the rotation's by rank, none of `tried`; with its account, `None` for theirs.
+	pub async fn hand(&self, sku: PlacesRequest, payer: &Payer<'_>, tried: &[Zeroizing<String>]) -> Result<(Zeroizing<String>, Option<String>), Error> {
+		self.buyer.key(sku, payer, tried).await
+	}
+
+	/// Google refused `key`, handed for `asked`: `Ok` once it sits out a window Google says is
+	/// spent, so the next is handed; else the error, as a buy here reads it.
+	pub fn refused(&self, key: &str, account: Option<&str>, asked: String, status: u16, body: String) -> Result<(), Error> {
+		self.buyer.refused(key, account, asked, status, body)
+	}
 }
 
 impl Google<Remote> {

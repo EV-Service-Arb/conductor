@@ -27,7 +27,11 @@ use axum::{
 use ev_lib::api::Refusal;
 use hyper_util::client::legacy::{Client, connect::HttpConnector};
 use sa_auth::{Assertion, Principal, Service, Signer, User};
-use sa_core::feeds;
+use sa_core::{
+	feeds,
+	prices::{KEY_HEADER, KEY_REFUSED, KeyRefused, SPENT_HEADER, Units},
+};
+use sa_panel::connections::Unhanded;
 
 use crate::{
 	api::Code,
@@ -199,6 +203,8 @@ pub(crate) const DROPPED_DOWN: [&str; 9] = [
 pub(crate) const SITES_TIMEOUT: Duration = Duration::from_secs(10);
 /// The most of a service's answer the conductor reads: a page of notes or a photo, with room.
 const ANSWER: usize = 16 * 1024 * 1024;
+/// The most a call that buys Places carries, held to be made again on another key.
+const BUYING_BODY: usize = 64 * 1024;
 
 /// A prefix of the conductor's origin, and what the edge does with it.
 #[derive(Clone, Copy, Debug)]
@@ -404,15 +410,118 @@ impl Forward {
 			Some(q) => format!("{upstream_path}?{q}"),
 			None => upstream_path,
 		};
-		let (parts, body) = req.into_parts();
+		let (mut parts, body) = req.into_parts();
+		parts.headers.remove(KEY_HEADER); // the conductor's to hand, never the caller's
+		if let Some(Principal::User(user)) = &principal
+			&& parts.method != Method::GET
+			&& let Some((quote, gbp)) = self.catalog.quote(&parts.method, parts.uri.path())
+		{
+			return self.buying(route.service, &parts, &upstream, user, &quote, gbp, body).await;
+		}
 		match self.services.send(route.service, parts.method, &upstream, parts.headers, principal, body).await {
-			Ok(res) => res,
+			Ok(mut res) => {
+				res.headers_mut().remove(SPENT_HEADER);
+				res
+			}
 			Err(e) => {
 				tracing::warn!(error = %e, service = ?route.service, "a forward failed");
 				Refusal::new(Code::BadGateway, "the service did not answer").into_response()
 			}
 		}
 	}
+
+	/// A call of an operation stating what it buys (`x-quote`), held whole both ways: a key handed
+	/// (Places items only), what the service bought on it settled, and a key Google says is spent
+	/// replaced by the next for the call made again (docs/ARCHITECTURE.md, Forward).
+	#[expect(clippy::too_many_arguments)]
+	async fn buying(&self, service: Service, parts: &axum::http::request::Parts, upstream: &str, user: &User, quote: &Units, gbp: Option<i64>, body: Body) -> Response {
+		let Ok(body) = to_bytes(body, BUYING_BODY).await else {
+			return Refusal::new(Code::TooLarge, "a call that buys Places carries 64 KiB at most").into_response();
+		};
+		let who: uuid::Uuid = user.sub.parse().expect("the conductor asserts a concierge user id");
+		let panel = self.panel();
+		let mut tried = Vec::new();
+		loop {
+			let handed = match panel.hand(who, gbp, quote, &tried).await {
+				Ok(Ok(h)) => h,
+				Ok(Err(why)) => return unhanded(why),
+				Err(e) => {
+					crate::report(&e, "handing a Places key");
+					return Refusal::new(Code::Internal, "internal error").into_response();
+				}
+			};
+			let mut headers = parts.headers.clone();
+			if let Some(h) = &handed {
+				headers.insert(KEY_HEADER, HeaderValue::from_str(&h.key).expect("Google issues a key as ASCII"));
+			}
+			let res = match self
+				.services
+				.send(service, parts.method.clone(), upstream, headers, Some(Principal::User(user.clone())), Body::from(body.clone()))
+				.await
+			{
+				Ok(r) => r,
+				Err(e) => {
+					tracing::warn!(error = %e, ?service, "a forward failed");
+					return Refusal::new(Code::BadGateway, "the service did not answer").into_response();
+				}
+			};
+			let (mut head, answer) = res.into_parts();
+			let spent = head.headers.remove(SPENT_HEADER);
+			let answer = match to_bytes(Body::new(answer), ANSWER).await {
+				Ok(a) => a,
+				Err(e) => {
+					tracing::warn!(error = %e, ?service, "a forward's answer was cut off");
+					return Refusal::new(Code::BadGateway, "the service's answer was cut off").into_response();
+				}
+			};
+			let Some(handed) = handed else {
+				return Response::from_parts(head, Body::from(answer));
+			};
+			let spent: Units = match spent.map(|v| serde_json::from_slice(v.as_bytes())) {
+				Some(Ok(s)) => s,
+				broken => {
+					// what it bought is not known: nothing is charged, and the service is at fault
+					crate::report(
+						&eyre::eyre!("{service:?} answered {} {upstream} on a handed key with {SPENT_HEADER} {broken:?}", parts.method),
+						"settling a handed key",
+					);
+					Units::new()
+				}
+			};
+			if spent.iter().any(|(i, n)| quote.get(i).is_none_or(|q| n > q)) {
+				crate::report(
+					&eyre::eyre!("{service:?} bought {spent:?} on {} {upstream}, past its quote {quote:?}", parts.method),
+					"settling a handed key",
+				);
+			}
+			let refused = match head.status {
+				// a 502 of another kind is the service's own, passed on as it came
+				StatusCode::BAD_GATEWAY => serde_json::from_slice::<KeyRefused>(&answer).ok().filter(|r| r.code == KEY_REFUSED),
+				_ => None,
+			};
+			let verdict = refused.map(|r| panel.refused_handed(&handed, format!("{} {upstream}", parts.method), r.status, r.body));
+			let key = handed.key.clone();
+			if let Err(e) = panel.settle(handed, &spent, &service.to_string(), jiff::Timestamp::now()).await {
+				crate::report(&e, "settling a handed key");
+				return Refusal::new(Code::Internal, "internal error").into_response();
+			}
+			match verdict {
+				None => return Response::from_parts(head, Body::from(answer)),
+				Some(Ok(())) => tried.push(key),
+				Some(Err(why)) => return unhanded(why),
+			}
+		}
+	}
+}
+
+fn unhanded(why: Unhanded) -> Response {
+	let code = match why {
+		Unhanded::Closed | Unhanded::Spent(_) => Code::Unavailable,
+		Unhanded::Unaffordable(_) => Code::Unaffordable,
+		Unhanded::OwnKey(_) => Code::BadRequest,
+		Unhanded::Places(_) => Code::BadGateway,
+	};
+	Refusal::new(code, why.to_string()).into_response()
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

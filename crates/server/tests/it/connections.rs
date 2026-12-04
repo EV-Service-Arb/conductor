@@ -14,7 +14,10 @@ use axum::{
 	response::{IntoResponse, Response},
 	routing::get,
 };
-use sa_core::prices::{Item, MapLoad, PlacesRequest, Scope};
+use sa_core::{
+	gbp::Allowance,
+	prices::{Item, MapLoad, PlacesRequest, Scope},
+};
 use sa_panel::{
 	Panel,
 	import::Export,
@@ -75,6 +78,8 @@ struct World {
 	db: TestDb,
 	/// Places' stand-in, `…/v1/places`.
 	base: String,
+	/// What reached review_archive's stand-in.
+	seen: sa_server::testing::Log,
 }
 
 impl World {
@@ -84,11 +89,17 @@ impl World {
 	}
 
 	async fn holding(permissions: sa_auth::PermissionSet) -> Self {
+		Self::behind(permissions, |_| Router::new()).await
+	}
+
+	/// With review_archive's stand-in `archive` behind the forward, given Places' base.
+	async fn behind(permissions: sa_auth::PermissionSet, archive: impl FnOnce(&str) -> Router) -> Self {
 		let stub = Stub::default();
 		let places = Router::new().route("/v1/places/{id}", get(details)).with_state(stub.clone());
 		let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
 		let base = format!("http://{}/v1/places", listener.local_addr().unwrap());
 		tokio::spawn(async move { axum::serve(listener, places).await.unwrap() });
+		let (upstream, seen) = sa_server::testing::upstream(archive(&base)).await;
 
 		let db = TestDb::create().await;
 		let store = db.store().await;
@@ -120,11 +131,21 @@ impl World {
 			concierge_origin: ORIGIN.to_owned(),
 		};
 		let sign_in = SignIn::new(panel.clone(), Concierge::dev(who), config);
-		let forward = Forward::new(sign_in.clone(), sa_server::testing::services(&"http://127.0.0.1:9".parse().unwrap()));
+		let services = sa_server::testing::services(&upstream.parse().unwrap());
+		let forward = Forward::new(sign_in.clone(), services.clone());
+		forward.catalog().follow(services, tokio::sync::watch::channel(true).1).await;
 		let app = http::app(sign_in, Some(forward), None, Default::default(), None, None, None, sa_server::testing::sandbox(), None);
 		let mut b = Browser::default();
 		b.sign_in(&app).await;
-		Self { stub, panel, app, b, db, base }
+		Self {
+			stub,
+			panel,
+			app,
+			b,
+			db,
+			base,
+			seen,
+		}
 	}
 
 	/// The conductor on a socket, as review_archive reaches it: its queries cache's URL.
@@ -338,10 +359,10 @@ async fn every_priced_item_is_the_admins_to_price_and_the_archive_is_told() {
 	);
 	let map = row(&set, "map.map");
 	assert_eq!((&map["price"], &map["cost"]["tokens"]), (&json!(7), &json!(7.0)), "a cost at the first multiplier, ×1: {map}");
-	let told = w.panel.snapshot(jiff::Timestamp::now()).await.unwrap().unwrap().prices;
-	assert_eq!(told.get(&"walk.open".parse().unwrap()), Some(&7));
-	assert_eq!(told.get(&"walk.step".parse().unwrap()), Some(&0), "×0: free");
-	assert!(told.keys().all(|i| i.scope() == Scope::ReviewArchive), "only what the archive walks: {told:?}");
+	let me = DevIdentity::named("dev@localhost");
+	let balance = w.balance().await;
+	let told = w.panel.snapshot(jiff::Timestamp::now()).await.unwrap().unwrap().allowances;
+	assert_eq!(told[&me], Allowance::Steps(balance.div_euclid(7)), "the archive is told steps, at the dearest one's price");
 
 	for refused in [
 		json!({ "multipliers": { "walk.fly": 1 }, "costs": {} }),
@@ -353,6 +374,11 @@ async fn every_priced_item_is_the_admins_to_price_and_the_archive_is_told() {
 	}
 	let (_, after) = w.call(Method::GET, "/api/v1/admin/tokens/prices", None).await;
 	assert_eq!(of(&after, "walk.open"), json!(7), "a refusal changes nothing");
+	let free: serde_json::Map<_, _> = Item::all().filter(|i| i.scope() == Scope::ReviewArchive).map(|i| (i.to_string(), json!(0))).collect();
+	let (status, set) = w.call(Method::PUT, "/api/v1/admin/tokens/prices", Some(json!({ "multipliers": free, "costs": {} }))).await;
+	assert_eq!(status, StatusCode::OK, "{set}");
+	let told = w.panel.snapshot(jiff::Timestamp::now()).await.unwrap().unwrap().allowances;
+	assert_eq!(told[&me], Allowance::Unbounded, "every step free");
 
 	let mut op = World::new().await;
 	let (status, _) = op.call(Method::GET, "/api/v1/admin/tokens/prices", None).await;
@@ -459,6 +485,104 @@ async fn a_spend_is_its_cost_times_the_multiplier_and_keeps_what_it_cost_us() {
 		.map(|f| (f["tokens"].clone(), f["at_cost"].clone()))
 		.collect();
 	assert_eq!(spent, [(json!(-18), json!(-7.0))], "charged, and at cost: {flows}");
+}
+
+/// review_archive as the conductor's forward sees it: a relink that buys one Places details on
+/// the key it is handed, and states so; and a write that buys nothing.
+fn archive(places: &str) -> Router {
+	let document = json!({
+		"openapi": "3.1.0",
+		"info": { "title": "review_archive", "version": "1" },
+		"servers": [{ "url": "/" }],
+		"paths": {
+			"/me/gmbs/{gmb}/tracks/{target}/relink": { "post": { "operationId": "relink_track", "x-spends": ["places.details"], "x-quote": { "places.details": 1 } } },
+			"/me/settings": { "patch": { "operationId": "patch_my_settings" } },
+		},
+		"components": { "schemas": {} },
+	});
+	let places = places.to_owned();
+	Router::new().route("/openapi.json", get(move || std::future::ready(Json(document.clone())))).route(
+		"/me/gmbs/{gmb}/tracks/{target}/relink",
+		axum::routing::post(move |headers: HeaderMap| async move {
+			let key = headers[sa_core::prices::KEY_HEADER].to_str().unwrap().to_owned();
+			let asked = reqwest::Client::new()
+				.get(format!("{places}/{FLORE}"))
+				.header("x-goog-api-key", &key)
+				.header("x-goog-fieldmask", "id,displayName,formattedAddress,location,addressComponents")
+				.send()
+				.await
+				.unwrap();
+			let status = asked.status();
+			let body = asked.text().await.unwrap();
+			if status.is_success() {
+				let spent = [(sa_core::prices::SPENT_HEADER, r#"{"places.details":1}"#)];
+				return (spent, Json(json!({ "place_id": FLORE }))).into_response();
+			}
+			let refused = sa_core::prices::KeyRefused {
+				code: sa_core::prices::KEY_REFUSED.to_owned(),
+				error: "Places refused the key".to_owned(),
+				status: status.as_u16(),
+				body,
+			};
+			([(sa_core::prices::SPENT_HEADER, "{}")], (StatusCode::BAD_GATEWAY, Json(refused))).into_response()
+		}),
+	)
+}
+
+#[tokio::test]
+async fn review_archive_is_handed_the_key_its_caller_pays_with_their_gbps_gmail_first() {
+	let mut w = World::behind(operator(), archive).await;
+	w.price(3).await;
+	let (a, _b) = (w.gmail("a@gmail.com").await, w.gmail("b@gmail.com").await);
+	let (status, set) = w.call(Method::PUT, &format!("/api/v1/gmails/{a}/maps_key"), Some(json!({ "key": "own-key-of-a" }))).await;
+	assert_eq!(status, StatusCode::OK, "{set}");
+	let (status, gbp) = w.add_gbp(a, PROCOPE).await;
+	assert_eq!(status, StatusCode::CREATED, "{gbp}");
+	let relink = format!("/api/review_archive/me/gmbs/{}/tracks/1/relink", gbp["id"]);
+	w.billed();
+	let start = w.balance().await;
+
+	let (status, got) = w.call(Method::POST, &relink, None).await;
+	assert_eq!((status, &got["place_id"]), (StatusCode::OK, &json!(FLORE)), "{got}");
+	assert_eq!(w.billed(), ["own-key-of-a"], "the GBP's gmail's own key");
+	assert_eq!(w.balance().await, start, "free");
+
+	w.stub.spent.lock().unwrap().insert("own-key-of-a".to_owned());
+	let (status, _) = w.call(Method::POST, &relink, None).await;
+	assert_eq!(status, StatusCode::OK);
+	assert_eq!(w.billed(), ["own-key-of-a", SHARED], "theirs spent: the call made again on the rotation's");
+	assert_eq!(w.balance().await, start - 3, "at the price, in their tokens");
+	let (_, ledger) = w.call(Method::GET, "/api/v1/tokens/ledger?limit=1", None).await;
+	assert_eq!(ledger["entries"][0]["label"], "review_archive · Places 1 × Lookup (details)", "{ledger}");
+
+	w.price(start).await;
+	w.seen.lock().unwrap().clear();
+	let (status, refused) = w.call(Method::POST, &relink, None).await;
+	assert_eq!(status, StatusCode::PAYMENT_REQUIRED, "{refused}");
+	assert!(w.seen.lock().unwrap().is_empty(), "refused before the archive is called");
+	assert_eq!(w.billed(), Vec::<String>::new(), "Google never asked");
+	assert_eq!(w.balance().await, start - 3);
+}
+
+#[tokio::test]
+async fn no_key_reaches_a_service_but_one_the_conductor_hands() {
+	let mut w = World::behind(operator(), archive).await;
+	w.seen.lock().unwrap().clear();
+	let (status, _) =
+		w.b.send(
+			&w.app,
+			Method::PATCH,
+			"/api/review_archive/me/settings",
+			&[(sa_core::prices::KEY_HEADER, "a-key-of-the-callers")],
+			true,
+		)
+		.await;
+	assert_eq!(status, StatusCode::OK);
+	let seen = w.seen.lock().unwrap().pop().unwrap();
+	assert!(
+		seen.headers.get(sa_core::prices::KEY_HEADER).is_none(),
+		"an operation that buys nothing is handed nothing, and a caller's own never passes"
+	);
 }
 
 /// What the conductor signs for review_archive on a request the signed-in person makes there,

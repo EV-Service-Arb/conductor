@@ -250,16 +250,25 @@ pub struct Managed {
 	pub address: Option<String>,
 }
 
-/// `PUT /api/conductor/gmbs`: every GBP that ever had a place, every balance and every price, at once.
+/// `PUT /api/conductor/gmbs`: every GBP that ever had a place, and what each person's walks may
+/// spend, at once.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Snapshot {
 	/// Removed ones included.
 	pub gmbs: Vec<Managed>,
-	/// By `sub`, renewed up to the snapshot.
-	pub balances: BTreeMap<Uuid, i64>,
-	/// The last of review_archive's charges in these balances.
+	/// By `sub`: what their balance, renewed up to the snapshot, affords of walks.
+	pub allowances: BTreeMap<Uuid, Allowance>,
+	/// The last of review_archive's charges these allowances are after.
 	pub charges_through: i64,
-	/// What its walks cost; a step without a price is not walked.
-	pub prices: crate::prices::Prices,
+}
+
+/// What a person's walks may spend.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Allowance {
+	/// Walk steps, of any kind.
+	Steps(i64),
+	/// Every walk step is free.
+	Unbounded,
 }

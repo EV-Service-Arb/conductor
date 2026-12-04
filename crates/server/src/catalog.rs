@@ -24,6 +24,7 @@ use ev_lib::{
 use eyre::WrapErr;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use sa_auth::{PermissionSet, Principal, Service};
+use sa_core::prices::{Item, Units};
 use serde_json::{Map, Value};
 use strum::VariantArray;
 use tokio::sync::watch;
@@ -103,6 +104,31 @@ impl Catalog {
 			}
 		}
 		Ok((Method::from_bytes(method.to_uppercase().as_bytes()).expect("the document's methods are standard"), uri))
+	}
+
+	/// What the operation `method path` (absolute, as the origin is asked) states it buys at most
+	/// (`x-quote`), and the GBP its `{gmb}` names, the conductor's id in a service's paths.
+	pub(crate) fn quote(&self, method: &Method, path: &str) -> Option<(Units, Option<i64>)> {
+		let doc = self.document();
+		let method = method.as_str().to_lowercase();
+		let asked: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+		doc.operations().find_map(|(template, m, op)| {
+			let quote = op.extensions.get("x-quote").filter(|_| m == method)?;
+			let segments: Vec<&str> = template.split('/').filter(|s| !s.is_empty()).collect();
+			if segments.len() != asked.len() {
+				return None;
+			}
+			let mut gmb = None;
+			for (t, a) in segments.iter().zip(&asked) {
+				match t.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
+					Some("gmb") => gmb = Some(a.parse().ok()?), // not a GBP id: not this operation
+					Some(_) => {}
+					None if t == a => {}
+					None => return None,
+				}
+			}
+			Some((serde_json::from_value(quote.clone()).expect("held to Units when pulled"), gmb))
+		})
 	}
 
 	/// What an agent is told of the panel before anything: the conductor's document's description,
@@ -219,6 +245,13 @@ fn prefixed(name: &str, service: Service, mut doc: Value) -> eyre::Result<OpenAp
 	for item in paths.values_mut().filter_map(Value::as_object_mut) {
 		for op in item.values_mut().filter_map(Value::as_object_mut) {
 			let id = op.get("operationId").and_then(Value::as_str).ok_or_else(|| eyre::eyre!("an operation of {name}'s has no id"))?;
+			if let Some(quote) = op.get("x-quote") {
+				let quote: Units = serde_json::from_value(quote.clone()).wrap_err_with(|| format!("{name}'s {id}: x-quote"))?;
+				eyre::ensure!(
+					!quote.is_empty() && quote.iter().all(|(i, n)| matches!(i, Item::Places(_)) && *n > 0),
+					"{name}'s {id}: x-quote {quote:?} is not of Places items, 1 or more each"
+				);
+			}
 			op.insert("operationId".into(), Value::String(format!("{name}.{id}")));
 			op.insert("tags".into(), Value::Array(vec![Value::String(name.to_owned())]));
 		}

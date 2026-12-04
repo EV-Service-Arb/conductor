@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use eyre::WrapErr;
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use sa_core::{
-	gbp::Snapshot,
+	gbp::{Allowance, Snapshot},
 	prices::{Item, Rate, Scope},
 	tokens::{Charge, ChargePage, Renewal, split},
 };
@@ -306,7 +306,6 @@ impl Panel {
 		let mut prev = after;
 		for c in &page.charges {
 			eyre::ensure!(c.id > prev, "charge {} after {prev}: ids ascend past the cursor", c.id);
-			eyre::ensure!(c.spent > 0, "charge {} spends {}", c.id, c.spent);
 			eyre::ensure!(!c.used.is_empty() && c.used.values().all(|n| *n > 0), "charge {} used {:?}", c.id, c.used);
 			let distinct: BTreeSet<_> = c.payers.iter().collect();
 			eyre::ensure!(!c.payers.is_empty() && distinct.len() == c.payers.len(), "charge {}: payers {:?}", c.id, c.payers);
@@ -333,8 +332,9 @@ impl Panel {
 				label: Some(c.label.clone()),
 			};
 			let cost = charge_cost(&mut tx, c).await?;
-			let paid = split(c.spent, &balances);
-			let short = c.spent - paid.iter().map(|(_, p)| p).sum::<i64>();
+			let spent = charge_price(&mut tx, c).await?;
+			let paid = split(spent, &balances);
+			let short = spent - paid.iter().map(|(_, p)| p).sum::<i64>();
 			if short > 0 {
 				tracing::info!(charge = c.id, short, "tokens: a charge past its payers' balances, clamped");
 			}
@@ -344,7 +344,7 @@ impl Panel {
 					delta: -n,
 					kind: Kind::Charge,
 					charged: Some(charged.clone()),
-					cost: cost.map(|cost| (cost * n).div_euclid(c.spent)),
+					cost: cost.map(|cost| (cost * n).div_euclid(spent)),
 					by: None,
 					note: None,
 				};
@@ -378,20 +378,34 @@ impl Panel {
 		}
 		self.tell_low(&mut tx, &balances, now).await?;
 		let gmbs = gmbs_db::managed(&mut tx).await?;
-		let prices = db::rates(&mut tx)
+		let dearest = db::rates(&mut tx)
 			.await?
 			.into_iter()
 			.filter(|(i, _)| i.scope() == Scope::ReviewArchive)
-			.map(|(i, r)| (i, r.price()))
-			.collect(); // an archive whose sa_core predates an item refuses the snapshot naming it
+			.map(|(_, r)| r.price())
+			.max()
+			.expect("init_rates terms every walk step on open");
 		tx.commit().await.wrap_err("committing the snapshot's renewals")?;
-		Ok(Some(Snapshot {
-			gmbs,
-			balances,
-			charges_through,
-			prices,
-		}))
+		// at the dearest step: a walk's mix of steps never spends past the balance
+		let allowances = balances
+			.into_iter()
+			.map(|(u, b)| (u, if dearest == 0 { Allowance::Unbounded } else { Allowance::Steps(b.div_euclid(dearest)) }))
+			.collect();
+		Ok(Some(Snapshot { gmbs, allowances, charges_through }))
 	}
+}
+
+/// What `c`'s run is charged: each item at its cost in effect when the run ended, times its multiplier now.
+async fn charge_price(conn: &mut SqliteConnection, c: &Charge) -> eyre::Result<i64> {
+	let mut total = 0;
+	for (&item, &units) in &c.used {
+		let cost = usage::cost_at(conn, item, c.at)
+			.await?
+			.ok_or_else(|| eyre::eyre!("charge {}: {item} had no cost at {}", c.id, c.at))?;
+		let rate = Rate::new(cost, db::rate(conn, item).await?.multiplier);
+		total += (units * rate.price() + item.per() - 1).div_euclid(item.per());
+	}
+	Ok(total)
 }
 
 /// What `c`'s run cost us, at the costs in effect when it ended; `None` while one of its items had none.

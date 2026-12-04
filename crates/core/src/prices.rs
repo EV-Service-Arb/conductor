@@ -20,11 +20,27 @@ pub const TOKEN_USD_MICROS: i64 = 1_000;
 /// Thousandths over [`PlacementRequest::Search`]'s price, for a study on a lattice of its own (a point's, or
 /// a city's at a step of its own), so nothing it buys is another study's.
 pub const UNSHARED_PREMIUM: i64 = 1200;
+/// The key the conductor hands a service to buy on, for one call of an operation with a `x-quote`.
+pub const KEY_HEADER: &str = "x-sa-places-key";
+
+/// What a service answers such a call with, success or refusal: the [`Units`] it bought on that
+/// key, as JSON.
+pub const SPENT_HEADER: &str = "x-sa-spent";
+
+/// [`KeyRefused::code`].
+pub const KEY_REFUSED: &str = "places_refused";
+
 const _: () = assert!(UNSHARED_PREMIUM >= 1000, "a study sharing nothing never pays less than one that shares");
 
 /// What each item costs, in tokens ([`Rate::price`]); an item absent is refused.
 pub type Prices = BTreeMap<Item, i64>;
 
+/// How many of each item: what a service's operation buys at most at the call (`x-quote`), or
+/// bought on the key it was handed (`x-sa-spent`).
+pub type Units = BTreeMap<Item, i64>;
+
+#[cfg(feature = "api")]
+pub use spends::{Buys, Quoted};
 #[cfg(feature = "api")]
 pub use spends::{Payer, Spends};
 
@@ -34,6 +50,18 @@ pub type ModelTokens = (ClaudeTokens, OpenAiTokens);
 /// What one operation may buy: a tool's items, or several tools'.
 pub trait Tool {
 	fn items() -> Vec<Item>;
+}
+
+/// What a service answers, 502, when Google refused the key it was handed: Google's own status
+/// and body, for the conductor to read as it reads a refusal of its own buy.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KeyRefused {
+	/// `places_refused`.
+	pub code: String,
+	pub error: String,
+	pub status: u16,
+	pub body: String,
 }
 
 /// An item's terms, both the admin's: what [`Item::per`] units cost us and the premium charged over it.
@@ -383,13 +411,15 @@ impl<T, W: Copy> Copy for Spender<T, W> {}
 
 #[cfg(feature = "api")]
 mod spends {
+	use std::marker::PhantomData;
+
 	use axum::{extract::FromRequestParts, http::request::Parts};
 	use ev_lib::api::{
 		GenContext, OperationInput,
 		openapi::{Operation, Response, StatusCode},
 	};
 
-	use super::{Spender, Tool};
+	use super::{Item, KEY_HEADER, Spender, Tool};
 
 	/// A service's caller, as whom they pay.
 	pub trait Payer {
@@ -428,6 +458,46 @@ mod spends {
 
 		fn inferred_early_responses(ctx: &mut GenContext, op: &mut Operation) -> Vec<(Option<StatusCode>, Response)> {
 			E::inferred_early_responses(ctx, op)
+		}
+	}
+
+	/// What an operation buys at the call, at most: the conductor quotes it before the call, and
+	/// hands the key to buy on.
+	pub trait Quoted {
+		fn quote() -> Vec<(Item, i64)>;
+	}
+
+	/// The key the conductor handed this call ([`KEY_HEADER`]); none, it hands none. The
+	/// operation's `x-spends` is `T`'s items, its `x-quote` how many of each at most.
+	pub struct Buys<T>(Option<String>, PhantomData<fn() -> T>);
+
+	impl<T> Buys<T> {
+		/// The key handed; none, the conductor handed none.
+		pub fn key(&self) -> Option<&str> {
+			self.0.as_deref()
+		}
+	}
+
+	impl<S: Send + Sync, T> FromRequestParts<S> for Buys<T> {
+		type Rejection = std::convert::Infallible;
+
+		async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
+			let key = parts
+				.headers
+				.get(KEY_HEADER)
+				.map(|k| k.to_str().expect("the conductor hands a key as Google issues it: ASCII").to_owned());
+			Ok(Self(key, PhantomData))
+		}
+	}
+
+	impl<T: Quoted> OperationInput for Buys<T> {
+		fn operation_input(_: &mut GenContext, op: &mut Operation) {
+			let quote = T::quote();
+			assert!(quote.iter().all(|(_, n)| *n > 0), "a quote is of 1 or more of each item");
+			let items = quote.iter().map(|(i, _)| serde_json::Value::String(i.to_string())).collect();
+			assert!(op.extensions.insert("x-spends".into(), serde_json::Value::Array(items)).is_none(), "one Spends a handler");
+			let quote = quote.into_iter().map(|(i, n)| (i.to_string(), serde_json::Value::from(n))).collect();
+			op.extensions.insert("x-quote".into(), serde_json::Value::Object(quote));
 		}
 	}
 }
