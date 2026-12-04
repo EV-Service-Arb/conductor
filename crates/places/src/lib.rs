@@ -1,9 +1,9 @@
 //! A Google place from what a person pastes. The id, or a Maps URL carrying it, needs nothing;
 //! a URL with only a name in it is looked up with the Places API (New). Every Places request
-//! goes through [`Google`]: the queries cache answers what was paid for once; else, [`Here`], the
-//! [`Payer`]'s own keys are asked first, then the [`Keys`] rotation, an [`Account`]'s key by its
-//! [`Rank`], which the payer's [`Purse`] pays for; or, [`Remote`], the conductor buys it for the
-//! person a [`Vouched`] names.
+//! goes through [`Google`]: the queries cache answers what was paid for once; else the [`Payer`]'s
+//! own keys are asked first, then the [`Keys`] rotation, an [`Account`]'s key by its [`Rank`],
+//! which the payer's [`Purse`] pays for. [`Google::hand`] picks a key the same way for another
+//! service to buy on.
 
 mod accounts;
 mod buy;
@@ -14,12 +14,11 @@ mod queries_cache;
 use std::{sync::Arc, time::Duration};
 
 pub use accounts::{Account, Accounts, Export, Key, Provides};
-use buy::Buy;
 pub use buy::Here;
 pub use keys::{Keys, Spent};
 use parse::Parsed;
 use queries_cache::Request;
-pub use queries_cache::{Pending, QueriesCache, Remote, Vouched};
+pub use queries_cache::{Pending, QueriesCache};
 pub use sa_core::geo::{LatLng, Viewport};
 use sa_core::{prices::PlacesRequest, queries_cache::Scheme};
 use serde::{Deserialize, Serialize};
@@ -202,12 +201,12 @@ pub enum Ask {
 	Since(jiff::Timestamp),
 }
 
-/// The Places API (New), every answer through the queries cache: bought `Here`, on the payer's
-/// keys and the rotation, or by the conductor for the person a `Remote` caller's assertion names.
+/// The Places API (New), every answer through the queries cache, else bought on the payer's keys
+/// and the rotation.
 #[derive(Debug)]
-pub struct Google<B = Here> {
+pub struct Google {
 	http: reqwest::Client,
-	buyer: B,
+	buyer: Here,
 	/// `…/v1/places`.
 	base: String,
 	/// `…/v4/geocode/location`.
@@ -242,58 +241,6 @@ impl Google {
 			subject: "a study's sweep",
 		};
 		self.ask(&req, None, Ask::Since(since), payer).await.map(drop)
-	}
-
-	/// The answer to `request` (a [`sa_core::queries_cache::Put::request`]'s preimage another process sent), kept unless
-	/// fetched before `fresh_since`, else bought for `payer`: refused unless it is a request this
-	/// crate makes of Places, whose SKU, and so its price, is read off its field mask.
-	pub async fn bought(&self, request: &str, fresh_since: Option<jiff::Timestamp>, payer: &Payer<'_>) -> Result<serde_json::Value, Error> {
-		let invalid = || Error::Invalid(format!("{request:?} is no Places request of sa_places'"));
-		let mut parts = request.splitn(4, '\n');
-		let (Some(method), Some(url), Some(mask), Some(body)) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
-			return Err(invalid());
-		};
-		let v1 = self.base.strip_suffix("/places").expect("the base is …/v1/places");
-		let plain = |s: &str, also: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c) || also.contains(c));
-		let place = || url.strip_prefix(&format!("{}/", self.base)).filter(|id| plain(id, "")).map(str::to_owned).ok_or_else(invalid);
-		let text = |field: &str| -> Result<String, Error> {
-			let body: serde_json::Value = serde_json::from_str(body).map_err(|_| invalid())?;
-			body[field].as_str().map(str::to_owned).ok_or_else(invalid)
-		};
-		let (sku, subject) = match (method, mask, body) {
-			("GET", DETAILS_MASK | LOCALITY_MASK | REVIEW_LINK_MASK, "") => (PlacesRequest::Details, place()?),
-			("GET", PROFILE_MASK, "") => (PlacesRequest::Profile, place()?),
-			("GET", GEOCODE_MASK, "") => {
-				let rest = url.strip_prefix(&format!("{}/", self.geocode)).ok_or_else(invalid)?;
-				let (point, types) = rest.split_once('?').ok_or_else(invalid)?;
-				if !matches!(types, "types=locality" | "types=country") || !plain(point, ".,") {
-					return Err(invalid());
-				}
-				(PlacesRequest::Geocode, point.to_owned())
-			}
-			("GET", "", "") => {
-				let name = url
-					.strip_prefix(&format!("{v1}/"))
-					.and_then(|u| u.strip_suffix("/media?maxWidthPx=1200&skipHttpRedirect=true"))
-					.filter(|n| n.starts_with("places/") && n.contains("/photos/") && plain(n, "/"))
-					.ok_or_else(invalid)?;
-				(PlacesRequest::Photo, name.to_owned())
-			}
-			("POST", SEARCH_MASK, _) if url == format!("{}:searchText", self.base) => (PlacesRequest::Search, text("textQuery")?),
-			("POST", AUTOCOMPLETE_MASK, _) if url == format!("{}:autocomplete", self.base) => (PlacesRequest::Autocomplete, text("input")?),
-			_ => return Err(invalid()),
-		};
-		let req = Request {
-			method,
-			url,
-			mask,
-			body,
-			scheme: Scheme::Places,
-			sku,
-			subject: &subject,
-		};
-		assert_eq!(req.preimage(), request, "a request rebuilt from its own preimage");
-		self.buyer.ask(&self.http, &req, fresh_since, payer).await
 	}
 
 	/// Whether `key` answers for Places: a details request asking only the id, which Google does
@@ -335,17 +282,8 @@ impl Google {
 	pub fn refused(&self, key: &str, account: Option<&str>, asked: String, status: u16, body: String) -> Result<(), Error> {
 		self.buyer.refused(key, account, asked, status, body)
 	}
-}
 
-impl Google<Remote> {
-	/// Every answer bought or served by the conductor whose queries cache is `url` (`<origin>/api/queries_cache`).
-	pub fn remote(url: &str) -> Result<Self, Error> {
-		Self::with(Remote::try_new(url)?)
-	}
-}
-
-impl<B> Google<B> {
-	fn with(buyer: B) -> Result<Self, Error> {
+	fn with(buyer: Here) -> Result<Self, Error> {
 		let _ = rustls::crypto::ring::default_provider().install_default(); //IGNORED_ERROR: Err is "a provider is already installed", which is all reqwest needs
 		let http = reqwest::Client::builder().connect_timeout(Duration::from_secs(5)).timeout(Duration::from_secs(10)).build()?;
 		Ok(Self {
@@ -365,12 +303,10 @@ impl<B> Google<B> {
 			..self
 		}
 	}
-}
 
-impl<'p, B: Buy<'p>> Google<B> {
 	/// The place id in `input`, and the place unless there is no key: one place only, an
 	/// ambiguous name is refused with what it may mean.
-	pub async fn resolve(&self, input: &str, payer: &B::For) -> Result<(String, Option<Place>), Error> {
+	pub async fn resolve(&self, input: &str, payer: &Payer<'_>) -> Result<(String, Option<Place>), Error> {
 		match parsed(input).await? {
 			Parsed::PlaceId(id) if self.keyless(payer) => Ok((id, None)),
 			Parsed::PlaceId(id) | Parsed::Alias(id) => {
@@ -395,7 +331,7 @@ impl<'p, B: Buy<'p>> Google<B> {
 
 	/// Every place `input` may mean, each as [`Self::resolve`] gives one: the one its id names,
 	/// else each Places hit bearing the name in the URL.
-	pub async fn candidates(&self, input: &str, payer: &B::For) -> Result<Vec<(String, Option<Place>)>, Error> {
+	pub async fn candidates(&self, input: &str, payer: &Payer<'_>) -> Result<Vec<(String, Option<Place>)>, Error> {
 		let places = match parsed(input).await? {
 			Parsed::PlaceId(id) if self.keyless(payer) => return Ok(vec![(id, None)]),
 			Parsed::PlaceId(id) | Parsed::Alias(id) => vec![self.details(&id, Ask::Cached, payer).await?],
@@ -406,7 +342,7 @@ impl<'p, B: Buy<'p>> Google<B> {
 
 	/// The place with this id, under the id Google now gives it: a moved or merged place answers
 	/// with its newer one.
-	pub async fn details(&self, place_id: &str, ask: Ask, payer: &B::For) -> Result<Place, Error> {
+	pub async fn details(&self, place_id: &str, ask: Ask, payer: &Payer<'_>) -> Result<Place, Error> {
 		let url = format!("{}/{place_id}", self.base);
 		let json = match self.ask(&Request::details(&url), None, ask, payer).await {
 			Err(Error::Api { status: 400 | 404, .. }) => return Err(Error::Invalid(format!("Places knows no place {place_id:?}"))),
@@ -416,7 +352,7 @@ impl<'p, B: Buy<'p>> Google<B> {
 	}
 
 	/// The place with this id and what its profile shows, under the id Google now gives it.
-	pub async fn profile(&self, place_id: &str, ask: Ask, payer: &B::For) -> Result<Profile, Error> {
+	pub async fn profile(&self, place_id: &str, ask: Ask, payer: &Payer<'_>) -> Result<Profile, Error> {
 		let url = format!("{}/{place_id}", self.base);
 		let req = Request {
 			mask: PROFILE_MASK,
@@ -432,7 +368,7 @@ impl<'p, B: Buy<'p>> Google<B> {
 
 	/// The bytes of photo `name` (a [`PhotoRef`]'s), at most 1200 px wide: its link asked of Places,
 	/// then fetched.
-	pub async fn photo(&self, name: &str, payer: &B::For) -> Result<Vec<u8>, Error> {
+	pub async fn photo(&self, name: &str, payer: &Payer<'_>) -> Result<Vec<u8>, Error> {
 		#[derive(Deserialize)]
 		#[serde(rename_all = "camelCase")]
 		struct Resp {
@@ -455,7 +391,7 @@ impl<'p, B: Buy<'p>> Google<B> {
 	}
 
 	/// The city or town `place_id` names, with its viewport.
-	pub async fn locality(&self, place_id: &str, payer: &B::For) -> Result<Locality, Error> {
+	pub async fn locality(&self, place_id: &str, payer: &Payer<'_>) -> Result<Locality, Error> {
 		#[derive(Deserialize)]
 		#[serde(rename_all = "camelCase")]
 		struct Resp {
@@ -497,7 +433,7 @@ impl<'p, B: Buy<'p>> Google<B> {
 
 	/// The locality (Google's `locality`: a city or town) the point lies in; `None` outside any.
 	/// The point is rounded to about 10 m, so a click beside another asks nothing new.
-	pub async fn locality_at(&self, at: LatLng, payer: &B::For) -> Result<Option<Locality>, Error> {
+	pub async fn locality_at(&self, at: LatLng, payer: &Payer<'_>) -> Result<Option<Locality>, Error> {
 		#[derive(Deserialize)]
 		struct Resp {
 			#[serde(default)]
@@ -551,7 +487,7 @@ impl<'p, B: Buy<'p>> Google<B> {
 	}
 
 	/// The ISO 3166-1 alpha-2 code of the country the point lies in; `None` outside any (at sea).
-	pub async fn country_at(&self, at: LatLng, payer: &B::For) -> Result<Option<String>, Error> {
+	pub async fn country_at(&self, at: LatLng, payer: &Payer<'_>) -> Result<Option<String>, Error> {
 		#[derive(Deserialize)]
 		struct Resp {
 			#[serde(default)]
@@ -592,7 +528,7 @@ impl<'p, B: Buy<'p>> Google<B> {
 	}
 
 	/// The link that opens Google's review form for `place_id` (`googleMapsLinks.writeAReviewUri`).
-	pub async fn review_link(&self, place_id: &str, payer: &B::For) -> Result<String, Error> {
+	pub async fn review_link(&self, place_id: &str, payer: &Payer<'_>) -> Result<String, Error> {
 		#[derive(Deserialize)]
 		#[serde(rename_all = "camelCase")]
 		struct Resp {
@@ -618,7 +554,7 @@ impl<'p, B: Buy<'p>> Google<B> {
 	/// The places `input` may be heading for, within `regions` (ISO 3166-1 alpha-2, at most 15),
 	/// of `types` (Google's primary types or a collection such as `(cities)`; none: any).
 	/// No session token: each answer is its request's, so the queries cache serves it again.
-	pub async fn suggest(&self, input: &str, regions: &[&str], types: &[&str], payer: &B::For) -> Result<Vec<Suggestion>, Error> {
+	pub async fn suggest(&self, input: &str, regions: &[&str], types: &[&str], payer: &Payer<'_>) -> Result<Vec<Suggestion>, Error> {
 		#[derive(Deserialize)]
 		struct Resp {
 			#[serde(default)]
@@ -676,7 +612,7 @@ impl<'p, B: Buy<'p>> Google<B> {
 
 	/// Text search: every hit bearing the name searched for, best first. Each place a search pays
 	/// for is kept as that place's details ([`Here`]).
-	async fn search(&self, query: &str, near: Option<(f64, f64)>, payer: &B::For) -> Result<Vec<Place>, Error> {
+	async fn search(&self, query: &str, near: Option<(f64, f64)>, payer: &Payer<'_>) -> Result<Vec<Place>, Error> {
 		#[derive(Deserialize)]
 		struct Resp {
 			#[serde(default)]
@@ -714,7 +650,7 @@ impl<'p, B: Buy<'p>> Google<B> {
 
 	/// The answer to `req`: the one kept, unless older than `max_age` or than `ask` takes, else
 	/// bought for `payer`.
-	async fn ask(&self, req: &Request<'_>, max_age: Option<Duration>, ask: Ask, payer: &B::For) -> Result<serde_json::Value, Error> {
+	async fn ask(&self, req: &Request<'_>, max_age: Option<Duration>, ask: Ask, payer: &Payer<'_>) -> Result<serde_json::Value, Error> {
 		let now = jiff::Timestamp::now();
 		let fresh_since = match ask {
 			Ask::Cached => max_age.map(|age| now - jiff::SignedDuration::try_from(age).expect("an age of seconds")),
@@ -724,7 +660,7 @@ impl<'p, B: Buy<'p>> Google<B> {
 		self.buyer.ask(&self.http, req, fresh_since, payer).await
 	}
 
-	fn keyless(&self, payer: &B::For) -> bool {
+	fn keyless(&self, payer: &Payer<'_>) -> bool {
 		self.buyer.keyless(payer)
 	}
 }

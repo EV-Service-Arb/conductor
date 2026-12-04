@@ -360,7 +360,7 @@ export interface paths {
         /** Every watched place. */
         get: operations["list_targets"];
         put?: never;
-        /** Watches a place: a place id, or a Maps URL, resolved through Places, the caller paying. */
+        /** Watches a place: a place id, or a Maps URL, resolved through Places on the key the conductor hands, the caller paying. */
         post: operations["add_target"];
         delete?: never;
         options?: never;
@@ -621,7 +621,7 @@ export interface components {
          * @description Which refusal, for a client to act on: its status follows from it.
          * @enum {string}
          */
-        ErrorCode: "bad_request" | "busy" | "conflict" | "forbidden" | "internal" | "invalid" | "not_found" | "timed_out" | "too_large" | "unauthenticated" | "unclaimable" | "csrf" | "unavailable" | "bad_gateway";
+        ErrorCode: "bad_request" | "busy" | "conflict" | "forbidden" | "internal" | "invalid" | "not_found" | "places_refused" | "timed_out" | "too_large" | "unauthenticated" | "unclaimable" | "csrf" | "unavailable" | "bad_gateway";
         /**
          * @description What a webhook can subscribe to. Stored and sent (`X-Event`) under its dotted name.
          *
@@ -875,10 +875,9 @@ export interface components {
             scan: components["schemas"]["ScanState"] | null;
             /**
              * Format: int64
-             * @description What its latest scheduled walk spent; a first screen's worth for a place never walked.
-             *     `null` while no walk starts: walks unpriced, or a first screen past the hour's limit.
+             * @description Steps its latest scheduled walk took; a first screen's for a place never walked.
              */
-            scan_cost: number | null;
+            scan_steps: number;
             /**
              * Format: int64
              * @description Screenshots taken over the last 30 days.
@@ -1150,9 +1149,9 @@ export interface components {
             target_id: number;
             /**
              * Format: int64
-             * @description What its walk cost, paid or not.
+             * @description Steps its walk took, paid or not.
              */
-            tokens: number;
+            walked: number;
         };
         /**
          * @description How a scan went. Stored as its lowercase name.
@@ -1606,7 +1605,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -1719,7 +1718,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -1831,7 +1830,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -1942,7 +1941,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -2068,7 +2067,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -2178,7 +2177,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -2288,7 +2287,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -2404,7 +2403,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -2519,7 +2518,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -2632,7 +2631,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -2759,7 +2758,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -2874,7 +2873,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -2989,7 +2988,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -3106,7 +3105,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -3221,7 +3220,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -3330,7 +3329,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -3440,7 +3439,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -3550,7 +3549,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -3674,7 +3673,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -3787,7 +3786,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -3899,7 +3898,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -4016,7 +4015,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -4125,7 +4124,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -4249,7 +4248,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -4361,7 +4360,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -4473,7 +4472,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -4599,7 +4598,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -4714,7 +4713,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -4830,7 +4829,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -4944,7 +4943,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -5056,7 +5055,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -5165,7 +5164,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -5289,7 +5288,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -5399,7 +5398,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `bad_gateway` */
+            /** @description `places_refused` */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -5428,7 +5427,7 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
-export const errorCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorCode"]> = ["bad_request", "busy", "conflict", "forbidden", "internal", "invalid", "not_found", "timed_out", "too_large", "unauthenticated", "unclaimable", "csrf", "unavailable", "bad_gateway"];
+export const errorCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorCode"]> = ["bad_request", "busy", "conflict", "forbidden", "internal", "invalid", "not_found", "places_refused", "timed_out", "too_large", "unauthenticated", "unclaimable", "csrf", "unavailable", "bad_gateway"];
 export const eventValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Event"]> = ["review.new", "review.changed", "review.gone", "review.reappeared", "run.failed"];
 export const jobKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["JobKind"]> = ["scan", "capture"];
 export const jobStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["JobStatus"]> = ["queued", "running", "done", "failed"];

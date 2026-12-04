@@ -94,7 +94,7 @@ const ROUTES: [Route; 6] = [
 ];
 
 /// The conductor's own prefixes: never a page's, nor a kit area's.
-const OWN: [Path; 15] = [
+const OWN: [Path; 14] = [
 	Path {
 		prefix: "/api",
 		rate_limited: false,
@@ -111,12 +111,7 @@ const OWN: [Path; 15] = [
 		rate_limited: true,
 		published: true,
 	},
-	// in-cluster only: the landings' and bots' ingest, the landings' review kit, review_archive's buy
-	Path {
-		prefix: "/api/queries_cache",
-		rate_limited: false,
-		published: false,
-	},
+	// in-cluster only: the landings' and bots' ingest, the landings' review kit
 	Path {
 		prefix: "/api/ingest",
 		rate_limited: false,
@@ -260,12 +255,6 @@ impl Services {
 			upstreams: Arc::new(upstreams),
 			client: Client::builder(hyper_util::rt::TokioExecutor::new()).build(connector),
 		}
-	}
-
-	/// The public half of the key the conductor vouches with: what it checks an assertion a service
-	/// hands back against.
-	pub(crate) fn vouchers(&self) -> sa_auth::Keys {
-		self.upstreams.signer.public().parse().expect("a signer's public half is a key")
 	}
 
 	/// `method path[?query]` to `service`, `principal` vouched for by an assertion bound to the

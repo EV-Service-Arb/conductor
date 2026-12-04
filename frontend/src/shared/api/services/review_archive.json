@@ -275,6 +275,7 @@
           "internal",
           "invalid",
           "not_found",
+          "places_refused",
           "timed_out",
           "too_large",
           "unauthenticated",
@@ -869,13 +870,10 @@
             ],
             "description": "A scan of it under way or waiting."
           },
-          "scan_cost": {
-            "description": "What its latest scheduled walk spent; a first screen's worth for a place never walked.\n`null` while no walk starts: walks unpriced, or a first screen past the hour's limit.",
+          "scan_steps": {
+            "description": "Steps its latest scheduled walk took; a first screen's for a place never walked.",
             "format": "int64",
-            "type": [
-              "integer",
-              "null"
-            ]
+            "type": "integer"
           },
           "snapshots_30d": {
             "description": "Screenshots taken over the last 30 days.",
@@ -925,7 +923,7 @@
           "last_run_error",
           "held",
           "scan",
-          "scan_cost"
+          "scan_steps"
         ],
         "type": "object"
       },
@@ -1523,8 +1521,8 @@
             "format": "int64",
             "type": "integer"
           },
-          "tokens": {
-            "description": "What its walk cost, paid or not.",
+          "walked": {
+            "description": "Steps its walk took, paid or not.",
             "format": "int64",
             "type": "integer"
           }
@@ -1540,7 +1538,7 @@
           "new",
           "changed",
           "gone",
-          "tokens"
+          "walked"
         ],
         "type": "object"
       },
@@ -2334,7 +2332,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -2361,13 +2359,22 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "too_large": 413,
           "unauthenticated": 401,
           "unavailable": 503,
           "unclaimable": 403
         },
-        "x-permission": "sa:review_archive:archive:operate"
+        "x-permission": "sa:review_archive:archive:operate",
+        "x-quote": {
+          "places.details": 1,
+          "places.search": 1
+        },
+        "x-spends": [
+          "places.search",
+          "places.details"
+        ]
       }
     },
     "/captures/{file}": {
@@ -2482,7 +2489,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -2509,6 +2516,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -2630,7 +2638,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -2657,6 +2665,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -2781,7 +2790,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -2808,6 +2817,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -2953,7 +2963,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -2980,6 +2990,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "too_large": 413,
           "unauthenticated": 401,
@@ -3091,7 +3102,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -3118,6 +3129,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -3227,7 +3239,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -3254,6 +3266,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -3390,7 +3403,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -3417,6 +3430,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -3545,7 +3559,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -3572,6 +3586,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -3706,7 +3721,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -3733,6 +3748,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -3882,7 +3898,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -3909,6 +3925,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "too_large": 413,
           "unauthenticated": 401,
@@ -4045,7 +4062,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -4072,6 +4089,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -4207,7 +4225,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -4234,11 +4252,18 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
           "unclaimable": 403
-        }
+        },
+        "x-quote": {
+          "places.details": 1
+        },
+        "x-spends": [
+          "places.details"
+        ]
       }
     },
     "/me/gmbs/{gmb}/tracks/{target}/runs": {
@@ -4387,7 +4412,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -4414,6 +4439,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -4550,7 +4576,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -4577,6 +4603,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -4696,7 +4723,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -4723,6 +4750,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -4832,7 +4860,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -4859,6 +4887,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -4966,7 +4995,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -4993,6 +5022,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -5121,7 +5151,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -5148,6 +5178,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "too_large": 413,
           "unauthenticated": 401,
@@ -5273,7 +5304,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -5300,6 +5331,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -5421,7 +5453,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -5448,6 +5480,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -5605,7 +5638,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -5632,6 +5665,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -5745,7 +5779,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -5772,6 +5806,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -5901,7 +5936,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -5914,7 +5949,7 @@
             "description": "`unavailable`"
           }
         },
-        "summary": "Watches a place: a place id, or a Maps URL, resolved through Places, the caller paying.",
+        "summary": "Watches a place: a place id, or a Maps URL, resolved through Places on the key the conductor hands, the caller paying.",
         "tags": [
           "http"
         ],
@@ -5928,13 +5963,22 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "too_large": 413,
           "unauthenticated": 401,
           "unavailable": 503,
           "unclaimable": 403
         },
-        "x-permission": "sa:review_archive:archive:operate"
+        "x-permission": "sa:review_archive:archive:operate",
+        "x-quote": {
+          "places.details": 1,
+          "places.search": 1
+        },
+        "x-spends": [
+          "places.search",
+          "places.details"
+        ]
       }
     },
     "/targets/{id}": {
@@ -6051,7 +6095,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -6078,6 +6122,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -6198,7 +6243,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -6225,6 +6270,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -6366,7 +6412,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -6393,6 +6439,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "too_large": 413,
           "unauthenticated": 401,
@@ -6525,7 +6572,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -6552,6 +6599,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -6703,7 +6751,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -6730,6 +6778,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -6870,7 +6919,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -6897,6 +6946,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -7020,7 +7070,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -7047,6 +7097,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -7160,7 +7211,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -7187,6 +7238,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,
@@ -7317,7 +7369,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -7344,6 +7396,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "too_large": 413,
           "unauthenticated": 401,
@@ -7460,7 +7513,7 @@
                 }
               }
             },
-            "description": "`bad_gateway`"
+            "description": "`places_refused`"
           },
           "503": {
             "content": {
@@ -7487,6 +7540,7 @@
           "internal": 500,
           "invalid": 400,
           "not_found": 404,
+          "places_refused": 502,
           "timed_out": 408,
           "unauthenticated": 401,
           "unavailable": 503,

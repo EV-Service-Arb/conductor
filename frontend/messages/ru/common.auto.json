@@ -8263,10 +8263,6 @@
     "en": "Scan queued",
     "t": "Сканирование поставлено в очередь"
   },
-  "window.reviews.scanUnpriced": {
-    "en": "No scan starts now: walks are unpriced, or the first screen is past the hour's limit",
-    "t": "Сканирование сейчас не запускается: обходы без цены или первый экран превысил часовой лимит"
-  },
   "window.reviews.search": {
     "en": "Text or author",
     "t": "Текст или автор"

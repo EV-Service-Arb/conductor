@@ -1,5 +1,4 @@
-//! Who buys what the queries cache lacks: [`Here`], the conductor itself, on the payer's keys and
-//! the rotation; or the conductor for a caller elsewhere ([`crate::Remote`]).
+//! Who buys what the queries cache lacks: [`Here`], on the payer's keys and the rotation.
 
 use std::{sync::Arc, time::Duration};
 
@@ -11,21 +10,7 @@ use sa_core::{
 use serde_json::Value;
 use zeroize::Zeroizing;
 
-use crate::{Bought, Error, Hold, Keys, Payer, Pending, QueriesCache, Rank, Spent, keys, queries_cache::Request, said};
-
-/// A [`crate::Google`]'s buyer: who a request is made for, and how its answer is had.
-pub trait Buy<'p>: Send + Sync + std::fmt::Debug {
-	/// Who a request is made for.
-	type For: Sync + 'p;
-
-	/// No key could buy for `who`: a place id resolves unasked.
-	fn keyless(&self, who: &Self::For) -> bool;
-
-	/// The answer to `req`: the one kept, unless fetched before `fresh_since`, else bought for `who`.
-	fn ask<'a>(&'a self, http: &'a reqwest::Client, req: &'a Request<'a>, fresh_since: Option<jiff::Timestamp>, who: &'a Self::For) -> Pending<'a, Value>
-	where
-		'p: 'a;
-}
+use crate::{Bought, Error, Hold, Keys, Payer, QueriesCache, Rank, Spent, keys, queries_cache::Request, said};
 
 /// The conductor's own buyer: its queries cache, then the payer's keys, then the rotation's.
 #[derive(Debug)]
@@ -145,7 +130,8 @@ impl Here {
 		Ok(())
 	}
 
-	async fn ask_here(&self, http: &reqwest::Client, req: &Request<'_>, fresh_since: Option<jiff::Timestamp>, payer: &Payer<'_>) -> Result<Value, Error> {
+	/// The answer to `req`: the one kept, unless fetched before `fresh_since`, else bought for `payer`.
+	pub(crate) async fn ask(&self, http: &reqwest::Client, req: &Request<'_>, fresh_since: Option<jiff::Timestamp>, payer: &Payer<'_>) -> Result<Value, Error> {
 		let key = req.key();
 		if let Some(kept) = self.cache.get(req.scheme, key).await?
 			&& fresh_since.is_none_or(|since| kept.fetched_at >= since)
@@ -208,18 +194,9 @@ impl Here {
 		}
 		Ok(answer)
 	}
-}
 
-impl<'p> Buy<'p> for Here {
-	type For = Payer<'p>;
-
-	fn keyless(&self, payer: &Payer<'p>) -> bool {
+	/// No key could buy for `payer`: a place id resolves unasked.
+	pub(crate) fn keyless(&self, payer: &Payer<'_>) -> bool {
 		payer.own.is_empty() && self.keys.is_empty()
-	}
-
-	fn ask<'a>(&'a self, http: &'a reqwest::Client, req: &'a Request<'a>, fresh_since: Option<jiff::Timestamp>, payer: &'a Payer<'p>) -> Pending<'a, Value>
-	where
-		'p: 'a, {
-		Box::pin(self.ask_here(http, req, fresh_since, payer))
 	}
 }

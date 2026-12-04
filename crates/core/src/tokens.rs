@@ -73,6 +73,7 @@ pub fn split<W: Clone>(cost: i64, payers: &[(W, i64)]) -> Vec<(W, i64)> {
 
 /// What a walk did, for the conductor to charge at its prices.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Charge {
 	/// Ascending, never reused.
 	pub id: i64,

@@ -870,7 +870,6 @@ review_archive() {
 data_dir = "$REVIEW_ARCHIVE_DATA_DIR"
 mfe_dir = "$REVIEW_ARCHIVE_MFE_DIR"
 bind = "127.0.0.1:$REVIEW_ARCHIVE_PORT"
-queries_cache = "http://127.0.0.1:$PANEL_PORT/api/queries_cache"
 [browser]
 lean = []
 EOF

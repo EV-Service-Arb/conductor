@@ -35,7 +35,7 @@ use crate::{
 	live::{self, Live, LiveLimits},
 	mail, mcp, meters,
 	model::Model,
-	oauth, openai, placement, queries_cache, review_replies,
+	oauth, openai, placement, review_replies,
 	signin::{self, Freshness, SignIn},
 	tokens,
 	tools::Tools,
@@ -175,7 +175,6 @@ pub fn app(
 		.route("/health", get(|| async { "ok" }))
 		.merge(auth)
 		.merge(agents)
-		.merge(queries_cache::routes(sign_in.panel.clone(), &limits, forward.as_ref().map(|f| f.services().vouchers())))
 		.merge(alerts::open_routes(sign_in.panel.clone(), &limits))
 		.nest("/api/v1", v1);
 	let app = match forward {

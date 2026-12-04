@@ -15,10 +15,9 @@ disabled by the guard. An account's hold, set by an admin, names every slice's r
 a month (`allow`); one of all zeros spends only free units and credits. An account without an export
 or a hold is used by nothing of ours.
 
-r[google.buy-as-user]
+r[google.key-per-call]
 
-A Places request another service asks the conductor to buy is bought for the person whose User
-assertion, signed by the conductor for that service and alive, it carries, as their own request
-would be: their GBP's gmail's key, their other gmails', then the rotation at the price, refused below
-it. It is bought only if it is one of the requests sa_places makes of Places, at the SKU its field
-mask says.
+A service buys Places only on a key the conductor hands it for one call of an operation stating what
+it buys at most, picked for the caller as their own request would be: their GBP's gmail's key, their
+other gmails', then the rotation, quoted at the price and refused below it. What the service says it
+bought on the rotation's key is charged to the caller.

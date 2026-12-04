@@ -370,8 +370,6 @@ pub enum Refused {
 	Expiry,
 	#[error("carries a permission outside its service")]
 	Slice,
-	#[error("vouches for no person")]
-	Person,
 }
 
 /// The panel's signing key: `<kid>:<base64 of the 32-byte Ed25519 seed>`.
@@ -432,16 +430,6 @@ pub fn verify(keys: &Keys, token: &str, aud: Service, request: Request, now: i64
 		}
 	}
 	Ok(assertion)
-}
-
-/// The person a User assertion the panel signed for `aud` names, alive at `now`, whichever request
-/// of `aud`'s it opened: what `aud` hands back to the panel as that person's say for the Places
-/// buys the request makes (docs/ARCHITECTURE.md, Queries cache).
-pub fn vouched(keys: &Keys, token: &str, aud: Service, now: i64) -> Result<User, Refused> {
-	match alive(keys, token, aud, now)?.principal {
-		Principal::User(user) => Ok(user),
-		Principal::Source(_) | Principal::Conductor => Err(Refused::Person),
-	}
 }
 
 /// An assertion the panel signed for `aud`, alive at `now`, its permissions within `aud`'s.

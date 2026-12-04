@@ -8,8 +8,8 @@ bookings, invoices), review_archive and playbook — and each managing gmail's a
 browser or cloud phone, run by sa_browsers and driven through the conductor. Placement
 (gmaps_optimal_placement: where demand sits and how contested it is, drawn over the home map) is
 a library it links and runs in process. Each service trusts only the assertion the
-conductor signs for a request; none of them sees a session, and none calls the conductor but its
-queries cache: it reads them. Live updates and alerts are its hubs, fed by what the services tell it; tokens are
+conductor signs for a request; none of them sees a session, and none calls the conductor: it
+reads them, and hands a service the Places key a call of it buys on. Live updates and alerts are its hubs, fed by what the services tell it; tokens are
 charged from what review_archive tells it.
 
 **The unit is the GBP** (Google Business Profile; a GMB in code): a site, its leads, its reviews,
@@ -27,7 +27,6 @@ conductor ◀── pulls (Conductor) ── review_archive /api/conductor/{char
 conductor ─── pushes (Conductor) ─▶ review_archive /api/conductor/gmbs   GMBs, balances, the cursor
 conductor ── GET <origin>/.well-known/sa-site, public :443 ──────▶ each site key's landing
 landings ──────────────────────── direct, in-cluster ────────────▶ sites /api/internal
-review_archive ── its request's User assertion, handed back, in-cluster ─▶ conductor /api/queries_cache/places/{key}/buy
 conductor ─── (Conductor) launch, stop, devtools ─────────────────▶ sa_browsers /profiles/{gmail}/…
 ```
 
@@ -82,14 +81,12 @@ crates/sandbox/          sa_sandbox: the worker (Starlark, sealed by rlimits and
 crates/places/           Google Places: a place from what a person pastes (an id, a Maps URL, a
                          search), its point; suggestions as one types (Autocomplete, no session
                          token); a locality's viewport, the one around a point (Geocoding), a
-                         place's review link; every request through the queries cache (in process,
-                         or bought by the conductor, `Remote`), then the payer's own keys, then the
-                         rotation its purse pays for; the Google accounts (`Account`) the rotation's
-                         keys are on; review_archive takes it too, buying through the conductor (`Remote`)
+                         place's review link; every request through the queries cache, then the payer's
+                         own keys, then the rotation its purse pays for; the Google accounts (`Account`)
+                         the rotation's keys are on; the key to hand a service for a call (`hand`)
 crates/guard/            sa_guard, the guard: every enabled API of each account's billed projects held by a
                          spend cap, a daily quota or disabling, or left to its `unguarded`; billing unlinked
                          past `allow`, from Cloud Run (Google accounts)
-crates/ui/               Dioxus components the services' front ends share
 crates/placement_overlay/  placement's overlay re-exported (wasm, imported by the front end), so Cargo.lock
                          pins it to the builder `placement.rs` links: a renderer, the host fetches and pulls
 crates/trace/            `SA_TRACE`: the spans a run closes, as Chrome trace events, for `test-timeline`'s chart
@@ -107,7 +104,6 @@ crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`;
   src/connected.rs       GET /sources/sites: each site key's landing report beside sites' view
   src/access.rs          /api/v1/access/requests
   src/ingest.rs          the signed requests: authenticated here, forwarded to sites
-  src/queries_cache.rs   /api/queries_cache: the queries cache's buy, review_archive's
   src/forward.rs         the services behind the origin; `Services`, the one client and signing
                          key every call to them goes through
   src/grafana.rs         Grafana: its process, /grafana/, the viewers' tokens and the loopback
@@ -267,7 +263,6 @@ second block below to it.
 /api/alerts               public, rate-limited    mail's one-click unsubscribe, open
 /api/ingest               in-cluster
 /api/kit                  in-cluster
-/api/queries_cache        in-cluster
 /auth                     public, rate-limited
 /mcp                      public
 /mcp/register             public, rate-limited    open (RFC 7591)
@@ -526,7 +521,7 @@ when the key is issued, or once with `PUT /sources/{key_id}/origin` for a key is
 
 What a paid query was answered — Places searches and details — is
 kept here once per query, for whoever in this process asks it again: sa_places and placement's
-studies. Over HTTP there is only its buy, review_archive's (below).
+studies. Never over HTTP: a service buying on a key handed it (Forward) keeps its own.
 
 - **A key is its query's SHA-256**, under its client's scheme: `places` (sa_places: method,
   URL, field mask, body) and `gop` (placement: Google's URL, body; a study's Places searches the
@@ -546,16 +541,6 @@ studies. Over HTTP there is only its buy, review_archive's (below).
   `fresh_since` is a reader's age limit, or its re-ask.
 - **Every version keeps its request**, and the store refuses one whose key is not its SHA-256,
   whoever writes it.
-- **review_archive buys through the conductor** (`sa_places::Remote`), holding no key and no
-  list: `POST /places/{key}/buy` in-cluster, `{request, fresh_since?, gbp?}` (≤ 64 KiB, bounded as
-  ingest), carries the User assertion the
-  conductor signed on the request it serves (`x-sa-assertion`, `sa_auth::vouched`). The conductor
-  buys as it would for that person's own request: the GBP's gmail's key, their other gmails', then
-  the rotation at the price; `{answer}`, or why not (`BuyRefused`: 400 not a request sa_places
-  makes, its SKU read off the field mask and never the caller's; 401, 402, 502 Places refused it,
-  503). The trade-off: for its 60 s the assertion is good for any buy, not only the request's
-  own, so review_archive, which already charges the person for its walks, can spend their tokens
-  on Places for that long.
 - **Prod's and every other conductor's give each other what the other lacks.** `panel
   queries-cache index` lists every version held, `export --except <index>` the ones that index
   lacks, a gop one with the node it was first asked from, `import` keeps those, each as of its own
@@ -967,7 +952,7 @@ other gmails' keys, free; then the Google accounts' Places keys (below) at the a
 request kind (Places' SKU), held under one lock per person from the balance read to the charge, so a
 request below the price is refused before Google is asked. A cached answer costs
 nothing.
-review_archive's lookups are its caller's too: the conductor buys them (Queries cache, the buy).
+review_archive's lookups are its caller's too: on the key the conductor hands the call (Forward).
 
 **A study's pull is sold per search** (`placement.search`) the conductor buys for it, on the
 caller's own keys first, then the house's rotation, under the same lock. A study whose lattice no
@@ -1426,7 +1411,7 @@ published study (sha = its Definition's id) ── on a listing version
 - **A study is published only on a released version**: the one its definition is of, or released
   by the same request (a new listing, or the next version of one of the author's), else 422
   `unreleased_category`. Loading it costs nothing for what is held; a pull is the loader's, under
-  No buy on credit and A Google answer is paid for once.
+  No buy on credit and A Google answer the conductor buys is paid for once.
 
 ## Alerts
 
@@ -1560,8 +1545,10 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
 - **A service trusts the conductor's assertion and nothing else**, and one assertion opens one
   request: its audience, its method, its path, 60 s; a User's permissions only of that service;
   a Source's over the body its MAC covered. The conductor never forwards a cookie, nor an
-  assertion it did not sign. The one it takes back is a User's it signed for review_archive,
-  alive: that person's say for the Places buys that request makes (docs/spec/google.md).
+  assertion it did not sign, and takes none back.
+- **A Places key reaches a service only for the call it is handed for** (`x-sa-places-key`, on an
+  operation stating what it buys), the conductor's choice of whose, quoted and charged here from
+  what the service says it bought; a service holds none.
 - **The conductor authenticates, sites authorizes.** A signed request reaches sites only with a
   verified MAC over its timestamp and body (the 5-minute window cannot be dodged by re-stamping);
   what the key may write is never judged here.
@@ -1599,10 +1586,11 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
 - **A note is in the outbox before the cursor passes it**: the page and the cursor move in one
   transaction. **So is a charge in the ledger**, and a page is taken only from where the cursor
   stands.
-- **A Google answer is paid for once.** Every billed answer, from any service, is
-  looked up in the queries cache before it is bought, claimed while it is bought and kept after;
-  a place a search returned is not asked about again. Placement's requests sit in their own scheme. A key is
-  of the request's body with its objects' keys sorted.
+- **A Google answer the conductor buys is paid for once.** Every billed answer it buys, its own
+  and placement's, is looked up in the queries cache before it is bought, claimed while it is
+  bought and kept after; a place a search returned is not asked about again. Placement's requests
+  sit in their own scheme. A key is of the request's body with its objects' keys sorted. A service
+  buying on a key handed it keeps its own answers: one it and the conductor both ask is bought by each.
 - **A gmail's browser is driven only through the conductor**, its devtools no one else's, a phone's
   viewer only through it; the runner holds none of the conductor's secrets: a launch brings a token
   for that run alone (GoLogin's 3 minutes, Multilogin's 3 hours) and the proxy.
@@ -1655,13 +1643,13 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   binary's `--print-required-vars`, `--print-paths rate-limited|unpublished|consumed` or
   `--print-provided-paths` disagree.
 - **What it provides and consumes, by contract name.** `provides.ingest` is
-  `/api/ingest/v1/events`, `provides.kit` `/api/kit/v1`, `provides.queries_cache` `/api/queries_cache`; `consumes` names the peers behind `PANEL_SITES_URL` (`sites_panel`),
+  `/api/ingest/v1/events`, `provides.kit` `/api/kit/v1`; `consumes` names the peers behind `PANEL_SITES_URL` (`sites_panel`),
   `PANEL_REVIEW_ARCHIVE_URL` (`review_archive`) and `PANEL_PLAYBOOK_URL` (`playbook`), whose
   URLs and egress devops derives.
 - **The landings, outbound on :443.** The Connected sites page asks each site key's origin; the
   origins are data, so the egress is public :443, not a host list.
-- **Ingest, the kit and the queries cache's buy stay inside the cluster.** Their senders reach them by service DNS;
-  the IngressRoute that publishes `sa.evinvest.ltd` must not route `/api/ingest`, `/api/kit` nor `/api/queries_cache`,
+- **Ingest and the kit stay inside the cluster.** Their senders reach them by service DNS;
+  the IngressRoute that publishes `sa.evinvest.ltd` must not route `/api/ingest` nor `/api/kit`,
   and the NetworkPolicy lets in only the pods that send.
 - **sites_panel within reach, and only through here.** The conductor calls `PANEL_SITES_URL` for
   everything it forwards and for its hubs; sites has no public route of its own (the landings

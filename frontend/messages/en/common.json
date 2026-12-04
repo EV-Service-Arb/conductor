@@ -2110,7 +2110,6 @@
   "window.reviews.scanBusy": "A scan is already under way",
   "window.reviews.scanCost": "· {n} tokens",
   "window.reviews.scanQueued": "Scan queued",
-  "window.reviews.scanUnpriced": "No scan starts now: walks are unpriced, or the first screen is past the hour's limit",
   "window.reviews.search": "Text or author",
   "window.reviews.setTrade": "Set its trade",
   "window.reviews.shown": "The rating Google shows, over time",

@@ -45,9 +45,9 @@ in
       "PANEL_BROWSERS_URL"
     ];
     ingress = {
-      # in-cluster only, by service DNS: the landings' and bots' ingest, the landings' review kit,
-      # review_archive's buy (docs/ARCHITECTURE.md, Deploy requirements)
-      excludePathPrefixes = [ "/api/ingest" "/api/kit" "/api/queries_cache" ];
+      # in-cluster only, by service DNS: the landings' and bots' ingest, the landings' review kit
+      # (docs/ARCHITECTURE.md, Deploy requirements)
+      excludePathPrefixes = [ "/api/ingest" "/api/kit" ];
       # per client IP at the edge; the conductor bounds concurrency, not who calls. /api/hooks/booking:
       # the booking providers' webhooks, forwarded to sites (public, signature-checked there).
       # /mcp/register: open to everyone, so this is its only guard.
@@ -73,8 +73,6 @@ in
     ingest = "/api/ingest/v1/events";
     # the landings' review kit pages (docs/ARCHITECTURE.md, Review kit)
     kit = "/api/kit/v1";
-    # the queries cache's buy (docs/ARCHITECTURE.md, Queries cache): review_archive's
-    queries_cache = "/api/queries_cache";
   };
   # The services the forward reaches (docs/ARCHITECTURE.md, Forward), by contract name: devops
   # sets each variable to the peer's in-cluster origin and opens the egress to it.

@@ -7,7 +7,7 @@ import { useState } from "react";
 
 import { LiveReviews, type Listed, TradePicker, gmbsOf, setTrades, trades, useGmbTags, useGmails, useMailCases, useUndoable, windowKeys } from "@/entities/gmb";
 import { over } from "@/entities/mail";
-import { useSpendConfirm } from "@/entities/tokens";
+import { useSpendConfirm, useTokens } from "@/entities/tokens";
 import { DraftReplies, DraftReply, ReplyDraft, type Replies, useReplies } from "@/features/answer-review";
 import { ok, reviewArchive } from "@/shared/api";
 import type { Gmb, MailCase } from "@/shared/api/schema";
@@ -63,6 +63,7 @@ function Tracked({ gbp, track, reloadTrack, asked }: { gbp: Gmb; track: Location
   const runs = useResource(reviewArchive, "/me/gmbs/{gmb}/tracks/{target}/runs", { params: { path, query: { limit: 30 } } });
   const drafted = useReplies(gmb);
   const spend = useSpendConfirm();
+  const held = useTokens();
   const [query, setQuery] = useState("");
   const [on, setOn] = useState<ReadonlySet<Filter>>(new Set());
   const [all, setAll] = useState(false);
@@ -91,8 +92,12 @@ function Tracked({ gbp, track, reloadTrack, asked }: { gbp: Gmb; track: Location
     unresponded: t(windowKeys.reviews.unresponded, "Unresponded"),
     new_7d: t(windowKeys.reviews.new7d, "New 7d"),
   } satisfies Record<Filter, string>;
+  // the archive says a scan's steps, the first screen's three among them; their price is ours
+  const prices = held.status === "ok" ? held.data.prices : undefined;
+  const [open, reviews, sort, step] = [prices?.["walk.open"], prices?.["walk.reviews"], prices?.["walk.sort"], prices?.["walk.step"]];
+  const scanCost = open === undefined || reviews === undefined || sort === undefined || step === undefined ? undefined : open + reviews + sort + Math.max(0, track.scan_steps - 3) * step;
   const scan = () =>
-    void spend.ask(track.scan_cost ?? undefined, async () => {
+    void spend.ask(scanCost, async () => {
       setScanning(true);
       try {
         await ok(reviewArchive.POST("/me/gmbs/{gmb}/tracks/{target}/scan", { params: { path } }));
@@ -104,7 +109,7 @@ function Tracked({ gbp, track, reloadTrack, asked }: { gbp: Gmb; track: Location
       }
       reloadTrack();
     });
-  const scanBlocked = track.scan !== null ? t(windowKeys.reviews.scanBusy, "A scan is already under way") : track.scan_cost === null ? t(windowKeys.reviews.scanUnpriced, "No scan starts now: walks are unpriced, or the first screen is past the hour's limit") : undefined;
+  const scanBlocked = track.scan !== null ? t(windowKeys.reviews.scanBusy, "A scan is already under way") : undefined;
   const chip = (active: boolean) => cn("flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring", active ? "border-ink bg-ink text-background" : "border-border text-ink hover:bg-hover");
   const dot = track.last_run_status === "ok" ? "bg-positive" : track.last_run_status === "partial" ? "bg-accent-warn" : "bg-accent-error";
   return (
@@ -133,7 +138,7 @@ function Tracked({ gbp, track, reloadTrack, asked }: { gbp: Gmb; track: Location
         <Button size="sm" variant="outline" disabled={scanning} {...(scanBlocked !== undefined && { disabledReason: scanBlocked })} onClick={scan}>
           <RefreshCw aria-hidden className={cn(scanning && "animate-spin")} />
           {t(windowKeys.reviews.scan, "Scan now")}
-          {track.scan_cost !== null && <span className="text-ink-soft">{t(windowKeys.reviews.scanCost, "· {n} tokens", { n: track.scan_cost })}</span>}
+          {scanCost !== undefined && <span className="text-ink-soft">{t(windowKeys.reviews.scanCost, "· {n} tokens", { n: scanCost })}</span>}
         </Button>
       </div>
       <div className="grid grid-cols-1 items-start gap-4 @3xl:grid-cols-[repeat(2,minmax(15rem,1fr))_16rem]">
