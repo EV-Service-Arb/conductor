@@ -25,17 +25,38 @@ export interface paths {
          *     - infra: infra
          *     - market/city: city
          *     - market/niche: niche
+         *     - market/niches/asphalt: asphalt
          *     - market/niches/cleaning/profile/categories: cleaning categories
+         *     - market/niches/cleaning/profile/verification: cleaning verification
          *     - market/niches/cleaning: cleaning
+         *     - market/niches/commercial_cleaning: commercial cleaning
          *     - market/niches/concrete: concrete
+         *     - market/niches/detailing: detailing
          *     - market/niches/drain_cleaning: drain cleaning
+         *     - market/niches/electrician: electrician
          *     - market/niches/fencing: fencing
+         *     - market/niches/fleet_washing: fleet washing
+         *     - market/niches/garage_door: garage door
+         *     - market/niches/hvac: hvac
+         *     - market/niches/landscaping: landscaping
+         *     - market/niches/locksmith: locksmith
+         *     - market/niches/masonry: masonry
+         *     - market/niches/moving: moving
+         *     - market/niches/parking_lot_striping: parking lot striping
+         *     - market/niches/pest_control: pest control
          *     - market/niches/plumbing: plumbing
+         *     - market/niches/pool_cleaning: pool cleaning
+         *     - market/niches/pressure_washing: pressure washing
          *     - market/niches/retaining_wall: retaining wall
+         *     - market/niches/roofing: roofing
+         *     - market/niches/stucco: stucco
          *     - market/niches/tree_trimming: tree trimming
+         *     - market/niches/water_softener: water softener
          *     - market: market
          *     - profile/categories: categories
          *     - profile/creation: creation
+         *     - profile/fields: fields
+         *     - profile/listings: listings
          *     - profile/naming: naming
          *     - profile/suspension/registration: registration
          *     - profile/suspension: suspension
@@ -55,6 +76,7 @@ export interface paths {
          *     - reviews/replies: replies
          *     - reviews/sourcing/hired: hired
          *     - reviews/sourcing/online: online
+         *     - reviews/sourcing/paid: paid
          *     - reviews/sourcing/remote: remote
          *     - reviews/sourcing/stand: stand
          *     - reviews: reviews
@@ -237,12 +259,12 @@ export interface operations {
     read: {
         parameters: {
             query: {
+                /** @description a path as `search` returned it */
+                path: string;
                 /** @description part of the header line of the chapter or section to read, e.g. `Selling calls` */
                 header: string;
                 /** @description a line number inside the chapter, when the header text repeats in the file */
                 line?: number | null;
-                /** @description a path as `search` returned it */
-                path: string;
             };
             header?: never;
             path?: never;
