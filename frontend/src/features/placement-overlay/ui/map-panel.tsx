@@ -1,13 +1,13 @@
 "use client";
 
-import { useResource } from "@evinvest/api/react";
+import { type Resource, useResource } from "@evinvest/api/react";
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, FieldLabel, Input, NativeSelect, NativeSelectGroup, NativeSelectOption, Slider, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
 import { Car, ChevronRight, Crosshair, Eye, EyeOff, Flame, Grid3x3, MapPin, Settings2, SquareDashed, Store, TriangleAlert, Upload, Users, Wallet, Waves } from "lucide-react";
 import { type ComponentType, type ReactNode, useEffect, useId, useState } from "react";
 import { PANEL } from "@config";
 
 import { categoryName, covers, googleName, openWindow, useCategories, useRelease, useScope } from "@/entities/gmb";
-import type { Area, AreaMode, Category, CategoryVersion, Country, GoogleCategory, PublishedStudy } from "@/shared/api/schema";
+import type { Area, Category, CategoryVersion, Country, GoogleCategory, PublishedStudy, PullQuote } from "@/shared/api/schema";
 import { useMe } from "@/entities/session";
 import { Refused, api, ok } from "@/shared/api";
 import { formatDateTime } from "@/shared/lib/format";
@@ -16,7 +16,7 @@ import { useSpendConfirm, useTokens } from "@/entities/tokens";
 import { type T, useLocale, useT, placement as placementKeys, state, hotbar } from "@/shared/i18n";
 import { type Base, setBase, showPlaces, useBase, usePlacesShown } from "@/shared/map";
 
-import { type Ages, type Data, type Layer, type Legend, type MapView, type Query, type Refusal, type Studied, parseStudy, pull, setMapView, studiable, studyText, tiersShown, useMapView, usePlacement, useStudied } from "../model/placement";
+import { type Ages, type Data, type Layer, type Legend, type MapView, type Query, type Reach, type Refusal, type Studied, parseStudy, pull, setMapView, studiable, studyText, tiersShown, useMapView, usePlacement, useStudied } from "../model/placement";
 
 const LAYOUT = {
   column: "flex w-80 flex-col",
@@ -118,7 +118,7 @@ export function MapPanel() {
           )}
           {ok && data !== null && studied.status === "ok" && (
             <Resolve view={view} studied={studied}>
-              {(picked) => <DataSection view={view} data={data} ages={legend?.ages ?? null} notice={ok.notice} pulling={ok.pulling} pullFailed={ok.pullFailed} drawn={studied.drawn} area={studied.area} published={picked?.published ?? null} picked={picked?.version ?? null} />}
+              {(picked) => <DataSection view={view} data={data} ages={legend?.ages ?? null} notice={ok.notice} pulling={ok.pulling} pullFailed={ok.pullFailed} pullShort={ok.pullShort} drawn={studied.drawn} area={studied.area} published={picked?.published ?? null} picked={picked?.version ?? null} />}
             </Resolve>
           )}
           {ok && data === null && ok.notice !== null && <Note tone="warn">{ok.notice.text}</Note>}
@@ -437,26 +437,89 @@ function Tiers({ shown, trade }: { shown: readonly string[] | null; trade: Trade
   );
 }
 
-/** What a study of an area at a step stands on: a city's lattice, which every study of it shares, unless it names its own step. */
-const shared = (mode: AreaMode, step_m: number | null) => mode !== "point" && step_m === null;
-
 /** Each a lattice step the area may name, in metres; none is the one read off its people. */
 const STEPS = [200, 300, 400, 500, 600, 800, 1000, 1200, 1500, 2000, 2500, 3000, 4000, 5000];
 
-function PullButton({ searches, pulling, drawn, shares }: { searches: number; pulling: boolean; drawn: Query; shares: boolean }) {
+/** Pages of 20 each search of a pull goes down: a page is billed whatever it holds. */
+const DEPTHS = [1, 2, 3];
+/** The lattice's step × 2^-precision, finest first. */
+const PRECISIONS = [2, 1, 0, -1, -2];
+
+/** A pull at a reach the person picks, quoted before it is pressed. */
+function Pull({ pulling, drawn }: { pulling: boolean; drawn: Query }) {
+  const t = useT();
+  const [reach, setReach] = useState<Reach>({ depth: 3, precision: 0 }); // every page of the lattice's own step
+  const depth = useId();
+  const precision = useId();
+  return (
+    <div className="flex flex-col gap-1 px-2 py-1">
+      <div className="flex items-center gap-2">
+        <label htmlFor={depth} className="shrink-0 text-ink-mid" title={t(placementKeys.pull.depth.what, "pages of 20 each search goes down; a page is billed whatever it holds")}>
+          {t(placementKeys.pull.depth, "Pages")}
+        </label>
+        <NativeSelect id={depth} size="sm" value={String(reach.depth)} onChange={(e) => setReach({ ...reach, depth: Number(e.target.value) })}>
+          {DEPTHS.map((d) => (
+            <NativeSelectOption key={d} value={String(d)}>
+              {d}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+        <label htmlFor={precision} className="shrink-0 text-ink-mid" title={t(placementKeys.pull.precision.what, "the grid's step halved or doubled; finer is asked only where a search was cut short")}>
+          {t(placementKeys.pull.precision, "Step")}
+        </label>
+        <NativeSelect id={precision} size="sm" value={String(reach.precision)} onChange={(e) => setReach({ ...reach, precision: Number(e.target.value) })}>
+          {PRECISIONS.map((p) => (
+            <NativeSelectOption key={p} value={String(p)}>
+              {p >= 0 ? `÷${2 ** p}` : `×${2 ** -p}`}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </div>
+      {"sha" in drawn ? <PublishedQuote sha={drawn.sha} reach={reach} pulling={pulling} /> : <StudyQuote q={drawn} reach={reach} pulling={pulling} />}
+    </div>
+  );
+}
+
+function StudyQuote({ q, reach, pulling }: { q: Extract<Query, { area: string }>; reach: Reach; pulling: boolean }) {
+  const quote = useResource(api, "/placement/study/quote", { params: { query: { ...q, ...reach } } });
+  return <PullButton quote={quote} drawn={q} reach={reach} pulling={pulling} />;
+}
+
+function PublishedQuote({ sha, reach, pulling }: { sha: string; reach: Reach; pulling: boolean }) {
+  const quote = useResource(api, "/placement/studies/{sha}/quote", { params: { path: { sha }, query: reach } });
+  return <PullButton quote={quote} drawn={{ sha }} reach={reach} pulling={pulling} />;
+}
+
+function PullButton({ quote, drawn, reach, pulling }: { quote: Resource<PullQuote, unknown> & { reload: () => void }; drawn: Query; reach: Reach; pulling: boolean }) {
   const t = useT();
   const held = useTokens();
   const spend = useSpendConfirm();
-  const listed = held.status === "ok" ? held.data.prices["placement.search"] : undefined;
-  // a lattice no other study stands on: nothing it buys is another study's
-  const price = listed === undefined || held.status !== "ok" ? undefined : shares ? listed : Math.ceil((listed * held.data.unshared_premium) / 1000);
-  return (
-    <div className="px-2 py-1">
-      <Button size="sm" variant="secondary" className="w-full" disabled={pulling || held.status !== "ok"} onClick={() => void spend.ask(price === undefined ? undefined : searches * price, () => pull(drawn))} title={t(placementKeys.pull.what, "re-asks Google the Places searches this map was built from")}>
-        {price === undefined ? t(placementKeys.pull, "Pull latest · {n} searches", { n: searches }) : t(placementKeys.pull.priced, "Pull latest · {n} searches · ≈ {tokens} tokens", { n: searches, tokens: searches * price })}
+  if (quote.status !== "ok" || held.status !== "ok") {
+    return (
+      <Button size="sm" variant="secondary" className="w-full" disabled>
+        {t(placementKeys.pull.pricing, "Pull · pricing …")}
       </Button>
+    );
+  }
+  const q = quote.data;
+  const most = q.at_most * q.price;
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="secondary"
+        className="w-full"
+        disabled={pulling || q.at_most === 0}
+        onClick={() => void spend.ask(most, () => pull(drawn, reach).then(quote.reload))}
+        title={t(placementKeys.pull.what, "asks Google again the Places searches this map was built from, to the pages and step picked")}
+      >
+        {q.expected === null
+          ? t(placementKeys.pull.unheld, "Pull · {first} tokens, up to {most}", { first: q.first * q.price, most })
+          : t(placementKeys.pull.priced, "Pull · ≈ {expected} tokens · up to {most}", { expected: Math.round(q.expected * q.price), most })}
+      </Button>
+      {held.data.balance < most && <p className="text-caption text-ink-soft">{t(placementKeys.pull.short, "May stop short of the deepest pages — lower the pages or the step, or pull anyway.")}</p>}
       {spend.dialog}
-    </div>
+    </>
   );
 }
 
@@ -487,12 +550,11 @@ function StepSelect({ area }: { area: Area }) {
   );
 }
 
-function DataSection({ view, data, ages, notice, pulling, pullFailed, drawn, area, published, picked }: { view: MapView; data: Data; ages: Ages | null; notice: { text: string; missing: number | null } | null; pulling: boolean; pullFailed: string | null; drawn: Query | null; area: Area | null; published: PublishedStudy | null; picked: CategoryVersion | null }) {
+function DataSection({ view, data, ages, notice, pulling, pullFailed, pullShort, drawn, area, published, picked }: { view: MapView; data: Data; ages: Ages | null; notice: { text: string; missing: number | null } | null; pulling: boolean; pullFailed: string | null; pullShort: number | null; drawn: Query | null; area: Area | null; published: PublishedStudy | null; picked: CategoryVersion | null }) {
   const t = useT();
   const me = useMe();
   const trade = data.trade;
   const shown = tiersShown(view, data);
-  const shares = published !== null ? shared(published.mode, published.step_m) : area !== null ? shared(area.mode, area.step_m) : null;
   return (
     <Section title={t(placementKeys.data, "Data")}>
       {notice !== null && <Note tone="warn">{notice.text}</Note>}
@@ -503,10 +565,9 @@ function DataSection({ view, data, ages, notice, pulling, pullFailed, drawn, are
       )}
       {/* a sweep never bought has no trade yet: what it lacks is the notice's */}
       {published === null && area !== null && api.mayCall("put", "/areas/{slug}/step", me.permissions) && <StepSelect area={area} />}
-      {drawn !== null && shares !== null && (trade !== null || notice?.missing != null) && api.mayCall("post", "sha" in drawn ? "/placement/studies/{sha}/pull" : "/placement/study/pull", me.permissions) && (
-        <PullButton searches={trade?.searches ?? notice!.missing!} pulling={pulling} drawn={drawn} shares={shares} />
-      )}
+      {drawn !== null && (trade !== null || notice?.missing != null) && api.mayCall("post", "sha" in drawn ? "/placement/studies/{sha}/pull" : "/placement/study/pull", me.permissions) && <Pull pulling={pulling} drawn={drawn} />}
       {pullFailed !== null && <Note tone="error">{pullFailed}</Note>}
+      {pullShort !== null && <Note tone="warn">{t(placementKeys.pull.stopped, "The pull stopped short of its reach at your balance: {n} searches of its last round were not bought.", { n: pullShort })}</Note>}
       {trade !== null && trade.categories.length > 0 && (
         <Fold title={t(placementKeys.googleCategories, "Google categories")} open>
           {trade.categories.map((c) => {

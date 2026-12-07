@@ -5,9 +5,10 @@
 //! pull(user, area): the person's turn held, the search priced — budget = balance ÷ its price
 //!   ─ since(study): when its first pull since its last whole one began
 //!   ─ buy(ask, since) for each search placement says the study lacks, on the house's rotation,
-//!     refused past the budget ─ paid(study, failed): the searches bought × the price in the ledger,
-//!   owed back whole when the pull failed, as a failed walk's is; a whole one forgets its `since`; the
-//!   turn let go
+//!     refused past the budget ─ paid(study, end): the searches bought × the price in the ledger,
+//!   owed back whole when the pull failed, as a failed walk's is; one that stopped short keeps its
+//!   `since` for the next to resume, a whole one forgets it; the turn let go
+//! quoted(area, study): the price, and the `since` the next pull asks again before, nothing held
 //! ```
 
 use std::sync::{
@@ -82,9 +83,9 @@ impl Pull {
 		self.panel.google.asked(&ask.mask, &ask.body, since, &payer).await
 	}
 
-	/// What study `sha`'s pull bought, charged; a pull that `failed` is the house's, so all of it is
-	/// owed back, and one that did not ended whole.
-	pub async fn paid(self, sha: &str, failed: bool) -> eyre::Result<()> {
+	/// What study `sha`'s pull bought, charged; one that failed is the house's, so all of it is owed back.
+	pub async fn paid(self, sha: &str, end: End) -> eyre::Result<()> {
+		let failed = end == End::Failed;
 		let bought = self.bought.load(Ordering::SeqCst);
 		let budget = self.budget();
 		let Self { panel, user, price, cost, turn, .. } = self;
@@ -92,7 +93,7 @@ impl Pull {
 		let bought = i64::try_from(bought).wrap_err("searches bought")?;
 		let tokens = price * bought;
 		let mut tx = panel.store.begin_write().await?;
-		if !failed {
+		if end == End::Whole {
 			store::placement::ended(&mut tx, sha).await?;
 		}
 		if tokens == 0 {
@@ -140,6 +141,16 @@ impl Purse for Pull {
 	}
 }
 
+/// How a pull ended.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum End {
+	/// Nothing the study lacks at its reach is left.
+	Whole,
+	/// Its budget ran out past its first round, on what it bought.
+	Short,
+	Failed,
+}
+
 struct Counted(Arc<AtomicU64>);
 
 impl Hold for Counted {
@@ -149,7 +160,25 @@ impl Hold for Counted {
 	}
 }
 
+/// A search's price for a study of `area`, of the rate's.
+fn priced(rate: i64, area: &Area) -> i64 {
+	match area.shared() {
+		true => rate,
+		false => (rate * UNSHARED_PREMIUM + 999).div_euclid(1000),
+	}
+}
+
 impl Panel {
+	/// What a pull of study `sha` over `area` pays a search, and what it asks again: whatever was fetched
+	/// before the `since` returned.
+	pub async fn quoted(&self, area: &Area, sha: &str) -> eyre::Result<(i64, Timestamp)> {
+		let mut tx = self.store.begin_write().await?;
+		let rate = ledger::rate(&mut tx, PlacementRequest::Search.into()).await?;
+		let since = store::placement::since(&mut tx, sha).await?;
+		tx.commit().await.wrap_err("committing a quote's read")?;
+		Ok((priced(rate.price(), area), since.unwrap_or_else(Timestamp::now)))
+	}
+
 	/// A pull of a study of `area`, for `user`.
 	pub async fn pull(&self, user: Uuid, area: &Area) -> eyre::Result<Result<Pull, Refused>> {
 		let turn = self.purses.lock().expect("never poisoned: no panic while held").entry(user).or_default().clone();
@@ -161,10 +190,7 @@ impl Panel {
 		let rate = ledger::rate(&mut tx, PlacementRequest::Search.into()).await?;
 		let balance = ledger::renewed(&mut tx, user, Timestamp::now(), &self.renewal).await?;
 		tx.commit().await.wrap_err("committing a renewal")?;
-		let price = match area.shared() {
-			true => rate.price(),
-			false => (rate.price() * UNSHARED_PREMIUM + 999).div_euclid(1000),
-		};
+		let price = priced(rate.price(), area);
 		Ok(Ok(Pull {
 			panel: self.clone(),
 			user,

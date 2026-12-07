@@ -363,9 +363,10 @@ answer only through its `Held`: here, this conductor's queries cache.
 GET  /placement/study?area&version ── the area, a category version the caller reads (or none) → Definition ─▶ build, kept per id
 GET  /placement/studies/{sha} ─────── a published study's frozen Definition ─▶ the same build, the same keeping
      ◀── the payload ── the front end hands it to the overlay (wasm, built with the front end)
-POST /placement/study/pull?…        ─ since: when the first pull since the study's last whole one began
-     asks ─▶ [Ask], each bought into the queries cache (`gop`), asked again until none ─▶ build ◀── the payload
-     a whole pull forgets since; a stopped one keeps it, so its retry buys only what it did not
+GET  /placement/study/quote?…&depth&precision ─ what a pull at that reach buys (placement's Searches), at a search's price
+POST /placement/study/pull?…&depth&precision  ─ since: when the first pull since the study's last whole one began
+     asks at the reach ─▶ [Ask], each bought into the queries cache (`gop`), asked again until none ─▶ build ◀── the payload
+     a whole pull forgets since; a short or failed one keeps it, so its retry buys only what it did not
 ```
 
 A study is an area and a category version: the version is its whole definition, the area applies
@@ -713,8 +714,10 @@ PUT    /areas/{slug}/step
 GET    /areas/{slug}/frame
 GET    /placement/catalog                   study:read
 GET    /placement/study                     study:read, slow
+GET    /placement/study/quote               study:spend, slow
 POST   /placement/study/pull                study:spend, fresh, slow
 GET    /placement/studies/{sha}             study:read, slow
+GET    /placement/studies/{sha}/quote       study:spend, slow
 POST   /placement/studies/{sha}/pull        study:spend, fresh, slow
 GET    /kit/cities
 GET    /kit/cities/{place_id}
@@ -965,7 +968,8 @@ that price a search, rounded up: nothing it buys is another study's. `GET /token
 ```text
 POST /api/v1/placement/study/pull ─ price set, budget = balance ÷ price ─▶ the study's asks: [Ask]
   ├─ the first round needs more than n: 402, nothing bought ─▶ the person told the tokens it needs
-  ├─ each Ask bought (the pull its purse: none past n, else 402), asked again until none is lacking
+  ├─ each Ask bought (the pull its purse: none past n), asked again until none is lacking; past n
+  │    after the first round the pull ends short: built, charged, `x-pull-short` what it did not buy
   └─ ─▶ built ─▶ the ledger: the searches bought × price; a pull that failed
                     owes it all back, as a failed walk does: the failure is the house's
 ```

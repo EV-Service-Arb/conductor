@@ -9406,6 +9406,43 @@
         ],
         "type": "object"
       },
+      "PullQuote": {
+        "description": "What a pull at a reach buys: a search at `price` tokens.",
+        "properties": {
+          "at_most": {
+            "description": "Every tile to the precision, each to the depth.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "expected": {
+            "description": "What is held, as it was answered, asked again, and each tile nothing is held of at the mean of\nthose that are; none when nothing is.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "first": {
+            "description": "This round's searches, which are certain: whether a page or a quadrant is behind one is known\nonce it is answered.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "price": {
+            "description": "Tokens a search.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "first",
+          "expected",
+          "at_most",
+          "price"
+        ],
+        "type": "object"
+      },
       "Pulled": {
         "description": "What a pull did.",
         "properties": {
@@ -44107,6 +44144,34 @@
               "type": "string"
             },
             "style": "simple"
+          },
+          {
+            "description": "1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds.",
+            "in": "query",
+            "name": "depth",
+            "required": true,
+            "schema": {
+              "description": "1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds.",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "style": "form"
+          },
+          {
+            "description": "-2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short.",
+            "in": "query",
+            "name": "precision",
+            "required": true,
+            "schema": {
+              "description": "-2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short.",
+              "format": "int8",
+              "maximum": 127,
+              "minimum": -128,
+              "type": "integer"
+            },
+            "style": "form"
           }
         ],
         "responses": {
@@ -44116,7 +44181,7 @@
                 "schema": {}
               }
             },
-            "description": "placement's payload, for the map's overlay."
+            "description": "placement's payload, for the map's overlay; `x-pull-short` when the pull ended short of its reach, the searches of its last round it did not buy."
           },
           "400": {
             "content": {
@@ -44265,6 +44330,207 @@
         "x-spends": [
           "placement.search"
         ]
+      }
+    },
+    "/placement/studies/{sha}/quote": {
+      "get": {
+        "operationId": "quote_published_study",
+        "parameters": [
+          {
+            "description": "A published study's definition id.",
+            "in": "path",
+            "name": "sha",
+            "required": true,
+            "schema": {
+              "description": "A published study's definition id.",
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          {
+            "description": "1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds.",
+            "in": "query",
+            "name": "depth",
+            "required": true,
+            "schema": {
+              "description": "1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds.",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "style": "form"
+          },
+          {
+            "description": "-2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short.",
+            "in": "query",
+            "name": "precision",
+            "required": true,
+            "schema": {
+              "description": "-2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short.",
+              "format": "int8",
+              "maximum": 127,
+              "minimum": -128,
+              "type": "integer"
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PullQuote"
+                }
+              }
+            },
+            "description": "What a pull at a reach buys: a search at `price` tokens."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "What a pull of a published study at a reach buys, as a study's quote.",
+        "tags": [
+          "placement"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        },
+        "x-permission": "sa:placement:study:spend"
       }
     },
     "/placement/study": {
@@ -44455,7 +44721,7 @@
     },
     "/placement/study/pull": {
       "post": {
-        "description": "As the study is refused, and: 402 `unaffordable` when the sweep needs more searches than the\nbalance affords, nothing bought when that shows before the first; 409 while a search is\nunpriced. What it bought is charged, and owed back when the pull failed.",
+        "description": "As the study is refused, and: 400 a reach past depth 1 to 3 or precision -2 to 2; 402\n`unaffordable` when the first round needs more searches than the balance affords, nothing bought;\n409 while a search is unpriced. Past the first round, a search past the balance ends the pull short\nof the reach: built of what it bought, and `x-pull-short` the searches of that round it did not.\nWhat it bought is charged, and owed back when the pull failed.",
         "operationId": "pull",
         "parameters": [
           {
@@ -44482,6 +44748,34 @@
               ]
             },
             "style": "form"
+          },
+          {
+            "description": "1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds.",
+            "in": "query",
+            "name": "depth",
+            "required": true,
+            "schema": {
+              "description": "1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds.",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "style": "form"
+          },
+          {
+            "description": "-2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short.",
+            "in": "query",
+            "name": "precision",
+            "required": true,
+            "schema": {
+              "description": "-2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short.",
+              "format": "int8",
+              "maximum": 127,
+              "minimum": -128,
+              "type": "integer"
+            },
+            "style": "form"
           }
         ],
         "responses": {
@@ -44491,7 +44785,7 @@
                 "schema": {}
               }
             },
-            "description": "placement's payload, for the map's overlay."
+            "description": "placement's payload, for the map's overlay; `x-pull-short` when the pull ended short of its reach, the searches of its last round it did not buy."
           },
           "400": {
             "content": {
@@ -44614,7 +44908,7 @@
             "description": "`unavailable`, `browsers_not_connected`"
           }
         },
-        "summary": "Builds a study again, buying the Places searches it lacks at the caller's tokens.",
+        "summary": "Builds a study again, buying the Places searches it lacks at a reach at the caller's tokens.",
         "tags": [
           "placement"
         ],
@@ -44640,6 +44934,222 @@
         "x-spends": [
           "placement.search"
         ]
+      }
+    },
+    "/placement/study/quote": {
+      "get": {
+        "description": "As the study is refused, and: 400 a reach past depth 1 to 3 or precision -2 to 2.",
+        "operationId": "quote",
+        "parameters": [
+          {
+            "description": "The area's slug.",
+            "in": "query",
+            "name": "area",
+            "required": true,
+            "schema": {
+              "description": "The area's slug.",
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "description": "A category version the caller may read: one of theirs, or a released one. None: the area's\ngrid alone, nothing billed.",
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "description": "A category version the caller may read: one of theirs, or a released one. None: the area's\ngrid alone, nothing billed.",
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "style": "form"
+          },
+          {
+            "description": "1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds.",
+            "in": "query",
+            "name": "depth",
+            "required": true,
+            "schema": {
+              "description": "1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds.",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "style": "form"
+          },
+          {
+            "description": "-2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short.",
+            "in": "query",
+            "name": "precision",
+            "required": true,
+            "schema": {
+              "description": "-2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short.",
+              "format": "int8",
+              "maximum": 127,
+              "minimum": -128,
+              "type": "integer"
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PullQuote"
+                }
+              }
+            },
+            "description": "What a pull at a reach buys: a search at `price` tokens."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "What a pull of a study at a reach buys, and at what a search; never spends.",
+        "tags": [
+          "placement"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        },
+        "x-permission": "sa:placement:study:spend"
       }
     },
     "/sources": {

@@ -27,6 +27,8 @@ export type Placement =
       notice: (Notice & { text: string }) | null;
       pulling: boolean;
       pullFailed: string | null;
+      /** The searches the last pull's last round did not buy, past the balance: it stopped short of its reach. */
+      pullShort: number | null;
       /** Why the study drawn is not: the conductor's refusal, or a failure. */
       refused: { refused: Refusal; message: string } | { failed: string } | null;
     };
@@ -65,7 +67,7 @@ export function attach(map: google.maps.Map): Promise<Overlay | null> {
     }
     const drawing = await import("@/shared/placement_overlay/placement_overlay");
     await drawing.default();
-    set({ status: "ok", countries: answer.data.countries, data: null, legend: null, notice: null, pulling: false, pullFailed: null, refused: null });
+    set({ status: "ok", countries: answer.data.countries, data: null, legend: null, notice: null, pulling: false, pullFailed: null, pullShort: null, refused: null });
     const overlay = new drawing.Overlay(map, (e: Event) => {
       switch (e.kind) {
         case "data":
@@ -92,14 +94,18 @@ export function attach(map: google.maps.Map): Promise<Overlay | null> {
 /** What a study is asked by: the area, and the category version over it or none; or a published study, its own area and version. */
 export type Query = { area: string; version?: number } | { sha: string };
 
-export async function pull(q: Query): Promise<void> {
+/** How far a pull goes: the pages of 20 each search goes down, and the lattice's step × 2^-precision. */
+export type Reach = { depth: number; precision: number };
+
+export async function pull(q: Query, reach: Reach): Promise<void> {
   const overlay = await attached;
   if (overlay === null) throw new Error("placement: a pull with no overlay attached");
-  update({ pulling: true, pullFailed: null });
+  update({ pulling: true, pullFailed: null, pullShort: null });
   try {
-    const answer = "sha" in q ? api.POST("/placement/studies/{sha}/pull", { params: { path: { sha: q.sha } }, parseAs: "text" }) : api.POST("/placement/study/pull", { params: { query: q }, parseAs: "text" });
-    overlay.show(await ok(answer), true);
-    update({ pulling: false });
+    const answer = await ("sha" in q ? api.POST("/placement/studies/{sha}/pull", { params: { path: { sha: q.sha }, query: reach }, parseAs: "text" }) : api.POST("/placement/study/pull", { params: { query: { ...q, ...reach } }, parseAs: "text" }));
+    overlay.show(await ok(Promise.resolve(answer)), true);
+    const short = answer.response?.headers.get("x-pull-short") ?? null; // the pull's answer arrived, read above; a header absent is a pull that ended whole
+    update({ pulling: false, pullShort: short === null ? null : Number(short) });
   } catch (e) {
     update({ pulling: false, pullFailed: e instanceof Refused ? e.failure.error : e instanceof Error ? e.message : String(e) });
   }

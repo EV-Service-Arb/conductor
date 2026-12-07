@@ -955,7 +955,7 @@ export interface components {
             url: string;
         };
         /**
-         * @description A [`State`] on Google: every one but a draft.
+         * @description A GBP's state on Google: every one but a draft's.
          *
          *     - `verifying`: Waiting on Google's verification.
          *     - `verified`: Live: its track is walked.

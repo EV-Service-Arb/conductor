@@ -372,7 +372,7 @@ async fn a_published_study_loads_for_anyone_and_their_pull_is_theirs() {
 	assert_eq!(status, StatusCode::OK, "{payload}");
 	assert_eq!((s.searched.load(Ordering::SeqCst), s.balance(BOB).await), (0, 1000), "a read buys nothing");
 
-	let (status, pulled) = s.call(BOB, Method::POST, &format!("{uri}/pull"), Value::Null).await;
+	let (status, pulled) = s.call(BOB, Method::POST, &format!("{uri}/pull?depth=3&precision=0"), Value::Null).await;
 	assert_eq!(status, StatusCode::OK, "{pulled}");
 	let bought = s.searched.load(Ordering::SeqCst);
 	assert!(bought > 0, "the sweep was lacking");
@@ -384,7 +384,7 @@ async fn a_published_study_loads_for_anyone_and_their_pull_is_theirs() {
 
 	let (status, _) = s.call(CAROL, Method::GET, &uri, Value::Null).await;
 	assert_eq!((status, s.searched.load(Ordering::SeqCst)), (StatusCode::OK, bought), "held: bought once, for everyone");
-	let (status, _) = s.call(CAROL, Method::POST, &format!("{uri}/pull"), Value::Null).await;
+	let (status, _) = s.call(CAROL, Method::POST, &format!("{uri}/pull?depth=3&precision=0"), Value::Null).await;
 	let asked = i64::try_from(s.searched.load(Ordering::SeqCst) - bought).unwrap();
 	assert_eq!(
 		(status, s.balance(CAROL).await, s.balance(BOB).await),

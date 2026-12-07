@@ -2663,6 +2663,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/placement/studies/{sha}/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a pull of a published study at a reach buys, as a study's quote. */
+        get: operations["quote_published_study"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/placement/study": {
         parameters: {
             query?: never;
@@ -2694,12 +2711,34 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Builds a study again, buying the Places searches it lacks at the caller's tokens.
-         * @description As the study is refused, and: 402 `unaffordable` when the sweep needs more searches than the
-         *     balance affords, nothing bought when that shows before the first; 409 while a search is
-         *     unpriced. What it bought is charged, and owed back when the pull failed.
+         * Builds a study again, buying the Places searches it lacks at a reach at the caller's tokens.
+         * @description As the study is refused, and: 400 a reach past depth 1 to 3 or precision -2 to 2; 402
+         *     `unaffordable` when the first round needs more searches than the balance affords, nothing bought;
+         *     409 while a search is unpriced. Past the first round, a search past the balance ends the pull short
+         *     of the reach: built of what it bought, and `x-pull-short` the searches of that round it did not.
+         *     What it bought is charged, and owed back when the pull failed.
          */
         post: operations["pull"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/placement/study/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a pull of a study at a reach buys, and at what a search; never spends.
+         * @description As the study is refused, and: 400 a reach past depth 1 to 3 or precision -2 to 2.
+         */
+        get: operations["quote"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6078,6 +6117,31 @@ export interface components {
             /** @description RFC 3339. */
             withdrawn_at: string | null;
         };
+        /** @description What a pull at a reach buys: a search at `price` tokens. */
+        PullQuote: {
+            /**
+             * Format: uint
+             * @description Every tile to the precision, each to the depth.
+             */
+            at_most: number;
+            /**
+             * Format: double
+             * @description What is held, as it was answered, asked again, and each tile nothing is held of at the mean of
+             *     those that are; none when nothing is.
+             */
+            expected: number | null;
+            /**
+             * Format: uint
+             * @description This round's searches, which are certain: whether a page or a quadrant is behind one is known
+             *     once it is answered.
+             */
+            first: number;
+            /**
+             * Format: int64
+             * @description Tokens a search.
+             */
+            price: number;
+        };
         /** @description What a pull did. */
         Pulled: {
             added: components["schemas"]["PulledGmb"][];
@@ -7368,6 +7432,7 @@ export type Provider = components['schemas']['Provider'];
 export type PublishStudy = components['schemas']['PublishStudy'];
 export type PublishedStudies = components['schemas']['PublishedStudies'];
 export type PublishedStudy = components['schemas']['PublishedStudy'];
+export type PullQuote = components['schemas']['PullQuote'];
 export type Pulled = components['schemas']['Pulled'];
 export type PulledGmb = components['schemas']['PulledGmb'];
 export type PutArea = components['schemas']['PutArea'];
@@ -31462,7 +31527,12 @@ export interface operations {
     };
     pull_published_study: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds. */
+                depth: number;
+                /** @description -2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short. */
+                precision: number;
+            };
             header?: never;
             path: {
                 /** @description A published study's definition id. */
@@ -31472,13 +31542,149 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description placement's payload, for the map's overlay. */
+            /** @description placement's payload, for the map's overlay; `x-pull-short` when the pull ended short of its reach, the searches of its last round it did not buy. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    quote_published_study: {
+        parameters: {
+            query: {
+                /** @description 1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds. */
+                depth: number;
+                /** @description -2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short. */
+                precision: number;
+            };
+            header?: never;
+            path: {
+                /** @description A published study's definition id. */
+                sha: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What a pull at a reach buys: a search at `price` tokens. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullQuote"];
                 };
             };
             /** @description `bad_request` */
@@ -31737,6 +31943,10 @@ export interface operations {
                  *     grid alone, nothing billed.
                  */
                 version?: number | null;
+                /** @description 1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds. */
+                depth: number;
+                /** @description -2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short. */
+                precision: number;
             };
             header?: never;
             path?: never;
@@ -31744,13 +31954,153 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description placement's payload, for the map's overlay. */
+            /** @description placement's payload, for the map's overlay; `x-pull-short` when the pull ended short of its reach, the searches of its last round it did not buy. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    quote: {
+        parameters: {
+            query: {
+                /** @description The area's slug. */
+                area: string;
+                /**
+                 * @description A category version the caller may read: one of theirs, or a released one. None: the area's
+                 *     grid alone, nothing billed.
+                 */
+                version?: number | null;
+                /** @description 1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds. */
+                depth: number;
+                /** @description -2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short. */
+                precision: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What a pull at a reach buys: a search at `price` tokens. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullQuote"];
                 };
             };
             /** @description `bad_request` */

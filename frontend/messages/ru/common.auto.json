@@ -5563,17 +5563,45 @@
     "en": "{area} under {category} v{version}: anyone may load it, each load paid by whoever pulls it.",
     "t": "{area} в категории {category} v{version}: любой может его загрузить, каждую загрузку оплачивает тот, кто её выполняет."
   },
-  "placement.pull": {
-    "en": "Pull latest · {n} searches",
-    "t": "Загрузить свежее · {n} запросов"
+  "placement.pull.depth": {
+    "en": "Pages",
+    "t": "Страницы"
+  },
+  "placement.pull.depth.what": {
+    "en": "pages of 20 each search goes down; a page is billed whatever it holds",
+    "t": "сколько страниц по 20 проходит каждый поиск; страница оплачивается, что бы на ней ни было"
+  },
+  "placement.pull.precision": {
+    "en": "Step",
+    "t": "Шаг"
+  },
+  "placement.pull.precision.what": {
+    "en": "the grid's step halved or doubled; finer is asked only where a search was cut short",
+    "t": "шаг сетки, уменьшенный или увеличенный вдвое; мельче запрашивается только там, где поиск был обрезан"
   },
   "placement.pull.priced": {
-    "en": "Pull latest · {n} searches · ≈ {tokens} tokens",
-    "t": "Загрузить последние данные · {n} поисковых запросов · ≈ {tokens} токенов"
+    "en": "Pull · ≈ {expected} tokens · up to {most}",
+    "t": "Обновить · ≈ {expected} токенов · до {most}"
+  },
+  "placement.pull.pricing": {
+    "en": "Pull · pricing …",
+    "t": "Обновить · расчёт цены …"
+  },
+  "placement.pull.short": {
+    "en": "May stop short of the deepest pages — lower the pages or the step, or pull anyway.",
+    "t": "Может остановиться, не дойдя до самых глубоких страниц — уменьшите страницы или шаг, или обновите всё равно."
+  },
+  "placement.pull.stopped": {
+    "en": "The pull stopped short of its reach at your balance: {n} searches of its last round were not bought.",
+    "t": "Обновление остановилось на вашем балансе, не дойдя до конца: {n} поисков последнего раунда не куплены."
+  },
+  "placement.pull.unheld": {
+    "en": "Pull · {first} tokens, up to {most}",
+    "t": "Обновить · {first} токенов, до {most}"
   },
   "placement.pull.what": {
-    "en": "re-asks Google the Places searches this map was built from",
-    "t": "заново запрашивает у Google поисковые запросы Places, на основе которых построена эта карта"
+    "en": "asks Google again the Places searches this map was built from, to the pages and step picked",
+    "t": "заново запрашивает у Google поиски Places, из которых построена эта карта, на выбранных страницах и шаге"
   },
   "placement.queries": {
     "en": "Search queries · {n}",

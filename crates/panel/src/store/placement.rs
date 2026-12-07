@@ -17,6 +17,16 @@ pub(crate) async fn began(conn: &mut SqliteConnection, study: &str, now: Timesta
 	from_db(since)
 }
 
+/// When the pull of `study` that did not end whole began, if one did not.
+pub(crate) async fn since(conn: &mut SqliteConnection, study: &str) -> eyre::Result<Option<Timestamp>> {
+	let since: Option<i64> = sqlx::query_scalar("SELECT since FROM placement_pulls WHERE study = $1")
+		.bind(study)
+		.fetch_optional(&mut *conn)
+		.await
+		.wrap_err("reading a pull's beginning")?;
+	since.map(from_db).transpose()
+}
+
 /// `study`'s pull ended whole: the next one asks everything again.
 pub(crate) async fn ended(conn: &mut SqliteConnection, study: &str) -> eyre::Result<()> {
 	sqlx::query("DELETE FROM placement_pulls WHERE study = $1")
