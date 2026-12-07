@@ -44146,26 +44146,28 @@
             "style": "simple"
           },
           {
-            "description": "1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds.",
+            "description": "1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds.",
             "in": "query",
             "name": "depth",
-            "required": true,
             "schema": {
-              "description": "1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds.",
+              "description": "1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds.",
               "format": "uint8",
               "maximum": 255,
               "minimum": 0,
-              "type": "integer"
+              "type": [
+                "integer",
+                "null"
+              ]
             },
             "style": "form"
           },
           {
-            "description": "-2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short.",
+            "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short.",
             "in": "query",
             "name": "precision",
-            "required": true,
             "schema": {
-              "description": "-2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short.",
+              "default": 0,
+              "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short.",
               "format": "int8",
               "maximum": 127,
               "minimum": -128,
@@ -44348,26 +44350,28 @@
             "style": "simple"
           },
           {
-            "description": "1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds.",
+            "description": "1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds.",
             "in": "query",
             "name": "depth",
-            "required": true,
             "schema": {
-              "description": "1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds.",
+              "description": "1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds.",
               "format": "uint8",
               "maximum": 255,
               "minimum": 0,
-              "type": "integer"
+              "type": [
+                "integer",
+                "null"
+              ]
             },
             "style": "form"
           },
           {
-            "description": "-2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short.",
+            "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short.",
             "in": "query",
             "name": "precision",
-            "required": true,
             "schema": {
-              "description": "-2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short.",
+              "default": 0,
+              "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short.",
               "format": "int8",
               "maximum": 127,
               "minimum": -128,
@@ -44721,7 +44725,7 @@
     },
     "/placement/study/pull": {
       "post": {
-        "description": "As the study is refused, and: 400 a reach past depth 1 to 3 or precision -2 to 2; 402\n`unaffordable` when the first round needs more searches than the balance affords, nothing bought;\n409 while a search is unpriced. Past the first round, a search past the balance ends the pull short\nof the reach: built of what it bought, and `x-pull-short` the searches of that round it did not.\nWhat it bought is charged, and owed back when the pull failed.",
+        "description": "As the study is refused, and: 400 a reach past depth 1 or 2 or precision -2 to 2; 402\n`unaffordable` when the first round needs more searches than the balance affords, nothing bought;\n409 while a search is unpriced. Past the first round, a search past the balance ends the pull short\nof the reach: built of what it bought, and `x-pull-short` the searches of that round it did not.\nWhat it bought is charged, and owed back when the pull failed.",
         "operationId": "pull",
         "parameters": [
           {
@@ -44750,26 +44754,28 @@
             "style": "form"
           },
           {
-            "description": "1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds.",
+            "description": "1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds.",
             "in": "query",
             "name": "depth",
-            "required": true,
             "schema": {
-              "description": "1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds.",
+              "description": "1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds.",
               "format": "uint8",
               "maximum": 255,
               "minimum": 0,
-              "type": "integer"
+              "type": [
+                "integer",
+                "null"
+              ]
             },
             "style": "form"
           },
           {
-            "description": "-2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short.",
+            "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short.",
             "in": "query",
             "name": "precision",
-            "required": true,
             "schema": {
-              "description": "-2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short.",
+              "default": 0,
+              "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short.",
               "format": "int8",
               "maximum": 127,
               "minimum": -128,
@@ -44938,7 +44944,7 @@
     },
     "/placement/study/quote": {
       "get": {
-        "description": "As the study is refused, and: 400 a reach past depth 1 to 3 or precision -2 to 2.",
+        "description": "As the study is refused, and: 400 a reach past depth 1 or 2 or precision -2 to 2.",
         "operationId": "quote",
         "parameters": [
           {
@@ -44967,26 +44973,28 @@
             "style": "form"
           },
           {
-            "description": "1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds.",
+            "description": "1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds.",
             "in": "query",
             "name": "depth",
-            "required": true,
             "schema": {
-              "description": "1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds.",
+              "description": "1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds.",
               "format": "uint8",
               "maximum": 255,
               "minimum": 0,
-              "type": "integer"
+              "type": [
+                "integer",
+                "null"
+              ]
             },
             "style": "form"
           },
           {
-            "description": "-2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short.",
+            "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short.",
             "in": "query",
             "name": "precision",
-            "required": true,
             "schema": {
-              "description": "-2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short.",
+              "default": 0,
+              "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short.",
               "format": "int8",
               "maximum": 127,
               "minimum": -128,

@@ -94,8 +94,8 @@ export function attach(map: google.maps.Map): Promise<Overlay | null> {
 /** What a study is asked by: the area, and the category version over it or none; or a published study, its own area and version. */
 export type Query = { area: string; version?: number } | { sha: string };
 
-/** How far a pull goes: the pages of 20 each search goes down, and the lattice's step × 2^-precision. */
-export type Reach = { depth: number; precision: number };
+/** How far a pull goes: the pages of 20 each search goes down (none: every page), and the lattice's step × 2^-precision. */
+export type Reach = { depth?: number; precision: number };
 
 export async function pull(q: Query, reach: Reach): Promise<void> {
   const overlay = await attached;

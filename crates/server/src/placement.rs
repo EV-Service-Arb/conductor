@@ -139,9 +139,10 @@ struct StudyIn {
 /// How far a pull goes.
 #[derive(Deserialize, JsonSchema)]
 struct ReachIn {
-	/// 1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds.
-	depth: u8,
-	/// -2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short.
+	/// 1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds.
+	depth: Option<u8>,
+	/// -2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short.
+	#[serde(default)]
 	precision: i8,
 }
 impl TryFrom<ReachIn> for Reach {
@@ -346,7 +347,7 @@ async fn opened(s: &ApiState, p: &Placement, def: Definition) -> ApiResult<Paylo
 
 /// What a pull of a study at a reach buys, and at what a search; never spends.
 ///
-/// As the study is refused, and: 400 a reach past depth 1 to 3 or precision -2 to 2.
+/// As the study is refused, and: 400 a reach past depth 1 or 2 or precision -2 to 2.
 async fn quote(State(s): State<ApiState>, Extension(caller): Extension<Caller>, Params(at): Params<StudyIn>, Params(reach): Params<ReachIn>) -> ApiResult<Json<QuoteDto>> {
 	let p = connected(&s)?.clone();
 	let def = define(&s, &caller, &at.area, at.version).await?;
@@ -368,7 +369,7 @@ async fn quoted(s: &ApiState, p: &Placement, def: Definition, reach: Reach) -> A
 
 /// Builds a study again, buying the Places searches it lacks at a reach at the caller's tokens.
 ///
-/// As the study is refused, and: 400 a reach past depth 1 to 3 or precision -2 to 2; 402
+/// As the study is refused, and: 400 a reach past depth 1 or 2 or precision -2 to 2; 402
 /// `unaffordable` when the first round needs more searches than the balance affords, nothing bought;
 /// 409 while a search is unpriced. Past the first round, a search past the balance ends the pull short
 /// of the reach: built of what it bought, and `x-pull-short` the searches of that round it did not.

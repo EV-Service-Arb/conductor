@@ -5567,6 +5567,10 @@
     "en": "Pages",
     "t": "Страницы"
   },
+  "placement.pull.depth.all": {
+    "en": "All",
+    "t": "Все"
+  },
   "placement.pull.depth.what": {
     "en": "pages of 20 each search goes down; a page is billed whatever it holds",
     "t": "сколько страниц по 20 проходит каждый поиск; страница оплачивается, что бы на ней ни было"

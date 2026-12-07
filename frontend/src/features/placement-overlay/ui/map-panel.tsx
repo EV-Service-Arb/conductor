@@ -441,14 +441,14 @@ function Tiers({ shown, trade }: { shown: readonly string[] | null; trade: Trade
 const STEPS = [200, 300, 400, 500, 600, 800, 1000, 1200, 1500, 2000, 2500, 3000, 4000, 5000];
 
 /** Pages of 20 each search of a pull goes down: a page is billed whatever it holds. */
-const DEPTHS = [1, 2, 3];
+const DEPTHS = [1, 2];
 /** The lattice's step × 2^-precision, finest first. */
 const PRECISIONS = [2, 1, 0, -1, -2];
 
 /** A pull at a reach the person picks, quoted before it is pressed. */
 function Pull({ pulling, drawn }: { pulling: boolean; drawn: Query }) {
   const t = useT();
-  const [reach, setReach] = useState<Reach>({ depth: 3, precision: 0 }); // every page of the lattice's own step
+  const [reach, setReach] = useState<Reach>({ precision: 0 });
   const depth = useId();
   const precision = useId();
   return (
@@ -457,12 +457,13 @@ function Pull({ pulling, drawn }: { pulling: boolean; drawn: Query }) {
         <label htmlFor={depth} className="shrink-0 text-ink-mid" title={t(placementKeys.pull.depth.what, "pages of 20 each search goes down; a page is billed whatever it holds")}>
           {t(placementKeys.pull.depth, "Pages")}
         </label>
-        <NativeSelect id={depth} size="sm" value={String(reach.depth)} onChange={(e) => setReach({ ...reach, depth: Number(e.target.value) })}>
+        <NativeSelect id={depth} size="sm" value={String(reach.depth ?? "")} onChange={(e) => setReach(e.target.value ? { ...reach, depth: Number(e.target.value) } : { precision: reach.precision })}>
           {DEPTHS.map((d) => (
             <NativeSelectOption key={d} value={String(d)}>
               {d}
             </NativeSelectOption>
           ))}
+          <NativeSelectOption value="">{t(placementKeys.pull.depth.all, "All")}</NativeSelectOption>
         </NativeSelect>
         <label htmlFor={precision} className="shrink-0 text-ink-mid" title={t(placementKeys.pull.precision.what, "the grid's step halved or doubled; finer is asked only where a search was cut short")}>
           {t(placementKeys.pull.precision, "Step")}

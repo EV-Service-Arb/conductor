@@ -2712,7 +2712,7 @@ export interface paths {
         put?: never;
         /**
          * Builds a study again, buying the Places searches it lacks at a reach at the caller's tokens.
-         * @description As the study is refused, and: 400 a reach past depth 1 to 3 or precision -2 to 2; 402
+         * @description As the study is refused, and: 400 a reach past depth 1 or 2 or precision -2 to 2; 402
          *     `unaffordable` when the first round needs more searches than the balance affords, nothing bought;
          *     409 while a search is unpriced. Past the first round, a search past the balance ends the pull short
          *     of the reach: built of what it bought, and `x-pull-short` the searches of that round it did not.
@@ -2734,7 +2734,7 @@ export interface paths {
         };
         /**
          * What a pull of a study at a reach buys, and at what a search; never spends.
-         * @description As the study is refused, and: 400 a reach past depth 1 to 3 or precision -2 to 2.
+         * @description As the study is refused, and: 400 a reach past depth 1 or 2 or precision -2 to 2.
          */
         get: operations["quote"];
         put?: never;
@@ -31527,11 +31527,11 @@ export interface operations {
     };
     pull_published_study: {
         parameters: {
-            query: {
-                /** @description 1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds. */
-                depth: number;
-                /** @description -2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short. */
-                precision: number;
+            query?: {
+                /** @description 1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds. */
+                depth?: number | null;
+                /** @description -2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short. */
+                precision?: number;
             };
             header?: never;
             path: {
@@ -31663,11 +31663,11 @@ export interface operations {
     };
     quote_published_study: {
         parameters: {
-            query: {
-                /** @description 1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds. */
-                depth: number;
-                /** @description -2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short. */
-                precision: number;
+            query?: {
+                /** @description 1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds. */
+                depth?: number | null;
+                /** @description -2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short. */
+                precision?: number;
             };
             header?: never;
             path: {
@@ -31943,10 +31943,10 @@ export interface operations {
                  *     grid alone, nothing billed.
                  */
                 version?: number | null;
-                /** @description 1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds. */
-                depth: number;
-                /** @description -2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short. */
-                precision: number;
+                /** @description 1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds. */
+                depth?: number | null;
+                /** @description -2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short. */
+                precision?: number;
             };
             header?: never;
             path?: never;
@@ -32083,10 +32083,10 @@ export interface operations {
                  *     grid alone, nothing billed.
                  */
                 version?: number | null;
-                /** @description 1 to 3: the pages of 20 each search goes down. A page is billed whatever it holds. */
-                depth: number;
-                /** @description -2 to 2: the lattice's step × 2^-precision. Finer is asked only where a search was cut short. */
-                precision: number;
+                /** @description 1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds. */
+                depth?: number | null;
+                /** @description -2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short. */
+                precision?: number;
             };
             header?: never;
             path?: never;
