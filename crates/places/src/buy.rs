@@ -189,6 +189,8 @@ impl Here {
 				sa_wire::prices::PlacesRequest::Geocode => format!("Geocoding · {}", req.subject),
 				sa_wire::prices::PlacesRequest::Profile => format!("Places profile · {}", req.subject),
 				sa_wire::prices::PlacesRequest::Photo => format!("Places photo · {}", req.subject),
+				sa_wire::prices::PlacesRequest::Ids => format!("Rank scan · {}", req.subject),
+				sa_wire::prices::PlacesRequest::Rival => format!("Rank scan's rival · {}", req.subject),
 			};
 			hold.paid(Bought { key, sku: req.sku, label }).await?;
 		}

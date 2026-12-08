@@ -792,6 +792,29 @@
         ],
         "type": "object"
       },
+      "Answer": {
+        "description": "One ordering, as answered at a point for a term.",
+        "properties": {
+          "fetched_s": {
+            "description": "Unix seconds its first page was fetched.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ids": {
+            "description": "Places' ids, in its order, to the depth.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids",
+          "fetched_s"
+        ],
+        "type": "object"
+      },
       "AnswerState": {
         "enum": [
           "working",
@@ -2584,6 +2607,23 @@
         },
         "required": [
           "url"
+        ],
+        "type": "object"
+      },
+      "Coordinates": {
+        "properties": {
+          "lat": {
+            "format": "double",
+            "type": "number"
+          },
+          "lng": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lng"
         ],
         "type": "object"
       },
@@ -9192,6 +9232,63 @@
         ],
         "type": "object"
       },
+      "Place2": {
+        "description": "A place as a rival's card reads it.",
+        "properties": {
+          "at": {
+            "description": "[lat, lon].",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "category": {
+            "description": "Places' primary type, as Google names it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rating": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reviews": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "status": {
+            "description": "Places' `businessStatus`; none where it gives none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "at",
+          "rating",
+          "reviews",
+          "category",
+          "status"
+        ],
+        "type": "object"
+      },
       "Point": {
         "properties": {
           "lat": {
@@ -9373,6 +9470,8 @@
           "places.geocode",
           "places.profile",
           "places.photo",
+          "places.ids",
+          "places.rival",
           "street_view.panorama",
           "map.map",
           "walk.open",
@@ -9857,6 +9956,237 @@
         },
         "type": "object"
       },
+      "RankScan": {
+        "properties": {
+          "cells": {
+            "description": "Cells kept, answered or refused, of every point asked for every term.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ended_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gmb_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "of": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rivals": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "searches": {
+            "description": "Bought on the rotation, each charged at the buy.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "setup": {
+            "$ref": "#/components/schemas/Setup"
+          },
+          "spent": {
+            "description": "Tokens charged for those.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "started_at": {
+            "description": "RFC 3339: what it reads is answered since.",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/State2"
+          },
+          "why": {
+            "description": "Why it ended short of done.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "gmb_id",
+          "setup",
+          "state",
+          "started_at",
+          "ended_at",
+          "why",
+          "searches",
+          "rivals",
+          "spent",
+          "cells",
+          "of"
+        ],
+        "type": "object"
+      },
+      "RankScanQuote": {
+        "description": "What a setup asks, at the caller's prices on the rotation: their own Maps keys cost nothing.",
+        "properties": {
+          "balance": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rival": {
+            "description": "A rival's details, bought once whatever scan names it first.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "search": {
+            "description": "Tokens, each.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "searches": {
+            "$ref": "#/components/schemas/Searches"
+          }
+        },
+        "required": [
+          "searches",
+          "search",
+          "rival",
+          "balance"
+        ],
+        "type": "object"
+      },
+      "RankScanRead": {
+        "description": "A scan as read: what each point answered, and why Google refused those it did.",
+        "properties": {
+          "read": {
+            "$ref": "#/components/schemas/Read"
+          },
+          "refused": {
+            "items": {
+              "$ref": "#/components/schemas/RankScanRefused"
+            },
+            "type": "array"
+          },
+          "scan": {
+            "$ref": "#/components/schemas/RankScan"
+          }
+        },
+        "required": [
+          "scan",
+          "read",
+          "refused"
+        ],
+        "type": "object"
+      },
+      "RankScanRefused": {
+        "properties": {
+          "point": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "term": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "term",
+          "point",
+          "why"
+        ],
+        "type": "object"
+      },
+      "RankScanUnderWay": {
+        "description": "A scan under way, by its GBP's name.",
+        "properties": {
+          "gmb": {
+            "type": "string"
+          },
+          "scan": {
+            "$ref": "#/components/schemas/RankScan"
+          }
+        },
+        "required": [
+          "scan",
+          "gmb"
+        ],
+        "type": "object"
+      },
+      "RankScans": {
+        "properties": {
+          "scans": {
+            "items": {
+              "$ref": "#/components/schemas/RankScan"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "scans"
+        ],
+        "type": "object"
+      },
+      "RankScansUnderWay": {
+        "properties": {
+          "scans": {
+            "items": {
+              "$ref": "#/components/schemas/RankScanUnderWay"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "scans"
+        ],
+        "type": "object"
+      },
+      "Read": {
+        "description": "A scan as held: what each point answered for each term, and the places it names.",
+        "properties": {
+          "cells": {
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Answer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "places": {
+            "description": "Of the places the cells name, those whose details are held.",
+            "items": {
+              "$ref": "#/components/schemas/Place2"
+            },
+            "type": "array"
+          },
+          "setup": {
+            "$ref": "#/components/schemas/Setup"
+          }
+        },
+        "required": [
+          "setup",
+          "cells",
+          "places"
+        ],
+        "type": "object"
+      },
       "ReadInternalReads": {
         "oneOf": [
           {
@@ -10233,6 +10563,37 @@
         ],
         "type": "string"
       },
+      "Searches": {
+        "description": "The searches a pull at a [`Reach`] buys.",
+        "properties": {
+          "at_most": {
+            "description": "Every tile to the precision, each to the depth.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "expected": {
+            "description": "What is held as it was answered, and each root nothing is held of at the mean of those that are;\nnone when no root is.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "first": {
+            "description": "This round's, which are certain: whether a page or a quadrant is behind one is known once it is answered.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "first",
+          "expected",
+          "at_most"
+        ],
+        "type": "object"
+      },
       "SetAlertHours": {
         "additionalProperties": false,
         "properties": {
@@ -10573,11 +10934,19 @@
                 "format": "double",
                 "type": "number"
               },
+              "places.ids": {
+                "format": "double",
+                "type": "number"
+              },
               "places.photo": {
                 "format": "double",
                 "type": "number"
               },
               "places.profile": {
+                "format": "double",
+                "type": "number"
+              },
+              "places.rival": {
                 "format": "double",
                 "type": "number"
               },
@@ -10699,11 +11068,19 @@
                 "format": "double",
                 "type": "number"
               },
+              "places.ids": {
+                "format": "double",
+                "type": "number"
+              },
               "places.photo": {
                 "format": "double",
                 "type": "number"
               },
               "places.profile": {
+                "format": "double",
+                "type": "number"
+              },
+              "places.rival": {
                 "format": "double",
                 "type": "number"
               },
@@ -10805,6 +11182,195 @@
         ],
         "type": "object"
       },
+      "Setup": {
+        "additionalProperties": false,
+        "description": "What a scan asks. The same setup asked again is the same scan run again, comparable point by point.",
+        "properties": {
+          "center": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Coordinates"
+              }
+            ],
+            "description": "The grid's middle point."
+          },
+          "depth": {
+            "description": "How far down an ordering is read: a place past it is not found.",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "off": {
+            "description": "Points deselected (water, a park): neither asked nor billed. By [`Setup::points`]' index, ascending.",
+            "items": {
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "shape": {
+            "$ref": "#/components/schemas/Shape"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source2"
+          },
+          "spacing_m": {
+            "description": "Between neighbouring points: along a row, or from one ring to the next.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Target2"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None: \"this area\", where only rivals are ranked."
+          },
+          "terms": {
+            "description": "Each asked as it is.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "target",
+          "terms",
+          "shape",
+          "spacing_m",
+          "center",
+          "off",
+          "depth",
+          "source"
+        ],
+        "type": "object"
+      },
+      "SetupInput": {
+        "additionalProperties": false,
+        "description": "What a scan asks. The same setup asked again is the same scan run again, comparable point by point.",
+        "properties": {
+          "center": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Coordinates"
+              }
+            ],
+            "description": "The grid's middle point."
+          },
+          "depth": {
+            "description": "How far down an ordering is read: a place past it is not found.",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "off": {
+            "description": "Points deselected (water, a park): neither asked nor billed. By [`Setup::points`]' index, ascending.",
+            "items": {
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "shape": {
+            "$ref": "#/components/schemas/Shape"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source2"
+          },
+          "spacing_m": {
+            "description": "Between neighbouring points: along a row, or from one ring to the next.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Target2"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None: \"this area\", where only rivals are ranked."
+          },
+          "terms": {
+            "description": "Each asked as it is.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "terms",
+          "shape",
+          "spacing_m",
+          "center",
+          "off",
+          "depth",
+          "source"
+        ],
+        "type": "object"
+      },
+      "Shape": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "`side` × `side` points, `side` odd, north-west first, row by row.",
+            "properties": {
+              "kind": {
+                "const": "square",
+                "type": "string"
+              },
+              "side": {
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "side"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A point on the centre and 6k on ring k, ring by ring, each from east counter-clockwise (docs/rings.typ).",
+            "properties": {
+              "kind": {
+                "const": "rings",
+                "type": "string"
+              },
+              "rings": {
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "rings"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "Site": {
         "properties": {
           "brands": {
@@ -10886,6 +11452,25 @@
           "href"
         ],
         "type": "object"
+      },
+      "Source2": {
+        "description": "Where the orderings come from. Every scan names its own, and no two of different sources are read\nas one.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "Places Text Search with a `locationBias` circle at the point: the Places API's ordering, which\ncorrelates with the local pack a customer sees in Maps and is not it.",
+            "properties": {
+              "kind": {
+                "const": "places",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "SourceInput": {
         "additionalProperties": false,
@@ -11228,6 +11813,18 @@
         ],
         "type": "string"
       },
+      "State2": {
+        "description": "- `done`: Every cell answered.\n- `partial`: Ended with cells Google refused, or the balance spent: a resume asks only what it lacks.",
+        "enum": [
+          "queued",
+          "running",
+          "cancelled",
+          "failed",
+          "done",
+          "partial"
+        ],
+        "type": "string"
+      },
       "Step": {
         "additionalProperties": false,
         "properties": {
@@ -11453,6 +12050,28 @@
             "type": "object"
           }
         ]
+      },
+      "Target2": {
+        "additionalProperties": false,
+        "description": "The business a scan follows.",
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/Coordinates"
+          },
+          "name": {
+            "type": "string"
+          },
+          "place_id": {
+            "description": "Places' id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "place_id",
+          "name",
+          "at"
+        ],
+        "type": "object"
       },
       "TelegramLink": {
         "description": "A link to the bot whose `/start` makes the chat the caller's private destination.",
@@ -11709,11 +12328,19 @@
                 "format": "int64",
                 "type": "integer"
               },
+              "places.ids": {
+                "format": "int64",
+                "type": "integer"
+              },
               "places.photo": {
                 "format": "int64",
                 "type": "integer"
               },
               "places.profile": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "places.rival": {
                 "format": "int64",
                 "type": "integer"
               },
@@ -18909,7 +19536,9 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo"
+          "places.photo",
+          "places.ids",
+          "places.rival"
         ]
       }
     },
@@ -19109,7 +19738,9 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo"
+          "places.photo",
+          "places.ids",
+          "places.rival"
         ]
       }
     },
@@ -27199,7 +27830,9 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo"
+          "places.photo",
+          "places.ids",
+          "places.rival"
         ]
       }
     },
@@ -28936,7 +29569,9 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo"
+          "places.photo",
+          "places.ids",
+          "places.rival"
         ]
       }
     },
@@ -30856,7 +31491,9 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo"
+          "places.photo",
+          "places.ids",
+          "places.rival"
         ]
       }
     },
@@ -31050,7 +31687,9 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo"
+          "places.photo",
+          "places.ids",
+          "places.rival"
         ]
       }
     },
@@ -32803,7 +33442,9 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo"
+          "places.photo",
+          "places.ids",
+          "places.rival"
         ]
       }
     },
@@ -34766,6 +35407,368 @@
         }
       }
     },
+    "/gmbs/{id}/scans": {
+      "get": {
+        "operationId": "rank_scans",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RankScans"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "The caller's GBP's rank scans, newest first.",
+        "tags": [
+          "scans"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        }
+      },
+      "post": {
+        "description": "400 a setup no scan could be asked with, or one following another place; 404 no such GBP; 409\na GBP not on Google yet (Draft, Verifying).",
+        "operationId": "start_rank_scan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupInput"
+              }
+            }
+          },
+          "description": "What a scan asks. The same setup asked again is the same scan run again, comparable point by point.",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RankScan"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "Queues a rank scan of the caller's GBP, its setup following the GBP's place; run at once, each request bought on the caller's keys, else charged at the buy.",
+        "tags": [
+          "scans"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        },
+        "x-spends": [
+          "places.details",
+          "places.search",
+          "places.autocomplete",
+          "places.geocode",
+          "places.profile",
+          "places.photo",
+          "places.ids",
+          "places.rival"
+        ]
+      }
+    },
     "/gmbs/{id}/spots": {
       "put": {
         "operationId": "set_spots",
@@ -35132,7 +36135,9 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo"
+          "places.photo",
+          "places.ids",
+          "places.rival"
         ]
       }
     },
@@ -35312,7 +36317,9 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo"
+          "places.photo",
+          "places.ids",
+          "places.rival"
         ]
       }
     },
@@ -35662,7 +36669,9 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo"
+          "places.photo",
+          "places.ids",
+          "places.rival"
         ]
       }
     },
@@ -35840,7 +36849,9 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo"
+          "places.photo",
+          "places.ids",
+          "places.rival"
         ]
       }
     },
@@ -36029,7 +37040,9 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo"
+          "places.photo",
+          "places.ids",
+          "places.rival"
         ]
       }
     },
@@ -46777,6 +47790,845 @@
         "summary": "Says a premises of the caller's anew: its name, where it is, its note.",
         "tags": [
           "premises"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        }
+      }
+    },
+    "/scans": {
+      "get": {
+        "operationId": "rank_scans_under_way",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RankScansUnderWay"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "The caller's rank scans queued or running.",
+        "tags": [
+          "scans"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        }
+      }
+    },
+    "/scans/quote": {
+      "post": {
+        "operationId": "quote_rank_scan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupInput"
+              }
+            }
+          },
+          "description": "What a scan asks. The same setup asked again is the same scan run again, comparable point by point.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RankScanQuote"
+                }
+              }
+            },
+            "description": "What a setup asks, at the caller's prices on the rotation: their own Maps keys cost nothing."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "What a setup asks, and at what the caller pays; buys nothing.",
+        "tags": [
+          "scans"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        }
+      }
+    },
+    "/scans/{id}": {
+      "get": {
+        "description": "503 while placement is not connected: a place's details are read through its work dir.",
+        "operationId": "rank_scan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RankScanRead"
+                }
+              }
+            },
+            "description": "A scan as read: what each point answered, and why Google refused those it did."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "The caller's rank scan as read so far: every cell kept, the places they name whose details are held.",
+        "tags": [
+          "scans"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        }
+      }
+    },
+    "/scans/{id}/resume": {
+      "post": {
+        "operationId": "resume_rank_scan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "no content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "Queues the caller's rank scan that ended short again: it asks only what it lacks.",
+        "tags": [
+          "scans"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        },
+        "x-spends": [
+          "places.details",
+          "places.search",
+          "places.autocomplete",
+          "places.geocode",
+          "places.profile",
+          "places.photo",
+          "places.ids",
+          "places.rival"
+        ]
+      }
+    },
+    "/scans/{id}/stop": {
+      "post": {
+        "operationId": "stop_rank_scan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "no content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "Stops the caller's rank scan: one queued at once, one running at its next request; what it bought is kept.",
+        "tags": [
+          "scans"
         ],
         "x-errors": {
           "another_country": 422,

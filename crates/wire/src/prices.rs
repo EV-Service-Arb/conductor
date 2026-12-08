@@ -86,6 +86,13 @@ pub enum PlacesRequest {
 	/// Place Details Photos: one photo's bytes, a Sync's.
 	#[strum(message = "Photo (sync)", props(meter = "google:DCD1-FE97-8C71"))]
 	Photo,
+	/// Text Search Essentials (IDs Only): a rank scan's ordering at one point. Google bills it nothing,
+	/// so no meter counts it; the daily quota still does.
+	#[strum(message = "Ranks at a point (scan)")]
+	Ids,
+	/// Place Details Enterprise: a rival a rank scan found, its name, point, rating and reviews, once.
+	#[strum(message = "Rival (scan)", props(meter = "google:2D9A-3DE0-3766"))]
+	Rival,
 }
 
 /// What Street View on the browser's Maps key loads: Google bills each panorama opened (Dynamic

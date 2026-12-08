@@ -69,7 +69,8 @@ crates/panel/            the engine: `Panel` (sources and their authentication, 
                          site, the kit's photos), `categories` (a person's: versions, moves, lineage), `library`
                          (listings, their versions, published studies), `kit` (the review kit: a category's drafts, the offer, an owner's kits and their tally, the posted reviews matched to copies), `areas` (geography,
                          everyone's: the kit's links and studies' frames, a city's lattice or a point's),
-                         `premises` (a person's units a GBP of any trade could sit at; an area's are those in its circle)
+                         `premises` (a person's units a GBP of any trade could sit at; an area's are those in its circle),
+                         `scans` (a GBP's rank scans: queued, each cell kept as it answers, a run's buys counted)
 crates/alerts/           no I/O: the alert rules, and the notes a service publishes to the
                          conductor and their check; how the hub routes a rule is sa_panel's (`alerts::Routed`)
 crates/auth/             the `sa` permissions (concierge_iam derives), the aliases `sa:operator` / `sa:contractor` /
@@ -153,6 +154,7 @@ crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`;
                          and a category version (or staged settings, for its tiers), or kept frozen when
                          published, and built by placement's library in process; a pull held, what the study
                          lacks bought, charged
+  src/scans.rs           /api/v1/gmbs/{id}/scans, /api/v1/scans: a GBP's rank scans; the worker `serve` runs them with
   src/premises.rs        /api/v1/premises
   src/alerts.rs          /api/v1/alerts; the services' feeds as the hub reads them; the hub's
                          work in `serve`
@@ -445,6 +447,25 @@ never spends; a pull (`sa:placement:study:spend`) buys the Places searches it la
 tokens (Tokens and GBPs). The library buys nothing here: what a study reads, the conductor bought.
 Unset, those routes answer 503 and the map says placement is not connected.
 
+## Rank scans
+
+A rank scan is gmaps_scan's `scan::Setup` of one of a person's GBPs on Google (Verified or Suspended;
+a Draft or a Verifying one is in no pack): where it ranks for a few terms, asked from every point of a
+grid around it, every rival on each ordering ranked with it.
+
+```text
+POST /gmbs/{id}/scans ─ setup checked, its target the GBP's place ─▶ queued
+serve's worker, a few at once ─ gmaps_scan says what it lacks since it began ─▶ each request bought:
+    the person's own Maps keys (the GBP's gmail's first), else the rotation, charged at the buy
+    (places.ids a point's search, places.rival a rival's details, once)
+  ─▶ each cell kept as it answers (rank_scan_cells), one Google refused kept with why
+  ─▶ done | partial (refused cells, the balance spent; a resume asks only what it lacks) | cancelled | failed
+GET /scans/{id} ─ the setup, the cells kept, the places they name whose details are held (placement's work dir)
+```
+
+A scan asks every answer again (gmaps_scan, Scans), each a new version in the queries cache, which
+the fit harvests like the probe's. Progress is the cells' table changing on the live bus.
+
 ## Browsers
 
 Each managing gmail has one antidetect browser: one fingerprint, one session, one proxy, whichever
@@ -581,7 +602,8 @@ studies. Never over HTTP: a service buying on a key handed it (Forward) keeps it
   conductor buys for a pull, `sa_places::Google::asked`). The cache derives none.
 - **A `gop` answer keeps the node placement asked it from**, and its field mask, noted the first
   time placement is served it (`queries_cache_nodes`), never in its key: a study finds what is held
-  near its own nodes by them. One served for another mask than it was noted with is an error.
+  near its own nodes by them. One served for another mask than it was noted with is an error. A rank
+  scan's is asked from no node and noted nowhere: its URL and body decide its mask.
 - **Buying is claim, buy, keep.** A claim holds the key 30 s; whoever else asks waits on it and is
   served what was bought. A failed buy gives the claim up; a holder that dies lets it lapse.
 - **A keep says what it bought** (`bought`: the catalog item and whose key, null for an answer kept
@@ -777,6 +799,12 @@ POST   /placement/study/pull                study:spend, fresh, slow
 GET    /placement/studies/{sha}             study:read, slow
 GET    /placement/studies/{sha}/quote       study:spend, slow
 POST   /placement/studies/{sha}/pull        study:spend, fresh, slow
+GET    /gmbs/{id}/scans
+POST   /gmbs/{id}/scans
+POST   /scans/quote
+GET    /scans
+GET    /scans/{id}                          slow
+POST   /scans/{id}/{stop,resume}
 GET    /kit/cities
 GET    /kit/cities/{place_id}
 GET    /kit/locality

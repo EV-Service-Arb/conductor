@@ -46,6 +46,7 @@ use jiff::Timestamp;
 use sa_auth::Study;
 use sa_core::queries_cache::{Key, Scheme, gop};
 use sa_panel::{
+	Panel,
 	areas::Mode,
 	categories::{Body as Settings, Key as CategoryKey},
 	library::{NewListing, Release},
@@ -125,9 +126,11 @@ impl Held for Cached {
 		let Some(kept) = self.rt.block_on(self.store.cached_query(Scheme::Gop, key))? else {
 			return Ok(None);
 		};
-		let node = ask.node().expect("the conductor builds studies alone, whose every search is asked from a node");
-		let mask = self.rt.block_on(self.store.asked_from(key, ask.mask(), &node))?;
-		eyre::ensure!(mask == ask.mask(), "{key} was answered for the mask {mask:?}, and is asked with {:?}", ask.mask());
+		// a scan's request is asked from no node, and is noted nowhere: its URL and body decide its mask
+		if let Some(node) = ask.node() {
+			let mask = self.rt.block_on(self.store.asked_from(key, ask.mask(), &node))?;
+			eyre::ensure!(mask == ask.mask(), "{key} was answered for the mask {mask:?}, and is asked with {:?}", ask.mask());
+		}
 		Ok(Some((kept.answer, SystemTime::from(kept.fetched_at))))
 	}
 
@@ -402,7 +405,7 @@ async fn tiers(State(s): State<ApiState>, Extension(caller): Extension<Caller>, 
 	let p = connected(&s)?.clone();
 	let key = CategoryKey::try_new(caller.user_id, &at.trade, at.country)?;
 	let def = define(&s, &caller, &at.area, Some(Of::Staged(key, Settings::from(b)))).await?;
-	let filing = blocking(&s, &p, None, move |work| gmaps_scan::load(&def)?.filing(work, Reach { depth: None, precision: 0 })).await?;
+	let filing = blocking(&s.sign_in.panel, &p, None, move |work| gmaps_scan::load(&def)?.filing(work, Reach { depth: None, precision: 0 })).await?;
 	let oldest = filing
 		.competitors
 		.iter()
@@ -518,7 +521,7 @@ async fn quote_published_study(State(s): State<ApiState>, Extension(caller): Ext
 
 async fn quoted(s: &ApiState, p: &Placement, def: Definition, reach: Reach) -> ApiResult<Json<QuoteDto>> {
 	let (price, since) = s.sign_in.panel.quoted(&def.area, &def.id()).await?;
-	let Searches { first, expected, at_most } = blocking(s, p, Some(since), move |work| gmaps_scan::load(&def)?.quote(work, reach)).await?;
+	let Searches { first, expected, at_most } = blocking(&s.sign_in.panel, p, Some(since), move |work| gmaps_scan::load(&def)?.quote(work, reach)).await?;
 	Ok(Json(QuoteDto { first, expected, at_most, price }))
 }
 
@@ -577,7 +580,7 @@ async fn bought(s: &ApiState, p: &Placement, def: &Definition, reach: Reach, hel
 	//LOOP: a repeated ask errors, so it ends once placement asks for nothing
 	loop {
 		let def = def.clone();
-		let asks = blocking(s, p, Some(since), move |work| gmaps_scan::load(&def)?.asks(work, reach)).await?;
+		let asks = blocking(&s.sign_in.panel, p, Some(since), move |work| gmaps_scan::load(&def)?.asks(work, reach)).await?;
 		if asks.is_empty() {
 			return Ok(None);
 		}
@@ -609,14 +612,14 @@ async fn bought(s: &ApiState, p: &Placement, def: &Definition, reach: Reach, hel
 
 /// `def` built, serialised, out of what is held.
 async fn built(s: &ApiState, p: &Placement, def: Definition) -> ApiResult<Bytes> {
-	blocking(s, p, None, move |work| Ok(Bytes::from(serde_json::to_vec(&gmaps_scan::load(&def)?.build(work)?)?))).await
+	blocking(&s.sign_in.panel, p, None, move |work| Ok(Bytes::from(serde_json::to_vec(&gmaps_scan::load(&def)?.build(work)?)?))).await
 }
 
 /// `then` over the work dir, on a blocking thread: placement reads archives and the queries cache
 /// synchronously. An answer fetched before `since` is lacking.
-async fn blocking<T: Send + 'static>(s: &ApiState, p: &Placement, since: Option<jiff::Timestamp>, then: impl FnOnce(&Work) -> eyre::Result<T> + Send + 'static) -> ApiResult<T> {
+pub(crate) async fn blocking<T: Send + 'static>(panel: &Panel, p: &Placement, since: Option<jiff::Timestamp>, then: impl FnOnce(&Work) -> eyre::Result<T> + Send + 'static) -> ApiResult<T> {
 	let held = Cached {
-		store: s.sign_in.panel.store().clone(),
+		store: panel.store().clone(),
 		rt: tokio::runtime::Handle::current(),
 	};
 	let dir = p.dir.clone();
@@ -633,7 +636,7 @@ async fn frame(s: &ApiState, p: &Placement, area: Area) -> ApiResult<(LatLng, f6
 		return Ok((center, radius_m));
 	}
 	let alone = Definition { area, category: None };
-	blocking(s, p, None, move |work| {
+	blocking(&s.sign_in.panel, p, None, move |work| {
 		let built = gmaps_scan::load(&alone)?.build(work)?;
 		Ok((
 			LatLng {
@@ -659,7 +662,7 @@ pub(crate) async fn city_frame(s: &ApiState, by: Spender<PlacesRequest>, slug: &
 		lat: l.location.lat,
 		lng: l.location.lng,
 	};
-	let place = blocking(s, &p, None, move |work| gmaps_scan::place_at(country, at, work)).await?;
+	let place = blocking(&s.sign_in.panel, &p, None, move |work| gmaps_scan::place_at(country, at, work)).await?;
 	let area = Area::City {
 		slug: slug.to_owned(),
 		country,
@@ -670,7 +673,7 @@ pub(crate) async fn city_frame(s: &ApiState, by: Spender<PlacesRequest>, slug: &
 	Ok((place, sa_places::LatLng { lat: center.lat, lng: center.lng }, radius_m.ceil() as i64))
 }
 
-fn connected(s: &ApiState) -> ApiResult<&Placement> {
+pub(crate) fn connected(s: &ApiState) -> ApiResult<&Placement> {
 	s.placement.as_ref().ok_or_else(|| Refusal::new(Code::Unavailable, "placement not connected".to_owned()))
 }
 

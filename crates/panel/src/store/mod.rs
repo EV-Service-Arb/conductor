@@ -32,6 +32,7 @@ pub mod own_models;
 pub(crate) mod placement;
 pub(crate) mod premises;
 mod queries_cache;
+pub(crate) mod rank_scans;
 pub mod review_replies;
 pub mod scope;
 pub mod sessions;

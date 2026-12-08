@@ -192,6 +192,19 @@ pub enum Error {
 	QueriesCache(String),
 }
 
+/// A request of placement's, a study's or a scan's, as Google is asked it.
+pub struct Gop<'a> {
+	pub method: &'a str,
+	/// Google's: a stub's base stands in for its own.
+	pub url: &'a str,
+	pub mask: &'a str,
+	pub body: &'a str,
+	/// How Google bills it.
+	pub sku: PlacesRequest,
+	/// What it asks about, as a person reads it.
+	pub subject: &'a str,
+}
+
 /// Whether a kept answer will do.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Ask {
@@ -228,18 +241,19 @@ impl Google {
 		}
 	}
 
-	/// A text search of `body` under the field `mask`, a study's, bought for `payer` unless the
-	/// queries cache holds an answer fetched since `since`.
-	pub async fn asked(&self, mask: &str, body: &str, since: jiff::Timestamp, payer: &Payer<'_>) -> Result<(), Error> {
-		let url = format!("{}:searchText", self.base);
+	/// What a study or a scan asks of Google (`gop`), bought for `payer` unless the queries cache holds
+	/// an answer fetched since `since`.
+	pub async fn asked(&self, gop: Gop<'_>, since: jiff::Timestamp, payer: &Payer<'_>) -> Result<(), Error> {
+		let path = gop.url.strip_prefix(GOOGLE).expect("placement asks Google's Places alone");
+		let url = format!("{}{path}", self.base);
 		let req = Request {
-			method: "POST",
+			method: gop.method,
 			url: &url,
-			mask,
-			body,
+			mask: gop.mask,
+			body: gop.body,
 			scheme: Scheme::Gop,
-			sku: PlacesRequest::Search,
-			subject: "a study's sweep",
+			sku: gop.sku,
+			subject: gop.subject,
 		};
 		self.ask(&req, None, Ask::Since(since), payer).await.map(drop)
 	}

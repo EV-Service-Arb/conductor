@@ -45,6 +45,7 @@ pub mod own_models;
 pub mod placement;
 pub mod premises;
 pub mod review_replies;
+pub mod scans;
 pub mod scope;
 pub mod seal;
 pub mod session;
@@ -160,6 +161,7 @@ pub struct Panel {
 	snapshot_due: Arc<tokio::sync::Notify>,
 	/// What a person's own models open through; `None`: development without one, where none opens.
 	custody: Option<Arc<custody::Custody>>,
+	scans: Arc<scans::Scans>,
 }
 impl Panel {
 	#[expect(clippy::too_many_arguments, reason = "each part of the engine, named at its one call and the tests'")]
@@ -187,6 +189,7 @@ impl Panel {
 			mail_named: Arc::default(),
 			snapshot_due: Arc::default(),
 			custody: custody.map(Arc::new),
+			scans: Arc::default(),
 		}
 	}
 

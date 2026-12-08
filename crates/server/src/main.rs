@@ -497,6 +497,7 @@ async fn serve(
 	let metered = panel.clone();
 	let purger = panel.clone();
 	let wrapper = panel.clone();
+	let scanner = (panel.clone(), placement.clone());
 	let grafana_root = format!("{}/grafana/", config.panel_origin.trim_end_matches('/'));
 	let mail = mail::Worker {
 		panel: panel.clone(),
@@ -628,7 +629,14 @@ async fn serve(
 		// a dev's holds would overwrite what the guard holds prod's accounts to
 		let meters = sa_server::meters::run(metered, readers, production, stopped.clone());
 		let workers = sandbox.run(stopped.clone());
-		tokio::join!(alerting, feed, usage, inboxes, connections, mail, tokens, grafana, purge, wrap, meters, catalog, workers, scope);
+		let scans = async {
+			if let (panel, Some(placement)) = scanner {
+				sa_server::scans::run(panel, placement, stopped.clone()).await;
+			}
+		};
+		tokio::join!(
+			alerting, feed, usage, inboxes, connections, mail, tokens, grafana, purge, wrap, meters, catalog, workers, scope, scans
+		);
 	};
 	let (served, ()) = tokio::join!(server, hubs);
 	served

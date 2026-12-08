@@ -29,5 +29,6 @@ mod paths;
 mod placement;
 mod premises;
 mod review_replies;
+mod scans;
 mod signin;
 mod web;

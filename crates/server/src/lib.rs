@@ -42,6 +42,7 @@ pub mod placement;
 mod premises;
 mod review_replies;
 pub mod reviewer;
+pub mod scans;
 pub mod signin;
 pub mod telegram;
 #[cfg(feature = "testing")]

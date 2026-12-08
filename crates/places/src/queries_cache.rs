@@ -38,8 +38,11 @@ impl Request<'_> {
 	pub fn preimage(&self) -> String {
 		match self.scheme {
 			Scheme::Places => format!("{}\n{}\n{}\n{}", self.method, self.url, self.mask, self.body),
-			// keyed by Google's URL, whichever this one is: a stub's stands in for it
-			Scheme::Gop => sa_core::queries_cache::gop(&format!("{}:searchText", crate::GOOGLE), self.body),
+			// keyed by Google's URL, whichever this one is: a stub's, at `…/v1/places` too, stands in for it
+			Scheme::Gop => {
+				let (_, path) = self.url.split_once("/v1/places").expect("Places is asked under …/v1/places");
+				sa_core::queries_cache::gop(&format!("{}{path}", crate::GOOGLE), self.body)
+			}
 		}
 	}
 

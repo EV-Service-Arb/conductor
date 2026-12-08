@@ -1,0 +1,273 @@
+//! Rank scans: a scan of the caller's GBP is queued; the worker asks each point and each rival it
+//! names of Places once, keeps each cell as it answers and one Google refused with why, and each buy
+//! is charged at its price.
+
+use std::{
+	sync::{
+		Arc,
+		atomic::{AtomicUsize, Ordering},
+	},
+	time::Duration,
+};
+
+use axum::{
+	Json, Router,
+	extract::Path,
+	http::{Method, StatusCode},
+	response::IntoResponse,
+	routing::{get, post},
+};
+use gmaps_scan_core::{
+	LatLng,
+	scan::{Setup, Shape, Source, Target},
+};
+use jiff::Timestamp;
+use sa_panel::{
+	Panel,
+	gmbs::Existing,
+	import::Export,
+	seal::DataKey,
+	testing::{TestDb, admin, panel_on},
+	tokens::Change,
+};
+use sa_places::{Google, Keys};
+use sa_server::{
+	concierge::DevIdentity,
+	placement::Placement,
+	testing::{Browser, upstream},
+};
+use sa_wire::{
+	gbp::{Country, OnGoogle},
+	prices::{Item, PlacesRequest, Spender},
+};
+use serde_json::{Value, json};
+
+const EMAIL: &str = "dev-admin@localhost";
+const AT: LatLng = LatLng { lat: 45.75, lng: 4.84 };
+/// The GBP's place, and its rival's.
+const ME: &str = "ChIJmeLyonSevenPlombier01";
+const RIVAL: &str = "ChIJrivalLyonPlombier0001";
+
+struct Scanning {
+	_db: TestDb,
+	_dir: tempfile::TempDir,
+	panel: Panel,
+	placement: Placement,
+	app: Router,
+	b: Browser,
+	gmb: i64,
+	/// Searches Places answered or refused.
+	searched: Arc<AtomicUsize>,
+}
+
+impl Scanning {
+	/// Places ranks a rival, then the GBP, at every point; it refuses every search of "refused". A
+	/// search costs 1 and a rival's details 3 of the 100 tokens held.
+	async fn new() -> Self {
+		let db = TestDb::create().await;
+		let searched = Arc::<AtomicUsize>::default();
+		let counted = searched.clone();
+		let search = move |Json(body): Json<Value>| async move {
+			counted.fetch_add(1, Ordering::SeqCst);
+			match body["textQuery"].as_str() {
+				Some("refused") => (StatusCode::FORBIDDEN, Json(json!({"error": {"code": 403, "status": "PERMISSION_DENIED"}}))).into_response(),
+				_ => Json(json!({"places": [{"id": RIVAL}, {"id": ME}]})).into_response(),
+			}
+		};
+		let details = |Path(id): Path<String>| async move {
+			Json(
+				json!({ "id": id, "displayName": { "text": id }, "formattedAddress": "Lyon", "location": { "latitude": AT.lat, "longitude": AT.lng },
+				"rating": 4.5, "userRatingCount": 12, "addressComponents": [{ "shortText": "FR", "types": ["country"] }] }),
+			)
+		};
+		let (places, _) = upstream(Router::new().route("/v1/places:searchText", post(search)).route("/v1/places/{id}", get(details))).await;
+		let google = Google::try_new(Keys::new(vec![("house".to_owned(), "k".to_owned())]), Arc::new(sa_places::InOrder), Arc::new(db.store().await))
+			.unwrap()
+			.spend(true)
+			.at(format!("{places}/v1/places"));
+		let panel = panel_on(
+			db.store().await,
+			DataKey::from_hex(&DataKey::generate_hex().unwrap()).unwrap(),
+			google,
+			sa_places::Accounts::new(vec![sa_panel::testing::account("house", Some("k"), None)], sa_panel::testing::slices()),
+		);
+		panel
+			.import_review_archive(Export {
+				people: vec![],
+				gmails: vec![],
+				gmbs: vec![],
+				ledger: vec![],
+				kickbacks: vec![],
+			})
+			.await
+			.unwrap()
+			.unwrap();
+		sa_panel::testing::priced(
+			&panel,
+			&[(PlacesRequest::Details, 0), (PlacesRequest::Ids, 1), (PlacesRequest::Rival, 3)].map(|(r, p)| (Item::Places(r), p)),
+		)
+		.await;
+		let dir = tempfile::tempdir().unwrap();
+		let placement = Placement::new(dir.path().to_owned());
+		let (sign_in, forward) = sa_server::testing::conductor(panel.clone(), admin(), EMAIL, &"http://127.0.0.1:9".parse().unwrap());
+		let app = sa_server::http::app(
+			sign_in,
+			Some(forward),
+			None,
+			Default::default(),
+			None,
+			None,
+			None,
+			sa_server::testing::sandbox(),
+			Some(placement.clone()),
+		);
+		let mut b = Browser::default();
+		b.sign_in(&app).await;
+		let mut s = Self {
+			_db: db,
+			_dir: dir,
+			panel: panel.clone(),
+			placement,
+			app,
+			b,
+			gmb: 0,
+			searched,
+		};
+		s.call(Method::GET, "/api/v1/tokens", Value::Null).await; // the gate records who they are
+		let owner = DevIdentity::named(EMAIL);
+		let now = Timestamp::now();
+		panel.change_balance(owner, Change::Set { n: 100, note: None }, "admin@localhost", now).await.unwrap().unwrap();
+		let gmail = panel.add_gmail(owner, "lyon@gmail.com", now).await.unwrap().unwrap().id;
+		let e = Existing {
+			gmail_id: gmail,
+			place: ME.to_owned(),
+			state: OnGoogle::Verified,
+			name: Some("Lyon 7".to_owned()),
+			country: Some(Country::FR),
+			trade: None,
+		};
+		s.gmb = panel.add_gmb(Some(Spender::new(owner)), e, now).await.unwrap().unwrap().id;
+		s
+	}
+
+	async fn call(&mut self, method: Method, path: &str, body: Value) -> (StatusCode, Value) {
+		let app = self.app.clone();
+		self.b.call(&app, method, path, (!body.is_null()).then_some(body)).await
+	}
+
+	/// `setup` queued, run by the worker until it ends; its read.
+	async fn scanned(&mut self, setup: &Setup) -> Value {
+		let (status, scan) = self.call(Method::POST, &format!("/api/v1/gmbs/{}/scans", self.gmb), json!(setup)).await;
+		assert_eq!(status, StatusCode::CREATED, "{scan}");
+		self.run(scan["id"].as_i64().unwrap()).await
+	}
+
+	/// Scan `id` run by the worker until it ends; its read.
+	async fn run(&mut self, id: i64) -> Value {
+		// the worker is dropped once the scan ends, as at a shutdown
+		let (_stop, stopped) = tokio::sync::watch::channel(false);
+		let worker = sa_server::scans::run(self.panel.clone(), self.placement.clone(), stopped);
+		let ended = async {
+			for _ in 0..200 {
+				let (status, read) = self.call(Method::GET, &format!("/api/v1/scans/{id}"), Value::Null).await;
+				assert_eq!(status, StatusCode::OK, "{read}");
+				if !["queued", "running"].contains(&read["scan"]["state"].as_str().unwrap()) {
+					return read;
+				}
+				tokio::time::sleep(Duration::from_millis(50)).await;
+			}
+			panic!("scan {id} never ended");
+		};
+		tokio::select! {
+			() = worker => unreachable!("the worker runs until it is stopped"),
+			read = ended => read,
+		}
+	}
+
+	async fn balance(&mut self) -> i64 {
+		self.call(Method::GET, "/api/v1/tokens", Value::Null).await.1["balance"].as_i64().unwrap()
+	}
+}
+
+fn setup(terms: &[&str]) -> Setup {
+	Setup {
+		target: Some(Target {
+			place_id: ME.into(),
+			name: ME.into(),
+			at: AT,
+		}),
+		terms: terms.iter().map(|t| (*t).to_owned()).collect(),
+		shape: Shape::Square { side: 3 },
+		spacing_m: 500,
+		center: AT,
+		off: vec![8],
+		depth: 20,
+		source: Source::Places,
+	}
+}
+
+/// Each point on is asked once, each rival's details once; every cell is kept, and each buy charged
+/// at its price, what the quote said.
+#[tokio::test]
+async fn a_scan_asks_each_point_and_rival_once_and_charges_each_buy() {
+	let mut s = Scanning::new().await;
+	let (status, quote) = s.call(Method::POST, "/api/v1/scans/quote", json!(setup(&["plombier"]))).await;
+	assert_eq!(status, StatusCode::OK, "{quote}");
+	assert_eq!(
+		(quote["searches"]["first"].as_u64(), quote["search"].as_i64(), quote["rival"].as_i64()),
+		(Some(8), Some(1), Some(3))
+	);
+	let before = s.balance().await;
+	let read = s.scanned(&setup(&["plombier"])).await;
+	assert_eq!(read["scan"]["state"], "done", "{read}");
+	let cells = read["read"]["cells"][0].as_array().unwrap();
+	assert_eq!(cells.iter().filter(|c| c["ids"] == json!([RIVAL, ME])).count(), 8, "{cells:?}");
+	assert!(cells[8].is_null(), "the point off is never asked");
+	assert_eq!(read["read"]["places"].as_array().unwrap().len(), 2, "both named have their details");
+	assert_eq!(
+		(read["scan"]["searches"].as_i64(), read["scan"]["rivals"].as_i64(), read["scan"]["spent"].as_i64()),
+		(Some(8), Some(2), Some(14))
+	);
+	assert_eq!(s.searched.load(Ordering::SeqCst), 8);
+	assert_eq!(before - s.balance().await, 14);
+}
+
+/// A search Google refuses is its cell's refusal, the scan partial and the rest kept; a resume asks
+/// only what it lacks: the refused searches again, nothing it holds.
+#[tokio::test]
+async fn a_refused_point_is_kept_with_why_and_a_resume_asks_only_it() {
+	let mut s = Scanning::new().await;
+	let read = s.scanned(&setup(&["plombier", "refused"])).await;
+	assert_eq!(read["scan"]["state"], "partial", "{read}");
+	assert_eq!(read["refused"].as_array().unwrap().len(), 8, "{}", read["refused"]);
+	assert!(read["refused"].as_array().unwrap().iter().all(|r| r["term"] == 1 && r["why"].as_str().unwrap().contains("403")));
+	assert_eq!(read["read"]["cells"][0].as_array().unwrap().iter().filter(|c| !c.is_null()).count(), 8);
+	assert_eq!(read["scan"]["searches"].as_i64(), Some(8), "a refused search is not charged");
+	let id = read["scan"]["id"].as_i64().unwrap();
+	let asked = s.searched.load(Ordering::SeqCst);
+	let (status, _) = s.call(Method::POST, &format!("/api/v1/scans/{id}/resume"), Value::Null).await;
+	assert_eq!(status, StatusCode::NO_CONTENT);
+	let again = s.run(id).await;
+	assert_eq!(again["scan"]["state"], "partial", "{again}");
+	assert_eq!(s.searched.load(Ordering::SeqCst) - asked, 8, "only the refused are asked again");
+}
+
+/// A GBP not on Google yet is not scanned: it is in no pack.
+#[tokio::test]
+async fn a_gbp_google_is_verifying_is_not_scanned() {
+	let mut s = Scanning::new().await;
+	let owner = DevIdentity::named(EMAIL);
+	let gmail = s.panel.gmails(owner).await.unwrap().0[0].id;
+	let e = Existing {
+		gmail_id: gmail,
+		place: "ChIJpendingLyonPlombier01".to_owned(),
+		state: OnGoogle::Verifying,
+		name: Some("pending".to_owned()),
+		country: Some(Country::FR),
+		trade: None,
+	};
+	let pending = s.panel.add_gmb(Some(Spender::new(owner)), e, Timestamp::now()).await.unwrap().unwrap().id;
+	let (status, body) = s.call(Method::POST, &format!("/api/v1/gmbs/{pending}/scans"), json!(setup(&["plombier"]))).await;
+	assert_eq!(status, StatusCode::CONFLICT, "{body}");
+	assert!(body["error"].as_str().unwrap().contains("until Google verifies it"), "{body}");
+}
