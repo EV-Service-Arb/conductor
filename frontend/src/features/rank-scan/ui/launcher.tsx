@@ -4,24 +4,28 @@ import { Button, Checkbox, Input, ToggleGroup, ToggleGroupItem, cn } from "@evin
 import { Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import type { Listed } from "@/entities/gmb";
+import { LANG, type Listed } from "@/entities/gmb";
 import type { LatLng, RankScanQuote } from "@/shared/api/schema";
 import { useT } from "@/shared/i18n";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize, useControlSize } from "@/shared/ui/touch";
 
-import { M_PER_MI, type Setup, drawScan, milesIn, pointsOf, quoteScan, scanKeys, startScan } from "../model/scan";
+import { M_PER_MI, type Setup, drawScan, milesIn, pointsOf, quoteScan, scanKeys, startScan, useScanSources } from "../model/scan";
 
 const SIDES = [3, 5, 7, 9, 11, 13, 15] as const;
 const RINGS = [1, 2, 3, 4, 5, 6, 7] as const;
-const DEPTHS = [20, 40, 60] as const;
+const DEPTHS = { places: [20, 40, 60], maps_pack: [20, 40, 60, 80, 100] } as const;
+const ZOOMS = [13, 15, 17] as const;
+
+type Source = { kind: "places" } | { kind: "maps_pack"; zoom: number | null; device: "mobile" | "desktop" | null };
 
 type Shape = { kind: "square"; side: number } | { kind: "rings"; rings: number };
 
 /**
  * A scan of `listed` set up: its terms (its category's first, free text besides), a square or rings about its pin
  * (dragged elsewhere on the map, points left off by a click), the spacing in its country's unit, how deep an
- * ordering is read; what it asks and costs said before it is run. Opens on `last`, the GBP's last scan's setup;
+ * ordering is read, and where the orderings come from (Places, or the Maps pack where this conductor holds DataForSEO);
+ * what it asks and costs said before it is run. Opens on `last`, the GBP's last scan's setup;
  * a GBP never scanned opens with nothing picked.
  */
 export function Launcher({ listed: { gmb }, offered, last, onStarted }: { listed: Listed; offered: readonly string[]; last: Setup | null; onStarted: (scan: number) => void }) {
@@ -36,6 +40,10 @@ export function Launcher({ listed: { gmb }, offered, last, onStarted }: { listed
   const [shape, setShape] = useState<Shape | null>(last === null ? null : last.shape.kind === "square" ? { kind: "square", side: last.shape.side } : { kind: "rings", rings: last.shape.rings });
   const [spacing, setSpacing] = useState(last === null ? "" : String(Math.round((last.spacing_m / unit) * 100) / 100));
   const [depth, setDepth] = useState<number | null>(last?.depth ?? null);
+  const [source, setSource] = useState<Source | null>(last === null ? null : last.source.kind === "places" ? { kind: "places" } : { kind: "maps_pack", zoom: last.source.zoom, device: last.source.device });
+  const sources = useScanSources();
+  const why = sources.status === "ok" ? sources.data : null;
+  const language = gmb.country === null ? null : LANG[gmb.country.code];
   const [center, setCenter] = useState<LatLng | null>(last?.center ?? pinAt);
   const [off, setOff] = useState<ReadonlySet<number>>(new Set(last?.off ?? []));
   const [quoted, setQuoted] = useState<{ of: string; quote: RankScanQuote } | null>(null);
@@ -43,7 +51,8 @@ export function Launcher({ listed: { gmb }, offered, last, onStarted }: { listed
 
   const spacingM = Math.round(Number(spacing) * unit);
   const setup: Setup | null = useMemo(() => {
-    if (gmb.place_id === null || pinAt === null || center === null || shape === null || depth === null || terms.length === 0 || !(spacingM > 0)) return null;
+    if (gmb.place_id === null || pinAt === null || center === null || shape === null || depth === null || terms.length === 0 || !(spacingM > 0) || source === null) return null;
+    if (source.kind === "maps_pack" && (source.zoom === null || source.device === null || language === null)) return null;
     return {
       target: { place_id: gmb.place_id, name: gmb.name, at: pinAt },
       terms,
@@ -52,11 +61,11 @@ export function Launcher({ listed: { gmb }, offered, last, onStarted }: { listed
       center,
       off: [...off].sort((a, b) => a - b),
       depth,
-      source: { kind: "places" },
+      source: source.kind === "places" ? { kind: "places" } : { kind: "maps_pack", zoom: source.zoom!, device: source.device!, language: language! },
     };
     // the pin and the place are the GBP's, by value
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gmb.place_id, gmb.name, pinAt?.lat, pinAt?.lng, center, shape, depth, terms, spacingM, off]);
+  }, [gmb.place_id, gmb.name, pinAt?.lat, pinAt?.lng, center, shape, depth, terms, spacingM, off, source, language]);
   const key = JSON.stringify(setup);
   const [refused, setRefused] = useState<string | null>(null);
   const [count, setCount] = useState(0);
@@ -115,7 +124,13 @@ export function Launcher({ listed: { gmb }, offered, last, onStarted }: { listed
       ? null
       : terms.length === 1
         ? t(scanKeys.action.one, "Scan ‘{term}’ · {grid} · {points} pts · {tokens} tokens", { term: terms[0]!, grid, points: count, tokens: tokens ?? "…" })
-        : t(scanKeys.action.many, "Scan {n} terms · {grid} · {searches} searches · {tokens} tokens", { n: terms.length, grid, searches: searches ?? "…", tokens: tokens ?? "…" });
+        : source?.kind === "maps_pack"
+          ? t(scanKeys.action.serps, "Scan {n} terms · {grid} · {searches} Maps SERPs · {tokens} tokens", { n: terms.length, grid, searches: searches ?? "…", tokens: tokens ?? "…" })
+          : t(scanKeys.action.many, "Scan {n} terms · {grid} · {searches} searches · {tokens} tokens", { n: terms.length, grid, searches: searches ?? "…", tokens: tokens ?? "…" });
+  const pickSource = (s: Source) => {
+    setSource(s);
+    if (depth !== null && !(DEPTHS[s.kind] as readonly number[]).includes(depth)) setDepth(null);
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -143,6 +158,35 @@ export function Launcher({ listed: { gmb }, offered, last, onStarted }: { listed
         </div>
       </section>
       <section className="flex flex-col gap-2">
+        <h4 className="text-xs font-medium text-ink-soft">{t(scanKeys.source, "Where the orderings come from")}</h4>
+        <ToggleGroup type="single" variant="outline" size="sm" value={source?.kind ?? ""} onValueChange={(v) => v === "places" ? pickSource({ kind: "places" }) : v === "maps_pack" && pickSource({ kind: "maps_pack", zoom: null, device: null })} aria-label={t(scanKeys.source, "Where the orderings come from")}>
+          <ToggleGroupItem value="places" disabled={why?.places !== null && why !== null} title={why?.places ?? undefined}>
+            {t(scanKeys.source.placesName, "Places API")}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="maps_pack" disabled={why === null || why.maps_pack !== null || language === null} title={why?.maps_pack ?? undefined}>
+            {t(scanKeys.source.mapsName, "Maps pack")}
+          </ToggleGroupItem>
+        </ToggleGroup>
+        {why?.maps_pack != null && <p className="text-xs text-ink-soft">{t(scanKeys.source.mapsUnavailable, "Maps pack unavailable: {why}", { why: why.maps_pack })}</p>}
+        {why?.maps_pack === null && language === null && <p className="text-xs text-ink-soft">{t(scanKeys.source.noCountry, "Maps pack: it has no country, so the language Maps is asked in is unknown.")}</p>}
+        {source?.kind === "maps_pack" && (
+          <div className="flex flex-wrap items-center gap-2 text-sm text-ink">
+            {t(scanKeys.source.zoom, "Zoom")}
+            <ToggleGroup type="single" variant="outline" size="sm" value={source.zoom === null ? "" : String(source.zoom)} onValueChange={(v) => v !== "" && setSource({ ...source, zoom: Number(v) })}>
+              {ZOOMS.map((z) => (
+                <ToggleGroupItem key={z} value={String(z)} className="tabular-nums">
+                  {z}z
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            <ToggleGroup type="single" variant="outline" size="sm" value={source.device ?? ""} onValueChange={(v) => (v === "mobile" || v === "desktop") && setSource({ ...source, device: v })}>
+              <ToggleGroupItem value="mobile">{t(scanKeys.source.mobile, "Phone")}</ToggleGroupItem>
+              <ToggleGroupItem value="desktop">{t(scanKeys.source.desktop, "Desktop")}</ToggleGroupItem>
+            </ToggleGroup>
+          </div>
+        )}
+      </section>
+      <section className="flex flex-col gap-2">
         <h4 className="text-xs font-medium text-ink-soft">{t(scanKeys.grid, "Grid")}</h4>
         <ToggleGroup type="single" variant="outline" size="sm" value={shape?.kind === "square" ? String(shape.side) : ""} onValueChange={(v) => v !== "" && (setShape({ kind: "square", side: Number(v) }), setOff(new Set()))} aria-label={t(scanKeys.square, "A square of points")}>
           {SIDES.map((s) => (
@@ -166,8 +210,12 @@ export function Launcher({ listed: { gmb }, offered, last, onStarted }: { listed
         <div className="flex items-center gap-2 text-sm text-ink">
           {t(scanKeys.depth, "Read to")}
           <ToggleGroup type="single" variant="outline" size="sm" value={depth === null ? "" : String(depth)} onValueChange={(v) => v !== "" && setDepth(Number(v))}>
-            {DEPTHS.map((d) => (
-              <ToggleGroupItem key={d} value={String(d)} title={t(scanKeys.depth.pages, "{n} pages of 20: each costs a search", { n: d / 20 })}>
+            {DEPTHS[source?.kind ?? "places"].map((d) => (
+              <ToggleGroupItem
+                key={d}
+                value={String(d)}
+                title={source?.kind === "maps_pack" ? t(scanKeys.depth.serp, "One SERP reads to 100") : t(scanKeys.depth.pages, "{n} pages of 20: each costs a search", { n: d / 20 })}
+              >
                 {d}
               </ToggleGroupItem>
             ))}
@@ -202,10 +250,16 @@ export function Launcher({ listed: { gmb }, offered, last, onStarted }: { listed
           </Button>
           <p className="text-xs text-ink-soft">
             {most !== null && most !== tokens && t(scanKeys.cost.most, "At most {n} tokens, if every search goes past its first page. ", { n: most })}
-            {t(scanKeys.cost.rival, "Each rival not seen before: {n} tokens, once. Your gmails' own Maps keys cost nothing.", { n: quote.rival })}
+            {quote.rival === null
+              ? t(scanKeys.cost.serp, "One Maps SERP of DataForSEO per point and term, on the conductor's account; it describes every place in it.")
+              : t(scanKeys.cost.rival, "Each rival not seen before: {n} tokens, once. Your gmails' own Maps keys cost nothing.", { n: quote.rival })}
             {tokens !== null && tokens > quote.balance && (fits === undefined ? ` ${t(scanKeys.cost.none, "You hold {n}: no grid of these terms fits.", { n: quote.balance })}` : ` ${t(scanKeys.cost.fits, "{side}×{side} fits your {n}.", { side: fits, n: quote.balance })}`)}
           </p>
-          <p className="text-xs text-ink-soft">{t(scanKeys.source.places, "Places API ordering from each point: it follows the Maps pack, and is not it.")}</p>
+          <p className="text-xs text-ink-soft">
+            {source?.kind === "maps_pack"
+              ? t(scanKeys.source.maps, "The Maps pack as Maps shows it from each point, ads left out (DataForSEO).")
+              : t(scanKeys.source.places, "Places API ordering from each point: it follows the Maps pack, and is not it.")}
+          </p>
         </div>
       )}
     </div>

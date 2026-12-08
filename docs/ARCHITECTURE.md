@@ -456,8 +456,9 @@ grid around it, every rival on each ordering ranked with it.
 ```text
 POST /gmbs/{id}/scans ─ setup checked, its target the GBP's place ─▶ queued
 serve's worker, a few at once ─ gmaps_scan says what it lacks since it began ─▶ each request bought:
-    the person's own Maps keys (the GBP's gmail's first), else the rotation, charged at the buy
-    (places.ids a point's search, places.rival a rival's details, once)
+    Places: the person's own Maps keys (the GBP's gmail's first), else the rotation, charged at the buy
+            (places.ids a point's search, places.rival a rival's details, once)
+    Maps pack: the conductor's DataForSEO account (DATAFORSEO_*), each SERP charged at dataforseo.maps_serp
   ─▶ each cell kept as it answers (rank_scan_cells), one Google refused kept with why
   ─▶ done | partial (refused cells, the balance spent; a resume asks only what it lacks) | cancelled | failed
 GET /scans/{id} ─ the setup, the cells kept, the places they name whose details are held (placement's work dir)
@@ -466,7 +467,8 @@ GET /scans/{id} ─ the setup, the cells kept, the places they name whose detail
 A scan asks every answer again (gmaps_scan, Scans), each a new version in the queries cache, which
 the fit harvests like the probe's. Progress is the cells' table changing on the live bus.
 
-A scan's list carries its target's figures, whole and per term, computed from its cells by gmaps_scan
+Without a DataForSEO account the Maps pack is refused at the start, and `GET /scans/sources` says why,
+for the launcher to show. A scan's list carries its target's figures, whole and per term, computed from its cells by gmaps_scan
 at the read; everything finer (a point's ordering, rivals, quadrants, what moved since another scan)
 the page computes from `GET /scans/{id}` through gmaps_scan's overlay. Only scans of one setup
 (`setup_id`) compare point by point; the Stats tab charts the setup scanned most in its period.
@@ -807,6 +809,7 @@ POST   /placement/studies/{sha}/pull        study:spend, fresh, slow
 GET    /gmbs/{id}/scans
 POST   /gmbs/{id}/scans
 POST   /scans/quote
+GET    /scans/sources
 GET    /scans
 GET    /scans/{id}                          slow
 POST   /scans/{id}/{stop,resume}
@@ -1733,7 +1736,7 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   missing and applies the migrations each lacks first (`panel migrate` does only that). A migration newer than the build is let be. Tables are STRICT, foreign keys
   enforced, timestamps INTEGER microseconds since the epoch, UUIDs 16-byte blobs.
 - **The conductor's secrets come from the environment only** (`PANEL_DATA_KEY`, `SENTRY_DSN`,
-  `RP_CLIENT_SECRET_SA`, `PANEL_ASSERTION_KEY`, `TELEGRAM_BOT_TOKEN`, `SMTP_PASSWORD`, `GOLOGIN_TOKEN`,
+  `RP_CLIENT_SECRET_SA`, `PANEL_ASSERTION_KEY`, `TELEGRAM_BOT_TOKEN`, `SMTP_PASSWORD`, `GOLOGIN_TOKEN`, `DATAFORSEO_PASSWORD`,
   `CLAUDE_CODE_OAUTH_TOKEN`, `PANEL_OPENAI_KEY`), through
   `ev_lib::settings`, and the Google accounts' keys and readers, which the config file names
   (`{ env = "…" }`); a person's (a gmail's IMAP password, its Maps key, its proxy, its Business Profile client and grant, their Claude token, OpenAI key and Multilogin token) through the API, sealed at

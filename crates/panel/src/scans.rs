@@ -21,15 +21,28 @@ use gmaps_scan_core::scan::{Answer, Setup};
 use jiff::Timestamp;
 use sa_core::gbp::State as GbpState;
 use sa_places::{Bought, Hold, Pending, Purse};
-use sa_wire::prices::{PlacesRequest, Spender};
+use sa_core::{
+	prices::Rate,
+	queries_cache::{Claim, Key, Put, Scheme, gop},
+	usage::{Bill, Billed},
+};
+use sa_places::QueriesCache;
+use sa_wire::prices::{DataForSeoTask, Item, PlacesRequest, Spender};
 use uuid::Uuid;
 
 use crate::{
 	Panel, Refused,
 	connections::Tokens,
-	store::{gmbs as gmb_db, rank_scans as db, tokens as ledger},
+	serp::{DataForSeo, SerpError},
+	store::{
+		gmbs as gmb_db, rank_scans as db,
+		tokens::{self as ledger, Charged, Entry, Kind},
+	},
 	tokens::is_open,
 };
+
+/// The ledger's name for what DataForSEO charges.
+const DATAFORSEO: &str = "dataforseo";
 
 #[derive(Clone, Debug)]
 pub struct Scan {
@@ -72,6 +85,8 @@ pub enum State {
 pub struct Prices {
 	pub search: i64,
 	pub rival: i64,
+	/// A Maps pack scan's point.
+	pub serp: i64,
 	pub balance: i64,
 }
 
@@ -197,9 +212,10 @@ impl Panel {
 		let mut tx = self.store.begin_write().await?;
 		let search = ledger::rate(&mut tx, PlacesRequest::Ids.into()).await?.price();
 		let rival = ledger::rate(&mut tx, PlacesRequest::Rival.into()).await?.price();
+		let serp = ledger::rate(&mut tx, DataForSeoTask::MapsSerp.into()).await?.price();
 		let balance = ledger::renewed(&mut tx, owner, Timestamp::now(), &self.renewal).await?;
 		tx.commit().await.wrap_err("committing a renewal")?;
-		Ok(Prices { search, rival, balance })
+		Ok(Prices { search, rival, serp, balance })
 	}
 
 	/// Every scan queued or running: the host's to run, oldest first.
@@ -218,6 +234,7 @@ impl Panel {
 		let mut tx = self.store.begin_write().await?;
 		let ids = ledger::rate(&mut tx, PlacesRequest::Ids.into()).await?.price();
 		let rival = ledger::rate(&mut tx, PlacesRequest::Rival.into()).await?.price();
+		let serp = ledger::rate(&mut tx, DataForSeoTask::MapsSerp.into()).await?;
 		db::set_state(&mut tx, scan.id, State::Running, None, None).await?;
 		let gmail = gmb_db::gmb_of(&mut tx, None, scan.gmb_id)
 			.await?
@@ -235,6 +252,7 @@ impl Panel {
 				spent: AtomicI64::new(scan.spent),
 				prices: (ids, rival),
 			}),
+			serp,
 		})
 	}
 }
@@ -247,6 +265,8 @@ pub struct Run {
 	/// Its GBP's gmail, whose Maps key is tried first.
 	gmail: Option<i64>,
 	counts: Arc<Counts>,
+	/// A SERP's, as it began.
+	serp: Rate,
 }
 impl Run {
 	/// `gop` bought for the scan's person, unless the queries cache holds an answer fetched since `since`.
@@ -257,6 +277,102 @@ impl Run {
 		};
 		let payer = self.panel.payer(self.by, self.gmail, Some(&purse)).await.map_err(|e| sa_places::Error::Purse(format!("{e:#}")))?;
 		self.panel.google.asked(gop, since, &payer).await
+	}
+
+	/// A Maps SERP (DataForSEO's `url`, `body`) bought for the scan's person on the conductor's account,
+	/// unless the queries cache holds one fetched since `since`; charged once it is kept.
+	pub async fn serp(&self, dfs: &DataForSeo, url: &str, body: &str, since: Timestamp) -> Result<(), SerpError> {
+		let cache: &dyn QueriesCache = &self.panel.store;
+		let failed = |e: sa_places::Error| SerpError::Failed(eyre::eyre!(e));
+		let key = Key::of(&gop(url, body));
+		//LOOP: until the answer is kept, or this run holds the claim to buy it
+		loop {
+			match cache.claim(Scheme::Gop, key, Some(since)).await.map_err(failed)? {
+				Claim::Stored(_) => return Ok(()),
+				Claim::Held { .. } => tokio::time::sleep(std::time::Duration::from_millis(500)).await,
+				Claim::Granted { .. } => break,
+			}
+		}
+		let bought = self.bought_serp(dfs, url, body).await;
+		let answer = match bought {
+			Ok(a) => a,
+			Err(e) => {
+				if let Err(r) = cache.release(Scheme::Gop, key).await {
+					// the buy's error is the one to tell; the claim lapses with its lease anyway
+					tracing::warn!(error = %r, "releasing a SERP's claim after a failed buy");
+				}
+				return Err(e);
+			}
+		};
+		let item = Item::from(DataForSeoTask::MapsSerp);
+		cache
+			.put(
+				Scheme::Gop,
+				key,
+				Put {
+					answer,
+					request: gop(url, body),
+					bought: Some(Billed { item, bill: Bill::Ours, account: None }),
+				},
+			)
+			.await
+			.map_err(failed)?;
+		let price = self.serp.price();
+		let entry = Entry {
+			at: Timestamp::now(),
+			delta: -price,
+			kind: Kind::Charge,
+			charged: Some(Charged {
+				service: DATAFORSEO.to_owned(),
+				key: key.to_string(),
+				label: Some(format!("Rank scan · Maps SERP {scan}", scan = self.scan)),
+			}),
+			cost: Some(self.serp.cost_of(item, 1)),
+			by: None,
+			note: None,
+		};
+		let mut tx = self.panel.store.begin_write().await?;
+		if price > 0 {
+			ledger::append(&mut tx, self.by, &entry).await?;
+		}
+		self.counts.searches.fetch_add(1, Ordering::SeqCst);
+		self.counts.spent.fetch_add(price, Ordering::SeqCst);
+		self.counted(&mut tx).await?;
+		tx.commit().await.wrap_err("committing a SERP's charge")?;
+		Ok(())
+	}
+
+	/// The SERP, once the person's balance covers it and DataForSEO answered its one task.
+	async fn bought_serp(&self, dfs: &DataForSeo, url: &str, body: &str) -> Result<serde_json::Value, SerpError> {
+		let mut tx = self.panel.store.begin_write().await?;
+		let balance = ledger::renewed(&mut tx, self.by, Timestamp::now(), &self.panel.renewal).await?;
+		tx.commit().await.wrap_err("committing a renewal")?;
+		let price = self.serp.price();
+		if balance < price {
+			return Err(SerpError::Unpaid(format!("a Maps SERP costs {price} tokens, and you hold {balance}: ask for tokens")));
+		}
+		let resp = dfs
+			.http
+			.post(dfs.at(url))
+			.header(reqwest::header::AUTHORIZATION, dfs.auth.as_str())
+			.header(reqwest::header::CONTENT_TYPE, "application/json")
+			.body(body.to_owned())
+			.send()
+			.await
+			.wrap_err("asking DataForSEO")?;
+		let status = resp.status();
+		let text = resp.text().await.wrap_err("reading DataForSEO's answer")?;
+		tracing::info!(url, %status, scan = self.scan, "DataForSEO asked");
+		let answer: serde_json::Value = serde_json::from_str(&text).wrap_err_with(|| format!("DataForSEO answered {status} with non-JSON: {text}"))?;
+		let said = |v: &serde_json::Value| format!("{} {}", v["status_code"], v["status_message"].as_str().unwrap_or_default());
+		if !status.is_success() || answer["status_code"] != 20000 {
+			return Err(SerpError::Failed(eyre::eyre!("DataForSEO refused the request: {status} {}", said(&answer))));
+		}
+		let task = &answer["tasks"][0];
+		if task["status_code"] != 20000 {
+			return Err(SerpError::Refused(said(task)));
+		}
+		Ok(answer)
 	}
 
 	/// Cell (`term`, `point`) answered, kept with what was bought so far.

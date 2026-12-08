@@ -15,14 +15,15 @@ use futures::{StreamExt, stream::FuturesUnordered};
 use gmaps_scan::scan as scanned;
 use gmaps_scan_core::{
 	Ask, Searches,
-	scan::{Figures, Read, Setup},
+	scan::{Device, Figures, Read, Setup, Source},
 };
 use jiff::Timestamp;
 use sa_panel::{
 	Panel,
 	scans::{Cell, Scan, State as ScanState},
+	serp::SerpError,
 };
-use sa_wire::prices::{PlacesRequest, Spends};
+use sa_wire::prices::{DataForSeoTask, PlacesRequest, Spends};
 use serde::Serialize;
 
 use crate::{
@@ -146,12 +147,22 @@ pub(crate) struct RefusedDto {
 #[derive(Clone, Debug, JsonSchema, Serialize)]
 #[schemars(rename = "RankScanQuote")]
 pub(crate) struct QuoteDto {
+	/// Places searches, or Maps SERPs.
 	searches: Searches,
-	/// Tokens, each.
+	/// Tokens, each: a Places search's, or a Maps SERP's.
 	search: i64,
-	/// A rival's details, bought once whatever scan names it first.
-	rival: i64,
+	/// A rival's details, bought once whatever scan names it first; none for the Maps pack, whose SERP
+	/// describes them.
+	rival: Option<i64>,
 	balance: i64,
+}
+
+/// Why each source cannot be scanned on this conductor, when it cannot.
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+#[schemars(rename = "RankScanSources")]
+pub(crate) struct SourcesDto {
+	places: Option<String>,
+	maps_pack: Option<String>,
 }
 
 pub(crate) fn routes() -> Vec<ApiRoute> {
@@ -160,6 +171,7 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 		ApiRoute::new(M::GET, "/gmbs/{id}/scans", USER, rank_scans),
 		ApiRoute::new(M::POST, "/gmbs/{id}/scans", USER, start_rank_scan),
 		ApiRoute::new(M::POST, "/scans/quote", USER, quote_rank_scan),
+		ApiRoute::new(M::GET, "/scans/sources", USER, rank_scan_sources),
 		ApiRoute::new(M::GET, "/scans", USER, rank_scans_under_way),
 		ApiRoute::new(M::GET, "/scans/{id}", SLOW, rank_scan),
 		ApiRoute::new(M::POST, "/scans/{id}/stop", USER, stop_rank_scan),
@@ -184,12 +196,15 @@ async fn rank_scans(State(panel): State<Panel>, Extension(caller): Extension<Cal
 /// 400 a setup no scan could be asked with, or one following another place; 404 no such GBP; 409
 /// a GBP not on Google yet (Draft, Verifying).
 async fn start_rank_scan(
-	Spends(caller, _): Spends<PlacesRequest, Caller>,
-	State(panel): State<Panel>,
+	Spends(caller, _): Spends<(PlacesRequest, DataForSeoTask), Caller>,
+	State(s): State<ApiState>,
 	Ids(Id { id }): Ids<Id<i64>>,
 	Body(setup): Body<Setup>,
 ) -> ApiResult<Created<ScanDto>> {
-	let scan = panel.start_scan(caller.user_id, id, setup, Timestamp::now()).await??;
+	if let Some(why) = unavailable(&s, &setup.source) {
+		return Err(Refusal::new(Code::Unavailable, why));
+	}
+	let scan = s.sign_in.panel.start_scan(caller.user_id, id, setup, Timestamp::now()).await??;
 	tracing::info!(user_id = %caller.user_id, gmb = id, scan = scan.id, "rank scan queued");
 	Ok(Created(scan.into()))
 }
@@ -198,12 +213,42 @@ async fn start_rank_scan(
 async fn quote_rank_scan(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Body(setup): Body<Setup>) -> ApiResult<Json<QuoteDto>> {
 	setup.check().map_err(|e| Refusal::new(Code::BadRequest, e.to_string()))?;
 	let p = panel.scan_prices(caller.user_id).await?;
+	let (search, rival) = match setup.source {
+		Source::Places => (p.search, Some(p.rival)),
+		Source::MapsPack { .. } => (p.serp, None),
+	};
 	Ok(Json(QuoteDto {
 		searches: setup.searches(),
-		search: p.search,
-		rival: p.rival,
+		search,
+		rival,
 		balance: p.balance,
 	}))
+}
+
+/// Why each source cannot be scanned here, when it cannot: the launcher shows it beside the source.
+async fn rank_scan_sources(State(s): State<ApiState>) -> ApiResult<Json<SourcesDto>> {
+	Ok(Json(SourcesDto {
+		places: unavailable(&s, &Source::Places),
+		maps_pack: unavailable(
+			&s,
+			&Source::MapsPack {
+				zoom: 15,
+				device: Device::Mobile,
+				language: "en".to_owned(),
+			},
+		),
+	}))
+}
+
+/// Why `source` cannot be scanned here, when it cannot.
+fn unavailable(s: &ApiState, source: &Source) -> Option<String> {
+	let Some(p) = &s.placement else {
+		return Some("placement is not connected: scans read through its work dir".to_owned());
+	};
+	match (source, p.maps_pack.as_ref()) {
+		(Source::Places, _) | (Source::MapsPack { .. }, Ok(_)) => None,
+		(Source::MapsPack { .. }, Err(why)) => Some(why.clone()),
+	}
 }
 
 /// The caller's rank scans queued or running.
@@ -264,7 +309,7 @@ async fn stop_rank_scan(State(panel): State<Panel>, Extension(caller): Extension
 }
 
 /// Queues the caller's rank scan that ended short again: it asks only what it lacks.
-async fn resume_rank_scan(Spends(caller, _): Spends<PlacesRequest, Caller>, State(panel): State<Panel>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<NoContent> {
+async fn resume_rank_scan(Spends(caller, _): Spends<(PlacesRequest, DataForSeoTask), Caller>, State(panel): State<Panel>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<NoContent> {
 	panel.resume_scan(caller.user_id, id).await??;
 	Ok(NoContent)
 }
@@ -294,6 +339,35 @@ pub async fn run(panel: Panel, placement: Placement, mut shutdown: tokio::sync::
 			}
 			() = panel.scan_queued() => {}
 			_ = shutdown.changed() => return,
+		}
+	}
+}
+
+/// Why a request a scan lacks was not bought.
+enum Short {
+	/// The balance or a quota: the scan ends partial, and a resume asks the rest.
+	Unpaid(String),
+	/// This request alone: its cell is refused, or a rival reads as unknown.
+	Refused(String),
+	/// Nothing more is bought until it is fixed.
+	Failed(String),
+}
+impl From<sa_places::Error> for Short {
+	fn from(e: sa_places::Error) -> Self {
+		match e {
+			sa_places::Error::Unpaid(why) => Self::Unpaid(why),
+			e @ sa_places::Error::Exhausted(_) => Self::Unpaid(format!("Google's quota: {e}")),
+			sa_places::Error::Api { status, body, .. } => Self::Refused(format!("Google refused it: {status} {body}")),
+			e => Self::Failed(e.to_string()),
+		}
+	}
+}
+impl From<SerpError> for Short {
+	fn from(e: SerpError) -> Self {
+		match e {
+			SerpError::Unpaid(why) => Self::Unpaid(why),
+			e @ SerpError::Refused(_) => Self::Refused(e.to_string()),
+			SerpError::Failed(e) => Self::Failed(format!("{e:#}")),
 		}
 	}
 }
@@ -334,19 +408,28 @@ async fn ran(panel: &Panel, p: &Placement, scan: &Scan) -> eyre::Result<()> {
 			}
 			let (url, body) = (l.ask.url(), l.ask.body().to_owned());
 			eyre::ensure!(bought.insert((url.clone(), body.clone())), "the scan asked again for {url} {body} once it was bought");
-			let (method, sku, subject) = match &l.ask {
-				Ask::Search { .. } => ("POST", PlacesRequest::Ids, "a scan's point"),
-				Ask::Details { .. } => ("GET", PlacesRequest::Rival, "a scan's rival"),
+			let outcome = match &l.ask {
+				Ask::Serp { .. } => match p.maps_pack.as_ref() {
+					Ok(dfs) => run.serp(dfs, &url, &body, since).await.map_err(Short::from),
+					Err(why) => Err(Short::Failed(why.clone())),
+				},
+				Ask::Search { .. } | Ask::Details { .. } => {
+					let (method, sku, subject) = match &l.ask {
+						Ask::Details { .. } => ("GET", PlacesRequest::Rival, "a scan's rival"),
+						_ => ("POST", PlacesRequest::Ids, "a scan's point"),
+					};
+					let gop = sa_places::Gop {
+						method,
+						url: &url,
+						mask: l.ask.mask(),
+						body: &body,
+						sku,
+						subject,
+					};
+					run.buy(gop, since).await.map_err(Short::from)
+				}
 			};
-			let gop = sa_places::Gop {
-				method,
-				url: &url,
-				mask: l.ask.mask(),
-				body: &body,
-				sku,
-				subject,
-			};
-			match run.buy(gop, since).await {
+			match outcome {
 				Ok(()) =>
 					if l.cell.is_some() {
 						let setup = scan.setup.clone();
@@ -363,25 +446,20 @@ async fn ran(panel: &Panel, p: &Placement, scan: &Scan) -> eyre::Result<()> {
 							}
 						}
 					},
-				Err(sa_places::Error::Unpaid(why)) => return run.end(ScanState::Partial, Some(&why)).await,
-				Err(e @ sa_places::Error::Exhausted(_)) => return run.end(ScanState::Partial, Some(&format!("Google's quota: {e}"))).await,
-				Err(sa_places::Error::Api { status, body, .. }) => {
-					let why = format!("Google refused it: {status} {body}");
-					match l.cell {
-						Some((t, pt)) => {
-							run.refused(t, pt, &why).await?;
-							refused.push((t, pt, why));
-						}
-						None => {
-							tracing::warn!(scan = scan.id, url, why, "a rival's details refused: it reads as unknown");
-							skipped.insert(url);
-						}
+				Err(Short::Unpaid(why)) => return run.end(ScanState::Partial, Some(&why)).await,
+				Err(Short::Refused(why)) => match l.cell {
+					Some((t, pt)) => {
+						run.refused(t, pt, &why).await?;
+						refused.push((t, pt, why));
 					}
-				}
-				Err(e) => {
-					let why = format!("{e}");
+					None => {
+						tracing::warn!(scan = scan.id, url, why, "a rival's details refused: it reads as unknown");
+						skipped.insert(url);
+					}
+				},
+				Err(Short::Failed(why)) => {
 					run.end(ScanState::Failed, Some(&why)).await?;
-					return Err(eyre::eyre!(e).wrap_err("buying a rank scan's request"));
+					return Err(eyre::eyre!(why).wrap_err("buying a rank scan's request"));
 				}
 			}
 		}

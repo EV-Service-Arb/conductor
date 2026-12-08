@@ -248,7 +248,7 @@ async fn run(cli: Cli, settings: Settings, dev_sign_in: Option<settings::DevSign
 			Ok(())
 		}
 		Cmd::Placement { cmd } => {
-			let placement = settings.placement().ok_or_else(|| eyre::eyre!("placement's fit reads its work dir, PANEL_PLACEMENT_DIR"))?;
+			let placement = settings.placement()?.ok_or_else(|| eyre::eyre!("placement's fit reads its work dir, PANEL_PLACEMENT_DIR"))?;
 			let store = open().await?;
 			let areas = sa_panel::store::areas::areas(&mut *store.pool().acquire().await.wrap_err("a connection for areas")?).await?;
 			let evidence = placement.harvest(store.clone(), areas).await?;
@@ -318,7 +318,7 @@ async fn run(cli: Cli, settings: Settings, dev_sign_in: Option<settings::DevSign
 				settings.web()?,
 				settings.browsers()?,
 				settings.model(),
-				settings.placement(),
+				settings.placement()?,
 				readers,
 				settings.app_env == "production",
 				bind,

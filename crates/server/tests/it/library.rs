@@ -95,7 +95,7 @@ impl Shelf {
 			None,
 			None,
 			sa_server::testing::sandbox(),
-			Some(Placement::new(dir.path().to_owned())),
+			Some(Placement::new(dir.path().to_owned(), Err("no DataForSEO account in this test".to_owned()))),
 		);
 		let mut people = HashMap::new();
 		let now = jiff::Timestamp::now();

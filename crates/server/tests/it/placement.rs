@@ -115,7 +115,7 @@ impl Conductor {
 			None,
 			None,
 			sa_server::testing::sandbox(),
-			Some(Placement::new(dir.path().to_owned())),
+			Some(Placement::new(dir.path().to_owned(), Err("no DataForSEO account in this test".to_owned()))),
 		);
 		let mut b = Browser::default();
 		b.sign_in(&app).await;

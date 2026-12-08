@@ -2889,6 +2889,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/scans/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Why each source cannot be scanned here, when it cannot: the launcher shows it beside the source. */
+        get: operations["rank_scan_sources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/scans/{id}": {
         parameters: {
             query?: never;
@@ -6332,7 +6349,7 @@ export interface components {
             unit: string;
         };
         /** @enum {string} */
-        PricedItem: "places.details" | "places.search" | "places.autocomplete" | "places.geocode" | "places.profile" | "places.photo" | "places.ids" | "places.rival" | "street_view.panorama" | "map.map" | "walk.open" | "walk.reviews" | "walk.sort" | "walk.sort_retry" | "walk.step" | "phone.running" | "placement.search" | "ads.location" | "ads.keyword_ideas" | "ads.historical_metrics" | "dataforseo.keywords_for_keywords" | "dataforseo.search_volume" | "browser.gologin" | "browser.mimic" | "claude.input" | "claude.cache_write" | "claude.cache_read" | "claude.output" | "openai.input" | "openai.cache_write" | "openai.cache_read" | "openai.output";
+        PricedItem: "places.details" | "places.search" | "places.autocomplete" | "places.geocode" | "places.profile" | "places.photo" | "places.ids" | "places.rival" | "street_view.panorama" | "map.map" | "walk.open" | "walk.reviews" | "walk.sort" | "walk.sort_retry" | "walk.step" | "phone.running" | "placement.search" | "ads.location" | "ads.keyword_ideas" | "ads.historical_metrics" | "dataforseo.keywords_for_keywords" | "dataforseo.search_volume" | "dataforseo.maps_serp" | "browser.gologin" | "browser.mimic" | "claude.input" | "claude.cache_write" | "claude.cache_read" | "claude.output" | "openai.input" | "openai.cache_write" | "openai.cache_read" | "openai.output";
         /** @description Every item, in the catalog's order. */
         Prices: {
             prices: components["schemas"]["Price"][];
@@ -6533,14 +6550,16 @@ export interface components {
             balance: number;
             /**
              * Format: int64
-             * @description A rival's details, bought once whatever scan names it first.
+             * @description A rival's details, bought once whatever scan names it first; none for the Maps pack, whose SERP
+             *     describes them.
              */
-            rival: number;
+            rival: number | null;
             /**
              * Format: int64
-             * @description Tokens, each.
+             * @description Tokens, each: a Places search's, or a Maps SERP's.
              */
             search: number;
+            /** @description Places searches, or Maps SERPs. */
             searches: components["schemas"]["Searches"];
         };
         /** @description A scan as read: what each point answered, and why Google refused those it did. */
@@ -6555,6 +6574,11 @@ export interface components {
             /** Format: uint */
             term: number;
             why: string;
+        };
+        /** @description Why each source cannot be scanned on this conductor, when it cannot. */
+        RankScanSources: {
+            maps_pack: string | null;
+            places: string | null;
         };
         /**
          * @description - `done`: Every cell answered.
@@ -6705,6 +6729,8 @@ export interface components {
          * @enum {string}
          */
         Scale: "linear" | "percentile";
+        /** @enum {string} */
+        ScanDevice: "desktop" | "mobile";
         /** @description A place as a rival's card reads it. */
         ScanPlace: {
             /** @description [lat, lon]. */
@@ -6722,11 +6748,19 @@ export interface components {
         };
         /**
          * @description Where the orderings come from. Every scan names its own, and no two of different sources are read
-         *     as one.
+         *     as one: [`Read::agreement`] measures how far they agree.
          */
         ScanSource: {
             /** @constant */
             kind: "places";
+        } | {
+            device: components["schemas"]["ScanDevice"];
+            /** @constant */
+            kind: "maps_pack";
+            /** @description ISO 639-1, as the terms are written. */
+            language: string;
+            /** Format: uint8 */
+            zoom: number;
         };
         /** @description The business a scan follows. */
         ScanTarget: {
@@ -6864,6 +6898,8 @@ export interface components {
                 /** Format: double */
                 "dataforseo.keywords_for_keywords"?: number;
                 /** Format: double */
+                "dataforseo.maps_serp"?: number;
+                /** Format: double */
                 "dataforseo.search_volume"?: number;
                 /** Format: double */
                 "map.map"?: number;
@@ -6929,6 +6965,8 @@ export interface components {
                 "claude.output"?: number;
                 /** Format: double */
                 "dataforseo.keywords_for_keywords"?: number;
+                /** Format: double */
+                "dataforseo.maps_serp"?: number;
                 /** Format: double */
                 "dataforseo.search_volume"?: number;
                 /** Format: double */
@@ -7360,6 +7398,8 @@ export interface components {
                 "claude.output"?: number;
                 /** Format: int64 */
                 "dataforseo.keywords_for_keywords"?: number;
+                /** Format: int64 */
+                "dataforseo.maps_serp"?: number;
                 /** Format: int64 */
                 "dataforseo.search_volume"?: number;
                 /** Format: int64 */
@@ -7959,6 +7999,7 @@ export type RankScan = components['schemas']['RankScan'];
 export type RankScanQuote = components['schemas']['RankScanQuote'];
 export type RankScanRead = components['schemas']['RankScanRead'];
 export type RankScanRefused = components['schemas']['RankScanRefused'];
+export type RankScanSources = components['schemas']['RankScanSources'];
 export type RankScanState = components['schemas']['RankScanState'];
 export type RankScanUnderWay = components['schemas']['RankScanUnderWay'];
 export type RankScans = components['schemas']['RankScans'];
@@ -7978,6 +8019,7 @@ export type Role = components['schemas']['Role'];
 export type Rule = components['schemas']['Rule'];
 export type Running = components['schemas']['Running'];
 export type Scale = components['schemas']['Scale'];
+export type ScanDevice = components['schemas']['ScanDevice'];
 export type ScanPlace = components['schemas']['ScanPlace'];
 export type ScanSource = components['schemas']['ScanSource'];
 export type ScanTarget = components['schemas']['ScanTarget'];
@@ -34319,6 +34361,134 @@ export interface operations {
             };
         };
     };
+    rank_scan_sources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Why each source cannot be scanned on this conductor, when it cannot. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankScanSources"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     rank_scan: {
         parameters: {
             query?: never;
@@ -36818,12 +36988,13 @@ export const mustHaveValues: ReadonlyArray<FlattenedDeepRequired<components>["sc
 export const needValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Need"]> = ["sa:admin:sources:manage", "sa:admin:tokens:grant", "sa:admin:trash:keep", "sa:members:act_as", "sa:own:credentials", "sa:own:payments", "sa:placement:library:curate", "sa:placement:study:read", "sa:placement:study:spend", "sa:playbook:mcp:use", "sa:review_archive:archive:operate", "sa:sites:analysis:experiments:edit", "sa:sites:analysis:read", "sa:sites:jobs:own", "sa:sites:work:invoices:create", "sa:sites:work:leads:edit", "sa:sites:work:pii:see", "sa:sites:work:places:edit", "sa:sites:work:pricing:edit", "sa:sites:work:read", "sa:admin", "sa:contractor", "sa:everyone", "sa:operator"];
 export const onGoogleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OnGoogle"]> = ["verifying", "verified", "suspended"];
 export const permissionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Permission"]> = ["sa:admin:sources:manage", "sa:admin:tokens:grant", "sa:admin:trash:keep", "sa:members:act_as", "sa:own:credentials", "sa:own:payments", "sa:placement:library:curate", "sa:placement:study:read", "sa:placement:study:spend", "sa:playbook:mcp:use", "sa:review_archive:archive:operate", "sa:sites:analysis:experiments:edit", "sa:sites:analysis:read", "sa:sites:jobs:own", "sa:sites:work:invoices:create", "sa:sites:work:leads:edit", "sa:sites:work:pii:see", "sa:sites:work:places:edit", "sa:sites:work:pricing:edit", "sa:sites:work:read"];
-export const pricedItemValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PricedItem"]> = ["places.details", "places.search", "places.autocomplete", "places.geocode", "places.profile", "places.photo", "places.ids", "places.rival", "street_view.panorama", "map.map", "walk.open", "walk.reviews", "walk.sort", "walk.sort_retry", "walk.step", "phone.running", "placement.search", "ads.location", "ads.keyword_ideas", "ads.historical_metrics", "dataforseo.keywords_for_keywords", "dataforseo.search_volume", "browser.gologin", "browser.mimic", "claude.input", "claude.cache_write", "claude.cache_read", "claude.output", "openai.input", "openai.cache_write", "openai.cache_read", "openai.output"];
+export const pricedItemValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PricedItem"]> = ["places.details", "places.search", "places.autocomplete", "places.geocode", "places.profile", "places.photo", "places.ids", "places.rival", "street_view.panorama", "map.map", "walk.open", "walk.reviews", "walk.sort", "walk.sort_retry", "walk.step", "phone.running", "placement.search", "ads.location", "ads.keyword_ideas", "ads.historical_metrics", "dataforseo.keywords_for_keywords", "dataforseo.search_volume", "dataforseo.maps_serp", "browser.gologin", "browser.mimic", "claude.input", "claude.cache_write", "claude.cache_read", "claude.output", "openai.input", "openai.cache_write", "openai.cache_read", "openai.output"];
 export const providerValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Provider"]> = ["multilogin", "multilogin_browser", "gologin"];
 export const rankScanStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankScanState"]> = ["queued", "running", "cancelled", "failed", "done", "partial"];
 export const roleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Role"]> = ["owner", "member", "viewer"];
 export const ruleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Rule"]> = ["new_lead", "contact_overdue", "booked", "payment_received", "invoice_paid", "review_new", "review_changed", "review_gone", "review_reappeared", "scan_failed", "tokens_low", "browser_stopped", "kickback", "access_granted", "access_requested", "source_silent", "invoice_lost", "calendar_lost", "google_mail", "connection_lost", "assistant_waiting", "release_out", "trash_purge", "feed_stalled", "meter_held"];
 export const scaleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Scale"]> = ["linear", "percentile"];
+export const scanDeviceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ScanDevice"]> = ["desktop", "mobile"];
 export const scopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Scope"]> = ["conductor", "review_archive", "browsers", "placement"];
 export const sortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Sort"]> = ["rank", "recent", "used"];
 export const sourceKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SourceKind"]> = ["site", "review_archive", "gbp", "posthog", "sheet", "telephony", "panel", "booking", "bot"];

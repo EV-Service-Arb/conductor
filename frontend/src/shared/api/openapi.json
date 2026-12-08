@@ -9475,6 +9475,7 @@
           "ads.historical_metrics",
           "dataforseo.keywords_for_keywords",
           "dataforseo.search_volume",
+          "dataforseo.maps_serp",
           "browser.gologin",
           "browser.mimic",
           "claude.input",
@@ -10053,17 +10054,25 @@
             "type": "integer"
           },
           "rival": {
-            "description": "A rival's details, bought once whatever scan names it first.",
+            "description": "A rival's details, bought once whatever scan names it first; none for the Maps pack, whose SERP\ndescribes them.",
             "format": "int64",
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "search": {
-            "description": "Tokens, each.",
+            "description": "Tokens, each: a Places search's, or a Maps SERP's.",
             "format": "int64",
             "type": "integer"
           },
           "searches": {
-            "$ref": "#/components/schemas/Searches"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Searches"
+              }
+            ],
+            "description": "Places searches, or Maps SERPs."
           }
         },
         "required": [
@@ -10117,6 +10126,28 @@
           "term",
           "point",
           "why"
+        ],
+        "type": "object"
+      },
+      "RankScanSources": {
+        "description": "Why each source cannot be scanned on this conductor, when it cannot.",
+        "properties": {
+          "maps_pack": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "places": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "places",
+          "maps_pack"
         ],
         "type": "object"
       },
@@ -10579,6 +10610,13 @@
         ],
         "type": "string"
       },
+      "ScanDevice": {
+        "enum": [
+          "desktop",
+          "mobile"
+        ],
+        "type": "string"
+      },
       "ScanPlace": {
         "description": "A place as a rival's card reads it.",
         "properties": {
@@ -10637,7 +10675,7 @@
         "type": "object"
       },
       "ScanSource": {
-        "description": "Where the orderings come from. Every scan names its own, and no two of different sources are read\nas one.",
+        "description": "Where the orderings come from. Every scan names its own, and no two of different sources are read\nas one: [`Read::agreement`] measures how far they agree.",
         "oneOf": [
           {
             "additionalProperties": false,
@@ -10650,6 +10688,36 @@
             },
             "required": [
               "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "DataForSEO's Google Maps SERP centred on the point: Maps' own ordering at `zoom` on `device`,\nads left out.",
+            "properties": {
+              "device": {
+                "$ref": "#/components/schemas/ScanDevice"
+              },
+              "kind": {
+                "const": "maps_pack",
+                "type": "string"
+              },
+              "language": {
+                "description": "ISO 639-1, as the terms are written.",
+                "type": "string"
+              },
+              "zoom": {
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "zoom",
+              "device",
+              "language"
             ],
             "type": "object"
           }
@@ -11014,6 +11082,10 @@
                 "format": "double",
                 "type": "number"
               },
+              "dataforseo.maps_serp": {
+                "format": "double",
+                "type": "number"
+              },
               "dataforseo.search_volume": {
                 "format": "double",
                 "type": "number"
@@ -11145,6 +11217,10 @@
                 "type": "number"
               },
               "dataforseo.keywords_for_keywords": {
+                "format": "double",
+                "type": "number"
+              },
+              "dataforseo.maps_serp": {
                 "format": "double",
                 "type": "number"
               },
@@ -12352,6 +12428,10 @@
                 "type": "integer"
               },
               "dataforseo.keywords_for_keywords": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "dataforseo.maps_serp": {
                 "format": "int64",
                 "type": "integer"
               },
@@ -35836,7 +35916,10 @@
           "places.profile",
           "places.photo",
           "places.ids",
-          "places.rival"
+          "places.rival",
+          "dataforseo.keywords_for_keywords",
+          "dataforseo.search_volume",
+          "dataforseo.maps_serp"
         ]
       }
     },
@@ -48211,6 +48294,165 @@
         }
       }
     },
+    "/scans/sources": {
+      "get": {
+        "operationId": "rank_scan_sources",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RankScanSources"
+                }
+              }
+            },
+            "description": "Why each source cannot be scanned on this conductor, when it cannot."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "Why each source cannot be scanned here, when it cannot: the launcher shows it beside the source.",
+        "tags": [
+          "scans"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        }
+      }
+    },
     "/scans/{id}": {
       "get": {
         "description": "503 while placement is not connected: a place's details are read through its work dir.",
@@ -48553,7 +48795,10 @@
           "places.profile",
           "places.photo",
           "places.ids",
-          "places.rival"
+          "places.rival",
+          "dataforseo.keywords_for_keywords",
+          "dataforseo.search_volume",
+          "dataforseo.maps_serp"
         ]
       }
     },

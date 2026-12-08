@@ -170,6 +170,9 @@ pub enum DataForSeoTask {
 	/// `search_volume/live`: a category's keywords' volumes, which weigh its terms.
 	#[strum(message = "Search volume")]
 	SearchVolume,
+	/// `serp/google/maps/live/advanced`: a Maps pack rank scan's point, to its depth.
+	#[strum(message = "Maps SERP (scan)")]
+	MapsSerp,
 }
 
 macro_rules! model_tokens {

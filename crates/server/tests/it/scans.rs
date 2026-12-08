@@ -1,6 +1,6 @@
 //! Rank scans: a scan of the caller's GBP is queued; the worker asks each point and each rival it
-//! names of Places once, keeps each cell as it answers and one Google refused with why, and each buy
-//! is charged at its price.
+//! names of Places once, or each point's Maps SERP of DataForSEO, keeps each cell as it answers and
+//! one refused with why, and each buy is charged at its price.
 
 use std::{
 	sync::{
@@ -19,7 +19,7 @@ use axum::{
 };
 use gmaps_scan_core::{
 	LatLng,
-	scan::{Setup, Shape, Source, Target},
+	scan::{Device, Setup, Shape, Source, Target},
 };
 use jiff::Timestamp;
 use sa_panel::{
@@ -38,7 +38,7 @@ use sa_server::{
 };
 use sa_wire::{
 	gbp::{Country, OnGoogle},
-	prices::{Item, PlacesRequest, Spender},
+	prices::{DataForSeoTask, Item, PlacesRequest, Spender},
 };
 use serde_json::{Value, json};
 
@@ -58,12 +58,15 @@ struct Scanning {
 	gmb: i64,
 	/// Searches Places answered or refused.
 	searched: Arc<AtomicUsize>,
+	/// SERPs DataForSEO answered or refused.
+	serped: Arc<AtomicUsize>,
 }
 
 impl Scanning {
-	/// Places ranks a rival, then the GBP, at every point; it refuses every search of "refused". A
-	/// search costs 1 and a rival's details 3 of the 100 tokens held.
-	async fn new() -> Self {
+	/// Places ranks a rival, then the GBP, at every point; it refuses every search of "refused". So does
+	/// DataForSEO's Maps SERP, an ad above both, when the conductor holds its account (`maps_pack`). A
+	/// search costs 1, a rival's details 3 and a SERP 2 of the 100 tokens held.
+	async fn new(maps_pack: bool) -> Self {
 		let db = TestDb::create().await;
 		let searched = Arc::<AtomicUsize>::default();
 		let counted = searched.clone();
@@ -80,7 +83,25 @@ impl Scanning {
 				"rating": 4.5, "userRatingCount": 12, "addressComponents": [{ "shortText": "FR", "types": ["country"] }] }),
 			)
 		};
-		let (places, _) = upstream(Router::new().route("/v1/places:searchText", post(search)).route("/v1/places/{id}", get(details))).await;
+		let serped = Arc::<AtomicUsize>::default();
+		let counted = serped.clone();
+		let serp = move |headers: axum::http::HeaderMap, Json(body): Json<Value>| async move {
+			counted.fetch_add(1, Ordering::SeqCst);
+			assert_eq!(headers["authorization"], "Basic bG9naW46cGFzc3dvcmQ=", "login:password");
+			let item = |kind: &str, rank: u64, id: &str| json!({"type": kind, "rank_group": rank, "place_id": id, "title": id, "latitude": AT.lat, "longitude": AT.lng, "rating": {"value": 4.8, "votes_count": 312}, "category": "Plumber"});
+			let task = match body[0]["keyword"].as_str() {
+				Some("refused") => json!({"status_code": 40501, "status_message": "Invalid Field: 'keyword'."}),
+				_ => json!({"status_code": 20000, "result": [{"items": [item("maps_paid_item", 1, "ChIJanAdLyonPlombier00001"), item("maps_search", 1, RIVAL), item("maps_search", 2, ME)]}]}),
+			};
+			Json(json!({"status_code": 20000, "status_message": "Ok.", "tasks": [task]}))
+		};
+		let (places, _) = upstream(
+			Router::new()
+				.route("/v1/places:searchText", post(search))
+				.route("/v1/places/{id}", get(details))
+				.route("/v3/serp/google/maps/live/advanced", post(serp)),
+		)
+		.await;
 		let google = Google::try_new(Keys::new(vec![("house".to_owned(), "k".to_owned())]), Arc::new(sa_places::InOrder), Arc::new(db.store().await))
 			.unwrap()
 			.spend(true)
@@ -104,11 +125,20 @@ impl Scanning {
 			.unwrap();
 		sa_panel::testing::priced(
 			&panel,
-			&[(PlacesRequest::Details, 0), (PlacesRequest::Ids, 1), (PlacesRequest::Rival, 3)].map(|(r, p)| (Item::Places(r), p)),
+			&[
+				(Item::Places(PlacesRequest::Details), 0),
+				(Item::Places(PlacesRequest::Ids), 1),
+				(Item::Places(PlacesRequest::Rival), 3),
+				(Item::DataForSeo(DataForSeoTask::MapsSerp), 2),
+			],
 		)
 		.await;
 		let dir = tempfile::tempdir().unwrap();
-		let placement = Placement::new(dir.path().to_owned());
+		let dataforseo = match maps_pack {
+			true => Ok(sa_panel::serp::DataForSeo::try_new(&places, "login", "password").unwrap()),
+			false => Err("no DataForSEO account: DATAFORSEO_LOGIN is unset".to_owned()),
+		};
+		let placement = Placement::new(dir.path().to_owned(), dataforseo);
 		let (sign_in, forward) = sa_server::testing::conductor(panel.clone(), admin(), EMAIL, &"http://127.0.0.1:9".parse().unwrap());
 		let app = sa_server::http::app(
 			sign_in,
@@ -132,6 +162,7 @@ impl Scanning {
 			b,
 			gmb: 0,
 			searched,
+			serped,
 		};
 		s.call(Method::GET, "/api/v1/tokens", Value::Null).await; // the gate records who they are
 		let owner = DevIdentity::named(EMAIL);
@@ -210,7 +241,7 @@ fn setup(terms: &[&str]) -> Setup {
 /// at its price, what the quote said.
 #[tokio::test]
 async fn a_scan_asks_each_point_and_rival_once_and_charges_each_buy() {
-	let mut s = Scanning::new().await;
+	let mut s = Scanning::new(false).await;
 	let (status, quote) = s.call(Method::POST, "/api/v1/scans/quote", json!(setup(&["plombier"]))).await;
 	assert_eq!(status, StatusCode::OK, "{quote}");
 	assert_eq!(
@@ -236,7 +267,7 @@ async fn a_scan_asks_each_point_and_rival_once_and_charges_each_buy() {
 /// only what it lacks: the refused searches again, nothing it holds.
 #[tokio::test]
 async fn a_refused_point_is_kept_with_why_and_a_resume_asks_only_it() {
-	let mut s = Scanning::new().await;
+	let mut s = Scanning::new(false).await;
 	let read = s.scanned(&setup(&["plombier", "refused"])).await;
 	assert_eq!(read["scan"]["state"], "partial", "{read}");
 	assert_eq!(read["refused"].as_array().unwrap().len(), 8, "{}", read["refused"]);
@@ -255,7 +286,7 @@ async fn a_refused_point_is_kept_with_why_and_a_resume_asks_only_it() {
 /// A GBP not on Google yet is not scanned: it is in no pack.
 #[tokio::test]
 async fn a_gbp_google_is_verifying_is_not_scanned() {
-	let mut s = Scanning::new().await;
+	let mut s = Scanning::new(false).await;
 	let owner = DevIdentity::named(EMAIL);
 	let gmail = s.panel.gmails(owner).await.unwrap().0[0].id;
 	let e = Existing {
@@ -270,4 +301,48 @@ async fn a_gbp_google_is_verifying_is_not_scanned() {
 	let (status, body) = s.call(Method::POST, &format!("/api/v1/gmbs/{pending}/scans"), json!(setup(&["plombier"]))).await;
 	assert_eq!(status, StatusCode::CONFLICT, "{body}");
 	assert!(body["error"].as_str().unwrap().contains("until Google verifies it"), "{body}");
+}
+
+fn maps(terms: &[&str]) -> Setup {
+	Setup {
+		source: Source::MapsPack {
+			zoom: 15,
+			device: Device::Mobile,
+			language: "fr".into(),
+		},
+		..setup(terms)
+	}
+}
+
+/// A Maps pack scan buys one SERP per point and term, of DataForSEO, and nothing of Places: the SERP
+/// names and describes the pack, ads left out. Each is charged at a SERP's price, what the quote said;
+/// a SERP refused is its cell's refusal, uncharged.
+#[tokio::test]
+async fn a_maps_pack_scan_buys_one_serp_per_cell_and_reads_the_pack() {
+	let mut s = Scanning::new(true).await;
+	let (_, sources) = s.call(Method::GET, "/api/v1/scans/sources", Value::Null).await;
+	assert_eq!(sources, json!({"places": null, "maps_pack": null}));
+	let (_, quote) = s.call(Method::POST, "/api/v1/scans/quote", json!(maps(&["plombier"]))).await;
+	assert_eq!((quote["searches"]["at_most"].as_u64(), quote["search"].as_i64(), &quote["rival"]), (Some(8), Some(2), &Value::Null), "{quote}");
+	let before = s.balance().await;
+	let read = s.scanned(&maps(&["plombier", "refused"])).await;
+	assert_eq!(read["scan"]["state"], "partial", "{read}");
+	assert_eq!(read["read"]["cells"][0].as_array().unwrap().iter().filter(|c| c["ids"] == json!([RIVAL, ME])).count(), 8);
+	assert!(read["refused"].as_array().unwrap().iter().all(|r| r["term"] == 1 && r["why"].as_str().unwrap().contains("40501")), "{}", read["refused"]);
+	let names: Vec<&str> = read["read"]["places"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
+	assert_eq!(names.len(), 2, "{names:?}");
+	assert_eq!((s.serped.load(Ordering::SeqCst), s.searched.load(Ordering::SeqCst)), (16, 0));
+	assert_eq!((read["scan"]["searches"].as_i64(), read["scan"]["spent"].as_i64()), (Some(8), Some(16)));
+	assert_eq!(before - s.balance().await, 16);
+}
+
+/// Without a DataForSEO account the Maps pack is not scanned, and says why; Places still is.
+#[tokio::test]
+async fn the_maps_pack_without_dataforseo_says_why() {
+	let mut s = Scanning::new(false).await;
+	let (_, sources) = s.call(Method::GET, "/api/v1/scans/sources", Value::Null).await;
+	assert!(sources["places"].is_null() && sources["maps_pack"].as_str().unwrap().contains("DATAFORSEO_LOGIN"), "{sources}");
+	let (status, body) = s.call(Method::POST, &format!("/api/v1/gmbs/{}/scans", s.gmb), json!(maps(&["plombier"]))).await;
+	assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+	assert!(body["error"].as_str().unwrap().contains("DATAFORSEO_LOGIN"), "{body}");
 }

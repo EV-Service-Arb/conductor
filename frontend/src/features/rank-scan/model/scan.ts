@@ -17,6 +17,7 @@ export type { Setup };
 export const useScans = (gmb: number) => useResource(api, "/gmbs/{id}/scans", { params: { path: { id: gmb } }, keep: true });
 export const useScanRead = (id: number) => useResource(api, "/scans/{id}", { params: { path: { id } }, keep: true });
 export const useScansUnderWay = () => useResource(api, "/scans", { keep: true });
+export const useScanSources = () => useResource(api, "/scans/sources");
 
 export const quoteScan = (setup: Setup): Promise<RankScanQuote> => ok(api.POST("/scans/quote", { body: setup }));
 export const startScan = (gmb: number, setup: Setup): Promise<RankScan> => ok(api.POST("/gmbs/{id}/scans", { params: { path: { id: gmb } }, body: setup }));

@@ -260,6 +260,9 @@ running holds the launcher's port), a phone's tools from `.#phone-tools`, the se
 `.local/browsers/`. Without either, a gmail's browser says browsers are not connected. A cloud phone
 started here bills Multilogin's minutes: Multilogin's browser (Mimic) costs none.
 
+With `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` and `DATAFORSEO_ORIGIN=https://sandbox.dataforseo.com` in the shell, a rank
+scan of the Maps pack runs on DataForSEO's sandbox: made-up places, nothing billed. Without them the launcher says why it is unavailable.
+
 ## The end-to-end check
 
 With the stack up:

@@ -76,17 +76,23 @@ const PULL: Gate = sa_auth::Gate::USER.with(Flags {
 
 type Slot = Arc<tokio::sync::Mutex<Option<Bytes>>>;
 
-/// Placement's work dir, and every payload built over it.
+/// Placement's work dir, every payload built over it, and what buys a Maps pack scan's SERPs.
 #[derive(Clone)]
 pub struct Placement {
 	dir: PathBuf,
+	/// Why a Maps pack scan cannot be bought, when it cannot.
+	pub(crate) maps_pack: Arc<Result<sa_panel::serp::DataForSeo, String>>,
 	// shortcut: unbounded, one payload per area × category any operator opened; an LRU when the process grows
 	built: Arc<Mutex<HashMap<String, Slot>>>,
 }
 impl Placement {
 	/// Over the work dir at `dir` (`PANEL_PLACEMENT_DIR`).
-	pub fn new(dir: PathBuf) -> Self {
-		Self { dir, built: Arc::default() }
+	pub fn new(dir: PathBuf, maps_pack: Result<sa_panel::serp::DataForSeo, String>) -> Self {
+		Self {
+			dir,
+			maps_pack: Arc::new(maps_pack),
+			built: Arc::default(),
+		}
 	}
 
 	/// Every gop answer held, the history's included, in the context of `areas`: what placement's fit

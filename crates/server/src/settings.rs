@@ -127,6 +127,13 @@ ev_lib::settings! {
 		/// profiles; needs PANEL_BROWSERS_URL. Multilogin is each person's own.
 		#[secret]
 		gologin_token: Option<String>,
+		/// DataForSEO's API login (app.dataforseo.com → API Access), which buys a Maps pack rank scan's
+		/// SERPs; with DATAFORSEO_PASSWORD and DATAFORSEO_ORIGIN, or none of them.
+		dataforseo_login: Option<String>,
+		#[secret]
+		dataforseo_password: Option<String>,
+		/// `https://api.dataforseo.com`, or `https://sandbox.dataforseo.com`: made-up places, nothing billed.
+		dataforseo_origin: Option<String>,
 		/// sa_browsers' runner, from inside the cluster, e.g. `http://browsers:59130`. Needs
 		/// PANEL_ASSERTION_KEY: it trusts the conductor's assertion alone.
 		panel_browsers_url: Option<String>,
@@ -327,12 +334,31 @@ impl Settings {
 	}
 
 	/// Placement over its work dir: `None` when PANEL_PLACEMENT_DIR is unset.
-	pub fn placement(&self) -> Option<sa_server::placement::Placement> {
-		self.panel_placement_dir
-			.as_deref()
-			.map(str::trim)
-			.filter(|v| !v.is_empty())
-			.map(|dir| sa_server::placement::Placement::new(dir.into()))
+	pub fn placement(&self) -> eyre::Result<Option<sa_server::placement::Placement>> {
+		let Some(dir) = self.panel_placement_dir.as_deref().map(str::trim).filter(|v| !v.is_empty()) else {
+			return Ok(None);
+		};
+		Ok(Some(sa_server::placement::Placement::new(dir.into(), self.maps_pack()?)))
+	}
+
+	/// DataForSEO, or why a Maps pack scan cannot be bought; some of its three set and not all is a mistake, named.
+	fn maps_pack(&self) -> eyre::Result<Result<sa_panel::serp::DataForSeo, String>> {
+		let set = |v: &Option<String>| v.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned);
+		match (set(&self.dataforseo_login), set(&self.dataforseo_password), set(&self.dataforseo_origin)) {
+			(None, None, None) => Ok(Err("this conductor holds no DataForSEO account: DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD and DATAFORSEO_ORIGIN are unset".to_owned())),
+			(Some(login), Some(password), Some(origin)) => {
+				let origin = bare_http_origin(Var { name: "DATAFORSEO_ORIGIN", raw: &origin })?.to_string();
+				Ok(Ok(sa_panel::serp::DataForSeo::try_new(&origin, &login, &password)?))
+			}
+			(login, password, origin) => eyre::bail!(
+				"DataForSEO needs DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD and DATAFORSEO_ORIGIN together; unset: {}",
+				[("DATAFORSEO_LOGIN", login), ("DATAFORSEO_PASSWORD", password), ("DATAFORSEO_ORIGIN", origin)]
+					.into_iter()
+					.filter_map(|(n, v)| v.is_none().then_some(n))
+					.collect::<Vec<_>>()
+					.join(", ")
+			),
+		}
 	}
 
 	/// The gmails' browsers: `None` without the runner; GOLOGIN_TOKEN without it is a mistake, named.
@@ -586,6 +612,9 @@ mod tests {
 				"PANEL_CUSTODY_PROVIDER",
 				"PANEL_CUSTODY_CALLER",
 				"GOLOGIN_TOKEN",
+				"DATAFORSEO_LOGIN",
+				"DATAFORSEO_PASSWORD",
+				"DATAFORSEO_ORIGIN",
 				"PANEL_BROWSERS_URL",
 				"PANEL_GRAFANA_SERVER",
 				"PANEL_GRAFANA_DIR",

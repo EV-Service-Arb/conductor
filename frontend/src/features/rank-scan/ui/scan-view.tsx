@@ -49,6 +49,9 @@ export function ScanView({ id, gmb, list }: { id: number; gmb: Gmb; list: readon
   const params = useScanParams();
   const { loaded, read } = useLoaded(id);
   const { loaded: then } = useLoaded(params.vs);
+  const self = list.find((x) => x.id === id) ?? null;
+  const twin = self === null ? null : (list.find((x) => x.setup.source.kind !== self.setup.source.kind && sameGrid(x.setup, self.setup) && x.cells > 0) ?? null);
+
   const [numbers, setNumbers] = useState(true);
   const [heat, setHeat] = useState(false);
   const [sort, setSort] = useState<"solv" | "atrp" | "found">("solv");
@@ -183,9 +186,32 @@ export function ScanView({ id, gmb, list }: { id: number; gmb: Gmb; list: readon
       {fig !== null && fig.answered > 0 && fig.found === 0 && <Nowhere gmb={gmb} terms={s.terms} />}
       {target !== null && <Quadrants quads={loaded.code.quadrants(target, terms, null) as Quadrant[]} />}
       <Rivals rivals={rivals} was={then === null || incomparable !== null ? null : (id) => then.code.figures(id, terms, null) as Figures} byId={byId} sort={sort} setSort={setSort} shown={params.rival} total={rivals.length} best={rivals[0]?.[1].solv ?? null} ours={fig?.solv ?? null} />
-      <p className="text-xs text-ink-soft">{t(scanKeys.source.places, "Places API ordering from each point: it follows the Maps pack, and is not it.")}</p>
+      <p className="text-xs text-ink-soft">
+        {s.source.kind === "maps_pack"
+          ? t(scanKeys.source.mapsRead, "The Maps pack at zoom {zoom} on a {device}, as DataForSEO reads it from each point; ads left out.", { zoom: s.source.zoom, device: s.source.device })
+          : t(scanKeys.source.places, "Places API ordering from each point: it follows the Maps pack, and is not it.")}
+        {twin !== null && target !== null && <Agreement code={loaded.code} twin={twin.id} target={target} term={s.terms[term]!} kind={s.source.kind} />}
+      </p>
     </div>
   );
+}
+
+/** Whether two setups ask the same points to the same depth, whatever their sources. */
+function sameGrid(a: RankScan["setup"], b: RankScan["setup"]): boolean {
+  return JSON.stringify([a.shape, a.spacing_m, a.center, a.depth]) === JSON.stringify([b.shape, b.spacing_m, b.center, b.depth]);
+}
+
+/** How far the other source's latest scan of this grid (`twin`) agrees on `term`. */
+function Agreement({ code, twin, target, term, kind }: { code: ScanRead; twin: number; target: string; term: string; kind: string }) {
+  const t = useT();
+  const { loaded } = useLoaded(twin);
+  if (loaded === null) return null;
+  const a = code.agreement(loaded.code, target).find((x) => x.term === term);
+  if (a === undefined) return ` ${t(scanKeys.agreement.none, "The other source's scan of this grid did not ask ‘{term}’.", { term })}`;
+  const pair = kind === "places" ? "Places vs Maps" : "Maps vs Places";
+  return a.rho === null
+    ? ` ${t(scanKeys.agreement.few, "{pair}: too few points vary to measure ({n}).", { pair, n: a.points })}`
+    : ` ${t(scanKeys.agreement, "{pair}: ρ {rho} over {n} pts.", { pair, rho: a.rho.toFixed(2), n: a.points })}`;
 }
 
 /** Past a quadrant's outer corner, clear of its points. */
