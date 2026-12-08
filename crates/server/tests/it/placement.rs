@@ -427,7 +427,7 @@ async fn a_quote_is_what_a_pull_at_a_reach_buys_priced() {
 	assert_eq!((status, q), (StatusCode::OK, json!({ "first": NEED, "expected": null, "at_most": 3 * NEED, "price": SEARCH })));
 	let (_, q) = c.call(Method::GET, &quote("depth=1&precision=1"), Value::Null).await;
 	assert_eq!(q["at_most"], NEED * (1 + 4), "a tile and its quadrants, a page each: {q}");
-	assert_eq!(c.send(Method::GET, &quote("depth=3"), Value::Null).await.0, StatusCode::BAD_REQUEST);
+	assert_eq!(c.send(Method::GET, &quote("depth=4"), Value::Null).await.0, StatusCode::BAD_REQUEST, "Places hands back no page past the third");
 	assert_eq!(c.searched(), 0, "a quote buys nothing");
 
 	assert_eq!(c.pull(&format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}")).await, (StatusCode::OK, None));

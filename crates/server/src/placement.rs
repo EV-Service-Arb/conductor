@@ -192,7 +192,7 @@ struct StudyIn {
 /// How far a pull goes.
 #[derive(Deserialize, JsonSchema)]
 struct ReachIn {
-	/// 1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds.
+	/// 1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds.
 	depth: Option<u8>,
 	/// -2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short.
 	#[serde(default)]
