@@ -132,7 +132,7 @@ async fn the_gbps_logs_are_their_owners_alone() {
 	let theirs = p.add_gmail(other, "b@gmail.com", now()).await.unwrap().unwrap();
 	let one = add(owner, mine.id, "ChIJLU7jZClu5kcR4PcOOO6p3I0", "One").await;
 	let two = add(owner, mine.id, "ChIJD7fiBh9u5kcRYJSMaMOCCwQ", "Two").await;
-	let elsewhere = add(other, theirs.id, "ChIJLU7jZClu5kcR4PcOOO6p3I0", "Elsewhere").await;
+	let elsewhere = add(other, theirs.id, "ChIJ5WkNXjZw5kcRxEYGmlxqu3g", "Elsewhere").await;
 	p.switch_gmbs(owner, &[one.id, two.id], false).await.unwrap().unwrap();
 	p.switch_gmbs(other, &[elsewhere.id], false).await.unwrap().unwrap();
 
