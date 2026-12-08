@@ -10665,6 +10665,13 @@
       "RankScanUnderWay": {
         "description": "A scan under way, by its GBP's name.",
         "properties": {
+          "batch": {
+            "description": "Its batch's title, when it is one of many.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "gmb": {
             "type": "string"
           },
@@ -10680,7 +10687,8 @@
         "required": [
           "scan",
           "gmb",
-          "quoted"
+          "quoted",
+          "batch"
         ],
         "type": "object"
       },

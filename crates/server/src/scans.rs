@@ -132,6 +132,8 @@ pub(crate) struct UnderWayDto {
 	gmb: String,
 	/// Tokens its first searches cost at today's prices: what it was quoted, rivals aside.
 	quoted: i64,
+	/// Its batch's title, when it is one of many.
+	batch: Option<String>,
 }
 
 #[derive(Clone, Debug, JsonSchema, Serialize)]
@@ -498,6 +500,12 @@ fn unavailable(s: &ApiState, source: &Source) -> Option<String> {
 async fn rank_scans_under_way(State(panel): State<Panel>, Extension(caller): Extension<Caller>) -> ApiResult<Json<UnderWaysDto>> {
 	let scans = panel.scans_under_way(caller.user_id).await?;
 	let p = panel.scan_prices(caller.user_id).await?;
+	let mut titles: std::collections::HashMap<i64, String> = std::collections::HashMap::new();
+	for b in scans.iter().filter_map(|(s, _)| s.batch) {
+		if let std::collections::hash_map::Entry::Vacant(e) = titles.entry(b) {
+			e.insert(panel.batch(caller.user_id, b).await??.0.title);
+		}
+	}
 	Ok(Json(UnderWaysDto {
 		scans: scans
 			.into_iter()
@@ -507,7 +515,8 @@ async fn rank_scans_under_way(State(panel): State<Panel>, Extension(caller): Ext
 					Source::MapsPack { .. } => p.serp,
 				};
 				let quoted = price * i64::try_from(scan.setup.searches().first).expect("a scan asks under 2^63 searches");
-				UnderWayDto { scan: scan.into(), gmb, quoted }
+				let batch = scan.batch.map(|b| titles[&b].clone());
+				UnderWayDto { scan: scan.into(), gmb, quoted, batch }
 			})
 			.collect(),
 	}))

@@ -6,5 +6,5 @@ export { RankStats } from "./ui/rank-stats";
 export { ScanView, type Study } from "./ui/scan-view";
 export { Schedules } from "./ui/schedules";
 export { Suggestions, useVolumes } from "./ui/keywords";
-export { ScansWindow } from "./ui/batch";
+export { ScansWindow, type Demand } from "./ui/batch";
 export { scanKeys, setScanParams, useScanParams, useScans } from "./model/scan";

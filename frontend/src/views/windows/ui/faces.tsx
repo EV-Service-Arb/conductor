@@ -4,12 +4,13 @@ import { useResource } from "@evinvest/api/react";
 import { Skeleton, useSection } from "@evinvest/uikit";
 import { mayOpen } from "@evinvest/views";
 import { type LucideIcon, Bell, Crosshair, Library, Mail, MapPin, Plus, QrCode, Store, Tag, Trash2 } from "lucide-react";
-import { type ComponentType, useEffect } from "react";
+import { type ComponentType, useEffect, useMemo } from "react";
 
 import { alerts as alertKeys } from "@/entities/alerts";
 import { ISSUES, type KeyOf, type Kind, type WinKey, closeWindow, categoryName, gmbs as gmbsKeys, googleName, issueOf, issueText, kit as kitKeys, narrowed, openWindow, pageOf, scopeKeys, trades as tradesKeys, trash as trashKeys, under, useBrands, useCategories, useGmails, useGmbTags, useTrade, useTrades, useTrash, windowKeys } from "@/entities/gmb";
 import { useMe } from "@/entities/session";
 import { AddPanel } from "@/features/add-gmb";
+import { demandAt, usePlacement } from "@/features/placement-overlay";
 import { ScansWindow, scanKeys } from "@/features/rank-scan";
 import { api } from "@/shared/api";
 import { VIEWS } from "@/shared/api/views";
@@ -241,7 +242,10 @@ export const FACES = {
       return <Named text={useWindowLabel()(k)} />;
     },
     Body: function ScansBody({ k }) {
-      return <ScansWindow key={k.at} at={k.at} />;
+      const placement = usePlacement();
+      const shown = placement.status === "ok" ? placement.data : null;
+      const demand = useMemo(() => (shown === null ? null : { shown, demandAt }), [shown]);
+      return <ScansWindow key={k.at} at={k.at} demand={demand} />;
     },
   },
   add: {

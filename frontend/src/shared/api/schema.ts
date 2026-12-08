@@ -6881,6 +6881,8 @@ export interface components {
         RankScanState: "queued" | "running" | "cancelled" | "failed" | "done" | "partial";
         /** @description A scan under way, by its GBP's name. */
         RankScanUnderWay: {
+            /** @description Its batch's title, when it is one of many. */
+            batch: string | null;
             gmb: string;
             /**
              * Format: int64

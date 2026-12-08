@@ -94,6 +94,14 @@ export function attach(map: google.maps.Map): Promise<Overlay | null> {
 /** What a study is asked by: the area, and the category version over it or none; or a published study, its own area and version. */
 export type Query = { area: string; version?: number } | { sha: string };
 
+/** The shown study's demand under each point, a percentile among its cells; null with none shown, none of demand, or a point off it. */
+export async function demandAt(points: readonly { lat: number; lng: number }[]): Promise<number[] | null> {
+  const overlay = await attached;
+  if (overlay === null) return null;
+  const got = overlay.demand_at(Float64Array.from(points.flatMap((p) => [p.lat, p.lng])));
+  return got === undefined ? null : Array.from(got);
+}
+
 /** The shown study's competitor pressure under each point, a percentile among its cells; null with none shown, or a point off it. */
 export async function pressureAt(points: readonly { lat: number; lng: number }[]): Promise<number[] | null> {
   const overlay = await attached;

@@ -10,16 +10,38 @@ import { usePins } from "../model/pins";
 
 import { scanKeys, startScan, useScansUnderWay } from "../model/scan";
 
-/** The caller's rank scans under way, each a status of the hotbar by its GBP's name: two never read alike. */
+/**
+ * The caller's rank scans under way, each a status of the hotbar by its GBP's name (two never read alike); a batch's
+ * as one, by its title: how many of its scans are under way, what they spent of what they were quoted.
+ */
 export function RunningScans() {
   const t = useT();
   const scans = useScansUnderWay();
   if (scans.status !== "ok") return null;
-  return scans.data.scans.map(({ scan, gmb, quoted }) => (
-    <ViewLink key={scan.id} to={scan.gmb_id === null ? { view: "home", params: { scans: `b${scan.batch}` } } : { view: "home", params: { gmb: scan.gmb_id, tab: "ranking" } }} className="rounded outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-      <StatusItem tone="neutral">{t(scanKeys.status, "Rank scan · {gmb} {n}/{of} · {spent} of {quoted} tokens", { gmb, n: scan.cells, of: scan.of, spent: scan.spent, quoted })}</StatusItem>
-    </ViewLink>
-  ));
+  const alone = scans.data.scans.filter((x) => x.scan.batch === null);
+  const batches = new Map<number, typeof alone>();
+  for (const x of scans.data.scans) if (x.scan.batch !== null) batches.set(x.scan.batch, [...(batches.get(x.scan.batch) ?? []), x]);
+  return (
+    <>
+      {alone.map(({ scan, gmb, quoted }) => (
+        <ViewLink key={scan.id} to={{ view: "home", params: { gmb: scan.gmb_id!, tab: "ranking" } }} className="rounded outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+          <StatusItem tone="neutral">{t(scanKeys.status, "Rank scan · {gmb} {n}/{of} · {spent} of {quoted} tokens", { gmb, n: scan.cells, of: scan.of, spent: scan.spent, quoted })}</StatusItem>
+        </ViewLink>
+      ))}
+      {[...batches].map(([batch, of]) => (
+        <ViewLink key={`b${batch}`} to={{ view: "home", params: { scans: `b${batch}` } }} className="rounded outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+          <StatusItem tone="neutral">
+            {t(scanKeys.status.batch, "Rank scans · {title} · {n} under way · {spent} of {quoted} tokens", {
+              title: of[0]!.batch!,
+              n: of.length,
+              spent: of.reduce((a, x) => a + x.scan.spent, 0),
+              quoted: of.reduce((a, x) => a + x.quoted, 0),
+            })}
+          </StatusItem>
+        </ViewLink>
+      ))}
+    </>
+  );
 }
 
 /** The caller's pinned setups and scans under way, in the page's search. */

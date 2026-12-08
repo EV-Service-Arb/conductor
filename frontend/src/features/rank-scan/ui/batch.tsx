@@ -3,7 +3,7 @@
 import { Button, Checkbox, Input, Skeleton, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
 import { useEffect, useMemo, useState } from "react";
 
-import { categoryName, openWindow, useCategories, useGmails } from "@/entities/gmb";
+import { LANG, categoryName, openWindow, useCategories, useGmails } from "@/entities/gmb";
 import { api, ok, sites } from "@/shared/api";
 import type { Gmb, LatLng, RankScan, RankScanBatch, RankScanCut, Setup } from "@/shared/api/schema";
 import { useLocale, useT } from "@/shared/i18n";
@@ -12,20 +12,25 @@ import { ErrorState } from "@/shared/ui/error-state";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize, useControlSize } from "@/shared/ui/touch";
 
-import { M_PER_MI, drawScan, milesIn, pointsOf, quoteScan, readOf, scanKeys, startBatch, useBatch, useBatches, useScanRead } from "../model/scan";
+import { M_PER_MI, drawScan, milesIn, pointsOf, quoteScan, readOf, scanKeys, startBatch, useBatch, useBatches, useScanRead, useScanSources } from "../model/scan";
+
+type Source = { kind: "places" } | { kind: "maps_pack"; zoom: number | null; device: "mobile" | "desktop" | null };
 
 const SIDES = [3, 5, 7, 9] as const;
 const DEPTHS = [20, 40, 60] as const;
 const DAY = 24 * 3600 * 1000;
 
 /** `at` (the window's): `b<id>` a batch read; a launcher of `pins:<gmb>,…`, `area` or `cat:<gcid>.<country>`; empty, the batches. */
-export function ScansWindow({ at }: { at: string }) {
+/** The study shown on the map (`shown`, by identity), and its demand under points. */
+export type Demand = { shown: unknown; demandAt: (points: readonly LatLng[]) => Promise<number[] | null> };
+
+export function ScansWindow({ at, demand }: { at: string; demand: Demand | null }) {
   if (at.startsWith("b")) return <BatchRead id={Number(at.slice(1))} />;
   if (at === "area") return <AreaLauncher />;
-  if (at.startsWith("pins:")) return <BatchLauncher kind="pins" ids={at.slice(5).split(",").map(Number)} category={null} />;
+  if (at.startsWith("pins:")) return <BatchLauncher kind="pins" ids={at.slice(5).split(",").map(Number)} category={null} demand={demand} />;
   if (at.startsWith("cat:")) {
     const [trade, country] = at.slice(4).split(".") as [string, string];
-    return <BatchLauncher kind="category" ids={null} category={{ trade, country }} />;
+    return <BatchLauncher kind="category" ids={null} category={{ trade, country }} demand={demand} />;
   }
   if (at === "") return <Batches />;
   throw new Error(`?scans=${at}: not a batch, nor a launcher`);
@@ -67,12 +72,30 @@ async function leads90(gmb: number, now: number): Promise<number> {
 
 type Row = { gmb: Gmb; why: string | null; v: number | null; d: number | null };
 
+/** Each GBP's demand percentile under its pin, by the study shown; null where none is shown or a pin is off it. */
+function useDemand(gmbs: readonly Gmb[] | null, demand: Demand | null): ReadonlyMap<number, number> | null {
+  const [got, setGot] = useState<{ of: unknown; d: Map<number, number> } | null>(null);
+  const pinned = (gmbs ?? []).filter((g) => g.location !== null);
+  const key = JSON.stringify(pinned.map((g) => g.id));
+  useEffect(() => {
+    if (demand === null || pinned.length === 0) return;
+    let live = true;
+    void demand.demandAt(pinned.map((g) => ({ lat: g.location!.lat, lng: g.location!.lng }))).then((d) => live && setGot(d === null ? null : { of: demand.shown, d: new Map(pinned.map((g, i) => [g.id, d[i]!])) }));
+    return () => {
+      live = false;
+    };
+    // `key` is the GBPs pinned, by value
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, demand]);
+  return demand !== null && got !== null && got.of === demand.shown ? got.d : null;
+}
+
 /**
  * A batch of the person's GBPs, each on its own pin: the terms (a category's all, or typed), the grid, the depth.
  * Ordered by W = V × (1 − D): V its 90 days' leads, D its latest SoLV on the terms (never scanned: ahead of all);
  * cut, last first, to what the person holds, what is cut named. Draft and Verifying GBPs are skipped, said why.
  */
-function BatchLauncher({ kind, ids, category }: { kind: "pins" | "category"; ids: readonly number[] | null; category: { trade: string; country: string } | null }) {
+function BatchLauncher({ kind, ids, category, demand }: { kind: "pins" | "category"; ids: readonly number[] | null; category: { trade: string; country: string } | null; demand: Demand | null }) {
   const t = useT();
   const locale = useLocale();
   const size = useControlSize();
@@ -91,7 +114,11 @@ function BatchLauncher({ kind, ids, category }: { kind: "pins" | "category"; ids
   const [side, setSide] = useState<number | null>(null);
   const [spacing, setSpacing] = useState("");
   const [depth, setDepth] = useState<number | null>(null);
+  const [source, setSource] = useState<Source | null>(null);
+  const sources = useScanSources();
+  const why = sources.status === "ok" ? sources.data : null;
   const [rows, setRows] = useState<Row[] | null>(null);
+  const demands = useDemand(gmbs, demand);
   const [price, setPrice] = useState<{ search: number; balance: number } | null>(null);
   const [starting, setStarting] = useState(false);
   const use = fixed ?? terms;
@@ -100,7 +127,7 @@ function BatchLauncher({ kind, ids, category }: { kind: "pins" | "category"; ids
   const spacingM = Math.round(Number(spacing) * unit);
 
   const setupOf = (g: Gmb): Setup | null =>
-    g.place_id === null || g.location === null || side === null || depth === null || use.length === 0 || !(spacingM > 0)
+    g.place_id === null || g.location === null || side === null || depth === null || use.length === 0 || !(spacingM > 0) || source === null || (source.kind === "maps_pack" && (source.zoom === null || source.device === null || g.country === null))
       ? null
       : {
           target: { place_id: g.place_id, name: g.name, at: { lat: g.location.lat, lng: g.location.lng } },
@@ -110,7 +137,7 @@ function BatchLauncher({ kind, ids, category }: { kind: "pins" | "category"; ids
           center: { lat: g.location.lat, lng: g.location.lng },
           off: [],
           depth,
-          source: { kind: "places" },
+          source: source.kind === "places" ? { kind: "places" } : { kind: "maps_pack", zoom: source.zoom!, device: source.device!, language: LANG[g.country!.code] },
         };
 
   const key = JSON.stringify([gmbs?.map((g) => g.id), use]);
@@ -178,7 +205,9 @@ function BatchLauncher({ kind, ids, category }: { kind: "pins" | "category"; ids
 
   const eligible = (rows ?? []).filter((r) => r.why === null);
   const anyV = eligible.some((r) => r.v !== null && r.v > 0);
-  const w = (r: Row) => (r.d === null ? Infinity : (anyV ? (r.v ?? 0) : 1) * (1 - r.d / 100));
+  // a GBP the study does not cover drops the factor for the whole batch
+  const withDemand = demands !== null && eligible.every((r) => demands.has(r.gmb.id));
+  const w = (r: Row) => (r.d === null ? Infinity : (anyV ? (r.v ?? 0) : 1) * (1 - r.d / 100) * (withDemand ? demands.get(r.gmb.id)! / 100 : 1));
   const ordered = eligible.toSorted((a, b) => w(b) - w(a) || (b.v ?? 0) - (a.v ?? 0));
   const cost = (g: Gmb) => (price === null || setupOf(g) === null ? null : use.length * (side ?? 0) ** 2 * price.search);
   const kept: Row[] = [];
@@ -236,6 +265,37 @@ function BatchLauncher({ kind, ids, category }: { kind: "pins" | "category"; ids
         )}
       </section>
       <section className="flex flex-wrap items-center gap-2 text-sm text-ink">
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          size="sm"
+          value={source?.kind ?? ""}
+          onValueChange={(v) => (v === "places" ? (setSource({ kind: "places" }), setDepth(null)) : v === "maps_pack" && (setSource({ kind: "maps_pack", zoom: null, device: null }), setDepth(null)))}
+          aria-label={t(scanKeys.source, "Where the orderings come from")}
+        >
+          <ToggleGroupItem value="places">{t(scanKeys.source.placesName, "Places API")}</ToggleGroupItem>
+          <ToggleGroupItem value="maps_pack" disabled={why === null || why.maps_pack !== null} title={why?.maps_pack ?? undefined}>
+            {t(scanKeys.source.mapsName, "Maps pack")}
+          </ToggleGroupItem>
+        </ToggleGroup>
+        {source?.kind === "maps_pack" && (
+          <>
+            <ToggleGroup type="single" variant="outline" size="sm" value={source.zoom === null ? "" : String(source.zoom)} onValueChange={(v) => v !== "" && setSource({ ...source, zoom: Number(v) })}>
+              {[13, 15, 17].map((z) => (
+                <ToggleGroupItem key={z} value={String(z)} className="tabular-nums">
+                  {z}z
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            <ToggleGroup type="single" variant="outline" size="sm" value={source.device ?? ""} onValueChange={(v) => (v === "mobile" || v === "desktop") && setSource({ ...source, device: v })}>
+              <ToggleGroupItem value="mobile">{t(scanKeys.source.mobile, "Phone")}</ToggleGroupItem>
+              <ToggleGroupItem value="desktop">{t(scanKeys.source.desktop, "Desktop")}</ToggleGroupItem>
+            </ToggleGroup>
+          </>
+        )}
+      </section>
+      {why?.maps_pack != null && <p className="text-xs text-ink-soft">{t(scanKeys.source.mapsUnavailable, "Maps pack unavailable: {why}", { why: why.maps_pack })}</p>}
+      <section className="flex flex-wrap items-center gap-2 text-sm text-ink">
         <ToggleGroup type="single" variant="outline" size="sm" value={side === null ? "" : String(side)} onValueChange={(v) => v !== "" && setSide(Number(v))}>
           {SIDES.map((s) => (
             <ToggleGroupItem key={s} value={String(s)} className="tabular-nums">
@@ -246,7 +306,7 @@ function BatchLauncher({ kind, ids, category }: { kind: "pins" | "category"; ids
         <Input size={size} type="number" min={0.1} step={0.1} value={spacing} onChange={(e) => setSpacing(e.target.value)} className="w-20 tabular-nums" aria-label={t(scanKeys.spacing, "Between points")} />
         {miles ? "mi" : "km"}
         <ToggleGroup type="single" variant="outline" size="sm" value={depth === null ? "" : String(depth)} onValueChange={(v) => v !== "" && setDepth(Number(v))} aria-label={t(scanKeys.depth, "Read to")}>
-          {DEPTHS.map((d) => (
+          {(source?.kind === "maps_pack" ? [20, 40, 60, 80, 100] : DEPTHS).map((d) => (
             <ToggleGroupItem key={d} value={String(d)}>
               {d}
             </ToggleGroupItem>
@@ -254,10 +314,10 @@ function BatchLauncher({ kind, ids, category }: { kind: "pins" | "category"; ids
         </ToggleGroup>
       </section>
       <section className="flex flex-col gap-1">
-        <h4 className="text-xs font-medium text-ink-soft" title={t(scanKeys.batch.w, "W = its 90 days' leads × (1 − its latest SoLV on these terms); never scanned on them goes first")}>
+        <h4 className="text-xs font-medium text-ink-soft" title={t(scanKeys.batch.w, "W = its 90 days' leads × (1 − its latest SoLV on these terms) × the demand under its pin; never scanned on them goes first")}>
           {t(scanKeys.batch.order, "In order of W")}
           {!anyV && rows !== null && ` · ${t(scanKeys.batch.noLeads, "no leads in 90 days for any: ordered by SoLV alone")}`}
-          {` · ${t(scanKeys.batch.noDemand, "demand left out: no study joined")}`}
+          {withDemand ? ` · ${t(scanKeys.batch.demand, "× demand under its pin, by the study shown")}` : ` · ${t(scanKeys.batch.noDemand, "demand left out: no study shown covers every pin")}`}
         </h4>
         {rows === null ? (
           <Skeleton className="h-16" />
