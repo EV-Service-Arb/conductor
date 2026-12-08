@@ -47,7 +47,8 @@ const DATAFORSEO: &str = "dataforseo";
 #[derive(Clone, Debug)]
 pub struct Scan {
 	pub id: i64,
-	pub gmb_id: i64,
+	/// None: a scan of an area, in a batch, which follows no GBP.
+	pub gmb_id: Option<i64>,
 	pub by: Uuid,
 	pub setup: Setup,
 	/// What it reads is answered since.
@@ -67,6 +68,44 @@ pub struct Scan {
 	pub schedule: Option<i64>,
 	/// How much worse its ATRP read than its schedule's run before, that being past the schedule's threshold.
 	pub dropped: Option<f64>,
+	pub batch: Option<i64>,
+}
+
+/// Scans of many at once, as one launcher asked them.
+#[derive(Clone, Debug)]
+pub struct Batch {
+	pub id: i64,
+	pub by: Uuid,
+	pub kind: BatchKind,
+	pub title: String,
+	/// A category's (trade gcid, country).
+	pub category: Option<(String, String)>,
+	pub created_at: Timestamp,
+	/// What its launcher left out, and why.
+	pub cut: Vec<Cut>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize, schemars::JsonSchema, strum::EnumString, strum::IntoStaticStr)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[schemars(rename = "RankScanBatchKind")]
+pub enum BatchKind {
+	/// The person's GBPs picked, each on its pin.
+	Pins,
+	/// One grid with no GBP of theirs, ranking rivals alone.
+	Area,
+	/// A category's GBPs, on its terms all or none.
+	Category,
+}
+
+/// A GBP a launcher left out of a batch.
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "RankScanCut")]
+pub struct Cut {
+	pub gmb: i64,
+	pub name: String,
+	pub why: String,
 }
 
 /// A setup of a GBP's scanned again every few days, from its person's own decision: its setup locked,
@@ -137,7 +176,7 @@ impl Panel {
 		if let Err(r) = startable(&mut tx, owner, gmb, &setup).await? {
 			return Ok(Err(r));
 		}
-		let id = db::insert(&mut tx, gmb, owner, &setup, None, now).await?;
+		let id = db::insert(&mut tx, Some(gmb), owner, &setup, None, None, now).await?;
 		let scan = db::scan(&mut tx, id).await?.expect("written above");
 		tx.commit().await.wrap_err("committing a rank scan")?;
 		self.scans.due.notify_one();
@@ -168,8 +207,11 @@ impl Panel {
 		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for rank scans")?;
 		let mut out = Vec::new();
 		for s in db::unended(&mut conn, Some(owner)).await? {
-			let g = gmb_db::gmb_of(&mut conn, None, s.gmb_id).await?.ok_or_else(|| eyre::eyre!("rank scan {} of a GBP gone", s.id))?;
-			out.push((s, g.name));
+			let name = match s.gmb_id {
+				Some(g) => gmb_db::gmb_of(&mut conn, None, g).await?.ok_or_else(|| eyre::eyre!("rank scan {} of a GBP gone", s.id))?.name,
+				None => "an area".to_owned(),
+			};
+			out.push((s, name));
 		}
 		Ok(out)
 	}
@@ -297,7 +339,7 @@ impl Panel {
 				self.tell_rank_scan_failed(&mut tx, s.by, s.gmb_id, &name, &format!("schedule:{}", s.id), &why, now).await?;
 				continue;
 			}
-			db::insert(&mut tx, s.gmb_id, s.by, &s.setup, Some(s.id), now).await?;
+			db::insert(&mut tx, Some(s.gmb_id), s.by, &s.setup, Some(s.id), None, now).await?;
 			let after = s.next_at + SignedDuration::from_hours(24 * i64::from(s.every_days));
 			db::set_next(&mut tx, s.id, if after > now { after } else { now + SignedDuration::from_hours(24 * i64::from(s.every_days)) }).await?;
 		}
@@ -307,6 +349,91 @@ impl Panel {
 			self.scans.due.notify_one();
 		}
 		Ok(next)
+	}
+
+	/// `scans` of the owner's (each of a GBP of theirs, or of an area in an area batch) queued as one batch;
+	/// all or none: refused when one cannot be scanned, or when their first searches cost more than the
+	/// owner holds. `cut` is what their launcher left out, kept to say so.
+	#[expect(clippy::too_many_arguments, reason = "each is the batch's")]
+	pub async fn start_batch(
+		&self,
+		owner: Uuid,
+		kind: BatchKind,
+		title: String,
+		category: Option<(String, String)>,
+		scans: Vec<(Option<i64>, Setup)>,
+		cut: Vec<Cut>,
+		now: Timestamp,
+	) -> eyre::Result<Result<(Batch, Vec<Scan>), Refused>> {
+		if scans.is_empty() {
+			return Ok(Err(Refused::Invalid("a batch scans something".to_owned())));
+		}
+		if title.trim().is_empty() || category.is_some() != (kind == BatchKind::Category) {
+			return Ok(Err(Refused::Invalid(format!("a {} batch's title {title:?} or category {category:?}", <&str>::from(kind)))));
+		}
+		let mut tx = self.store.begin_write().await?;
+		let mut cost = 0;
+		for (gmb, setup) in &scans {
+			match (gmb, kind) {
+				(Some(g), BatchKind::Pins | BatchKind::Category) => {
+					if let Err(r) = startable(&mut tx, owner, *g, setup).await? {
+						return Ok(Err(r));
+					}
+				}
+				(None, BatchKind::Area) => {
+					if let Err(e) = setup.check() {
+						return Ok(Err(Refused::Invalid(e.to_string())));
+					}
+					if setup.target.is_some() || scans.len() != 1 {
+						return Ok(Err(Refused::Invalid("an area's batch is one scan, following no one".to_owned())));
+					}
+				}
+				_ => return Ok(Err(Refused::Invalid(format!("a {} batch scans {}", <&str>::from(kind), if gmb.is_some() { "no GBP" } else { "GBPs alone" })))),
+			}
+			let price = match setup.source {
+				Source::Places => ledger::rate(&mut tx, PlacesRequest::Ids.into()).await?.price(),
+				Source::MapsPack { .. } => ledger::rate(&mut tx, DataForSeoTask::MapsSerp.into()).await?.price(),
+			};
+			cost += price * i64::try_from(setup.searches().first)?;
+		}
+		let balance = ledger::renewed(&mut tx, owner, now, &self.renewal).await?;
+		if balance < cost {
+			return Ok(Err(Refused::Conflict(format!("the batch's first searches cost {cost} tokens and you hold {balance}: cut it to fit"))));
+		}
+		let mut b = Batch {
+			id: 0,
+			by: owner,
+			kind,
+			title,
+			category,
+			created_at: now,
+			cut,
+		};
+		b.id = db::insert_batch(&mut tx, &b).await?;
+		let mut out = Vec::with_capacity(scans.len());
+		for (gmb, setup) in &scans {
+			let id = db::insert(&mut tx, *gmb, owner, setup, None, Some(b.id), now).await?;
+			out.push(db::scan(&mut tx, id).await?.expect("written above"));
+		}
+		tx.commit().await.wrap_err("committing a rank scan batch")?;
+		self.scans.due.notify_one();
+		Ok(Ok((b, out)))
+	}
+
+	/// The owner's batch `id`, and its scans.
+	pub async fn batch(&self, owner: Uuid, id: i64) -> eyre::Result<Result<(Batch, Vec<Scan>), Refused>> {
+		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a rank scan batch")?;
+		let Some(b) = db::batch(&mut conn, id).await?.filter(|b| b.by == owner) else {
+			return Ok(Err(Refused::NotFound));
+		};
+		let scans = db::of_batch(&mut conn, id).await?;
+		Ok(Ok((b, scans)))
+	}
+
+	/// The owner's batches, newest first.
+	pub async fn batches(&self, owner: Uuid) -> eyre::Result<Vec<Batch>> {
+		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for rank scan batches")?;
+		db::batches(&mut conn, owner).await
 	}
 
 	/// What a scan's search and a rival's details cost §owner§ on the rotation, and what they hold.
@@ -338,10 +465,10 @@ impl Panel {
 		let rival = ledger::rate(&mut tx, PlacesRequest::Rival.into()).await?.price();
 		let serp = ledger::rate(&mut tx, DataForSeoTask::MapsSerp.into()).await?;
 		db::set_state(&mut tx, scan.id, State::Running, None, None).await?;
-		let gmail = gmb_db::gmb_of(&mut tx, None, scan.gmb_id)
-			.await?
-			.ok_or_else(|| eyre::eyre!("rank scan {} of a GBP gone", scan.id))?
-			.gmail_id;
+		let gmail = match scan.gmb_id {
+			Some(g) => gmb_db::gmb_of(&mut tx, None, g).await?.ok_or_else(|| eyre::eyre!("rank scan {} of a GBP gone", scan.id))?.gmail_id,
+			None => None,
+		};
 		tx.commit().await.wrap_err("committing a rank scan's run")?;
 		Ok(Run {
 			panel: self.clone(),
@@ -589,7 +716,10 @@ async fn startable(tx: &mut sqlx::SqliteConnection, owner: Uuid, gmb: i64, setup
 /// The scan's own owner's scan `id`.
 async fn owned(conn: &mut sqlx::SqliteConnection, owner: Uuid, id: i64) -> eyre::Result<Option<Scan>> {
 	let Some(scan) = db::scan(conn, id).await? else { return Ok(None) };
-	Ok(gmb_db::gmb_of(conn, Some(owner), scan.gmb_id).await?.map(|_| scan))
+	Ok(match scan.gmb_id {
+		Some(g) => gmb_db::gmb_of(conn, Some(owner), g).await?.map(|_| scan),
+		None => (scan.by == owner).then_some(scan),
+	})
 }
 
 /// What a run bought on the rotation, and charged, at the prices as it began.

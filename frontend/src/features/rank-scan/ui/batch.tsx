@@ -1,0 +1,487 @@
+"use client";
+
+import { Button, Checkbox, Input, Skeleton, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
+import { useEffect, useMemo, useState } from "react";
+
+import { categoryName, openWindow, useCategories, useGmails } from "@/entities/gmb";
+import { api, ok, sites } from "@/shared/api";
+import type { Gmb, LatLng, RankScan, RankScanBatch, RankScanCut, Setup } from "@/shared/api/schema";
+import { useLocale, useT } from "@/shared/i18n";
+import { useAt } from "@/shared/lib/location";
+import { ErrorState } from "@/shared/ui/error-state";
+import { notifyFailure } from "@/shared/ui/notify";
+import { useButtonSize, useControlSize } from "@/shared/ui/touch";
+
+import { M_PER_MI, drawScan, milesIn, pointsOf, quoteScan, readOf, scanKeys, startBatch, useBatch, useBatches, useScanRead } from "../model/scan";
+
+const SIDES = [3, 5, 7, 9] as const;
+const DEPTHS = [20, 40, 60] as const;
+const DAY = 24 * 3600 * 1000;
+
+/** `at` (the window's): `b<id>` a batch read; a launcher of `pins:<gmb>,…`, `area` or `cat:<gcid>.<country>`; empty, the batches. */
+export function ScansWindow({ at }: { at: string }) {
+  if (at.startsWith("b")) return <BatchRead id={Number(at.slice(1))} />;
+  if (at === "area") return <AreaLauncher />;
+  if (at.startsWith("pins:")) return <BatchLauncher kind="pins" ids={at.slice(5).split(",").map(Number)} category={null} />;
+  if (at.startsWith("cat:")) {
+    const [trade, country] = at.slice(4).split(".") as [string, string];
+    return <BatchLauncher kind="category" ids={null} category={{ trade, country }} />;
+  }
+  if (at === "") return <Batches />;
+  throw new Error(`?scans=${at}: not a batch, nor a launcher`);
+}
+
+function Batches() {
+  const t = useT();
+  const locale = useLocale();
+  const read = useBatches();
+  if (read.status === "loading") return <Skeleton className="m-5 h-24" />;
+  if (read.status === "error") return <ErrorState failure={read.failure} onRetry={read.reload} />;
+  return (
+    <ul className="flex flex-col divide-y divide-border p-5">
+      {read.data.batches.map((b) => (
+        <li key={b.id}>
+          <button type="button" className="flex w-full gap-2 px-2 py-2 text-left text-sm hover:bg-hover" onClick={() => openWindow({ kind: "scans", at: `b${b.id}` })}>
+            <span className="flex-1 text-ink">{b.title}</span>
+            <span className="text-ink-soft">{new Date(b.created_at).toLocaleDateString(locale, { dateStyle: "medium" })}</span>
+          </button>
+        </li>
+      ))}
+      {read.data.batches.length === 0 && <li className="text-sm text-ink-soft">{t(scanKeys.batch.none, "No batch yet: the outline's selection, a category or the map's area starts one.")}</li>}
+    </ul>
+  );
+}
+
+/** Its 90 days' leads, as sites counts them: what it is worth to us. */
+async function leads90(gmb: number, now: number): Promise<number> {
+  const from = new Date(now - 90 * DAY).toISOString().slice(0, 10);
+  let n = 0;
+  let cursor: string | null = null;
+  do {
+    const page: { leads: unknown[]; next_cursor: string | null } = await ok(sites.GET("/leads", { params: { query: { gmb: String(gmb), created_from: from, limit: 200, cursor } } }));
+    n += page.leads.length;
+    cursor = page.next_cursor;
+  } while (cursor !== null);
+  return n;
+}
+
+type Row = { gmb: Gmb; why: string | null; v: number | null; d: number | null };
+
+/**
+ * A batch of the person's GBPs, each on its own pin: the terms (a category's all, or typed), the grid, the depth.
+ * Ordered by W = V × (1 − D): V its 90 days' leads, D its latest SoLV on the terms (never scanned: ahead of all);
+ * cut, last first, to what the person holds, what is cut named. Draft and Verifying GBPs are skipped, said why.
+ */
+function BatchLauncher({ kind, ids, category }: { kind: "pins" | "category"; ids: readonly number[] | null; category: { trade: string; country: string } | null }) {
+  const t = useT();
+  const locale = useLocale();
+  const size = useControlSize();
+  const button = useButtonSize();
+  const gmails = useGmails();
+  const categories = useCategories();
+  const all = gmails.status === "ok" ? gmails.data.gmbs : null;
+  const gmbs = useMemo(
+    () => (all === null ? null : all.filter((g) => (ids !== null ? ids.includes(g.id) : g.trade === category!.trade && g.country?.code === category!.country))),
+    [all, ids, category],
+  );
+  const cat = category === null || categories.status !== "ok" ? null : (categories.data.find((c) => c.trade.id === category.trade && c.country === category.country) ?? null);
+  const fixed = kind === "category" ? (cat?.head.keywords.map((k) => k.text) ?? null) : null;
+  const [typed, setTyped] = useState("");
+  const [terms, setTerms] = useState<string[]>([]);
+  const [side, setSide] = useState<number | null>(null);
+  const [spacing, setSpacing] = useState("");
+  const [depth, setDepth] = useState<number | null>(null);
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [price, setPrice] = useState<{ search: number; balance: number } | null>(null);
+  const [starting, setStarting] = useState(false);
+  const use = fixed ?? terms;
+  const miles = milesIn(gmbs?.[0]?.country?.code);
+  const unit = miles ? M_PER_MI : 1000;
+  const spacingM = Math.round(Number(spacing) * unit);
+
+  const setupOf = (g: Gmb): Setup | null =>
+    g.place_id === null || g.location === null || side === null || depth === null || use.length === 0 || !(spacingM > 0)
+      ? null
+      : {
+          target: { place_id: g.place_id, name: g.name, at: { lat: g.location.lat, lng: g.location.lng } },
+          terms: use,
+          shape: { kind: "square", side },
+          spacing_m: spacingM,
+          center: { lat: g.location.lat, lng: g.location.lng },
+          off: [],
+          depth,
+          source: { kind: "places" },
+        };
+
+  const key = JSON.stringify([gmbs?.map((g) => g.id), use]);
+  useEffect(() => {
+    if (gmbs === null) return;
+    let live = true;
+    const now = Date.now();
+    void Promise.all(
+      gmbs.map(async (g): Promise<Row> => {
+        const why = g.state === "draft" || g.state === "verifying" ? t(scanKeys.batch.notOnGoogle, "not on Google yet") : g.place_id === null || g.location === null ? t(scanKeys.batch.noPin, "no pin") : null;
+        if (why !== null) return { gmb: g, why, v: null, d: null };
+        const [v, scans] = await Promise.all([leads90(g.id, now).catch(() => null), ok(fetchScans(g.id))]);
+        const last = scans.scans.find((s) => use.every((x) => s.setup.terms.includes(x)) && s.figures !== null && s.figures.answered > 0);
+        return { gmb: g, why: null, v, d: last === undefined ? null : solvOn(last, use) };
+      }),
+    ).then(
+      (r) => live && setRows(r),
+      (e: unknown) => live && notifyFailure(e, t),
+    );
+    return () => {
+      live = false;
+    };
+    // `key` is the GBPs and the terms, by value
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  const first = gmbs?.find((g) => setupOf(g) !== null);
+  const sample = first === undefined ? null : setupOf(first);
+  const sampleKey = JSON.stringify(sample);
+  useEffect(() => {
+    if (sample === null) return;
+    let live = true;
+    quoteScan(sample).then(
+      (q) => live && setPrice({ search: q.search, balance: q.balance }),
+      (e: unknown) => live && notifyFailure(e, t),
+    );
+    return () => {
+      live = false;
+    };
+    // `sampleKey` is the setup, by value
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sampleKey]);
+
+  // each GBP's grid on the map at once
+  const drawn = JSON.stringify(rows?.filter((r) => r.why === null).map((r) => setupOf(r.gmb)));
+  useEffect(() => {
+    const setups = rows?.filter((r) => r.why === null).map((r) => setupOf(r.gmb)).filter((s): s is Setup => s !== null) ?? [];
+    if (setups.length === 0) return drawScan(null);
+    let live = true;
+    void Promise.all(setups.map(pointsOf)).then((all) => {
+      if (!live) return;
+      const points = all.flatMap((a) => a.points);
+      drawScan({ kind: "setup", points, off: new Set(), center: setups[0]!.center, toggle: () => {}, move: () => {} });
+    });
+    return () => {
+      live = false;
+    };
+    // `drawn` is the setups, by value
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawn]);
+  useEffect(() => () => drawScan(null), []);
+
+  if (gmbs === null || (kind === "category" && cat === null && categories.status !== "ok")) return <Skeleton className="m-5 h-32" />;
+  if (kind === "category" && cat === null) return <p className="p-5 text-sm text-ink-soft">{t(scanKeys.batch.noCategory, "This category is not set up: it has no terms to scan its GBPs on.")}</p>;
+
+  const eligible = (rows ?? []).filter((r) => r.why === null);
+  const anyV = eligible.some((r) => r.v !== null && r.v > 0);
+  const w = (r: Row) => (r.d === null ? Infinity : (anyV ? (r.v ?? 0) : 1) * (1 - r.d / 100));
+  const ordered = eligible.toSorted((a, b) => w(b) - w(a) || (b.v ?? 0) - (a.v ?? 0));
+  const cost = (g: Gmb) => (price === null || setupOf(g) === null ? null : use.length * (side ?? 0) ** 2 * price.search);
+  const kept: Row[] = [];
+  const cut: RankScanCut[] = (rows ?? []).filter((r) => r.why !== null).map((r) => ({ gmb: r.gmb.id, name: r.gmb.name, why: r.why! }));
+  let total = 0;
+  for (const r of ordered) {
+    const c = cost(r.gmb);
+    if (c === null) {
+      kept.push(r);
+      continue;
+    }
+    if (price !== null && total + c > price.balance) cut.push({ gmb: r.gmb.id, name: r.gmb.name, why: t(scanKeys.batch.cutBalance, "past your balance") });
+    else {
+      kept.push(r);
+      total += c;
+    }
+  }
+  const title = kind === "category" && cat !== null ? categoryName(cat.trade, cat.country, locale) : t(scanKeys.batch.pins, "{n} of your pins", { n: gmbs.length });
+  const start = () => {
+    setStarting(true);
+    startBatch({
+      kind,
+      title,
+      trade: category?.trade ?? null,
+      country: category?.country ?? null,
+      scans: kept.map((r) => ({ gmb: r.gmb.id, setup: setupOf(r.gmb)! })),
+      cut,
+    }).then(
+      (b) => openWindow({ kind: "scans", at: `b${b.id}` }, "replace"),
+      (e: unknown) => (setStarting(false), notifyFailure(e, t)),
+    );
+  };
+  return (
+    <div className="flex flex-col gap-4 p-5">
+      <h3 className="text-sm font-semibold text-ink">{title}</h3>
+      <section className="flex flex-col gap-2">
+        <h4 className="text-xs font-medium text-ink-soft">{t(scanKeys.terms, "Terms")}</h4>
+        {fixed !== null ? (
+          <p className="text-sm text-ink">
+            {fixed.join(", ")} <span className="text-xs text-ink-soft">{t(scanKeys.batch.allTerms, "· the category's, all of them, so its GBPs compare")}</span>
+          </p>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            {terms.map((x) => (
+              <label key={x} className="flex items-center gap-1 rounded-md border border-primary px-2 py-1 text-sm">
+                <Checkbox checked onCheckedChange={() => setTerms(terms.filter((y) => y !== x))} />
+                {x}
+              </label>
+            ))}
+            <Input size={size} value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === "Enter" && typed.trim() !== "" && (setTerms([...new Set([...terms, typed.trim()])]), setTyped(""))} placeholder={t(scanKeys.terms.typed, "Another term")} aria-label={t(scanKeys.terms.typed, "Another term")} className="w-48" />
+            <Button variant="outline" size={button("sm")} disabled={typed.trim() === ""} onClick={() => (setTerms([...new Set([...terms, typed.trim()])]), setTyped(""))}>
+              {t(scanKeys.terms.add, "Add")}
+            </Button>
+          </div>
+        )}
+      </section>
+      <section className="flex flex-wrap items-center gap-2 text-sm text-ink">
+        <ToggleGroup type="single" variant="outline" size="sm" value={side === null ? "" : String(side)} onValueChange={(v) => v !== "" && setSide(Number(v))}>
+          {SIDES.map((s) => (
+            <ToggleGroupItem key={s} value={String(s)} className="tabular-nums">
+              {s}×{s}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <Input size={size} type="number" min={0.1} step={0.1} value={spacing} onChange={(e) => setSpacing(e.target.value)} className="w-20 tabular-nums" aria-label={t(scanKeys.spacing, "Between points")} />
+        {miles ? "mi" : "km"}
+        <ToggleGroup type="single" variant="outline" size="sm" value={depth === null ? "" : String(depth)} onValueChange={(v) => v !== "" && setDepth(Number(v))} aria-label={t(scanKeys.depth, "Read to")}>
+          {DEPTHS.map((d) => (
+            <ToggleGroupItem key={d} value={String(d)}>
+              {d}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </section>
+      <section className="flex flex-col gap-1">
+        <h4 className="text-xs font-medium text-ink-soft" title={t(scanKeys.batch.w, "W = its 90 days' leads × (1 − its latest SoLV on these terms); never scanned on them goes first")}>
+          {t(scanKeys.batch.order, "In order of W")}
+          {!anyV && rows !== null && ` · ${t(scanKeys.batch.noLeads, "no leads in 90 days for any: ordered by SoLV alone")}`}
+          {` · ${t(scanKeys.batch.noDemand, "demand left out: no study joined")}`}
+        </h4>
+        {rows === null ? (
+          <Skeleton className="h-16" />
+        ) : (
+          <ul className="flex flex-col divide-y divide-border rounded-lg border border-border text-xs">
+            {[...kept.map((r) => ({ r, out: null as string | null })), ...cut.map((c) => ({ r: (rows.find((x) => x.gmb.id === c.gmb) ?? null)!, out: c.why }))].map(({ r, out }) => (
+              <li key={r.gmb.id} className={cn("flex gap-2 px-3 py-1.5", out !== null && "text-ink-soft line-through decoration-ink-soft/50")}>
+                <span className="min-w-0 flex-1 truncate">{r.gmb.name}</span>
+                <span className="tabular-nums">{r.v === null ? "–" : t(scanKeys.batch.leads, "{n} leads", { n: r.v })}</span>
+                <span className="tabular-nums">{r.d === null ? t(scanKeys.batch.unscanned, "never scanned") : `SoLV ${Math.round(r.d)}%`}</span>
+                {out !== null && <span className="no-underline">{out}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <Button size={button("md")} disabled={starting || kept.length === 0 || price === null || kept.some((r) => setupOf(r.gmb) === null)} onClick={start}>
+        {t(scanKeys.batch.start, "Scan {n} GBPs · {searches} searches · {tokens} tokens", { n: kept.length, searches: kept.length * use.length * (side ?? 0) ** 2, tokens: total })}
+      </Button>
+      {price !== null && <p className="text-xs text-ink-soft">{t(scanKeys.batch.balance, "You hold {n} tokens; each rival not seen before costs its details once.", { n: price.balance })}</p>}
+    </div>
+  );
+}
+
+const fetchScans = (gmb: number) => api.GET("/gmbs/{id}/scans", { params: { path: { id: gmb } } });
+
+/** Its mean SoLV over `terms` in `s`. */
+function solvOn(s: RankScan, terms: readonly string[]): number | null {
+  const v = terms.map((x) => s.by_term[s.setup.terms.indexOf(x)]?.solv ?? null);
+  return v.some((x) => x === null) ? null : v.reduce<number>((a, b) => a + b!, 0) / v.length;
+}
+
+/** One grid over the map's middle with no GBP of the person's: rivals ranked alone, a market read before opening there. */
+function AreaLauncher() {
+  const t = useT();
+  const size = useControlSize();
+  const button = useButtonSize();
+  const at = useAt();
+  const mid = at.view === "home" ? (at.params.at ?? null) : null;
+  const center: LatLng | null = mid === null ? null : { lat: mid[0], lng: mid[1] };
+  const [term, setTerm] = useState("");
+  const [side, setSide] = useState<number | null>(null);
+  const [spacing, setSpacing] = useState("");
+  const [depth, setDepth] = useState<number | null>(null);
+  const [starting, setStarting] = useState(false);
+  const spacingM = Math.round(Number(spacing) * 1000);
+  const setup: Setup | null =
+    center === null || side === null || depth === null || term.trim() === "" || !(spacingM > 0)
+      ? null
+      : { target: null, terms: [term.trim()], shape: { kind: "square", side }, spacing_m: spacingM, center, off: [], depth, source: { kind: "places" } };
+  const key = JSON.stringify(setup);
+  useEffect(() => {
+    if (setup === null) return drawScan(null);
+    let live = true;
+    void pointsOf(setup).then(({ points }) => live && drawScan({ kind: "setup", points, off: new Set(), center: setup.center, toggle: () => {}, move: () => {} }));
+    return () => {
+      live = false;
+    };
+    // `key` is the setup, by value
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  useEffect(() => () => drawScan(null), []);
+  if (center === null) return <p className="p-5 text-sm text-ink-soft">{t(scanKeys.area.noMap, "Open it over the map: its middle is the grid's.")}</p>;
+  return (
+    <div className="flex flex-col gap-3 p-5 text-sm">
+      <p className="text-xs text-ink-soft">{t(scanKeys.area.what, "A grid over the map's middle, following no GBP of yours: who ranks there, before you open there.")}</p>
+      <Input size={size} value={term} onChange={(e) => setTerm(e.target.value)} placeholder={t(scanKeys.area.term, "The term, as a customer types it")} />
+      <div className="flex flex-wrap items-center gap-2">
+        <ToggleGroup type="single" variant="outline" size="sm" value={side === null ? "" : String(side)} onValueChange={(v) => v !== "" && setSide(Number(v))}>
+          {SIDES.map((s) => (
+            <ToggleGroupItem key={s} value={String(s)} className="tabular-nums">
+              {s}×{s}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <Input size={size} type="number" min={0.1} step={0.1} value={spacing} onChange={(e) => setSpacing(e.target.value)} className="w-20 tabular-nums" aria-label={t(scanKeys.spacing, "Between points")} />
+        km
+        <ToggleGroup type="single" variant="outline" size="sm" value={depth === null ? "" : String(depth)} onValueChange={(v) => v !== "" && setDepth(Number(v))} aria-label={t(scanKeys.depth, "Read to")}>
+          {DEPTHS.map((d) => (
+            <ToggleGroupItem key={d} value={String(d)}>
+              {d}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
+      <Button
+        size={button("md")}
+        disabled={setup === null || starting}
+        onClick={() => {
+          setStarting(true);
+          startBatch({ kind: "area", title: t(scanKeys.area.title, "‘{term}’ around {at}", { term: term.trim(), at: `${center.lat.toFixed(3)}, ${center.lng.toFixed(3)}` }), trade: null, country: null, scans: [{ gmb: null, setup: setup! }], cut: [] }).then(
+            (b) => openWindow({ kind: "scans", at: `b${b.id}` }, "replace"),
+            (e: unknown) => (setStarting(false), notifyFailure(e, t)),
+          );
+        }}
+      >
+        {t(scanKeys.area.start, "Scan this area")}
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * A batch read (09f2): each GBP's figures, and the medians over the terms all its GBPs' scans share; an area's,
+ * the rivals that rank there, with what to do next.
+ */
+function BatchRead({ id }: { id: number }) {
+  const t = useT();
+  const read = useBatch(id);
+  if (read.status === "loading") return <Skeleton className="m-5 h-32" />;
+  if (read.status === "error") return <ErrorState failure={read.failure} onRetry={read.reload} />;
+  const b: RankScanBatch = read.data;
+  const shared = b.scans.length === 0 ? [] : b.scans[0]!.setup.terms.filter((x) => b.scans.every((s) => s.setup.terms.includes(x)));
+  const median = (v: number[]) => (v.length === 0 ? null : v.toSorted((a, c) => a - c)[Math.floor((v.length - 1) / 2)]!);
+  const of = (pick: (f: NonNullable<RankScan["figures"]>) => number | null) =>
+    median(b.scans.flatMap((s) => shared.map((x) => s.by_term[s.setup.terms.indexOf(x)]).flatMap((f) => (f === undefined || f.answered === 0 ? [] : [pick(f)].filter((v): v is number => v !== null)))));
+  const running = b.scans.filter((s) => s.state === "queued" || s.state === "running").length;
+  return (
+    <div className="flex flex-col gap-4 p-5 text-sm">
+      <h3 className="font-semibold text-ink">{b.title}</h3>
+      {running > 0 && <p className="text-xs text-ink-soft">{t(scanKeys.batch.running, "{n} still scanning", { n: running })}</p>}
+      {b.kind !== "area" && (
+        <>
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              ["ATRP", of((f) => f.atrp), (v: number) => v.toFixed(1)],
+              ["ARP", of((f) => f.arp), (v: number) => v.toFixed(1)],
+              ["SoLV", of((f) => f.solv), (v: number) => `${Math.round(v)}%`],
+            ].map(([name, v, fmt]) => (
+              <div key={name as string} className="rounded-lg border border-border px-3 py-2">
+                <p className="text-xs text-ink-soft">{t(scanKeys.batch.median, "median {name}", { name: name as string })}</p>
+                <p className="text-xl tabular-nums text-ink">{v === null ? "–" : (fmt as (v: number) => string)(v as number)}</p>
+              </div>
+            ))}
+          </div>
+          <p className="text-xs text-ink-soft">{t(scanKeys.batch.shared, "Over the terms every GBP was scanned on: {terms}", { terms: shared.join(", ") || "–" })}</p>
+          <ul className="flex flex-col divide-y divide-border rounded-lg border border-border text-xs">
+            {b.scans.map((s) => (
+              <li key={s.id}>
+                <button type="button" className="flex w-full gap-2 px-3 py-1.5 text-left hover:bg-hover" onClick={() => openWindow({ kind: "gbp", gmb: s.gmb_id!, tab: "ranking" })}>
+                  <span className="min-w-0 flex-1 truncate">{s.setup.target?.name}</span>
+                  <span className="tabular-nums">{s.figures === null || s.figures.answered === 0 ? t(scanKeys.state[s.state], s.state) : `ATRP ${s.figures.atrp?.toFixed(1) ?? "–"} · SoLV ${Math.round(s.figures.solv ?? 0)}%`}</span>
+                </button>
+              </li>
+            ))}
+            {b.cut.map((c) => (
+              <li key={c.gmb} className="flex gap-2 px-3 py-1.5 text-ink-soft">
+                <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                <span>{c.why}</span>
+              </li>
+            ))}
+          </ul>
+          <Later batch={b} />
+        </>
+      )}
+      {b.kind === "area" && b.scans[0] !== undefined && <AreaRead scan={b.scans[0]} />}
+    </div>
+  );
+}
+
+/** A category's terms added since the batch: not yet scanned, with a catch-up of those alone. */
+function Later({ batch }: { batch: RankScanBatch }) {
+  const t = useT();
+  const locale = useLocale();
+  const categories = useCategories();
+  if (batch.kind !== "category" || categories.status !== "ok") return null;
+  const cat = categories.data.find((c) => c.trade.id === batch.trade && c.country === batch.country);
+  if (cat === undefined || batch.scans.length === 0) return null;
+  const asked = new Set(batch.scans.flatMap((s) => s.setup.terms));
+  const added = cat.head.keywords.map((k) => k.text).filter((x) => !asked.has(x));
+  if (added.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1 rounded-lg border border-dashed border-border p-3 text-xs text-ink-soft">
+      {added.map((x) => (
+        <p key={x}>{t(scanKeys.batch.later, "‘{term}’ not yet scanned · added {at}", { term: x, at: new Date(cat.head.at).toLocaleDateString(locale, { dateStyle: "medium" }) })}</p>
+      ))}
+      <Button variant="outline" size="sm" className="self-start" onClick={() => openWindow({ kind: "scans", at: `cat:${batch.trade}.${batch.country}` })}>
+        {t(scanKeys.batch.catchUp, "Catch up: scan its GBPs on its terms now")}
+      </Button>
+    </div>
+  );
+}
+
+/** An area's scan: who ranks there, most in the top 3 first, and the way on from it. */
+function AreaRead({ scan }: { scan: RankScan }) {
+  const t = useT();
+  const read = useScanRead(scan.id);
+  const [rivals, setRivals] = useState<{ name: string; solv: number | null; found: number; answered: number }[] | null>(null);
+  const data = read.status === "ok" ? read.data : null;
+  const key = data === null ? "" : `${data.scan.cells}`;
+  useEffect(() => {
+    if (data === null) return;
+    let live = true;
+    void readOf(data.read).then((code) => {
+      if (!live) return;
+      const names = new Map(data.read.places.map((p) => [p.id, p.name]));
+      const all = code.rivals(Uint32Array.from(data.read.setup.terms.map((_, i) => i))) as [string, { solv: number | null; found: number; answered: number }][];
+      setRivals(all.slice(0, 15).map(([id, f]) => ({ name: names.get(id) ?? id, ...f })));
+    });
+    return () => {
+      live = false;
+    };
+    // `key` is what changes as it runs
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-xs text-ink-soft">{t(scanKeys.area.answered, "{n} of {of} answered", { n: scan.cells, of: scan.of })}</p>
+      {rivals !== null && (
+        <ul className="flex flex-col divide-y divide-border rounded-lg border border-border text-xs">
+          {rivals.map((r) => (
+            <li key={r.name} className="flex gap-2 px-3 py-1.5">
+              <span className="min-w-0 flex-1 truncate text-ink">{r.name}</span>
+              <span className="tabular-nums">{r.solv === null ? "–" : `SoLV ${Math.round(r.solv)}%`}</span>
+              <span className="tabular-nums text-ink-soft">{`${r.found}/${r.answered}`}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" onClick={() => openWindow({ kind: "add", at: {} })}>
+          {t(scanKeys.area.add, "Add a GBP here")}
+        </Button>
+      </div>
+    </div>
+  );
+}

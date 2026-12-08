@@ -7,7 +7,7 @@ import { useSyncExternalStore } from "react";
 import { go, useAt, viewed } from "@/shared/lib/location";
 
 import { api, ok } from "@/shared/api";
-import type { LatLng, RankScan, RankScanQuote, RankScanSchedule, RankScanScheduleIn, Setup } from "@/shared/api/schema";
+import type { LatLng, RankScan, RankScanBatch, RankScanBatchIn, RankScanQuote, RankScanSchedule, RankScanScheduleIn, Setup } from "@/shared/api/schema";
 import type { Rank, ScanRead, ScanSetup } from "@/shared/placement_overlay/placement_overlay";
 
 export const scanKeys = scope("rankScan");
@@ -18,6 +18,9 @@ export const useScans = (gmb: number) => useResource(api, "/gmbs/{id}/scans", { 
 export const useScanRead = (id: number) => useResource(api, "/scans/{id}", { params: { path: { id } }, keep: true });
 export const useScansUnderWay = () => useResource(api, "/scans", { keep: true });
 export const useScanSources = () => useResource(api, "/scans/sources");
+export const useBatch = (id: number) => useResource(api, "/scans/batches/{id}", { params: { path: { id } } });
+export const useBatches = () => useResource(api, "/scans/batches");
+export const startBatch = (body: RankScanBatchIn): Promise<RankScanBatch> => ok(api.POST("/scans/batches", { body }));
 export const useSchedules = (gmb: number) => useResource(api, "/gmbs/{id}/schedules", { params: { path: { id: gmb } }, keep: true });
 export const scheduleScan = (gmb: number, body: RankScanScheduleIn): Promise<RankScanSchedule> => ok(api.POST("/gmbs/{id}/schedules", { params: { path: { id: gmb } }, body }));
 export const stopSchedule = (id: number): Promise<unknown> => ok(api.POST("/schedules/{id}/stop", { params: { path: { id } } }));

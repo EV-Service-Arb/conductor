@@ -1,9 +1,9 @@
 "use client";
 
 import { Hotbar, type HotbarAction, StatusItem, type StatusTone, useBinding, useKeymap } from "@evinvest/uikit";
-import { ArrowDown, Layers, MapPin, Maximize2, Satellite } from "lucide-react";
+import { ArrowDown, Crosshair, Layers, MapPin, Maximize2, Satellite } from "lucide-react";
 
-import { closeWindow, floatWindow, hideWindow, subjectOf, useOpenWindows, useShown } from "@/entities/gmb";
+import { closeWindow, floatWindow, hideWindow, subjectOf, useOpenWindows, useShown , openWindow } from "@/entities/gmb";
 import { mail } from "@/entities/mail";
 import { useAt } from "@/shared/lib/location";
 
@@ -65,6 +65,7 @@ export function PanelHotbar() {
           { id: "map", label: t(placement.title, "Map"), icon: Layers, panel: <MapPanel />, preview: <MapPreview /> },
           { id: "base", label: t(hotbar.base, "Satellite"), icon: Satellite, binding: "base", pressed: satellite, onSelect: toggleBase },
           { id: "places", label: t(hotbar.places, "Google's places"), icon: MapPin, binding: "places", pressed: places, onSelect: togglePlaces },
+          { id: "scan-area", label: t(hotbar.scanArea, "Scan this area"), icon: Crosshair, onSelect: () => openWindow({ kind: "scans", at: "area" }) },
         ]
       : []),
     // the email view's

@@ -5,4 +5,5 @@ export { ScanLayer } from "./ui/scan-layer";
 export { RankStats } from "./ui/rank-stats";
 export { ScanView, type Study } from "./ui/scan-view";
 export { Schedules } from "./ui/schedules";
+export { ScansWindow } from "./ui/batch";
 export { scanKeys, setScanParams, useScanParams, useScans } from "./model/scan";

@@ -883,6 +883,13 @@ export const VIEWS = {
               "null"
             ]
           },
+          "scans": {
+            "description": "The rank scans window: `b<id>` a batch read; a launcher of `pins:<gmb>,…`, `area` or\n`cat:<gcid>.<country>`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "schematic": {
             "description": "The schematic base map, not the satellite.",
             "type": "boolean"
@@ -1213,6 +1220,26 @@ export const VIEWS = {
       "query": {
         "properties": {},
         "required": [],
+        "type": "object"
+      }
+    },
+    "scans": {
+      "description": "The rank scans window as a page: as Home's `scans`.",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "path": "/gbps/scans",
+      "query": {
+        "properties": {
+          "at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at"
+        ],
         "type": "object"
       }
     },

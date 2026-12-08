@@ -20,7 +20,7 @@ use gmaps_scan_core::{
 use jiff::Timestamp;
 use sa_panel::{
 	Panel,
-	scans::{Cell, Scan, State as ScanState},
+	scans::{Batch, BatchKind, Cell, Cut, Scan, State as ScanState},
 	serp::SerpError,
 };
 use sa_wire::prices::{DataForSeoTask, PlacesRequest, Spends};
@@ -43,7 +43,8 @@ const SCHEDULES_AT_MOST: std::time::Duration = std::time::Duration::from_secs(36
 #[schemars(rename = "RankScan")]
 pub(crate) struct ScanDto {
 	id: i64,
-	gmb_id: i64,
+	/// None: a scan of an area, which follows no GBP.
+	gmb_id: Option<i64>,
 	setup: Setup,
 	/// What makes two scans comparable point by point.
 	setup_id: String,
@@ -69,6 +70,7 @@ pub(crate) struct ScanDto {
 	schedule: Option<i64>,
 	/// How much worse its ATRP read than its schedule's run before, past the schedule's threshold.
 	dropped: Option<f64>,
+	batch: Option<i64>,
 }
 impl ScanDto {
 	/// `s` with its figures over `kept`.
@@ -110,6 +112,7 @@ impl From<Scan> for ScanDto {
 			cells: s.cells,
 			schedule: s.schedule,
 			dropped: s.dropped,
+			batch: s.batch,
 			setup: s.setup,
 		}
 	}
@@ -221,6 +224,52 @@ pub(crate) struct DropsDto {
 	drops: Vec<ScanDto>,
 }
 
+/// Scans of many at once, each with its figures.
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+#[schemars(rename = "RankScanBatch")]
+pub(crate) struct BatchDto {
+	id: i64,
+	kind: BatchKind,
+	title: String,
+	/// A category's: its trade (gcid) and country.
+	trade: Option<String>,
+	country: Option<String>,
+	/// RFC 3339.
+	created_at: String,
+	cut: Vec<Cut>,
+	scans: Vec<ScanDto>,
+}
+
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+#[schemars(rename = "RankScanBatches")]
+pub(crate) struct BatchesDto {
+	/// Newest first, each without its scans.
+	batches: Vec<BatchDto>,
+}
+
+/// One scan of a batch: of a GBP of the caller's, or (an area's batch) of none.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "RankScanBatchScan")]
+pub(crate) struct BatchScanIn {
+	gmb: Option<i64>,
+	setup: Setup,
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "RankScanBatchIn")]
+pub(crate) struct BatchIn {
+	kind: BatchKind,
+	title: String,
+	trade: Option<String>,
+	country: Option<String>,
+	/// In the order the launcher put them.
+	scans: Vec<BatchScanIn>,
+	/// What the launcher left out, and why.
+	cut: Vec<Cut>,
+}
+
 /// Why each source cannot be scanned on this conductor, when it cannot.
 #[derive(Clone, Debug, JsonSchema, Serialize)]
 #[schemars(rename = "RankScanSources")]
@@ -237,6 +286,9 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 		ApiRoute::new(M::POST, "/scans/quote", USER, quote_rank_scan),
 		ApiRoute::new(M::GET, "/scans/sources", USER, rank_scan_sources),
 		ApiRoute::new(M::GET, "/scans/drops", USER, rank_drops),
+		ApiRoute::new(M::GET, "/scans/batches", USER, rank_scan_batches),
+		ApiRoute::new(M::POST, "/scans/batches", USER, start_rank_scan_batch),
+		ApiRoute::new(M::GET, "/scans/batches/{id}", USER, rank_scan_batch),
 		ApiRoute::new(M::GET, "/gmbs/{id}/schedules", USER, rank_scan_schedules),
 		ApiRoute::new(M::POST, "/gmbs/{id}/schedules", USER, schedule_rank_scan),
 		ApiRoute::new(M::POST, "/schedules/{id}/stop", USER, stop_rank_scan_schedule),
@@ -331,6 +383,59 @@ async fn schedule_rank_scan(
 async fn stop_rank_scan_schedule(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<NoContent> {
 	panel.stop_schedule(caller.user_id, id, Timestamp::now()).await??;
 	Ok(NoContent)
+}
+
+/// Queues scans of many at once, as one batch: the caller's GBPs (their pins, or a category's), each
+/// on its own setup, or one grid over an area with no GBP of theirs. All or none.
+///
+/// As a scan is refused, and: 400 a batch with no scan, an area's with more than one or one following a
+/// GBP, a category's without its trade and country; 409 first searches costing more than the caller
+/// holds; 503 a source this conductor cannot scan.
+async fn start_rank_scan_batch(Spends(caller, _): Spends<(PlacesRequest, DataForSeoTask), Caller>, State(s): State<ApiState>, Body(b): Body<BatchIn>) -> ApiResult<Created<BatchDto>> {
+	if let Some(why) = b.scans.iter().find_map(|x| unavailable(&s, &x.setup.source)) {
+		return Err(Refusal::new(Code::Unavailable, why));
+	}
+	let category = match (b.trade, b.country) {
+		(Some(t), Some(c)) => Some((t, c)),
+		(None, None) => None,
+		_ => return Err(Refusal::new(Code::BadRequest, "a category is its trade and its country, both".to_owned())),
+	};
+	let scans = b.scans.into_iter().map(|x| (x.gmb, x.setup)).collect();
+	let (batch, scans) = s.sign_in.panel.start_batch(caller.user_id, b.kind, b.title, category, scans, b.cut, Timestamp::now()).await??;
+	tracing::info!(user_id = %caller.user_id, batch = batch.id, scans = scans.len(), "rank scan batch queued");
+	Ok(Created(batch_dto(batch, scans.into_iter().map(ScanDto::from).collect())))
+}
+
+/// The caller's batches, newest first, without their scans.
+async fn rank_scan_batches(State(panel): State<Panel>, Extension(caller): Extension<Caller>) -> ApiResult<Json<BatchesDto>> {
+	Ok(Json(BatchesDto {
+		batches: panel.batches(caller.user_id).await?.into_iter().map(|b| batch_dto(b, Vec::new())).collect(),
+	}))
+}
+
+/// The caller's batch, each scan with its target's figures, whole and per term.
+async fn rank_scan_batch(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<Json<BatchDto>> {
+	let (batch, scans) = panel.batch(caller.user_id, id).await??;
+	let mut out = Vec::with_capacity(scans.len());
+	for s in scans {
+		let (s, kept) = panel.scan(caller.user_id, s.id).await??;
+		out.push(ScanDto::of(s, kept));
+	}
+	Ok(Json(batch_dto(batch, out)))
+}
+
+fn batch_dto(b: Batch, scans: Vec<ScanDto>) -> BatchDto {
+	let (trade, country) = b.category.unzip();
+	BatchDto {
+		id: b.id,
+		kind: b.kind,
+		title: b.title,
+		trade,
+		country,
+		created_at: b.created_at.to_string(),
+		cut: b.cut,
+		scans,
+	}
 }
 
 /// The caller's GBPs whose latest scheduled run dropped past its schedule's threshold: their Rank ↓.

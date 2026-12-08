@@ -3,13 +3,14 @@
 import { useResource } from "@evinvest/api/react";
 import { Skeleton, useSection } from "@evinvest/uikit";
 import { mayOpen } from "@evinvest/views";
-import { type LucideIcon, Bell, Library, Mail, MapPin, Plus, QrCode, Store, Tag, Trash2 } from "lucide-react";
+import { type LucideIcon, Bell, Crosshair, Library, Mail, MapPin, Plus, QrCode, Store, Tag, Trash2 } from "lucide-react";
 import { type ComponentType, useEffect } from "react";
 
 import { alerts as alertKeys } from "@/entities/alerts";
 import { ISSUES, type KeyOf, type Kind, type WinKey, closeWindow, categoryName, gmbs as gmbsKeys, googleName, issueOf, issueText, kit as kitKeys, narrowed, openWindow, pageOf, scopeKeys, trades as tradesKeys, trash as trashKeys, under, useBrands, useCategories, useGmails, useGmbTags, useTrade, useTrades, useTrash, windowKeys } from "@/entities/gmb";
 import { useMe } from "@/entities/session";
 import { AddPanel } from "@/features/add-gmb";
+import { ScansWindow, scanKeys } from "@/features/rank-scan";
 import { api } from "@/shared/api";
 import { VIEWS } from "@/shared/api/views";
 import { type T, useLocale, useT } from "@/shared/i18n";
@@ -231,6 +232,18 @@ export const FACES = {
     Title: ({ k }) => <AlertsTitle at={k.at} />,
     Body: ({ k, page }) => (k.at.settings === true ? <AlertSettings page={page} /> : <Alerts at={k.at} page={page} />),
   },
+  scans: {
+    icon: Crosshair,
+    shelf: SHELF.windows,
+    useFound: () => [],
+    width: 640,
+    Title: function ScansTitle({ k }) {
+      return <Named text={useWindowLabel()(k)} />;
+    },
+    Body: function ScansBody({ k }) {
+      return <ScansWindow key={k.at} at={k.at} />;
+    },
+  },
   add: {
     icon: Plus,
     shelf: SHELF.windows,
@@ -294,6 +307,7 @@ const LABEL = {
   trash: (t) => t(trashKeys.title, "Trash"),
   alerts: (t) => t(alertKeys.title, "Alerts"),
   add: (t) => t(gmbsKeys.gmb.add, "Add a GBP"),
+  scans: (t) => t(scanKeys.window, "Rank scans"),
   kits: (t) => t(kitKeys.list, "Review kits"),
 } satisfies Record<string, (t: T) => string>;
 
@@ -325,6 +339,7 @@ export function useWindowLabel(): (k: WinKey) => string {
       case "library":
       case "trash":
       case "alerts":
+      case "scans":
       case "add":
         return LABEL[k.kind](t);
       case "kit":

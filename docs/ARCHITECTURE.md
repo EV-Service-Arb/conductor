@@ -467,6 +467,11 @@ GET /scans/{id} ─ the setup, the cells kept, the places they name whose detail
 A scan asks every answer again (gmaps_scan, Scans), each a new version in the queries cache, which
 the fit harvests like the probe's. Progress is the cells' table changing on the live bus.
 
+A batch queues many at once, all or none, refused past the person's balance: their GBPs picked (each
+on its pin), a category's (its terms all, so they compare), or one grid over an area with no GBP of
+theirs (`gmb_id` none), ranking rivals alone. The launcher orders by W = 90 days' leads × (1 − SoLV on
+the terms) and cuts to the balance, keeping what it cut and why with the batch.
+
 A schedule scans one setup of a GBP every 1, 7, 14 or 30 days from its person's decision, its setup
 locked so its runs compare, its alerts said at its creation (off, or a drop in ATRP places): a run worse
 than the one before by that much marks itself `dropped` (the GBP's Rank ↓ while it is the latest) and
@@ -815,6 +820,9 @@ POST   /gmbs/{id}/scans
 POST   /scans/quote
 GET    /scans/sources
 GET    /scans/drops
+GET    /scans/batches
+POST   /scans/batches
+GET    /scans/batches/{id}
 GET    /gmbs/{id}/schedules
 POST   /gmbs/{id}/schedules
 POST   /schedules/{id}/stop

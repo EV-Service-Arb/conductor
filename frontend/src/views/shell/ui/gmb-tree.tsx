@@ -166,6 +166,9 @@ export function GmbTree({ onNavigate }: { onNavigate?: () => void }) {
             action={
               <>
                 {inSelection.length > 0 && <SetTrade gmbs={inSelection.map((l) => l.gmb)} onSet={changed} />}
+                {inSelection.length > 0 && (
+                  <HeadAction onClick={() => openWindow({ kind: "scans", at: `pins:${inSelection.map((l) => l.gmb.id).join(",")}` })}>{t(gmbsKeys.selected.scan, "Rank scan · {n}", { n: inSelection.length })}</HeadAction>
+                )}
                 {chosen !== null && <ResetSelection />}
               </>
             }

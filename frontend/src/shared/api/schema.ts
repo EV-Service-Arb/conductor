@@ -2894,6 +2894,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/scans/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's batches, newest first, without their scans. */
+        get: operations["rank_scan_batches"];
+        put?: never;
+        /**
+         * Queues scans of many at once, as one batch: the caller's GBPs (their pins, or a category's), each on its own setup, or one grid over an area with no GBP of theirs. All or none.
+         * @description As a scan is refused, and: 400 a batch with no scan, an area's with more than one or one following a
+         *     GBP, a category's without its trade and country; 409 first searches costing more than the caller
+         *     holds; 503 a source this conductor cannot scan.
+         */
+        post: operations["start_rank_scan_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scans/batches/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's batch, each scan with its target's figures, whole and per term. */
+        get: operations["rank_scan_batch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/scans/drops": {
         parameters: {
             query?: never;
@@ -6567,6 +6607,8 @@ export interface components {
             rank?: number | null;
         };
         RankScan: {
+            /** Format: int64 */
+            batch: number | null;
             /** @description Its target's per term, by [`Setup::terms`]' index; empty for a scan of rivals alone. */
             by_term: components["schemas"]["Figures"][];
             /**
@@ -6582,8 +6624,11 @@ export interface components {
             ended_at: string | null;
             /** @description Its target's over every term and point answered so far; none for a scan of rivals alone. */
             figures: components["schemas"]["Figures"] | null;
-            /** Format: int64 */
-            gmb_id: number;
+            /**
+             * Format: int64
+             * @description None: a scan of an area, which follows no GBP.
+             */
+            gmb_id: number | null;
             /** Format: int64 */
             id: number;
             /** Format: uint */
@@ -6623,6 +6668,54 @@ export interface components {
             kind: "drop_by";
             /** Format: double */
             places: number;
+        };
+        /** @description Scans of many at once, each with its figures. */
+        RankScanBatch: {
+            country: string | null;
+            /** @description RFC 3339. */
+            created_at: string;
+            cut: components["schemas"]["RankScanCut"][];
+            /** Format: int64 */
+            id: number;
+            kind: components["schemas"]["RankScanBatchKind"];
+            scans: components["schemas"]["RankScan"][];
+            title: string;
+            /** @description A category's: its trade (gcid) and country. */
+            trade: string | null;
+        };
+        RankScanBatchIn: {
+            country?: string | null;
+            /** @description What the launcher left out, and why. */
+            cut: components["schemas"]["RankScanCut"][];
+            kind: components["schemas"]["RankScanBatchKind"];
+            /** @description In the order the launcher put them. */
+            scans: components["schemas"]["RankScanBatchScan"][];
+            title: string;
+            trade?: string | null;
+        };
+        /**
+         * @description - `pins`: The person's GBPs picked, each on its pin.
+         *     - `area`: One grid with no GBP of theirs, ranking rivals alone.
+         *     - `category`: A category's GBPs, on its terms all or none.
+         * @enum {string}
+         */
+        RankScanBatchKind: "pins" | "area" | "category";
+        /** @description One scan of a batch: of a GBP of the caller's, or (an area's batch) of none. */
+        RankScanBatchScan: {
+            /** Format: int64 */
+            gmb?: number | null;
+            setup: components["schemas"]["SetupInput"];
+        };
+        RankScanBatches: {
+            /** @description Newest first, each without its scans. */
+            batches: components["schemas"]["RankScanBatch"][];
+        };
+        /** @description A GBP a launcher left out of a batch. */
+        RankScanCut: {
+            /** Format: int64 */
+            gmb: number;
+            name: string;
+            why: string;
         };
         /** @description What a setup asks, at the caller's prices on the rotation: their own Maps keys cost nothing. */
         RankScanQuote: {
@@ -8121,6 +8214,12 @@ export type RankDrops = components['schemas']['RankDrops'];
 export type RankIn = components['schemas']['RankIn'];
 export type RankScan = components['schemas']['RankScan'];
 export type RankScanAlerts = components['schemas']['RankScanAlerts'];
+export type RankScanBatch = components['schemas']['RankScanBatch'];
+export type RankScanBatchIn = components['schemas']['RankScanBatchIn'];
+export type RankScanBatchKind = components['schemas']['RankScanBatchKind'];
+export type RankScanBatchScan = components['schemas']['RankScanBatchScan'];
+export type RankScanBatches = components['schemas']['RankScanBatches'];
+export type RankScanCut = components['schemas']['RankScanCut'];
 export type RankScanQuote = components['schemas']['RankScanQuote'];
 export type RankScanRead = components['schemas']['RankScanRead'];
 export type RankScanRefused = components['schemas']['RankScanRefused'];
@@ -34619,6 +34718,395 @@ export interface operations {
             };
         };
     };
+    rank_scan_batches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankScanBatches"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    start_rank_scan_batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RankScanBatchIn"];
+            };
+        };
+        responses: {
+            /** @description Scans of many at once, each with its figures. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankScanBatch"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    rank_scan_batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scans of many at once, each with its figures. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankScanBatch"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     rank_drops: {
         parameters: {
             query?: never;
@@ -37637,6 +38125,7 @@ export const onGoogleValues: ReadonlyArray<FlattenedDeepRequired<components>["sc
 export const permissionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Permission"]> = ["sa:admin:sources:manage", "sa:admin:tokens:grant", "sa:admin:trash:keep", "sa:members:act_as", "sa:own:credentials", "sa:own:payments", "sa:placement:library:curate", "sa:placement:study:read", "sa:placement:study:spend", "sa:playbook:mcp:use", "sa:review_archive:archive:operate", "sa:sites:analysis:experiments:edit", "sa:sites:analysis:read", "sa:sites:jobs:own", "sa:sites:work:invoices:create", "sa:sites:work:leads:edit", "sa:sites:work:pii:see", "sa:sites:work:places:edit", "sa:sites:work:pricing:edit", "sa:sites:work:read"];
 export const pricedItemValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PricedItem"]> = ["places.details", "places.search", "places.autocomplete", "places.geocode", "places.profile", "places.photo", "places.ids", "places.rival", "street_view.panorama", "map.map", "walk.open", "walk.reviews", "walk.sort", "walk.sort_retry", "walk.step", "phone.running", "placement.search", "ads.location", "ads.keyword_ideas", "ads.historical_metrics", "dataforseo.keywords_for_keywords", "dataforseo.search_volume", "dataforseo.maps_serp", "browser.gologin", "browser.mimic", "claude.input", "claude.cache_write", "claude.cache_read", "claude.output", "openai.input", "openai.cache_write", "openai.cache_read", "openai.output"];
 export const providerValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Provider"]> = ["multilogin", "multilogin_browser", "gologin"];
+export const rankScanBatchKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankScanBatchKind"]> = ["pins", "area", "category"];
 export const rankScanStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankScanState"]> = ["queued", "running", "cancelled", "failed", "done", "partial"];
 export const roleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Role"]> = ["owner", "member", "viewer"];
 export const ruleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Rule"]> = ["new_lead", "contact_overdue", "booked", "payment_received", "invoice_paid", "review_new", "review_changed", "review_gone", "review_reappeared", "scan_failed", "tokens_low", "browser_stopped", "kickback", "access_granted", "access_requested", "source_silent", "invoice_lost", "calendar_lost", "google_mail", "connection_lost", "assistant_waiting", "release_out", "trash_purge", "feed_stalled", "meter_held", "rank_drop", "rank_scan_failed"];

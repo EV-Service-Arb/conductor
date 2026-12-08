@@ -60,6 +60,9 @@ pub enum View {
 		alert_settings: bool,
 		/// The Add a GBP panel, with what it starts from.
 		add: Option<Add>,
+		/// The rank scans window: `b<id>` a batch read; a launcher of `pins:<gmb>,…`, `area` or
+		/// `cat:<gcid>.<country>`.
+		scans: Option<String>,
 		/// The review kit floating over the map: its slug; empty, the list (or, with `kit_edit`, a new one).
 		kit: Option<String>,
 		/// The kit's GBP open.
@@ -210,6 +213,9 @@ pub enum View {
 	/// The Add a GBP panel as a page, with what it starts from: a gmail (`account`), a trade.
 	#[view("/gbps/add")]
 	Adding { account: Option<i64>, trade: Option<String> },
+	/// The rank scans window as a page: as Home's `scans`.
+	#[view("/gbps/scans")]
+	Scans { at: String },
 	/// sites' pages, its element's to route.
 	#[view("/sites", nest = "sites", key = 's', scope = 'v')]
 	Sites { below: String },

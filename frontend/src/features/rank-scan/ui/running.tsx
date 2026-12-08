@@ -16,7 +16,7 @@ export function RunningScans() {
   const scans = useScansUnderWay();
   if (scans.status !== "ok") return null;
   return scans.data.scans.map(({ scan, gmb, quoted }) => (
-    <ViewLink key={scan.id} to={{ view: "home", params: { gmb: scan.gmb_id, tab: "ranking" } }} className="rounded outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+    <ViewLink key={scan.id} to={scan.gmb_id === null ? { view: "home", params: { scans: `b${scan.batch}` } } : { view: "home", params: { gmb: scan.gmb_id, tab: "ranking" } }} className="rounded outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
       <StatusItem tone="neutral">{t(scanKeys.status, "Rank scan · {gmb} {n}/{of} · {spent} of {quoted} tokens", { gmb, n: scan.cells, of: scan.of, spent: scan.spent, quoted })}</StatusItem>
     </ViewLink>
   ));
@@ -42,7 +42,7 @@ export function FindScans() {
       id: String(scan.id),
       title: t(scanKeys.status.short, "Rank scan · {gmb} {n}/{of}", { gmb, n: scan.cells, of: scan.of }),
       keywords: scan.setup.terms,
-      run: () => go({ view: "home", params: { gmb: scan.gmb_id, tab: "ranking", scan: scan.id } }),
+      run: () => go(scan.gmb_id === null ? { view: "home", params: { scans: `b${scan.batch}` } } : { view: "home", params: { gmb: scan.gmb_id, tab: "ranking", scan: scan.id } }),
     })),
   );
   return null;

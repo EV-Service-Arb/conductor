@@ -402,3 +402,33 @@ async fn a_schedule_runs_tells_a_drop_and_stops_when_unaffordable() {
 	let (_, inbox) = s.call(Method::GET, "/api/v1/alerts/inbox", Value::Null).await;
 	assert!(inbox["alerts"].as_array().unwrap().iter().any(|a| a["rule"] == "rank_scan_failed"), "{inbox}");
 }
+
+/// A batch is all or none: a GBP's scan and an area's (following no one, ranking rivals alone) each run
+/// as one; first searches costing more than the person holds refuse the lot, cut to fit.
+#[tokio::test]
+async fn a_batch_runs_its_scans_and_an_area_ranks_rivals_alone() {
+	let mut s = Scanning::new(false).await;
+	let area = Setup { target: None, ..setup(&["plombier"]) };
+	let (status, body) = s
+		.call(Method::POST, "/api/v1/scans/batches", json!({"kind": "area", "title": "Lyon 7", "trade": null, "country": null, "scans": [{"gmb": null, "setup": area}], "cut": []}))
+		.await;
+	assert_eq!(status, StatusCode::CREATED, "{body}");
+	let id = body["scans"][0]["id"].as_i64().unwrap();
+	let read = s.run(id).await;
+	assert_eq!((read["scan"]["state"].as_str(), &read["scan"]["gmb_id"], &read["scan"]["figures"]), (Some("done"), &Value::Null, &Value::Null), "{read}");
+	assert_eq!(read["read"]["places"].as_array().unwrap().len(), 2, "both ranked: rivals alone");
+
+	let many = json!({"kind": "pins", "title": "My pins", "trade": null, "country": null, "scans": [{"gmb": s.gmb, "setup": setup(&["plombier"])}], "cut": [{"gmb": 99, "name": "Elsewhere", "why": "not on Google yet"}]});
+	let (status, body) = s.call(Method::POST, "/api/v1/scans/batches", many.clone()).await;
+	assert_eq!(status, StatusCode::CREATED, "{body}");
+	let batch = body["id"].as_i64().unwrap();
+	s.run(body["scans"][0]["id"].as_i64().unwrap()).await;
+	let (_, read) = s.call(Method::GET, &format!("/api/v1/scans/batches/{batch}"), Value::Null).await;
+	assert_eq!((read["scans"][0]["figures"]["atrp"].as_f64(), &read["cut"][0]["why"]), (Some(2.), &json!("not on Google yet")), "{read}");
+
+	let owner = DevIdentity::named(EMAIL);
+	s.panel.change_balance(owner, Change::Set { n: 3, note: None }, "admin@localhost", Timestamp::now()).await.unwrap().unwrap();
+	let (status, body) = s.call(Method::POST, "/api/v1/scans/batches", many).await;
+	assert_eq!(status, StatusCode::CONFLICT, "{body}");
+	assert!(body["error"].as_str().unwrap().contains("cost 8 tokens and you hold 3"), "{body}");
+}

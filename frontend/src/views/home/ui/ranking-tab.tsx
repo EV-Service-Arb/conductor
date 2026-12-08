@@ -97,7 +97,14 @@ export function RankingTab({ listed }: { listed: Listed }) {
       <section className="flex flex-col gap-2">
         <h3 className="flex items-baseline justify-between text-sm font-semibold text-ink">
           {t(windowKeys.ranking.keywords, "Keywords")}
-          {placed?.status === "set_up" && <span className="text-xs font-normal text-ink-soft">{t(windowKeys.ranking.tracked, "{n} tracked", { n: placed.category.head.keywords.length })}</span>}
+          {placed?.status === "set_up" && (
+            <span className="flex items-center gap-2 text-xs font-normal text-ink-soft">
+              {t(windowKeys.ranking.tracked, "{n} tracked", { n: placed.category.head.keywords.length })}
+              <Button variant="ghost" size={button("xs")} onClick={() => openWindow({ kind: "scans", at: `cat:${placed.category.trade.id}.${placed.category.country}` })}>
+                {t(scanKeys.batch.category, "Scan every GBP of {category}", { category: categoryName(placed.category.trade, placed.category.country, locale) })}
+              </Button>
+            </span>
+          )}
         </h3>
         {placed === null && <p className="text-sm text-ink-soft">{t(windowKeys.ranking.trades.unread, "Its category is not read yet.")}</p>}
         {placed?.status === "no_trade" && <p className="text-sm text-ink-soft">{t(windowKeys.ranking.noTrade, "No trade: its keywords are its category's.")}</p>}

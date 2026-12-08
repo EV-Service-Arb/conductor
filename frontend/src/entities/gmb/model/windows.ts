@@ -28,12 +28,13 @@ export type WinKey =
   | { kind: "trash" }
   | { kind: "alerts"; at: AlertsAt }
   | { kind: "add"; at: Adding }
-  | { kind: "kit"; at: KitAt };
+  | { kind: "kit"; at: KitAt }
+  | { kind: "scans"; at: string };
 export type Kind = WinKey["kind"];
 export type KeyOf<K extends Kind> = Extract<WinKey, { kind: K }>;
 
 /** Every Home key a window reads: one floats at a time, so opening one writes its own and clears the rest. */
-const NO_WINDOW = { gmb: undefined, trade: undefined, country: undefined, brand: undefined, account: undefined, tab: undefined, connection: undefined, step: undefined, categories: undefined, library: undefined, trash: undefined, alerts: undefined, alert: undefined, alert_tier: undefined, alert_family: undefined, alert_unread: undefined, alert_settings: undefined, add: undefined, kit: undefined, kit_gmb: undefined, kit_pool: undefined, kit_edit: undefined } as const;
+const NO_WINDOW = { gmb: undefined, trade: undefined, country: undefined, brand: undefined, account: undefined, tab: undefined, connection: undefined, step: undefined, categories: undefined, library: undefined, trash: undefined, alerts: undefined, alert: undefined, alert_tier: undefined, alert_family: undefined, alert_unread: undefined, alert_settings: undefined, add: undefined, scans: undefined, kit: undefined, kit_gmb: undefined, kit_pool: undefined, kit_edit: undefined } as const;
 
 interface Route<K extends Kind> {
   fromHome(h: Home): KeyOf<K> | null;
@@ -135,6 +136,13 @@ export const WINDOWS = {
     page: (k) => ({ view: "adding", params: { ...(k.at.gmail != null && { account: k.at.gmail }), ...(k.at.trade != null && { trade: k.at.trade }) } }),
     fromPage: (at) => (at.view === "adding" ? { kind: "add", at: { ...(at.params.account !== undefined && { gmail: at.params.account }), ...(at.params.trade !== undefined && { trade: at.params.trade }) } } : null),
     subject: () => "add",
+  },
+  scans: {
+    fromHome: (h) => (h.scans !== undefined ? { kind: "scans", at: h.scans } : null),
+    toHome: (k) => ({ scans: k.at }),
+    page: (k) => ({ view: "scans", params: { at: k.at } }),
+    fromPage: (at) => (at.view === "scans" ? { kind: "scans", at: at.params.at } : null),
+    subject: (k) => `scans:${k.at}`,
   },
   kit: {
     // its editor draws on the map: a map mode, no window

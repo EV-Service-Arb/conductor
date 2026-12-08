@@ -89,7 +89,7 @@ export function useGmbTags(): { archive: Gmbs["archive"]; sites: Gmbs["sites"]; 
   const placed = useMemo(() => (places === null ? null : new Map(Object.entries(places).map(([id, tag]) => [Number(id), tag]))), [places]);
   const mailed = useMemo(() => (cases === null ? null : mailTags(cases)), [cases]);
   const dropped = drops.status === "ok" ? drops.data.drops : null;
-  const ranks = useMemo(() => (dropped === null ? null : new Map(dropped.map((s) => [s.gmb_id, s.dropped!]))), [dropped]);
+  const ranks = useMemo(() => (dropped === null ? null : new Map(dropped.map((s) => [s.gmb_id!, s.dropped!]))), [dropped]);
   return {
     archive,
     sites,

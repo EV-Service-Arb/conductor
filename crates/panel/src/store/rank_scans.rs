@@ -7,19 +7,22 @@ use sqlx::SqliteConnection;
 use uuid::Uuid;
 
 use super::{from_db, to_db};
-use crate::scans::{Cell, Scan, Schedule, State};
+use crate::scans::{Batch, Cell, Scan, Schedule, State};
 
 const SCAN: &str = "SELECT id, gmb_id, by, setup, started_at, ended_at, state, why, searches, rivals, spent, \
-	(SELECT count(*) FROM rank_scan_cells c WHERE c.scan = s.id), schedule, dropped FROM rank_scans s";
+	(SELECT count(*) FROM rank_scan_cells c WHERE c.scan = s.id), schedule, dropped, batch FROM rank_scans s";
+const BATCH: &str = "SELECT id, by, kind, title, trade, country, created_at, cut FROM rank_scan_batches";
 const SCHEDULE: &str = "SELECT id, gmb_id, by, setup, every_days, drop_by, created_at, next_at, stopped_at, why FROM rank_scan_schedules";
 
-type ScanRow = (i64, i64, Uuid, String, i64, Option<i64>, String, Option<String>, i64, i64, i64, i64, Option<i64>, Option<f64>);
+type ScanRow = (i64, Option<i64>, Uuid, String, i64, Option<i64>, String, Option<String>, i64, i64, i64, i64, Option<i64>, Option<f64>, Option<i64>);
+type BatchRow = (i64, Uuid, String, String, Option<String>, Option<String>, i64, String);
 type ScheduleRow = (i64, i64, Uuid, String, i64, Option<f64>, i64, i64, Option<i64>, Option<String>);
 type CellRow = (i64, i64, Option<String>, Option<i64>, Option<String>);
 
-pub(crate) async fn insert(conn: &mut SqliteConnection, gmb_id: i64, by: Uuid, setup: &Setup, schedule: Option<i64>, now: Timestamp) -> eyre::Result<i64> {
+/// Of a GBP (`gmb_id`), or of an area in `batch`; a run of `schedule`, or of `batch`.
+pub(crate) async fn insert(conn: &mut SqliteConnection, gmb_id: Option<i64>, by: Uuid, setup: &Setup, schedule: Option<i64>, batch: Option<i64>, now: Timestamp) -> eyre::Result<i64> {
 	sqlx::query_scalar(
-		"INSERT INTO rank_scans (gmb_id, by, setup, setup_id, started_at, state, searches, rivals, spent, schedule) VALUES ($1, $2, $3, $4, $5, 'queued', 0, 0, 0, $6) RETURNING id",
+		"INSERT INTO rank_scans (gmb_id, by, setup, setup_id, started_at, state, searches, rivals, spent, schedule, batch) VALUES ($1, $2, $3, $4, $5, 'queued', 0, 0, 0, $6, $7) RETURNING id",
 	)
 	.bind(gmb_id)
 	.bind(by)
@@ -27,6 +30,7 @@ pub(crate) async fn insert(conn: &mut SqliteConnection, gmb_id: i64, by: Uuid, s
 	.bind(setup.id())
 	.bind(to_db(now))
 	.bind(schedule)
+	.bind(batch)
 		.fetch_one(&mut *conn)
 		.await
 		.wrap_err("writing a rank scan")
@@ -276,7 +280,67 @@ fn schedule_of((id, gmb_id, by, setup, every_days, drop_by, created_at, next_at,
 	})
 }
 
-fn scan_of((id, gmb_id, by, setup, started_at, ended_at, state, why, searches, rivals, spent, cells, schedule, dropped): ScanRow) -> eyre::Result<Scan> {
+pub(crate) async fn insert_batch(conn: &mut SqliteConnection, b: &Batch) -> eyre::Result<i64> {
+	let (trade, country) = b.category.as_ref().map(|(t, c)| (t.as_str(), c.as_str())).unzip();
+	sqlx::query_scalar("INSERT INTO rank_scan_batches (by, kind, title, trade, country, created_at, cut) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id")
+		.bind(b.by)
+		.bind(<&str>::from(b.kind))
+		.bind(&b.title)
+		.bind(trade)
+		.bind(country)
+		.bind(to_db(b.created_at))
+		.bind(serde_json::to_string(&b.cut)?)
+		.fetch_one(&mut *conn)
+		.await
+		.wrap_err("writing a rank scan batch")
+}
+
+pub(crate) async fn batch(conn: &mut SqliteConnection, id: i64) -> eyre::Result<Option<Batch>> {
+	let row: Option<BatchRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{BATCH} WHERE id = $1")))
+		.bind(id)
+		.fetch_optional(&mut *conn)
+		.await
+		.wrap_err("loading a rank scan batch")?;
+	row.map(batch_of).transpose()
+}
+
+/// `by`'s, newest first.
+pub(crate) async fn batches(conn: &mut SqliteConnection, by: Uuid) -> eyre::Result<Vec<Batch>> {
+	let rows: Vec<BatchRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{BATCH} WHERE by = $1 ORDER BY created_at DESC, id DESC")))
+		.bind(by)
+		.fetch_all(&mut *conn)
+		.await
+		.wrap_err("listing rank scan batches")?;
+	rows.into_iter().map(batch_of).collect()
+}
+
+/// Batch `batch`'s scans, in the order its launcher put them.
+pub(crate) async fn of_batch(conn: &mut SqliteConnection, batch: i64) -> eyre::Result<Vec<Scan>> {
+	let rows: Vec<ScanRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SCAN} WHERE s.batch = $1 ORDER BY s.id")))
+		.bind(batch)
+		.fetch_all(&mut *conn)
+		.await
+		.wrap_err("listing a batch's rank scans")?;
+	rows.into_iter().map(scan_of).collect()
+}
+
+fn batch_of((id, by, kind, title, trade, country, created_at, cut): BatchRow) -> eyre::Result<Batch> {
+	Ok(Batch {
+		id,
+		by,
+		kind: kind.parse().wrap_err_with(|| format!("rank scan batch {id}'s kind {kind:?}"))?,
+		title,
+		category: match (trade, country) {
+			(Some(t), Some(c)) => Some((t, c)),
+			(None, None) => None,
+			half => eyre::bail!("rank scan batch {id}'s category is half there: {half:?}"),
+		},
+		created_at: from_db(created_at)?,
+		cut: serde_json::from_str(&cut).wrap_err_with(|| format!("rank scan batch {id}'s cut"))?,
+	})
+}
+
+fn scan_of((id, gmb_id, by, setup, started_at, ended_at, state, why, searches, rivals, spent, cells, schedule, dropped, batch): ScanRow) -> eyre::Result<Scan> {
 	Ok(Scan {
 		id,
 		gmb_id,
@@ -292,5 +356,6 @@ fn scan_of((id, gmb_id, by, setup, started_at, ended_at, state, why, searches, r
 		cells: usize::try_from(cells)?,
 		schedule,
 		dropped,
+		batch,
 	})
 }
