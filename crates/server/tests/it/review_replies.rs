@@ -238,7 +238,7 @@ async fn a_reply_is_free_on_a_persons_own_model_and_none_can_be_written_once_it_
 	let mut w = World::new(vec![says("Merci."), dead], true, Some("gcid:plumber")).await;
 	priced(&w.p, &[(Item::from(ClaudeTokens::Output), 1000)]).await;
 	let year = Timestamp::now() + SignedDuration::from_hours(24 * 365);
-	w.p.set_claude(w.owner, "theirs", year, Timestamp::now()).await.unwrap();
+	w.p.set_claude(w.owner, "theirs", year, Timestamp::now()).await.unwrap().unwrap();
 	let (_, read) = w.call(Method::GET, "", None).await;
 	assert_eq!((&read["own"], &read["reply"], &read["stuck"]), (&json!(true), &json!(0), &Value::Null), "{read}");
 	assert_eq!(w.write("r2", false).await, (200, json!({ "review": "r2", "body": "Merci.", "answers": null })));

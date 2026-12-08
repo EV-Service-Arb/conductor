@@ -96,7 +96,7 @@ async fn the_assistant_calls_as_the_asker_and_proposes_what_destroys() {
 	let (status, ..) = b.send_body(&app, Method::POST, "/api/v1/assistant/chats", &json, true, Body::from(made.to_string())).await;
 	assert_eq!(status, 201);
 	let year = Timestamp::now() + jiff::SignedDuration::from_hours(24 * 365);
-	p.set_claude(DevIdentity::named(email), "theirs", year, Timestamp::now()).await.unwrap();
+	p.set_claude(DevIdentity::named(email), "theirs", year, Timestamp::now()).await.unwrap().unwrap();
 
 	let question = json!({ "from": 0, "text": "delete my plumber category", "mentions": [], "files": [], "url": "/", "bindings": [], "approval": "ask" });
 	let (status, _, answer) = b
@@ -202,7 +202,7 @@ async fn the_approval_level_holds_only_what_it_does_not_cover() {
 	let made = json!({ "id": chat, "title": null, "turns": [] });
 	assert_eq!(b.send_body(&app, Method::POST, "/api/v1/assistant/chats", &json, true, Body::from(made.to_string())).await.0, 201);
 	let year = Timestamp::now() + jiff::SignedDuration::from_hours(24 * 365);
-	p.set_claude(DevIdentity::named(email), "theirs", year, Timestamp::now()).await.unwrap();
+	p.set_claude(DevIdentity::named(email), "theirs", year, Timestamp::now()).await.unwrap().unwrap();
 
 	let mut states = Vec::new();
 	for (from, approval) in [(0, "ask"), (2, "spend"), (4, "act")] {

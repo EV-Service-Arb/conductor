@@ -349,6 +349,10 @@ second block below to it.
   viewport splitting the outline's list; placing a GMB's point is a mode of it. A right click on it,
   out of any mode, starts a draft there (the overlay's `mark`): a name and a note, its trade the shown
   study's, its country and its spot's label the shown area's, if the point is in it.
+- **A click on a GBP shows it in what is looked at** (`clickGmb`: its pin, its outline row, a link to where it
+  lands): a map mode holding the clicks takes it (a kit's editor ticks it); the shown kit opens it when it holds it;
+  the shown GBP window moves to it; Profile History shows its history; the map its card, and clicked again goes to
+  it, its card alone; any other page, the map gone to it, its card on its pin.
 - **The pages.** `/sites` mounts `<mfe-sites-panel api="/api/sites" base="/sites" csrf-cookie>`
   from `/mfe/sites/`; `/history/reviews` (`/reviews/archive` 308s there) mounts
   `<mfe-review-archive-dashboard grafana="/grafana/" ui>` from `/mfe/review_archive/`, `ui` its
@@ -387,10 +391,6 @@ second block below to it.
   wallet load straight from `https://evinvest.ltd`, admitted by their directories in the pages'
   `script-src`; banking's money forms run in the page (docs/spec/wallet.md). `/cabinet` stays
   reserved: a JSON 404, never the front end's page.
-- **A click on a GBP shows it in what is looked at** (`clickGmb`: its pin, its outline row, a link to where it
-  lands): a map mode holding the clicks takes it (a kit's editor ticks it); the shown kit opens it when it holds it;
-  the shown GBP window moves to it; Profile History shows its history; the map its card, and clicked again goes to
-  it, its card alone; any other page, the map gone to it, its card on its pin.
 - Without `PANEL_ASSERTION_KEY`, `PANEL_REVIEW_ARCHIVE_URL`, `PANEL_PLAYBOOK_URL` and
   `PANEL_SITES_URL` (all four, or none), nothing is forwarded, nothing ingested, the hubs hear
   nothing of sites, and review_archive is neither followed nor told.
@@ -638,6 +638,9 @@ DELETE /me/openai                           own:credentials
 GET    /me/multilogin                       own:credentials
 PUT    /me/multilogin                       own:credentials
 DELETE /me/multilogin                       own:credentials
+GET    /me/connections                      own:credentials
+PUT    /me/connections/{id}                 own:credentials
+DELETE /me/connections/{id}                 own:credentials
 GET    /me/multilogin/phones                own:credentials
 GET    /openapi.json
 GET    /live                                socket
@@ -684,6 +687,7 @@ PUT    /gmbs/{id}/state
 POST   /gmbs/{id}/sync
 GET    /gmbs/{id}/photos/{photo}
 GET    /gmbs/{id}/log
+GET    /gmbs/log
 GET    /gmbs/{id}/note
 PUT    /gmbs/{id}/note
 DELETE /gmbs/{id}

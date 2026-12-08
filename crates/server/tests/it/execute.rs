@@ -11,7 +11,8 @@ use sa_core::prices::Provider;
 use sa_panel::{
 	Panel,
 	import::Export,
-	testing::{TestDb, operator, panel},
+	seal::DataKey,
+	testing::{TestDb, operator, panel_in_custody},
 };
 use sa_sandbox::{MAX, OUTPUT, WAIT};
 use sa_server::{
@@ -94,7 +95,7 @@ struct Stack {
 impl Stack {
 	async fn new(script: Vec<Value>) -> Self {
 		let db = TestDb::create().await;
-		let p: Panel = panel(&db).await;
+		let p: Panel = panel_in_custody(&db, DataKey::from_hex(&DataKey::generate_hex().unwrap()).unwrap(), sa_server::testing::custody().await.0).await;
 		let (model, sent) = claude(script).await;
 		let who = DevIdentity {
 			user_id: DevIdentity::named(EMAIL),
@@ -137,7 +138,7 @@ impl Stack {
 		};
 		s.chat = s.new_chat().await;
 		let year = Timestamp::now() + jiff::SignedDuration::from_hours(24 * 365);
-		p.set_claude(DevIdentity::named(EMAIL), "theirs", year, Timestamp::now()).await.unwrap();
+		p.set_claude(DevIdentity::named(EMAIL), "theirs", year, Timestamp::now()).await.unwrap().unwrap();
 		s
 	}
 

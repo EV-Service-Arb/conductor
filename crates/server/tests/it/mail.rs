@@ -460,7 +460,7 @@ async fn a_persons_mail_is_read_answered_by_a_draft_and_sent_by_them() {
 	assert_eq!(auto["re_ask_hours"], 48);
 	let (_, before) = w.call(Method::GET, &format!("/mail/cases/{id}"), None).await;
 	let year = Timestamp::now() + SignedDuration::from_hours(24 * 365);
-	w.p.set_claude(w.owner, "theirs", year, Timestamp::now()).await.unwrap();
+	w.p.set_claude(w.owner, "theirs", year, Timestamp::now()).await.unwrap().unwrap();
 	let (_, theirs) = w.call(Method::GET, &format!("/mail/cases/{id}"), None).await;
 	assert_eq!(theirs["cost"], json!({ "own": true, "reply": 0, "spent": before["cost"]["spent"] }));
 	let (status, _) = w.call(Method::PUT, "/mail/auto", Some(json!({ "gmbs": [w.gmb], "topic": "suspension", "on": true }))).await;
@@ -735,7 +735,7 @@ async fn a_dead_model_is_told_of_once_and_says_so_on_the_case() {
 
 	let mut w = World::new(vec![dead], true).await;
 	let year = Timestamp::now() + SignedDuration::from_hours(24 * 365);
-	w.p.set_claude(w.owner, "theirs", year, Timestamp::now()).await.unwrap();
+	w.p.set_claude(w.owner, "theirs", year, Timestamp::now()).await.unwrap().unwrap();
 	w.arrives(2, SUPPORT, "[1-1234000056789] Your Request", "Hello").await;
 	let (events, _guard) = crate::model::events();
 	for _ in 0..3 {

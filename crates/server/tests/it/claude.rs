@@ -17,7 +17,8 @@ use sa_panel::{
 	Panel,
 	import::Export,
 	session::pkce_challenge,
-	testing::{TestDb, operator, panel},
+	seal::DataKey,
+	testing::{TestDb, operator, panel_in_custody},
 };
 use sa_server::{
 	concierge::{Concierge, DevIdentity},
@@ -79,7 +80,7 @@ struct World {
 impl World {
 	async fn new() -> Self {
 		let db = TestDb::create().await;
-		let panel = panel(&db).await;
+		let panel = panel_in_custody(&db, DataKey::from_hex(&DataKey::generate_hex().unwrap()).unwrap(), sa_server::testing::custody().await.0).await;
 		let empty = Export {
 			people: vec![],
 			gmails: vec![],
