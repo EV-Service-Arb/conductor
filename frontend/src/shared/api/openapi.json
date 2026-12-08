@@ -10348,13 +10348,19 @@
           "gmb": {
             "type": "string"
           },
+          "quoted": {
+            "description": "Tokens its first searches cost at today's prices: what it was quoted, rivals aside.",
+            "format": "int64",
+            "type": "integer"
+          },
           "scan": {
             "$ref": "#/components/schemas/RankScan"
           }
         },
         "required": [
           "scan",
-          "gmb"
+          "gmb",
+          "quoted"
         ],
         "type": "object"
       },

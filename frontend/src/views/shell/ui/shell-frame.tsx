@@ -17,6 +17,7 @@ import { useAt } from "@/shared/lib/location";
 import { useLiveSocket } from "@evinvest/api/react";
 import { FloatieKey } from "@/shared/ui/floatie";
 import { ResizeEdge } from "@/shared/ui/resize-edge";
+import { FindScans } from "@/features/rank-scan";
 import { FindWindows, Floats } from "@/views/windows";
 
 import { WIDTH, setSidebarWidth, useSidebarFolded, useSidebarWidth } from "../model/sidebar";
@@ -57,6 +58,7 @@ export function ShellFrame({ onForbidden, children }: { onForbidden: () => void;
             <AlertLive />
             <NavKeys />
             <FindWindows />
+            <FindScans />
             <FloatieKey />
             <div className="flex h-svh flex-col">
               <PanelTopBar />

@@ -6705,6 +6705,11 @@ export interface components {
         /** @description A scan under way, by its GBP's name. */
         RankScanUnderWay: {
             gmb: string;
+            /**
+             * Format: int64
+             * @description Tokens its first searches cost at today's prices: what it was quoted, rivals aside.
+             */
+            quoted: number;
             scan: components["schemas"]["RankScan"];
         };
         RankScans: {

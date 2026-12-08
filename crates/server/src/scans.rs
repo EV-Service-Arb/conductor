@@ -127,6 +127,8 @@ pub(crate) struct ScansDto {
 pub(crate) struct UnderWayDto {
 	scan: ScanDto,
 	gmb: String,
+	/// Tokens its first searches cost at today's prices: what it was quoted, rivals aside.
+	quoted: i64,
 }
 
 #[derive(Clone, Debug, JsonSchema, Serialize)]
@@ -390,8 +392,19 @@ fn unavailable(s: &ApiState, source: &Source) -> Option<String> {
 /// The caller's rank scans queued or running.
 async fn rank_scans_under_way(State(panel): State<Panel>, Extension(caller): Extension<Caller>) -> ApiResult<Json<UnderWaysDto>> {
 	let scans = panel.scans_under_way(caller.user_id).await?;
+	let p = panel.scan_prices(caller.user_id).await?;
 	Ok(Json(UnderWaysDto {
-		scans: scans.into_iter().map(|(scan, gmb)| UnderWayDto { scan: scan.into(), gmb }).collect(),
+		scans: scans
+			.into_iter()
+			.map(|(scan, gmb)| {
+				let price = match scan.setup.source {
+					Source::Places => p.search,
+					Source::MapsPack { .. } => p.serp,
+				};
+				let quoted = price * i64::try_from(scan.setup.searches().first).expect("a scan asks under 2^63 searches");
+				UnderWayDto { scan: scan.into(), gmb, quoted }
+			})
+			.collect(),
 	}))
 }
 

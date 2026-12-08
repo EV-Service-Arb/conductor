@@ -1,5 +1,5 @@
 export { Launcher } from "./ui/launcher";
-export { RunningScans } from "./ui/running";
+export { FindScans, RunningScans } from "./ui/running";
 export { usePinnedScans } from "./ui/pinned";
 export { ScanLayer } from "./ui/scan-layer";
 export { RankStats } from "./ui/rank-stats";
