@@ -8,6 +8,7 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
+  FindField,
   type NavGroup,
   type NavIcon,
   NavMenu,
@@ -117,6 +118,7 @@ export function PanelTopBar() {
       }
       end={
         <div className="flex items-center gap-1">
+          <FindField className="mr-2 hidden w-56 md:flex" />
           <OwnScreens bar className="hidden md:flex" />
           {PANEL.assistant && at.view !== "assistant" && <AssistantToggle />}
           <AlertBell />

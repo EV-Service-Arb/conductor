@@ -1,6 +1,6 @@
 "use client";
 
-import { KeymapProvider, UndoProvider } from "@evinvest/uikit";
+import { FindProvider, KeymapProvider, UndoProvider } from "@evinvest/uikit";
 import type { CSSProperties, ReactNode } from "react";
 import { useEffect } from "react";
 
@@ -17,7 +17,7 @@ import { useAt } from "@/shared/lib/location";
 import { useLiveSocket } from "@evinvest/api/react";
 import { FloatieKey } from "@/shared/ui/floatie";
 import { ResizeEdge } from "@/shared/ui/resize-edge";
-import { Floats } from "@/views/windows";
+import { FindWindows, Floats } from "@/views/windows";
 
 import { WIDTH, setSidebarWidth, useSidebarFolded, useSidebarWidth } from "../model/sidebar";
 import { followTitleCount } from "../model/title-count";
@@ -49,12 +49,14 @@ export function ShellFrame({ onForbidden, children }: { onForbidden: () => void;
   const elements = Object.fromEntries(Object.entries(PANEL.elementKeys).map(([tag, k]) => [tag, { on: { key: VIEWS.views[k.nest].scope }, label: k.label(t) }]));
   return (
     <KeymapProvider leader={LEADER} elements={elements} labels={{ title: t(keys.help, "Keybinds") }}>
+      <FindProvider on={{ key: "/" }}>
       <UndoProvider labels={{ undo: t(undo.undo, "Undo"), redo: t(undo.redo, "Redo") }}>
         <GmailsProvider>
           <AlertsProvider>
             <PublishSelection />
             <AlertLive />
             <NavKeys />
+            <FindWindows />
             <FloatieKey />
             <div className="flex h-svh flex-col">
               <PanelTopBar />
@@ -73,6 +75,7 @@ export function ShellFrame({ onForbidden, children }: { onForbidden: () => void;
           </AlertsProvider>
         </GmailsProvider>
       </UndoProvider>
+      </FindProvider>
     </KeymapProvider>
   );
 }

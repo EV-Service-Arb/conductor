@@ -387,6 +387,9 @@ second block below to it.
   bound while it is connected. A change it can take back goes to the page's history with
   `ev:undo`, as the conductor's own GMB writes do (a point placed, a switch, a trade); an entry
   writes back only while the state is still what it left, else the history is dropped.
+- **Search finds what the registries hold.** `leader /` or the top bar's field opens uikit's `FindProvider`: every
+  key bound now (a keymap scope, its section) and every window the caller holds, by each window kind's `shelf` and
+  `useFound` in `views/windows`. A feature registers nothing of its own.
 - **The platform's elements are not forwarded.** The account chip, the sign-in element and the
   wallet load straight from `https://evinvest.ltd`, admitted by their directories in the pages'
   `script-src`; banking's money forms run in the page (docs/spec/wallet.md). `/cabinet` stays
