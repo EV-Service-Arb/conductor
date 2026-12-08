@@ -5,7 +5,7 @@ import { CircleMinus, CirclePlus, Link2, Mail, Pencil, RefreshCw, Search, Trash2
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { useNow } from "@/entities/alerts";
-import { byView, chooseGmailScope, ISSUE_NAME, issueCounts, issueOf, ISSUES, issueText, type Listed, LiveReviews, clickGmb, openWindow, readyCount, select, setFilter, setOnly, setOnMap, setTrades, type SiteTag, STATE_NAME, switchGmbs, syncGmb, type Tags, gmbsOf, needsOf, useGmails, useGmbTags, useGmbTo, useMailCases, useOnMap, usePeeked, useScope, useSelection, TradePicker, useTrash, useUndoable, gmbs as gmbsKeys, trash as trashKeys, trades as tradesKeys } from "@/entities/gmb";
+import { byView, chooseGmailScope, ISSUE_NAME, ISSUE_TONE, issueCounts, issueOf, ISSUES, issueText, type Listed, LiveReviews, clickGmb, openWindow, readyCount, select, setFilter, setOnly, setOnMap, setTrades, type SiteTag, STATE_NAME, switchGmbs, syncGmb, type Tags, gmbsOf, needsOf, useGmails, useGmbTags, useGmbTo, useMailCases, useOnMap, usePeeked, useScope, useSelection, TradePicker, useTrash, useUndoable, gmbs as gmbsKeys, trash as trashKeys, trades as tradesKeys } from "@/entities/gmb";
 import { useMe } from "@/entities/session";
 import { useSpendConfirm, useTokens } from "@/entities/tokens";
 import { AddGmbButton } from "@/features/add-gmb";
@@ -26,6 +26,7 @@ import { ScopePicker } from "./scope-picker";
 
 const SUBHEADING = "flex items-center gap-1 px-2 pt-1.5 pb-0.5 text-xs text-ink-soft";
 const DRAGGED = "application/x-sa-gmb";
+const TONE_TEXT = { error: "text-accent-error", warn: "text-accent-warn", info: "text-ink-soft" } as const;
 /** The status dots by state: hollow while a draft. */
 const DOT: Record<State, string> = {
   draft: "border border-positive",
@@ -130,7 +131,7 @@ export function GmbTree({ onNavigate }: { onNavigate?: () => void }) {
               className={cn(
                 "rounded-full border px-2 py-0.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 only === i ? "border-ink bg-ink text-background" : "border-border hover:bg-hover/50",
-                only !== i && (i === "off" || i === "draft" || i === "no_category" ? "text-ink-soft" : "text-accent-error"),
+                only !== i && TONE_TEXT[ISSUE_TONE[i]],
               )}
             >
               {ISSUE_NAME[i](t)} <span className="tabular-nums">{counts.get(i)}</span>
@@ -393,7 +394,7 @@ function GmbRow({
       <span className="block truncate text-xs text-ink-soft">
         {gmb.state !== "verified" && <span className={cn("font-medium", gmb.state === "suspended" && "text-accent-error")}>{STATE_NAME[gmb.state](t)}</span>}
         {gmb.state !== "verified" && (shown || replies != null || where) && " · "}
-        {shown && <span className={cn("font-medium", shown === "off" || shown === "no_category" ? "text-ink-soft" : "text-accent-error")}>{issueText(shown, { gmb, gmail }, tags, t)}</span>}
+        {shown && <span className={cn("font-medium", TONE_TEXT[ISSUE_TONE[shown]])}>{issueText(shown, { gmb, gmail }, tags, t)}</span>}
         {shown && replies != null && " · "}
         {replies != null && <span className="font-medium text-accent-info">{t(gmbsKeys.tag.held, "replies {at}", { at: when(replies, locale, now) })}</span>}
         {(shown || replies != null) && where && " · "}

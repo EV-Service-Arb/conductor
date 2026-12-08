@@ -5,7 +5,7 @@ import { Button, Skeleton, cn, useDismissableLayer } from "@evinvest/uikit";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { type Listed, type Tags, clickGmb, issueOf, narrowed, peek, setOnMap, move, useGmails, useGmbTags, useKitEdit, useOnMap, usePeeked, useSelection, useShown } from "@/entities/gmb";
+import { ISSUE_TONE, type Listed, type Tags, clickGmb, issueOf, narrowed, peek, setOnMap, move, useGmails, useGmbTags, useKitEdit, useOnMap, usePeeked, useSelection, useShown } from "@/entities/gmb";
 import { DraftHere } from "@/features/add-gmb";
 import { FindPlace } from "@/features/find-place";
 import { PlacingBar } from "@/features/place-gmb";
@@ -22,6 +22,7 @@ import { useButtonSize } from "@/shared/ui/touch";
 import { ErrorState } from "@/shared/ui/error-state";
 import { KitEdit } from "@/views/kit";
 
+import { OffMap, show } from "./off-map";
 import { Peek } from "./peek";
 
 /** `/`: the caller's GMBs on a map, unless they come back from the sign-in dialog to the page they were on. */
@@ -117,14 +118,7 @@ function GmbMap({ config }: { config: MapConfig }) {
     if (map.status !== "ok" || fitted || left !== null || gmails.status !== "ok") return;
     fitted = true;
     const points = locatedRef.current.flatMap((l) => (l.gmb.location ? [l.gmb.location] : []));
-    if (points.length === 1) {
-      map.map.setCenter(points[0]!);
-      map.map.setZoom(14);
-    } else if (points.length > 1) {
-      const bounds = new google.maps.LatLngBounds();
-      for (const p of points) bounds.extend(p);
-      map.map.fitBounds(bounds, 48);
-    }
+    if (points.length > 0) show(map.map, points);
   }, [map, left, gmails.status]);
 
   useEffect(() => {
@@ -250,6 +244,7 @@ function GmbMap({ config }: { config: MapConfig }) {
     <>
       <div ref={host} className="absolute inset-0" />
       {map.status === "ok" && <PlacementOverlay map={map.map} />}
+      {map.status === "ok" && <OffMap map={map.map} located={located} tags={tags} />}
       {map.status === "ok" && <PremisesLayer map={map.map} />}
       {map.status === "ok" && <StreetView map={map.map} account={map.account} spend={(open) => spend.ask(panorama, open)} />}
       {spend.dialog}
@@ -376,14 +371,15 @@ function styleDots(
     const lit = id === hovered || id === peeked;
     const issue = issueOf(listed.gmb, tags);
     const off = !listed.gmb.enabled;
-    const needs = issue !== null && issue !== "off" && issue !== "draft";
+    const tone = issue === null ? null : ISSUE_TONE[issue];
     const hollow = listed.gmb.location?.placed === true;
     const state = listed.gmb.state;
     dot.className = cn(
       "block origin-bottom cursor-pointer transition-transform [&_path]:stroke-background",
       off ? "[&_path]:fill-ink-soft [&_[data-core]]:fill-background" : [state === "suspended" ? "[&_path]:fill-accent-error" : "[&_path]:fill-white", CORE[state]],
       hollow && "[&_path]:[stroke-dasharray:3_2] [&_path]:stroke-ink",
-      needs ? "[&_[data-badge]]:fill-accent-error [&_[data-badge]]:stroke-background" : "[&_[data-badge]]:hidden",
+      tone === "error" ? "[&_[data-badge]]:fill-accent-error" : tone === "warn" ? "[&_[data-badge]]:fill-accent-warn" : "[&_[data-badge]]:hidden",
+      "[&_[data-badge]]:stroke-background",
       off && !lit && "opacity-60",
       lit && "scale-125",
       id === peeked && "[&_path]:stroke-ink [&_path]:[stroke-width:2.5]",

@@ -10,7 +10,7 @@ export { type Traded, rankGoogle, useGoogleList, useTrade, useTrades } from "./m
 export { GmailsProvider, useBrands, useGmails, useCategories, useGmbTags, useMailCases, useTrash, useUndoable } from "./model/gmails-context";
 export { ROLE_NAME, STATE_NAME, STATE_TONE, googleName } from "./model/gmb";
 export type { ArchiveTag, SiteTag } from "./model/gmb";
-export { ISSUES, ISSUE_NAME, type Issue, type Tags, issueCounts, issueOf, issueText } from "./model/issues";
+export { ISSUES, ISSUE_NAME, ISSUE_TONE, type Issue, type Tags, issueCounts, issueOf, issueText } from "./model/issues";
 export { type Listed, byView, narrowed, under } from "./model/narrow";
 export { readyCount } from "./model/readiness";
 export { type OnMap, clickGmb, draftAt, setOnMap, useGmbTo, useOnMap } from "./model/on-map";

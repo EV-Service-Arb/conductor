@@ -1,3 +1,5 @@
+import type { Tone } from "@evinvest/uikit";
+
 import { type Category, type Gmb, mustHaveValues } from "@/shared/api/schema";
 import { VIEWS } from "@/shared/api/views";
 import type { T } from "@/shared/i18n";
@@ -32,6 +34,22 @@ export const ISSUE_NAME = {
   not_googles_primary: (t) => t(issueKeys.not_googles_primary, "Not Google's primary"),
   off: (t) => t(issueKeys.off, "Off"),
 } satisfies Record<Issue, (t: T) => string>;
+
+/** error: failing or losing money now; warn: needs the operator soon; info: known, waits on no one. */
+export const ISSUE_TONE = {
+  mail_deadline: "error",
+  overdue: "error",
+  mail_asks: "warn",
+  mail_reply: "warn",
+  suspended: "error",
+  failing: "error",
+  draft: "info",
+  unlocated: "warn",
+  no_site: "warn",
+  no_category: "info",
+  not_googles_primary: "warn",
+  off: "info",
+} as const satisfies Record<Issue, Tone>;
 
 /** The services' and the mail's tags by GMB id, and the caller's categories; `null`: not read, the service did not answer, or the caller does not see it. */
 export interface Tags {
