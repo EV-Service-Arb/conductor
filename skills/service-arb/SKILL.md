@@ -25,8 +25,8 @@ what is known, the account skill for where this GBP stands, each part said to co
 
 ## Operations
 
-- `search` with the task's words; the operation ids these skills name are what it lists. A service's operation is
-  named `<service>_<id>` (`sites_list_leads`).
+- `search` with the task's words; the operation ids these skills name are what it lists. A service's operation's id is
+  `<service>.<id>` (`sites.list_leads`); one it marks its own tool is that tool too (`playbook_search`).
 - Ids and names are the account's, as a read gives them: a GBP id, a gmail, a brand, an area's slug, a lead's
   brand and id. One not at hand is read from its list, never built or guessed.
 - An operation `search` does not list is not open to the caller. A 403 names the permission it lacks:
