@@ -13,7 +13,7 @@ here() {
 	env -i PATH="$PATH" PANEL_DB_PATH="$state/panel.db" PANEL_HISTORY_DB_PATH="$state/queries_history.db" RUST_LOG=warn "$panel" queries-cache "$@"
 }
 prod() {
-	ssh -o BatchMode=yes "$PROD_SSH" "sudo -n k3s kubectl -n service-arb exec -i deploy/conductor -c conductor -- /bin/panel queries-cache $*"
+	ssh -o BatchMode=yes "$PROD_SSH" "sudo -n k3s kubectl -n service-arb exec -i deploy/conductor -c conductor -- /bin/panel --config /etc/settings/sa_conductor.json queries-cache $*"
 }
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
