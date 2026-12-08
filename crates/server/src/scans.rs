@@ -15,7 +15,7 @@ use futures::{StreamExt, stream::FuturesUnordered};
 use gmaps_scan::scan as scanned;
 use gmaps_scan_core::{
 	Ask, Searches,
-	scan::{Read, Setup},
+	scan::{Figures, Read, Setup},
 };
 use jiff::Timestamp;
 use sa_panel::{
@@ -41,6 +41,8 @@ pub(crate) struct ScanDto {
 	id: i64,
 	gmb_id: i64,
 	setup: Setup,
+	/// What makes two scans comparable point by point.
+	setup_id: String,
 	state: ScanState,
 	/// RFC 3339: what it reads is answered since.
 	started_at: String,
@@ -55,11 +57,39 @@ pub(crate) struct ScanDto {
 	/// Cells kept, answered or refused, of every point asked for every term.
 	cells: usize,
 	of: usize,
+	/// Its target's over every term and point answered so far; none for a scan of rivals alone.
+	figures: Option<Figures>,
+	/// Its target's per term, by [`Setup::terms`]' index; empty for a scan of rivals alone.
+	by_term: Vec<Figures>,
+}
+impl ScanDto {
+	/// `s` with its figures over `kept`.
+	fn of(s: Scan, kept: Vec<Cell>) -> Self {
+		let mut cells = vec![vec![None; s.setup.n()]; s.setup.terms.len()];
+		for c in kept {
+			if let Ok(a) = c.answer {
+				cells[c.term][c.point] = Some(a);
+			}
+		}
+		let read = Read {
+			setup: s.setup.clone(),
+			cells,
+			places: Vec::new(),
+		};
+		Self {
+			figures: headline(&read),
+			by_term: by_term(&read),
+			..Self::from(s)
+		}
+	}
 }
 impl From<Scan> for ScanDto {
 	fn from(s: Scan) -> Self {
 		Self {
+			figures: None,
+			by_term: Vec::new(),
 			of: s.setup.on().count() * s.setup.terms.len(),
+			setup_id: s.setup.id(),
 			id: s.id,
 			gmb_id: s.gmb_id,
 			state: s.state,
@@ -140,9 +170,12 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 /// The caller's GBP's rank scans, newest first.
 async fn rank_scans(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<Json<ScansDto>> {
 	let scans = panel.scans_of(caller.user_id, id).await??;
-	Ok(Json(ScansDto {
-		scans: scans.into_iter().map(Into::into).collect(),
-	}))
+	let mut out = Vec::with_capacity(scans.len());
+	for s in scans {
+		let (s, kept) = panel.scan(caller.user_id, s.id).await??;
+		out.push(ScanDto::of(s, kept));
+	}
+	Ok(Json(ScansDto { scans: out }))
 }
 
 /// Queues a rank scan of the caller's GBP, its setup following the GBP's place; run at once, each
@@ -197,15 +230,31 @@ async fn rank_scan(State(s): State<ApiState>, Extension(caller): Extension<Calle
 	}
 	let setup = scan.setup.clone();
 	let (places, cells) = blocking(&s.sign_in.panel, &p, None, move |work| Ok((scanned::places(&setup, &cells, work)?, cells))).await?;
+	let read = Read {
+		setup: scan.setup.clone(),
+		cells,
+		places,
+	};
 	Ok(Json(ReadDto {
-		read: Read {
-			setup: scan.setup.clone(),
-			cells,
-			places,
+		scan: ScanDto {
+			figures: headline(&read),
+			by_term: by_term(&read),
+			..scan.into()
 		},
-		scan: scan.into(),
+		read,
 		refused,
 	}))
+}
+
+/// The target's figures over every term and point answered.
+fn headline(read: &Read) -> Option<Figures> {
+	let t = read.setup.target.as_ref()?;
+	Some(read.figures(&t.place_id, &(0..read.setup.terms.len()).collect::<Vec<_>>(), &read.asked()))
+}
+
+fn by_term(read: &Read) -> Vec<Figures> {
+	let Some(t) = &read.setup.target else { return Vec::new() };
+	(0..read.setup.terms.len()).map(|i| read.figures(&t.place_id, &[i], &read.asked())).collect()
 }
 
 /// Stops the caller's rank scan: one queued at once, one running at its next request; what it bought is kept.

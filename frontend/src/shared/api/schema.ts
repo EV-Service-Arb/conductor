@@ -4279,6 +4279,25 @@ export interface components {
         Feedback: "up" | "down";
         /** @enum {string} */
         Field: "name" | "place_id" | "address" | "phone" | "website" | "hours" | "google_primary" | "country" | "point" | "photos" | "areas" | "hidden_address" | "customers_visit" | "spots" | "role" | "owner_gmail";
+        /** @description One business's figures over some cells (the module's doc). */
+        Figures: {
+            /**
+             * Format: uint
+             * @description |P|: the cells answered.
+             */
+            answered: number;
+            /** Format: double */
+            arp: number | null;
+            /** Format: double */
+            atrp: number | null;
+            /** Format: uint */
+            found: number;
+            /**
+             * Format: double
+             * @description In %.
+             */
+            solv: number | null;
+        };
         FiledPlace: {
             /** @description Google's place id. */
             id: string;
@@ -6255,21 +6274,6 @@ export interface components {
             name: string | null;
             place_id: string;
         };
-        /** @description A place as a rival's card reads it. */
-        Place2: {
-            /** @description [lat, lon]. */
-            at: number[];
-            /** @description Places' primary type, as Google names it. */
-            category: string | null;
-            id: string;
-            name: string;
-            /** Format: double */
-            rating: number | null;
-            /** Format: uint32 */
-            reviews: number;
-            /** @description Places' `businessStatus`; none where it gives none. */
-            status: string | null;
-        };
         Point: {
             /** Format: double */
             lat: number;
@@ -6486,12 +6490,16 @@ export interface components {
             rank?: number | null;
         };
         RankScan: {
+            /** @description Its target's per term, by [`Setup::terms`]' index; empty for a scan of rivals alone. */
+            by_term: components["schemas"]["Figures"][];
             /**
              * Format: uint
              * @description Cells kept, answered or refused, of every point asked for every term.
              */
             cells: number;
             ended_at: string | null;
+            /** @description Its target's over every term and point answered so far; none for a scan of rivals alone. */
+            figures: components["schemas"]["Figures"] | null;
             /** Format: int64 */
             gmb_id: number;
             /** Format: int64 */
@@ -6506,6 +6514,8 @@ export interface components {
              */
             searches: number;
             setup: components["schemas"]["Setup"];
+            /** @description What makes two scans comparable point by point. */
+            setup_id: string;
             /**
              * Format: int64
              * @description Tokens charged for those.
@@ -6567,7 +6577,7 @@ export interface components {
         Read: {
             cells: (components["schemas"]["Answer"] | null)[][];
             /** @description Of the places the cells name, those whose details are held. */
-            places: components["schemas"]["Place2"][];
+            places: components["schemas"]["ScanPlace"][];
             setup: components["schemas"]["Setup"];
         };
         ReadInternalReads: {
@@ -6695,6 +6705,36 @@ export interface components {
          * @enum {string}
          */
         Scale: "linear" | "percentile";
+        /** @description A place as a rival's card reads it. */
+        ScanPlace: {
+            /** @description [lat, lon]. */
+            at: number[];
+            /** @description Places' primary type, as Google names it. */
+            category: string | null;
+            id: string;
+            name: string;
+            /** Format: double */
+            rating: number | null;
+            /** Format: uint32 */
+            reviews: number;
+            /** @description Places' `businessStatus`; none where it gives none. */
+            status: string | null;
+        };
+        /**
+         * @description Where the orderings come from. Every scan names its own, and no two of different sources are read
+         *     as one.
+         */
+        ScanSource: {
+            /** @constant */
+            kind: "places";
+        };
+        /** @description The business a scan follows. */
+        ScanTarget: {
+            at: components["schemas"]["Coordinates"];
+            name: string;
+            /** @description Places' id. */
+            place_id: string;
+        };
         /**
          * @description Where it happens: who counts it and charges for it.
          *
@@ -6965,14 +7005,14 @@ export interface components {
             /** @description Points deselected (water, a park): neither asked nor billed. By [`Setup::points`]' index, ascending. */
             off: number[];
             shape: components["schemas"]["Shape"];
-            source: components["schemas"]["Source2"];
+            source: components["schemas"]["ScanSource"];
             /**
              * Format: uint32
              * @description Between neighbouring points: along a row, or from one ring to the next.
              */
             spacing_m: number;
             /** @description None: "this area", where only rivals are ranked. */
-            target: components["schemas"]["Target2"] | null;
+            target: components["schemas"]["ScanTarget"] | null;
             /** @description Each asked as it is. */
             terms: string[];
         };
@@ -6988,14 +7028,14 @@ export interface components {
             /** @description Points deselected (water, a park): neither asked nor billed. By [`Setup::points`]' index, ascending. */
             off: number[];
             shape: components["schemas"]["Shape"];
-            source: components["schemas"]["Source2"];
+            source: components["schemas"]["ScanSource"];
             /**
              * Format: uint32
              * @description Between neighbouring points: along a row, or from one ring to the next.
              */
             spacing_m: number;
             /** @description None: "this area", where only rivals are ranked. */
-            target?: components["schemas"]["Target2"] | null;
+            target?: components["schemas"]["ScanTarget"] | null;
             /** @description Each asked as it is. */
             terms: string[];
         };
@@ -7036,14 +7076,6 @@ export interface components {
             /** @description `null`: read, but nowhere in the panel to open. */
             href: string | null;
             label: string;
-        };
-        /**
-         * @description Where the orderings come from. Every scan names its own, and no two of different sources are read
-         *     as one.
-         */
-        Source2: {
-            /** @constant */
-            kind: "places";
         };
         SourceInput: {
             /** @description `null`: read, but nowhere in the panel to open. */
@@ -7240,13 +7272,6 @@ export interface components {
             call: components["schemas"]["CallInput"];
         } | {
             binding: string;
-        };
-        /** @description The business a scan follows. */
-        Target2: {
-            at: components["schemas"]["Coordinates"];
-            name: string;
-            /** @description Places' id. */
-            place_id: string;
         };
         /** @description A link to the bot whose `/start` makes the chat the caller's private destination. */
         TelegramLink: {
@@ -7755,6 +7780,7 @@ export type ExportPerson = components['schemas']['ExportPerson'];
 export type Family = components['schemas']['Family'];
 export type Feedback = components['schemas']['Feedback'];
 export type Field = components['schemas']['Field'];
+export type Figures = components['schemas']['Figures'];
 export type FiledPlace = components['schemas']['FiledPlace'];
 export type Filter = components['schemas']['Filter'];
 export type Flow = components['schemas']['Flow'];
@@ -7909,7 +7935,6 @@ export type People = components['schemas']['People'];
 export type Permission = components['schemas']['Permission'];
 export type Person = components['schemas']['Person'];
 export type Place = components['schemas']['Place'];
-export type Place2 = components['schemas']['Place2'];
 export type Point = components['schemas']['Point'];
 export type Premises = components['schemas']['Premises'];
 export type PremisesList = components['schemas']['PremisesList'];
@@ -7953,6 +7978,9 @@ export type Role = components['schemas']['Role'];
 export type Rule = components['schemas']['Rule'];
 export type Running = components['schemas']['Running'];
 export type Scale = components['schemas']['Scale'];
+export type ScanPlace = components['schemas']['ScanPlace'];
+export type ScanSource = components['schemas']['ScanSource'];
+export type ScanTarget = components['schemas']['ScanTarget'];
 export type Scope = components['schemas']['Scope'];
 export type Searches = components['schemas']['Searches'];
 export type SetAlertHours = components['schemas']['SetAlertHours'];
@@ -7978,7 +8006,6 @@ export type Site = components['schemas']['Site'];
 export type SiteReport = components['schemas']['SiteReport'];
 export type Sort = components['schemas']['Sort'];
 export type Source = components['schemas']['Source'];
-export type Source2 = components['schemas']['Source2'];
 export type SourceInput = components['schemas']['SourceInput'];
 export type SourceKey = components['schemas']['SourceKey'];
 export type SourceKeys = components['schemas']['SourceKeys'];
@@ -8000,7 +8027,6 @@ export type Switch = components['schemas']['Switch'];
 export type Tab = components['schemas']['Tab'];
 export type TabDto = components['schemas']['TabDto'];
 export type Target = components['schemas']['Target'];
-export type Target2 = components['schemas']['Target2'];
 export type TelegramLink = components['schemas']['TelegramLink'];
 export type Tier = components['schemas']['Tier'];
 export type Tier2 = components['schemas']['Tier2'];

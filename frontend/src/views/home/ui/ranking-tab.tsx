@@ -4,8 +4,10 @@ import { Button, Planned, cn } from "@evinvest/uikit";
 import { ChevronLeft, ChevronRight, Plus, Sparkles } from "lucide-react";
 import { useState } from "react";
 
+import type { RankScan } from "@/shared/api/schema";
+
 import { type Listed, categoryName, categoryOf, googleName, openWindow, useGmbTags, useTrade, windowKeys } from "@/entities/gmb";
-import { Launcher, ScanView, scanKeys, useScans } from "@/features/rank-scan";
+import { Launcher, ScanView, scanKeys, setScanParams, useScanParams, useScans } from "@/features/rank-scan";
 import { useLocale, useT } from "@/shared/i18n";
 import { useButtonSize } from "@/shared/ui/touch";
 
@@ -19,9 +21,14 @@ export function RankingTab({ listed }: { listed: Listed }) {
   const trade = useTrade(gmb.trade, gmb.country?.code ?? null);
   const placed = tags.categories === null || (gmb.trade !== null && trade === null) ? null : categoryOf(gmb, tags.categories);
   const scans = useScans(gmb.id);
-  const [picked, setPicked] = useState<number | "new" | null>(null);
+  const params = useScanParams();
+  const [fresh, setFresh] = useState(false);
   const list = scans.status === "ok" ? scans.data.scans : [];
-  const shown = picked ?? list[0]?.id ?? "new";
+  const shown = fresh ? "new" : (params.scan ?? list[0]?.id ?? "new");
+  const setPicked = (id: number | "new") => {
+    setFresh(id === "new");
+    if (id !== "new") setScanParams({ scan: id, vs: null, pt: null, rival: null });
+  };
   const at = typeof shown === "number" ? list.findIndex((s) => s.id === shown) : -1;
   const offered = placed?.status === "set_up" ? placed.category.head.keywords.map((k) => k.text) : [];
   const last = list[0]?.setup ?? null;
@@ -49,7 +56,7 @@ export function RankingTab({ listed }: { listed: Listed }) {
             )}
           </span>
         </h3>
-        {shown === "new" ? <Launcher key={gmb.id} listed={listed} offered={offered} last={last} onStarted={setPicked} /> : <ScanView key={shown} id={shown} />}
+        {shown === "new" ? <Launcher key={gmb.id} listed={listed} offered={offered} last={last} onStarted={setPicked} /> : <ScanView key={shown} id={shown} gmb={gmb} list={list} />}
       </section>
 
       {list.length > 0 && (
@@ -62,6 +69,7 @@ export function RankingTab({ listed }: { listed: Listed }) {
                   <span className="tabular-nums text-ink-soft">{new Date(s.started_at).toLocaleDateString(locale, { dateStyle: "medium" })}</span>
                   <span className="min-w-0 flex-1 truncate">{s.setup.terms.join(", ")}</span>
                   <span className="tabular-nums text-ink-soft">{s.setup.shape.kind === "square" ? `${s.setup.shape.side}×${s.setup.shape.side}` : `◎${s.setup.shape.rings}`}</span>
+                  <span className="w-28 text-right tabular-nums text-ink">{headline(s)}</span>
                   <span className="text-ink-soft">{t(scanKeys.state[s.state], s.state)}</span>
                 </button>
               </li>
@@ -92,12 +100,26 @@ export function RankingTab({ listed }: { listed: Listed }) {
           ) : (
             <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
               {placed.category.head.keywords.map((k) => (
-                <li key={k.text} className="px-3 py-2 text-sm text-ink">
-                  {k.text}
+                <li key={k.text} className="flex items-baseline gap-2 px-3 py-2 text-sm text-ink">
+                  <span className="min-w-0 flex-1">{k.text}</span>
+                  <TermFigures term={k.text} list={list} />
                 </li>
               ))}
             </ul>
           ))}
+        {placed?.status === "set_up" && typed(list, placed.category.head.keywords).length > 0 && (
+          <ul className="flex flex-col divide-y divide-border rounded-lg border border-dashed border-border">
+            {typed(list, placed.category.head.keywords).map((x) => (
+              <li key={x} className="flex flex-wrap items-baseline gap-2 px-3 py-2 text-sm text-ink">
+                <span className="min-w-0 flex-1">{x}</span>
+                <TermFigures term={x} list={list} />
+                <Button variant="outline" size={button("xs")} onClick={() => openWindow({ kind: "trade", trade: placed.category.trade.id, country: placed.category.country })}>
+                  {t(scanKeys.keep, "Add to {category}'s keywords…", { category: categoryName(placed.category.trade, placed.category.country, locale) })}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
         <Planned what={t(windowKeys.ranking.suggested.what, "Keywords worth tracking, from the category's searches and its competitors")}>
           <p className="flex items-center gap-2 text-sm font-medium text-ink">
             <Sparkles aria-hidden className="size-4" />
@@ -106,5 +128,36 @@ export function RankingTab({ listed }: { listed: Listed }) {
         </Planned>
       </section>
     </div>
+  );
+}
+
+/** ATRP, and ARP with where it was found: ARP alone hides the misses. */
+function headline(s: RankScan): string {
+  const f = s.figures;
+  if (f === null || f.answered === 0) return "–";
+  const atrp = f.found === 0 ? `${s.setup.depth}+` : f.atrp!.toFixed(1);
+  return `${atrp} · ${f.arp === null ? "–" : f.arp.toFixed(1)} ${f.found}/${f.answered}`;
+}
+
+/** Terms its scans asked that its category does not track. */
+function typed(list: readonly RankScan[], keywords: readonly { text: string }[]): string[] {
+  return [...new Set(list.flatMap((s) => s.setup.terms))].filter((x) => !keywords.some((k) => k.text === x));
+}
+
+/** A term's figures in the latest scan that asked it, and the change since the scan of the same setup before it. */
+function TermFigures({ term, list }: { term: string; list: readonly RankScan[] }) {
+  const t = useT();
+  const of = (s: RankScan) => s.by_term[s.setup.terms.indexOf(term)] ?? null;
+  const last = list.find((s) => of(s) !== null && of(s)!.answered > 0);
+  if (last === undefined) return <span className="text-xs text-ink-soft">{t(scanKeys.unscanned, "not scanned")}</span>;
+  const f = of(last)!;
+  const before = list.find((s) => s.setup_id === last.setup_id && s.started_at < last.started_at && of(s) !== null);
+  const d = before === undefined || f.atrp === null || of(before)!.atrp === null ? null : f.atrp - of(before)!.atrp!;
+  return (
+    <span className="flex items-baseline gap-2 text-xs tabular-nums text-ink-soft">
+      <span className="text-ink">ATRP {f.found === 0 ? `${last.setup.depth}+` : f.atrp!.toFixed(1)}</span>
+      {d !== null && Math.abs(d) >= 0.05 && <span className={d < 0 ? "text-positive" : "text-accent-error"}>{`${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}`}</span>}
+      <span>{`ARP ${f.arp === null ? "–" : f.arp.toFixed(1)} · ${f.found}/${f.answered}`}</span>
+    </span>
   );
 }

@@ -14,6 +14,7 @@ import { type T, useLocale, useT } from "@/shared/i18n";
 import { type At, ViewLink, useAt } from "@/shared/lib/location";
 import { ago } from "@/shared/lib/time";
 import { ErrorState } from "@/shared/ui/error-state";
+import { RankStats } from "@/features/rank-scan";
 
 const DAY = 24 * 3600 * 1000;
 const PERIODS = [7, 30, 90] as const;
@@ -87,28 +88,7 @@ export function StatsTab({ listed }: { listed: Listed }) {
       </div>
       <div className="grid items-start gap-4 @3xl:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="flex min-w-0 flex-col gap-4">
-          <Planned what={t(windowKeys.stats.rankingWhat, "Ranking: ARP, ATRP and SoLV over the period, with the profile edits and suspensions on it")}>
-            <div className="grid grid-cols-3 gap-3">
-              {[
-                ["ARP", "3.2", "−1.9", t(windowKeys.stats.arp, "avg rank, my quadrant")],
-                ["ATRP", "5.8", "−2.3", t(windowKeys.stats.atrp, "avg rank, all points")],
-                ["SoLV", "41%", "+12 pts", t(windowKeys.stats.solv, "grid points in top 3")],
-              ].map(([name, value, delta, note]) => (
-                <div key={name} className="flex flex-col gap-1 rounded-lg border border-border p-3">
-                  <p className="text-xs text-ink-soft">{name}</p>
-                  <p className="flex items-baseline gap-2 text-2xl text-ink tabular-nums">
-                    {value}
-                    <span className="flex items-center gap-1 text-xs text-positive">
-                      <TrendingUp aria-hidden className="size-3" />
-                      {delta}
-                    </span>
-                  </p>
-                  <p className="text-xs text-ink-soft">{note}</p>
-                </div>
-              ))}
-            </div>
-            <Bars values={[3, 4, 4, 5, 6, 5, 4, 3, 3, 4, 3, 2, 3, 3]} />
-          </Planned>
+          <RankStats gmb={gmb} days={days} now={now} />
           <section className="flex flex-col gap-3 rounded-panel border border-border p-3">
             <h3 className="text-sm font-semibold text-ink">{t(windowKeys.stats.output, "Output")}</h3>
             <div className="grid grid-cols-3 gap-3">

@@ -3297,6 +3297,52 @@
         ],
         "type": "string"
       },
+      "Figures": {
+        "description": "One business's figures over some cells (the module's doc).",
+        "properties": {
+          "answered": {
+            "description": "|P|: the cells answered.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "arp": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "atrp": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "found": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "solv": {
+            "description": "In %.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "found",
+          "answered",
+          "arp",
+          "atrp",
+          "solv"
+        ],
+        "type": "object"
+      },
       "FiledPlace": {
         "properties": {
           "id": {
@@ -9232,63 +9278,6 @@
         ],
         "type": "object"
       },
-      "Place2": {
-        "description": "A place as a rival's card reads it.",
-        "properties": {
-          "at": {
-            "description": "[lat, lon].",
-            "items": {
-              "format": "double",
-              "type": "number"
-            },
-            "maxItems": 2,
-            "minItems": 2,
-            "type": "array"
-          },
-          "category": {
-            "description": "Places' primary type, as Google names it.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "rating": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "reviews": {
-            "format": "uint32",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "status": {
-            "description": "Places' `businessStatus`; none where it gives none.",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "at",
-          "rating",
-          "reviews",
-          "category",
-          "status"
-        ],
-        "type": "object"
-      },
       "Point": {
         "properties": {
           "lat": {
@@ -9958,6 +9947,13 @@
       },
       "RankScan": {
         "properties": {
+          "by_term": {
+            "description": "Its target's per term, by [`Setup::terms`]' index; empty for a scan of rivals alone.",
+            "items": {
+              "$ref": "#/components/schemas/Figures"
+            },
+            "type": "array"
+          },
           "cells": {
             "description": "Cells kept, answered or refused, of every point asked for every term.",
             "format": "uint",
@@ -9969,6 +9965,17 @@
               "string",
               "null"
             ]
+          },
+          "figures": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Figures"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its target's over every term and point answered so far; none for a scan of rivals alone."
           },
           "gmb_id": {
             "format": "int64",
@@ -9995,6 +10002,10 @@
           "setup": {
             "$ref": "#/components/schemas/Setup"
           },
+          "setup_id": {
+            "description": "What makes two scans comparable point by point.",
+            "type": "string"
+          },
           "spent": {
             "description": "Tokens charged for those.",
             "format": "int64",
@@ -10019,6 +10030,7 @@
           "id",
           "gmb_id",
           "setup",
+          "setup_id",
           "state",
           "started_at",
           "ended_at",
@@ -10027,7 +10039,9 @@
           "rivals",
           "spent",
           "cells",
-          "of"
+          "of",
+          "figures",
+          "by_term"
         ],
         "type": "object"
       },
@@ -10184,7 +10198,7 @@
           "places": {
             "description": "Of the places the cells name, those whose details are held.",
             "items": {
-              "$ref": "#/components/schemas/Place2"
+              "$ref": "#/components/schemas/ScanPlace"
             },
             "type": "array"
           },
@@ -10564,6 +10578,104 @@
           "percentile"
         ],
         "type": "string"
+      },
+      "ScanPlace": {
+        "description": "A place as a rival's card reads it.",
+        "properties": {
+          "at": {
+            "description": "[lat, lon].",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "category": {
+            "description": "Places' primary type, as Google names it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rating": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reviews": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "status": {
+            "description": "Places' `businessStatus`; none where it gives none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "at",
+          "rating",
+          "reviews",
+          "category",
+          "status"
+        ],
+        "type": "object"
+      },
+      "ScanSource": {
+        "description": "Where the orderings come from. Every scan names its own, and no two of different sources are read\nas one.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "Places Text Search with a `locationBias` circle at the point: the Places API's ordering, which\ncorrelates with the local pack a customer sees in Maps and is not it.",
+            "properties": {
+              "kind": {
+                "const": "places",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "ScanTarget": {
+        "additionalProperties": false,
+        "description": "The business a scan follows.",
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/Coordinates"
+          },
+          "name": {
+            "type": "string"
+          },
+          "place_id": {
+            "description": "Places' id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "place_id",
+          "name",
+          "at"
+        ],
+        "type": "object"
       },
       "Scope": {
         "description": "Where it happens: who counts it and charges for it.\n\n- `conductor`: At the buy, before Google is asked.\n- `review_archive`: After the fact, through its charge feed.\n- `browsers`: sa_browsers' runner: charged as its usage feed is taken, to whom each use names.\n- `placement`: Placement's studies: what a pull bought, charged at its end.",
@@ -11227,7 +11339,7 @@
             "$ref": "#/components/schemas/Shape"
           },
           "source": {
-            "$ref": "#/components/schemas/Source2"
+            "$ref": "#/components/schemas/ScanSource"
           },
           "spacing_m": {
             "description": "Between neighbouring points: along a row, or from one ring to the next.",
@@ -11238,7 +11350,7 @@
           "target": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Target2"
+                "$ref": "#/components/schemas/ScanTarget"
               },
               {
                 "type": "null"
@@ -11299,7 +11411,7 @@
             "$ref": "#/components/schemas/Shape"
           },
           "source": {
-            "$ref": "#/components/schemas/Source2"
+            "$ref": "#/components/schemas/ScanSource"
           },
           "spacing_m": {
             "description": "Between neighbouring points: along a row, or from one ring to the next.",
@@ -11310,7 +11422,7 @@
           "target": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Target2"
+                "$ref": "#/components/schemas/ScanTarget"
               },
               {
                 "type": "null"
@@ -11464,25 +11576,6 @@
           "href"
         ],
         "type": "object"
-      },
-      "Source2": {
-        "description": "Where the orderings come from. Every scan names its own, and no two of different sources are read\nas one.",
-        "oneOf": [
-          {
-            "additionalProperties": false,
-            "description": "Places Text Search with a `locationBias` circle at the point: the Places API's ordering, which\ncorrelates with the local pack a customer sees in Maps and is not it.",
-            "properties": {
-              "kind": {
-                "const": "places",
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          }
-        ]
       },
       "SourceInput": {
         "additionalProperties": false,
@@ -12050,28 +12143,6 @@
             "type": "object"
           }
         ]
-      },
-      "Target2": {
-        "additionalProperties": false,
-        "description": "The business a scan follows.",
-        "properties": {
-          "at": {
-            "$ref": "#/components/schemas/Coordinates"
-          },
-          "name": {
-            "type": "string"
-          },
-          "place_id": {
-            "description": "Places' id.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "place_id",
-          "name",
-          "at"
-        ],
-        "type": "object"
       },
       "TelegramLink": {
         "description": "A link to the bot whose `/start` makes the chat the caller's private destination.",
@@ -51723,6 +51794,49 @@
                 "null"
               ]
             },
+            "scan": {
+              "description": "The GBP's Ranking tab: the scan read; none, its latest.",
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "scan_pt": {
+              "description": "The point picked, by its index in the scan's setup.",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "scan_rival": {
+              "description": "A rival whose ranks the map draws, by its Places id.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "scan_term": {
+              "description": "The term the map reads, by its index; none, the first.",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "scan_vs": {
+              "description": "The scan it is compared with.",
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
             "step": {
               "format": "uint8",
               "maximum": 255,
@@ -52087,6 +52201,49 @@
             "pressure": {
               "description": "The pressure field drawn.",
               "type": "boolean"
+            },
+            "scan": {
+              "description": "The GBP's Ranking tab: the scan read; none, its latest.",
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "scan_pt": {
+              "description": "The point picked, by its index in the scan's setup.",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "scan_rival": {
+              "description": "A rival whose ranks the map draws, by its Places id.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "scan_term": {
+              "description": "The term the map reads, by its index; none, the first.",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "scan_vs": {
+              "description": "The scan it is compared with.",
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
             },
             "schematic": {
               "description": "The schematic base map, not the satellite.",

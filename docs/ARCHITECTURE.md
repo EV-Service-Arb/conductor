@@ -466,6 +466,11 @@ GET /scans/{id} ─ the setup, the cells kept, the places they name whose detail
 A scan asks every answer again (gmaps_scan, Scans), each a new version in the queries cache, which
 the fit harvests like the probe's. Progress is the cells' table changing on the live bus.
 
+A scan's list carries its target's figures, whole and per term, computed from its cells by gmaps_scan
+at the read; everything finer (a point's ordering, rivals, quadrants, what moved since another scan)
+the page computes from `GET /scans/{id}` through gmaps_scan's overlay. Only scans of one setup
+(`setup_id`) compare point by point; the Stats tab charts the setup scanned most in its period.
+
 ## Browsers
 
 Each managing gmail has one antidetect browser: one fingerprint, one session, one proxy, whichever

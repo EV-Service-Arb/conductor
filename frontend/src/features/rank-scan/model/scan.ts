@@ -4,6 +4,8 @@ import { scope } from "@evinvest/i18n";
 import { useResource } from "@evinvest/api/react";
 import { useSyncExternalStore } from "react";
 
+import { go, useAt, viewed } from "@/shared/lib/location";
+
 import { api, ok } from "@/shared/api";
 import type { LatLng, RankScan, RankScanQuote, Setup } from "@/shared/api/schema";
 import type { Rank, ScanRead, ScanSetup } from "@/shared/placement_overlay/placement_overlay";
@@ -52,7 +54,22 @@ export type Mark = { rank: Rank } | "off" | "lacking" | "refused";
 /** What the shell map draws of the scan open in a GBP's window: its points while it is set up, or its marks once run. */
 export type ScanDraw =
   | { kind: "setup"; points: readonly LatLng[]; off: ReadonlySet<number>; center: LatLng; toggle: (point: number) => void; move: (center: LatLng) => void }
-  | { kind: "read"; points: readonly LatLng[]; marks: readonly Mark[]; depth: number; numbers: boolean; selected: number | null; select: (point: number | null) => void };
+  | {
+      kind: "read";
+      points: readonly LatLng[];
+      marks: readonly Mark[];
+      depth: number;
+      numbers: boolean;
+      /** A rival's ranks, in the rivals' blue, not ours. */
+      rival: boolean;
+      /** Per point, the places it rose since the scan compared; none where either is unanswered. */
+      moved: readonly (number | null)[] | null;
+      heat: boolean;
+      /** A chip each, on the quadrant's middle. */
+      quadrants: readonly { at: LatLng; label: string }[];
+      selected: number | null;
+      select: (point: number | null) => void;
+    };
 
 let drawn: ScanDraw | null = null;
 const listeners = new Set<() => void>();
@@ -77,3 +94,29 @@ export function band(rank: Rank): 0 | 1 | 2 | 3 {
 /** The units a country reads distances in. */
 export const milesIn = (country: string | null | undefined): boolean => country === "US";
 export const M_PER_MI = 1609.344;
+
+/** What the Ranking tab says in the URL: the scan read, the one compared, the point picked, the term, the rival drawn. */
+export type ScanParams = { scan: number | null; vs: number | null; pt: number | null; term: number; rival: string | null };
+
+export function useScanParams(): ScanParams {
+  const at = useAt();
+  const p = at.view === "home" || at.view === "gbp" ? at.params : null;
+  return { scan: p?.scan ?? null, vs: p?.scan_vs ?? null, pt: p?.scan_pt ?? null, term: p?.scan_term ?? 0, rival: p?.scan_rival ?? null };
+}
+
+/** The Ranking tab's URL as `change` says, the rest kept. */
+export function setScanParams(change: Partial<ScanParams>): void {
+  const { at } = viewed();
+  if (at.view !== "home" && at.view !== "gbp") throw new Error(`a scan's params set on ${at.view}`);
+  const now = { scan: at.params.scan ?? null, vs: at.params.scan_vs ?? null, pt: at.params.scan_pt ?? null, term: at.params.scan_term ?? 0, rival: at.params.scan_rival ?? null, ...change };
+  const params = { ...at.params, scan: now.scan ?? undefined, scan_vs: now.vs ?? undefined, scan_pt: now.pt ?? undefined, scan_term: now.term === 0 ? undefined : now.term, scan_rival: now.rival ?? undefined };
+  go({ view: at.view, params } as typeof at, "replace");
+}
+
+const EARTH_M = 6_371_008.8;
+/** Metres along the ground. */
+export function metresBetween(a: LatLng, b: LatLng): number {
+  const r = (d: number) => (d * Math.PI) / 180;
+  const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
+  return 2 * EARTH_M * Math.asin(Math.sqrt(h));
+}

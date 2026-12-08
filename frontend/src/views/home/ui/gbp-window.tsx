@@ -1,5 +1,6 @@
 "use client";
 
+import { useScans } from "@/features/rank-scan";
 import { useResource } from "@evinvest/api/react";
 import { Badge, Button, NativeSelect, NativeSelectOption, Skeleton, Tabs, TabsList, TabsTrigger, cn, toast } from "@evinvest/uikit";
 import { CalendarClock, ChevronLeft, ChevronRight, Copy, ExternalLink, Globe, Hash, History, ImageIcon, Mail, MapPin, MonitorSmartphone, Phone, QrCode, RefreshCw, Star, Store, Tag, UserCog } from "lucide-react";
@@ -83,7 +84,21 @@ function TabBadge({ tab, gmb }: { tab: Tab; gmb: Gmb }) {
       </Badge>
     );
   if (tab === "connections" && gmb.readiness !== null) return <Badge tone="neutral">{`${readyCount(gmb.readiness)}/${mustHaveValues.length}`}</Badge>;
+  if (tab === "ranking") return <RankBadge gmb={gmb.id} />;
   return null;
+}
+
+/** Its latest scan's ATRP; read to its depth and found nowhere, that depth and past. */
+function RankBadge({ gmb }: { gmb: number }) {
+  const scans = useScans(gmb);
+  const last = scans.status === "ok" ? scans.data.scans.find((s) => s.figures !== null && s.figures.answered > 0) : undefined;
+  if (last === undefined) return null;
+  const f = last.figures!;
+  return (
+    <Badge tone="neutral" title={`ATRP · ${last.setup.terms.join(", ")}`}>
+      {f.found === 0 ? `${last.setup.depth}+` : f.atrp!.toFixed(1)}
+    </Badge>
+  );
 }
 
 export function GbpTitle({ k, page }: { k: Key; page: boolean }) {

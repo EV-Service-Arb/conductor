@@ -32,6 +32,16 @@ pub enum View {
 		step: Option<u8>,
 		/// The GBP's Log tab: the moment it is scrolled to.
 		log_at: Option<String>,
+		/// The GBP's Ranking tab: the scan read; none, its latest.
+		scan: Option<i64>,
+		/// The scan it is compared with.
+		scan_vs: Option<i64>,
+		/// The point picked, by its index in the scan's setup.
+		scan_pt: Option<u16>,
+		/// The term the map reads, by its index; none, the first.
+		scan_term: Option<u8>,
+		/// A rival whose ranks the map draws, by its Places id.
+		scan_rival: Option<String>,
 		/// The categories' window.
 		categories: bool,
 		/// The library's window: a listing's id; empty, the list.
@@ -168,6 +178,16 @@ pub enum View {
 		tab: Option<Tab>,
 		step: Option<u8>,
 		log_at: Option<String>,
+		/// The GBP's Ranking tab: the scan read; none, its latest.
+		scan: Option<i64>,
+		/// The scan it is compared with.
+		scan_vs: Option<i64>,
+		/// The point picked, by its index in the scan's setup.
+		scan_pt: Option<u16>,
+		/// The term the map reads, by its index; none, the first.
+		scan_term: Option<u8>,
+		/// A rival whose ranks the map draws, by its Places id.
+		scan_rival: Option<String>,
 	},
 	/// A gmail's window as its own page.
 	#[view("/gmail/{account}")]

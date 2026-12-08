@@ -431,6 +431,49 @@ export const VIEWS = {
               "null"
             ]
           },
+          "scan": {
+            "description": "The GBP's Ranking tab: the scan read; none, its latest.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "scan_pt": {
+            "description": "The point picked, by its index in the scan's setup.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "scan_rival": {
+            "description": "A rival whose ranks the map draws, by its Places id.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scan_term": {
+            "description": "The term the map reads, by its index; none, the first.",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "scan_vs": {
+            "description": "The scan it is compared with.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "step": {
             "format": "uint8",
             "maximum": 255,
@@ -795,6 +838,49 @@ export const VIEWS = {
           "pressure": {
             "description": "The pressure field drawn.",
             "type": "boolean"
+          },
+          "scan": {
+            "description": "The GBP's Ranking tab: the scan read; none, its latest.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "scan_pt": {
+            "description": "The point picked, by its index in the scan's setup.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "scan_rival": {
+            "description": "A rival whose ranks the map draws, by its Places id.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scan_term": {
+            "description": "The term the map reads, by its index; none, the first.",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "scan_vs": {
+            "description": "The scan it is compared with.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "schematic": {
             "description": "The schematic base map, not the satellite.",
