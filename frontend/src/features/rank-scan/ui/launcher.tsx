@@ -24,7 +24,7 @@ type Shape = { kind: "square"; side: number } | { kind: "rings"; rings: number }
 /**
  * A scan of `listed` set up: its terms (its category's first, free text besides), a square or rings about its pin
  * (dragged elsewhere on the map, points left off by a click), the spacing in its country's unit, how deep an
- * ordering is read, and where the orderings come from (Places, or the Maps pack where this conductor holds DataForSEO);
+ * ordering is read, and where the orderings come from (Places, or the Maps pack where this conductor has a source for it);
  * what it asks and costs said before it is run. Opens on `last`, the GBP's last scan's setup;
  * a GBP never scanned opens with nothing picked.
  */
@@ -125,7 +125,7 @@ export function Launcher({ listed: { gmb }, offered, last, onStarted }: { listed
       : terms.length === 1
         ? t(scanKeys.action.one, "Scan ‘{term}’ · {grid} · {points} pts · {tokens} tokens", { term: terms[0]!, grid, points: count, tokens: tokens ?? "…" })
         : source?.kind === "maps_pack"
-          ? t(scanKeys.action.serps, "Scan {n} terms · {grid} · {searches} Maps SERPs · {tokens} tokens", { n: terms.length, grid, searches: searches ?? "…", tokens: tokens ?? "…" })
+          ? t(scanKeys.action.serps, "Scan {n} terms · {grid} · {searches} Maps packs · {tokens} tokens", { n: terms.length, grid, searches: searches ?? "…", tokens: tokens ?? "…" })
           : t(scanKeys.action.many, "Scan {n} terms · {grid} · {searches} searches · {tokens} tokens", { n: terms.length, grid, searches: searches ?? "…", tokens: tokens ?? "…" });
   const pickSource = (s: Source) => {
     setSource(s);
@@ -214,7 +214,7 @@ export function Launcher({ listed: { gmb }, offered, last, onStarted }: { listed
               <ToggleGroupItem
                 key={d}
                 value={String(d)}
-                title={source?.kind === "maps_pack" ? t(scanKeys.depth.serp, "One SERP reads to 100") : t(scanKeys.depth.pages, "{n} pages of 20: each costs a search", { n: d / 20 })}
+                title={source?.kind === "maps_pack" ? t(scanKeys.depth.serp, "One pack reads to 100") : t(scanKeys.depth.pages, "{n} pages of 20: each costs a search", { n: d / 20 })}
               >
                 {d}
               </ToggleGroupItem>
@@ -251,13 +251,13 @@ export function Launcher({ listed: { gmb }, offered, last, onStarted }: { listed
           <p className="text-xs text-ink-soft">
             {most !== null && most !== tokens && t(scanKeys.cost.most, "At most {n} tokens, if every search goes past its first page. ", { n: most })}
             {quote.rival === null
-              ? t(scanKeys.cost.serp, "One Maps SERP of DataForSEO per point and term, on the conductor's account; it describes every place in it.")
+              ? t(scanKeys.cost.serp, "One Maps pack per point and term; it describes every place in it.")
               : t(scanKeys.cost.rival, "Each rival not seen before: {n} tokens, once. Your gmails' own Maps keys cost nothing.", { n: quote.rival })}
             {tokens !== null && tokens > quote.balance && (fits === undefined ? ` ${t(scanKeys.cost.none, "You hold {n}: no grid of these terms fits.", { n: quote.balance })}` : ` ${t(scanKeys.cost.fits, "{side}×{side} fits your {n}.", { side: fits, n: quote.balance })}`)}
           </p>
           <p className="text-xs text-ink-soft">
             {source?.kind === "maps_pack"
-              ? t(scanKeys.source.maps, "The Maps pack as Maps shows it from each point, ads left out (DataForSEO).")
+              ? t(scanKeys.source.maps, "The Maps pack as Maps shows it from each point, ads left out.")
               : t(scanKeys.source.places, "Places API ordering from each point: it follows the Maps pack, and is not it.")}
           </p>
         </div>

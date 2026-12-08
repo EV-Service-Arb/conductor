@@ -21,9 +21,9 @@ use jiff::Timestamp;
 use sa_panel::{
 	Panel,
 	scans::{Batch, BatchKind, Cell, Cut, Scan, State as ScanState},
-	serp::SerpError,
+	seo::SeoError,
 };
-use sa_wire::prices::{DataForSeoTask, PlacesRequest, Spends};
+use sa_wire::prices::{PlacesRequest, SeoAsk, Spends};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -38,6 +38,45 @@ const AT_ONCE: usize = 4;
 
 /// The longest the worker waits before it looks at the schedules again.
 const SCHEDULES_AT_MOST: std::time::Duration = std::time::Duration::from_secs(3600);
+
+/// Runs every scan queued, a few at once, until `shutdown`; one running when it comes resumes at the next start.
+pub async fn run(panel: Panel, placement: Placement, mut shutdown: tokio::sync::watch::Receiver<bool>) {
+	let mut running = FuturesUnordered::new();
+	let mut ids: HashSet<i64> = HashSet::new();
+	//LOOP: runs until shutdown
+	loop {
+		let next = match panel.run_schedules(Timestamp::now()).await {
+			Ok(next) => next,
+			Err(e) => {
+				tracing::error!(error = format!("{e:#}"), "running the rank scan schedules due");
+				None
+			}
+		};
+		// a schedule made since is told by `scan_queued`; an hour bounds a clock that jumped
+		let wait = next.map_or(SCHEDULES_AT_MOST, |at| at.duration_since(Timestamp::now()).unsigned_abs().min(SCHEDULES_AT_MOST));
+		match panel.scans_due().await {
+			Ok(due) =>
+				for scan in due {
+					if running.len() >= AT_ONCE {
+						break;
+					}
+					if !ids.insert(scan.id) {
+						continue;
+					}
+					running.push(run_one(panel.clone(), placement.clone(), scan));
+				},
+			Err(e) => tracing::error!(error = format!("{e:#}"), "listing the rank scans due"),
+		}
+		tokio::select! {
+			Some(id) = running.next(), if !running.is_empty() => {
+				ids.remove(&id);
+			}
+			() = panel.scan_queued() => {}
+			() = tokio::time::sleep(wait) => {}
+			_ = shutdown.changed() => return,
+		}
+	}
+}
 
 #[derive(Clone, Debug, JsonSchema, Serialize)]
 #[schemars(rename = "RankScan")]
@@ -318,7 +357,7 @@ async fn rank_scans(State(panel): State<Panel>, Extension(caller): Extension<Cal
 /// 400 a setup no scan could be asked with, or one following another place; 404 no such GBP; 409
 /// a GBP not on Google yet (Draft, Verifying).
 async fn start_rank_scan(
-	Spends(caller, _): Spends<(PlacesRequest, DataForSeoTask), Caller>,
+	Spends(caller, _): Spends<(PlacesRequest, SeoAsk), Caller>,
 	State(s): State<ApiState>,
 	Ids(Id { id }): Ids<Id<i64>>,
 	Body(setup): Body<Setup>,
@@ -337,7 +376,7 @@ async fn quote_rank_scan(State(panel): State<Panel>, Extension(caller): Extensio
 	let p = panel.scan_prices(caller.user_id).await?;
 	let (search, rival) = match setup.source {
 		Source::Places => (p.search, Some(p.rival)),
-		Source::MapsPack { .. } => (p.serp, None),
+		Source::MapsPack { .. } => (p.pack, None),
 	};
 	Ok(Json(QuoteDto {
 		searches: setup.searches(),
@@ -362,7 +401,7 @@ async fn rank_scan_schedules(State(panel): State<Panel>, Extension(caller): Exte
 /// As a scan is refused, and: 400 a cadence not 1, 7, 14 or 30 days, or a drop not a positive number;
 /// 503 a source this conductor cannot scan.
 async fn schedule_rank_scan(
-	Spends(caller, _): Spends<(PlacesRequest, DataForSeoTask), Caller>,
+	Spends(caller, _): Spends<(PlacesRequest, SeoAsk), Caller>,
 	State(s): State<ApiState>,
 	Ids(Id { id }): Ids<Id<i64>>,
 	Body(b): Body<ScheduleIn>,
@@ -393,7 +432,7 @@ async fn stop_rank_scan_schedule(State(panel): State<Panel>, Extension(caller): 
 /// As a scan is refused, and: 400 a batch with no scan, an area's with more than one or one following a
 /// GBP, a category's without its trade and country; 409 first searches costing more than the caller
 /// holds; 503 a source this conductor cannot scan.
-async fn start_rank_scan_batch(Spends(caller, _): Spends<(PlacesRequest, DataForSeoTask), Caller>, State(s): State<ApiState>, Body(b): Body<BatchIn>) -> ApiResult<Created<BatchDto>> {
+async fn start_rank_scan_batch(Spends(caller, _): Spends<(PlacesRequest, SeoAsk), Caller>, State(s): State<ApiState>, Body(b): Body<BatchIn>) -> ApiResult<Created<BatchDto>> {
 	if let Some(why) = b.scans.iter().find_map(|x| unavailable(&s, &x.setup.source)) {
 		return Err(Refusal::new(Code::Unavailable, why));
 	}
@@ -450,7 +489,7 @@ async fn rank_drops(State(panel): State<Panel>, Extension(caller): Extension<Cal
 fn schedule_dto(s: sa_panel::scans::Schedule, p: &sa_panel::scans::Prices) -> ScheduleDto {
 	let price = match s.setup.source {
 		Source::Places => p.search,
-		Source::MapsPack { .. } => p.serp,
+		Source::MapsPack { .. } => p.pack,
 	};
 	let searches = s.setup.searches();
 	let as_i64 = |n: usize| i64::try_from(n).expect("a scan asks under 2^63 searches");
@@ -490,9 +529,9 @@ fn unavailable(s: &ApiState, source: &Source) -> Option<String> {
 	let Some(p) = &s.placement else {
 		return Some("placement is not connected: scans read through its work dir".to_owned());
 	};
-	match (source, p.maps_pack.as_ref()) {
-		(Source::Places, _) | (Source::MapsPack { .. }, Ok(_)) => None,
-		(Source::MapsPack { .. }, Err(why)) => Some(why.clone()),
+	match source {
+		Source::Places => None,
+		Source::MapsPack { .. } => p.no_maps_pack.clone(),
 	}
 }
 
@@ -512,7 +551,7 @@ async fn rank_scans_under_way(State(panel): State<Panel>, Extension(caller): Ext
 			.map(|(scan, gmb)| {
 				let price = match scan.setup.source {
 					Source::Places => p.search,
-					Source::MapsPack { .. } => p.serp,
+					Source::MapsPack { .. } => p.pack,
 				};
 				let quoted = price * i64::try_from(scan.setup.searches().first).expect("a scan asks under 2^63 searches");
 				let batch = scan.batch.map(|b| titles[&b].clone());
@@ -572,48 +611,9 @@ async fn stop_rank_scan(State(panel): State<Panel>, Extension(caller): Extension
 }
 
 /// Queues the caller's rank scan that ended short again: it asks only what it lacks.
-async fn resume_rank_scan(Spends(caller, _): Spends<(PlacesRequest, DataForSeoTask), Caller>, State(panel): State<Panel>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<NoContent> {
+async fn resume_rank_scan(Spends(caller, _): Spends<(PlacesRequest, SeoAsk), Caller>, State(panel): State<Panel>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<NoContent> {
 	panel.resume_scan(caller.user_id, id).await??;
 	Ok(NoContent)
-}
-
-/// Runs every scan queued, a few at once, until `shutdown`; one running when it comes resumes at the next start.
-pub async fn run(panel: Panel, placement: Placement, mut shutdown: tokio::sync::watch::Receiver<bool>) {
-	let mut running = FuturesUnordered::new();
-	let mut ids: HashSet<i64> = HashSet::new();
-	//LOOP: runs until shutdown
-	loop {
-		let next = match panel.run_schedules(Timestamp::now()).await {
-			Ok(next) => next,
-			Err(e) => {
-				tracing::error!(error = format!("{e:#}"), "running the rank scan schedules due");
-				None
-			}
-		};
-		// a schedule made since is told by `scan_queued`; an hour bounds a clock that jumped
-		let wait = next.map_or(SCHEDULES_AT_MOST, |at| at.duration_since(Timestamp::now()).unsigned_abs().min(SCHEDULES_AT_MOST));
-		match panel.scans_due().await {
-			Ok(due) =>
-				for scan in due {
-					if running.len() >= AT_ONCE {
-						break;
-					}
-					if !ids.insert(scan.id) {
-						continue;
-					}
-					running.push(run_one(panel.clone(), placement.clone(), scan));
-				},
-			Err(e) => tracing::error!(error = format!("{e:#}"), "listing the rank scans due"),
-		}
-		tokio::select! {
-			Some(id) = running.next(), if !running.is_empty() => {
-				ids.remove(&id);
-			}
-			() = panel.scan_queued() => {}
-			() = tokio::time::sleep(wait) => {}
-			_ = shutdown.changed() => return,
-		}
-	}
 }
 
 /// Why a request a scan lacks was not bought.
@@ -635,12 +635,12 @@ impl From<sa_places::Error> for Short {
 		}
 	}
 }
-impl From<SerpError> for Short {
-	fn from(e: SerpError) -> Self {
+impl From<SeoError> for Short {
+	fn from(e: SeoError) -> Self {
 		match e {
-			SerpError::Unpaid(why) => Self::Unpaid(why),
-			e @ SerpError::Refused(_) => Self::Refused(e.to_string()),
-			SerpError::Failed(e) => Self::Failed(format!("{e:#}")),
+			SeoError::Unpaid(why) => Self::Unpaid(why),
+			SeoError::Refused(why) => Self::Refused(why),
+			SeoError::Failed(e) => Self::Failed(format!("{e:#}")),
 		}
 	}
 }
@@ -679,13 +679,10 @@ async fn ran(panel: &Panel, p: &Placement, scan: &Scan) -> eyre::Result<()> {
 			if run.stopping() {
 				return run.end(ScanState::Cancelled, Some("stopped by its person")).await;
 			}
-			let (url, body) = (l.ask.url(), l.ask.body().to_owned());
+			let (url, body) = (l.ask.url(), l.ask.body());
 			eyre::ensure!(bought.insert((url.clone(), body.clone())), "the scan asked again for {url} {body} once it was bought");
 			let outcome = match &l.ask {
-				Ask::Serp { .. } => match p.maps_pack.as_ref() {
-					Ok(dfs) => run.serp(dfs, &url, &body, since).await.map_err(Short::from),
-					Err(why) => Err(Short::Failed(why.clone())),
-				},
+				Ask::Seo(a) => run.pack(&p.seo, a, since).await.map_err(Short::from),
 				Ask::Search { .. } | Ask::Details { .. } => {
 					let (method, sku, subject) = match &l.ask {
 						Ask::Details { .. } => ("GET", PlacesRequest::Rival, "a scan's rival"),

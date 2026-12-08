@@ -115,7 +115,7 @@ impl Conductor {
 			None,
 			None,
 			sa_server::testing::sandbox(),
-			Some(Placement::new(dir.path().to_owned(), Err("no DataForSEO account in this test".to_owned()))),
+			Some(Placement::new(dir.path().to_owned(), gmaps_scan_seo::Seo::try_from(gmaps_scan_seo::Config { maps_pack: None, dataforseo: None, browser: None }).unwrap(), Some("no Maps pack source in this test".to_owned()))),
 		);
 		let mut b = Browser::default();
 		b.sign_in(&app).await;

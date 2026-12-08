@@ -22,6 +22,7 @@ pub mod documents;
 pub mod gmbs;
 pub(crate) mod inbox;
 pub mod kit;
+pub(crate) mod layouts;
 pub(crate) mod library;
 pub(crate) mod mail;
 pub mod meters;
@@ -112,7 +113,9 @@ impl Store {
 			.instrument(tracing::info_span!("migrate history"))
 			.await
 			.wrap_err_with(|| format!("applying the migrations of the queries cache's history at {}", history.display()))?;
-		Ok(Self { pool, history: history_pool, bus })
+		let store = Self { pool, history: history_pool, bus };
+		store.rekey_seo().await.wrap_err_with(opening)?;
+		Ok(store)
 	}
 
 	/// Both pools closed, each file's WAL checkpointed in.

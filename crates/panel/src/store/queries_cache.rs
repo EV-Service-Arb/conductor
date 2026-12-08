@@ -4,10 +4,10 @@
 use std::collections::BTreeSet;
 
 use eyre::WrapErr;
-use gmaps_scan_core::{Node, grid::Bbox};
+use gmaps_scan_core::{Node, PLACE, SEARCH_TEXT, grid::Bbox};
 use jiff::Timestamp;
 use sa_core::{
-	queries_cache::{Claim, Key, LEASE, Put, Scheme, Stored, Version},
+	queries_cache::{Claim, Key, LEASE, Put, Scheme, Stored, Version, gop},
 	usage::Billed,
 };
 
@@ -126,6 +126,80 @@ impl Store {
 			.execute(self.pool())
 			.await
 			.wrap_err("releasing a claim")?;
+		Ok(())
+	}
+
+	/// Once, as a migration asks it (`queries_cache_seo_rekey`): every gop answer that is no Places request —
+	/// what Places does not give, held under its source's own request — kept under the ask it answers in
+	/// its neutral form, its history's versions with it (the old ones stay, append-only, read by nothing).
+	pub(crate) async fn rekey_seo(&self) -> eyre::Result<()> {
+		let pending: bool = sqlx::query_scalar("SELECT count(*) > 0 FROM sqlite_schema WHERE name = 'queries_cache_seo_rekey'")
+			.fetch_one(self.pool())
+			.await
+			.wrap_err("reading whether a rekey is pending")?;
+		if !pending {
+			return Ok(());
+		}
+		let places = (format!("{SEARCH_TEXT}\n"), PLACE.to_owned());
+		let rekey = |request: &str, answer: &str| -> eyre::Result<(Key, String, String)> {
+			let (url, body) = request.split_once('\n').ok_or_else(|| eyre::eyre!("a gop request with no body: {request}"))?;
+			let (ask, answer) = gmaps_scan_seo::rekeyed(url, body, &serde_json::from_str(answer)?)?;
+			let ask = gmaps_scan_core::Ask::Seo(ask);
+			let request = gop(&ask.url(), &ask.body());
+			Ok((Key::of(&request), request, answer.to_string()))
+		};
+		let versions: Vec<(String, String, i64)> = sqlx::query_as("SELECT request, answer, fetched_at FROM queries_history WHERE scheme = 'gop' AND request NOT LIKE $1 || '%' AND request NOT LIKE $2 || '%'")
+			.bind(&places.0)
+			.bind(&places.1)
+			.fetch_all(&self.history)
+			.await
+			.wrap_err("reading the history's legacy answers")?;
+		for (request, answer, at) in versions {
+			let (key, request, answer) = rekey(&request, &answer)?;
+			// a rekey a crash cut short is run again, and meets the versions it wrote
+			sqlx::query("INSERT OR IGNORE INTO queries_history (scheme, key, fetched_at, answer, request) VALUES ('gop', $1, $2, $3, $4)")
+				.bind(&key.0[..])
+				.bind(at)
+				.bind(&answer)
+				.bind(&request)
+				.execute(&self.history)
+				.await
+				.wrap_err("keeping a rekeyed version")?;
+		}
+		let mut tx = self.begin_write().await?;
+		let latest: Vec<(Vec<u8>, String, String, i64)> = sqlx::query_as("SELECT key, request, answer, fetched_at FROM queries_cache WHERE scheme = 'gop' AND request NOT LIKE $1 || '%' AND request NOT LIKE $2 || '%'")
+			.bind(&places.0)
+			.bind(&places.1)
+			.fetch_all(&mut *tx)
+			.await
+			.wrap_err("reading the legacy answers")?;
+		for (old, request, answer, at) in latest {
+			let (key, request, answer) = rekey(&request, &answer)?;
+			sqlx::query("DELETE FROM queries_cache WHERE scheme = 'gop' AND key = $1").bind(&old).execute(&mut *tx).await?;
+			sqlx::query("INSERT INTO queries_cache (scheme, key, answer, request, fetched_at) VALUES ('gop', $1, $2, $3, $4)")
+				.bind(&key.0[..])
+				.bind(&answer)
+				.bind(&request)
+				.bind(at)
+				.execute(&mut *tx)
+				.await
+				.wrap_err("keeping a rekeyed answer")?;
+		}
+		sqlx::query("DROP TABLE queries_cache_seo_rekey").execute(&mut *tx).await?;
+		tx.commit().await.wrap_err("committing the rekey")
+	}
+
+	/// The claim on `key` held a lease more from `now`: its holder is still buying.
+	pub async fn renew_query(&self, scheme: Scheme, key: Key, now: Timestamp) -> eyre::Result<()> {
+		let renewed = sqlx::query("UPDATE queries_cache_claims SET until = $3 WHERE scheme = $1 AND key = $2")
+			.bind(scheme.as_str())
+			.bind(&key.0[..])
+			.bind(to_db(now + LEASE))
+			.execute(self.pool())
+			.await
+			.wrap_err("renewing a claim")?
+			.rows_affected();
+		eyre::ensure!(renewed == 1, "the claim on {key} is gone while its holder buys");
 		Ok(())
 	}
 

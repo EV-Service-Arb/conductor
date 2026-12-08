@@ -1,5 +1,26 @@
 {
   "nodes": {
+    "browser_manipulation": {
+      "inputs": {
+        "v_flakes": [
+          "v_flakes"
+        ]
+      },
+      "locked": {
+        "lastModified": 1793189186,
+        "narHash": "sha256-YQA1Fa/WtVhvILYfmWo/85FrbITSpDwXGWVHT+Q0jqk=",
+        "owner": "valeratrades",
+        "repo": "browser_manipulation",
+        "rev": "843d9880bb310174eb37025148634d0a0ae4eedb",
+        "type": "github"
+      },
+      "original": {
+        "owner": "valeratrades",
+        "ref": "v0.4.6",
+        "repo": "browser_manipulation",
+        "type": "github"
+      }
+    },
     "cachix": {
       "inputs": {
         "devenv": [
@@ -262,6 +283,7 @@
     },
     "root": {
       "inputs": {
+        "browser_manipulation": "browser_manipulation",
         "v_flakes": "v_flakes"
       }
     },

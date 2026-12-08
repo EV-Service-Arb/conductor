@@ -33,6 +33,7 @@ getrandom.workspace = true
 gmaps_scan.workspace = true
 gmaps_scan_core.workspace = true
 gmaps_scan_rank.workspace = true
+gmaps_scan_seo.workspace = true
 hex.workspace = true
 http-body-util.workspace = true
 hyper-util.workspace = true

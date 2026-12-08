@@ -234,7 +234,7 @@ export function ScanView({ id, gmb, list, study }: { id: number; gmb: Gmb; list:
       <Rivals rivals={rivals} was={then === null || incomparable !== null ? null : (id) => then.code.figures(id, terms, null) as Figures} byId={byId} sort={sort} setSort={setSort} shown={params.rival} total={rivals.length} best={rivals[0]?.[1].solv ?? null} ours={fig?.solv ?? null} />
       <p className="text-xs text-ink-soft">
         {s.source.kind === "maps_pack"
-          ? t(scanKeys.source.mapsRead, "The Maps pack at zoom {zoom} on a {device}, as DataForSEO reads it from each point; ads left out.", { zoom: s.source.zoom, device: s.source.device })
+          ? t(scanKeys.source.mapsRead, "The Maps pack at zoom {zoom} on a {device}, as Maps shows it from each point; ads left out.", { zoom: s.source.zoom, device: s.source.device })
           : t(scanKeys.source.places, "Places API ordering from each point: it follows the Maps pack, and is not it.")}
         {twin !== null && target !== null && <Agreement code={loaded.code} twin={twin.id} target={target} term={s.terms[term]!} kind={s.source.kind} />}
       </p>

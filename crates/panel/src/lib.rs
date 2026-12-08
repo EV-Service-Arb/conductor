@@ -48,7 +48,7 @@ pub mod review_replies;
 pub mod scans;
 pub mod scope;
 pub mod seal;
-pub mod serp;
+pub mod seo;
 pub mod session;
 mod smtp;
 pub mod store;

@@ -6,9 +6,14 @@
 
   inputs = {
     v_flakes.url = "github:valeratrades/v_flakes?ref=v1.6";
+    # the driver and the headless Chromium a Maps pack read by gmaps_scan_seo's browser runs on
+    browser_manipulation = {
+      url = "github:valeratrades/browser_manipulation?ref=v0.4.6";
+      inputs.v_flakes.follows = "v_flakes";
+    };
   };
 
-  outputs = { self, v_flakes }:
+  outputs = { self, v_flakes, browser_manipulation }:
     let
       # docs/port_range.md; this repository's ten are its first
       SA_PORT_RANGE = { from = 52800; to = 52900; };
@@ -32,6 +37,13 @@
         port = 59120;
 
         local = n: toString (SA_PORT_RANGE.from + n);
+        # what browser_manipulation drives, for MAPS_PACK=browser
+        playwrightEnv = {
+          PLAYWRIGHT_CLI_JS = "${browser_manipulation.packages.${system}.patchright}/package/cli.js";
+          PLAYWRIGHT_NODE_EXE = "${pkgs.nodejs}/bin/node";
+          PLAYWRIGHT_SKIP_DRIVER_DOWNLOAD = "1";
+        };
+        headlessShell = browser_manipulation.packages.${system}.headless-shell;
         localEnv = {
           SA_PORT_RANGE = "${toString SA_PORT_RANGE.from}-${toString SA_PORT_RANGE.to}";
           PANEL_BIND = "127.0.0.1:${local 0}";
@@ -435,8 +447,8 @@
             # a source that gets a 5xx retries from its outbox; nothing is lost while down
             criticality = "normal";
             entrypoint = [ "${bin}/bin/${pname}" "--config" configPath "--spend-real-quota-i-am-certain" "serve" "--bind" "0.0.0.0:${toString port}" ];
-            # /bin/panel, for `kubectl exec … panel migrate` and the like
-            contents = [ bin ];
+            # /bin/panel, for `kubectl exec … panel migrate` and the like; /bin/chrome-headless-shell, MAPS_PACK_CHROMIUM's
+            contents = [ bin headlessShell ];
             # the production guards (`#[required_in("production")]`) are armed wherever it runs
             env = {
               APP_ENV = "production";
@@ -454,7 +466,7 @@
             };
             # the epoch versions the sa catalog `serve` publishes to concierge: it must travel with
             # the build, or a tag whose catalog changed boots on the previous epoch and is refused
-            imageEnv = [ "PANEL_WEB_DIR=${frontend}" "PANEL_GRAFANA_SERVER=${grafanaServer}" "PANEL_BUILD_EPOCH=${toString self.lastModified}" ];
+            imageEnv = [ "PANEL_WEB_DIR=${frontend}" "PANEL_GRAFANA_SERVER=${grafanaServer}" "PANEL_BUILD_EPOCH=${toString self.lastModified}" ] ++ lib.mapAttrsToList (k: v: "${k}=${v}") playwrightEnv;
           };
         };
         # `implement` knows no key for these, and throws on one it does not know.
@@ -799,9 +811,10 @@
               testTimeline
               figma # `nix run .#figma` without its ~8s of evaluation
               google-cloud-sdk # the logins guard-setup and custody-setup act as
+              headlessShell # MAPS_PACK_CHROMIUM=$(command -v chrome-headless-shell)
             ] ++ pre-commit-check.enabledPackages ++ combined.enabledPackages;
 
-            env = localEnv // {
+            env = localEnv // playwrightEnv // {
               RUST_BACKTRACE = 1;
               RUST_LIB_BACKTRACE = 0;
             };

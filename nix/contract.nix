@@ -18,8 +18,10 @@ in
     SMTP_PASSWORD = "optional";
     # GoLogin's browsers; unset, its routes answer 503
     GOLOGIN_TOKEN = "optional";
-    # a Maps pack rank scan's SERPs, with DATAFORSEO_LOGIN and DATAFORSEO_ORIGIN; unset, the launcher says why
+    # DataForSEO's account (a Maps pack's, when MAPS_PACK names it; keyword data's), with DATAFORSEO_LOGIN and DATAFORSEO_ORIGIN
     DATAFORSEO_PASSWORD = "optional";
+    # where the browser that reads Maps leaves from (`direct`, or a proxy's URL), with MAPS_PACK_CHROMIUM and MAPS_PACK_PROFILE
+    MAPS_PACK_PROXY = "optional";
     # the in-page assistant's models: a Claude subscription, and an OpenAI key asked when that does not answer
     CLAUDE_CODE_OAUTH_TOKEN = "optional";
     PANEL_OPENAI_KEY = "optional";
@@ -48,6 +50,11 @@ in
       # DataForSEO, with DATAFORSEO_PASSWORD: its login, and its API's or its sandbox's origin
       "DATAFORSEO_LOGIN"
       "DATAFORSEO_ORIGIN"
+      # what answers a Maps pack scan (dataforseo, browser); unset, the launcher says there is none
+      "MAPS_PACK"
+      # the browser that reads Maps, with MAPS_PACK_PROXY: its Chromium, its profiles' directory
+      "MAPS_PACK_CHROMIUM"
+      "MAPS_PACK_PROFILE"
     ];
     # Custody (docs/ARCHITECTURE.md, Custody) knows the pod by a token the kubelet projects into it, of this
     # audience, under this service account: no secret of the conductor's opens a person's credential. The
@@ -78,7 +85,7 @@ in
       # a gmail's inbox, at whatever public host its owner set (crates/panel/src/imap.rs); its replies
       # to Google, over smtp.gmail.com (crates/panel/src/smtp.rs)
       ports = [ 993 465 ];
-      hosts = [ "api.telegram.org:443" "places.googleapis.com:443" "geocode.googleapis.com:443" "api.gologin.com:443" "api.multilogin.com:443" "bigquery.googleapis.com:443" "oauth2.googleapis.com:443" "api.anthropic.com:443" "platform.claude.com:443" "api.openai.com:443" "api.dataforseo.com:443" "sandbox.dataforseo.com:443" "discord.com:443" "hooks.slack.com:443" "smtp.gmail.com:587" "custody-457304112528.europe-west1.run.app:443" "sts.googleapis.com:443" "iamcredentials.googleapis.com:443" ];
+      hosts = [ "api.telegram.org:443" "places.googleapis.com:443" "geocode.googleapis.com:443" "api.gologin.com:443" "api.multilogin.com:443" "bigquery.googleapis.com:443" "oauth2.googleapis.com:443" "api.anthropic.com:443" "platform.claude.com:443" "api.openai.com:443" "api.dataforseo.com:443" "sandbox.dataforseo.com:443" "www.google.com:443" "consent.google.com:443" "discord.com:443" "hooks.slack.com:443" "smtp.gmail.com:587" "custody-457304112528.europe-west1.run.app:443" "sts.googleapis.com:443" "iamcredentials.googleapis.com:443" ];
     };
   };
 

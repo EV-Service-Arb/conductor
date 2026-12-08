@@ -491,6 +491,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "browser_manipulation"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2565c0893028424558dd4f35e3d15fbcb33e36224e3ccfb352f980e894900a9b"
+dependencies = [
+ "base64 0.23.1",
+ "bon",
+ "crc32fast",
+ "derive_more 2.1.1",
+ "futures",
+ "jiff 0.2.46",
+ "miette",
+ "playwright-rs",
+ "rand 0.9.5",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
 name = "bs58"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1284,6 +1305,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "dirs"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d57d423b3c82e89b9a24ca3091fee61f456a26edbd28d26c65906f4bc1dcd8f"
+dependencies = [
+ "dirs-sys",
+]
+
+[[package]]
 name = "dirs-next"
 version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1838,6 +1868,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
+name = "filetime"
+version = "0.2.30"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1255e7a9f1902190d4c10a75f2f7f495d3d3ce13e9ba26e6c48683a0f4dbed7"
+dependencies = [
+ "cfg-if",
+ "libc",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2158,7 +2198,6 @@ dependencies = [
 [[package]]
 name = "gmaps_scan"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#5c30a447808ecac1b4a4b92583137a216e982a9b"
 dependencies = [
  "eyre",
  "gmaps_scan_core",
@@ -2167,13 +2206,12 @@ dependencies = [
  "serde",
  "serde_json",
  "toml",
- "zip",
+ "zip 9.8.1",
 ]
 
 [[package]]
 name = "gmaps_scan_core"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#5c30a447808ecac1b4a4b92583137a216e982a9b"
 dependencies = [
  "evalexpr",
  "eyre",
@@ -2191,7 +2229,6 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_overlay"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#5c30a447808ecac1b4a4b92583137a216e982a9b"
 dependencies = [
  "gmaps_scan_core",
  "js-sys",
@@ -2204,7 +2241,6 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_rank"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#5c30a447808ecac1b4a4b92583137a216e982a9b"
 dependencies = [
  "eyre",
  "gmaps_scan_core",
@@ -2213,9 +2249,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "gmaps_scan_seo"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "browser_manipulation",
+ "eyre",
+ "futures-util",
+ "gmaps_scan_core",
+ "reqwest",
+ "rustls",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "gmaps_scan_sources"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#5c30a447808ecac1b4a4b92583137a216e982a9b"
 dependencies = [
  "csv",
  "eyre",
@@ -2227,7 +2280,7 @@ dependencies = [
  "sha2 0.11.1",
  "shapefile",
  "ureq",
- "zip",
+ "zip 9.8.1",
 ]
 
 [[package]]
@@ -3991,6 +4044,50 @@ dependencies = [
 ]
 
 [[package]]
+name = "playwright-rs"
+version = "0.19.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "779d970aea2a947dff3fc6c9b5490e34af192d08c7445adea1091a194054edb6"
+dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "bytes",
+ "dirs 7.0.0",
+ "flate2",
+ "futures-util",
+ "http",
+ "http-body",
+ "http-body-util",
+ "libc",
+ "parking_lot",
+ "playwright-rs-macros",
+ "regex",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tar",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
+ "tower",
+ "tracing",
+ "ureq",
+ "url",
+ "zip 8.6.0",
+]
+
+[[package]]
+name = "playwright-rs-macros"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "861068e12cb3566c6abadd002270955bc43ffbe616bcac00cd3b4666be4834b5"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "plist"
 version = "1.10.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4892,6 +4989,7 @@ dependencies = [
  "futures",
  "getrandom 0.4.3",
  "gmaps_scan_core",
+ "gmaps_scan_seo",
  "hex",
  "hmac 0.13.0",
  "icu_locale",
@@ -4988,6 +5086,7 @@ dependencies = [
  "gmaps_scan",
  "gmaps_scan_core",
  "gmaps_scan_rank",
+ "gmaps_scan_seo",
  "hex",
  "hmac 0.13.0",
  "http-body-util",
@@ -6190,6 +6289,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tar"
+version = "0.4.46"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3f6221d9a6003c78398e3b239969f352578258df48c8eb051caadae0015bc840"
+dependencies = [
+ "filetime",
+ "libc",
+ "xattr",
+]
+
+[[package]]
 name = "tempfile"
 version = "3.27.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6442,7 +6552,11 @@ checksum = "17a073bfed563fa236697a068031408a93cd9522e08abf9933ead3e73411bd71"
 dependencies = [
  "futures-util",
  "log",
+ "rustls",
+ "rustls-native-certs",
+ "rustls-pki-types",
  "tokio",
+ "tokio-rustls",
  "tungstenite 0.30.0",
 ]
 
@@ -6836,9 +6950,17 @@ dependencies = [
  "httparse",
  "log",
  "rand 0.10.4",
+ "rustls",
+ "rustls-pki-types",
  "sha1 0.11.0",
  "thiserror 2.0.21",
 ]
+
+[[package]]
+name = "typed-path"
+version = "0.12.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "54ec2755506471f54baf5e4bb5499d8e510cc1caf271270e778a736bd2d7336c"
 
 [[package]]
 name = "typed-path"
@@ -7079,7 +7201,7 @@ dependencies = [
  "data-encoding",
  "derive-new",
  "derive_more 2.1.1",
- "dirs",
+ "dirs 6.0.0",
  "eyre",
  "facet",
  "facet-json",
@@ -7518,6 +7640,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
+name = "xattr"
+version = "1.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "963d6fab92d5504b971dc8bd90ca743c2575e590bc8071ea5bc571598667ae08"
+dependencies = [
+ "libc",
+ "rustix",
+]
+
+[[package]]
 name = "xdg"
 version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7664,6 +7796,20 @@ dependencies = [
 
 [[package]]
 name = "zip"
+version = "8.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2d04a6b5381502aa6087c94c669499eb1602eb9c5e8198e534de571f7154809b"
+dependencies = [
+ "crc32fast",
+ "flate2",
+ "indexmap 2.14.2",
+ "memchr",
+ "typed-path 0.12.4",
+ "zopfli",
+]
+
+[[package]]
+name = "zip"
 version = "9.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a9534624d547e3f516ecde0ed9a70d37788f01d340efcfdd03bf3ea8e163c1d0"
@@ -7685,7 +7831,7 @@ dependencies = [
  "ppmd-rust",
  "sha1 0.11.0",
  "time",
- "typed-path",
+ "typed-path 0.13.0",
  "windows-sys 0.61.2",
  "zeroize",
  "zopfli",

@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use eyre::WrapErr;
 use sa_auth::{Catalog, PermissionSet};
 use sa_core::{notify::Locale, prices::Provider, tokens::Renewal};
 use sa_panel::seal::DataKey;
@@ -127,13 +128,25 @@ ev_lib::settings! {
 		/// profiles; needs PANEL_BROWSERS_URL. Multilogin is each person's own.
 		#[secret]
 		gologin_token: Option<String>,
-		/// DataForSEO's API login (app.dataforseo.com → API Access), which buys a Maps pack rank scan's
-		/// SERPs; with DATAFORSEO_PASSWORD and DATAFORSEO_ORIGIN, or none of them.
+		/// What answers a Maps pack rank scan: `dataforseo` (its account below) or `browser` (MAPS_PACK_*);
+		/// unset, the Maps pack is not offered, and the launcher says so.
+		maps_pack: Option<String>,
+		/// DataForSEO's API login (app.dataforseo.com → API Access): the Maps pack's when MAPS_PACK names it,
+		/// and keyword ideas and volumes; with DATAFORSEO_PASSWORD and DATAFORSEO_ORIGIN, or none of them.
 		dataforseo_login: Option<String>,
 		#[secret]
 		dataforseo_password: Option<String>,
 		/// `https://api.dataforseo.com`, or `https://sandbox.dataforseo.com`: made-up places, nothing billed.
 		dataforseo_origin: Option<String>,
+		/// The browser that reads Maps itself, when MAPS_PACK is `browser`: a `chrome-headless-shell` the
+		/// patchright driver drives (PLAYWRIGHT_CLI_JS, PLAYWRIGHT_NODE_EXE); with MAPS_PACK_PROFILE and
+		/// MAPS_PACK_PROXY, or none of them. Never one of the GBPs' browsers.
+		maps_pack_chromium: Option<String>,
+		/// Its profiles' directory, no one else's.
+		maps_pack_profile: Option<String>,
+		/// Where it reads Maps from: `direct` (this host's address), or a proxy's URL, credentials in it.
+		#[secret]
+		maps_pack_proxy: Option<String>,
 		/// sa_browsers' runner, from inside the cluster, e.g. `http://browsers:59130`. Needs
 		/// PANEL_ASSERTION_KEY: it trusts the conductor's assertion alone.
 		panel_browsers_url: Option<String>,
@@ -338,27 +351,63 @@ impl Settings {
 		let Some(dir) = self.panel_placement_dir.as_deref().map(str::trim).filter(|v| !v.is_empty()) else {
 			return Ok(None);
 		};
-		Ok(Some(sa_server::placement::Placement::new(dir.into(), self.maps_pack()?)))
+		let (seo, no_maps_pack) = self.seo()?;
+		Ok(Some(sa_server::placement::Placement::new(dir.into(), seo, no_maps_pack)))
 	}
 
-	/// DataForSEO, or why a Maps pack scan cannot be bought; some of its three set and not all is a mistake, named.
-	fn maps_pack(&self) -> eyre::Result<Result<sa_panel::serp::DataForSeo, String>> {
+	/// What answers what Places does not give, and why a Maps pack scan cannot be bought when it cannot; a
+	/// source half set, or MAPS_PACK naming one that is not, is a mistake, named.
+	fn seo(&self) -> eyre::Result<(gmaps_scan_seo::Seo, Option<String>)> {
 		let set = |v: &Option<String>| v.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned);
-		match (set(&self.dataforseo_login), set(&self.dataforseo_password), set(&self.dataforseo_origin)) {
-			(None, None, None) => Ok(Err("this conductor holds no DataForSEO account: DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD and DATAFORSEO_ORIGIN are unset".to_owned())),
-			(Some(login), Some(password), Some(origin)) => {
-				bare_https_origin(Var { name: "DATAFORSEO_ORIGIN", raw: &origin })?;
-				Ok(Ok(sa_panel::serp::DataForSeo::try_new(&origin, &login, &password)?))
+		let all_or_none = |vars: [(&str, Option<String>); 3]| -> eyre::Result<Option<[String; 3]>> {
+			match vars.iter().filter(|(_, v)| v.is_some()).count() {
+				0 => Ok(None),
+				3 => Ok(Some(vars.map(|(_, v)| v.expect("counted")))),
+				_ => eyre::bail!(
+					"{} go together; unset: {}",
+					vars.iter().map(|(n, _)| *n).collect::<Vec<_>>().join(", "),
+					vars.iter().filter(|(_, v)| v.is_none()).map(|(n, _)| *n).collect::<Vec<_>>().join(", ")
+				),
 			}
-			(login, password, origin) => eyre::bail!(
-				"DataForSEO needs DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD and DATAFORSEO_ORIGIN together; unset: {}",
-				[("DATAFORSEO_LOGIN", login), ("DATAFORSEO_PASSWORD", password), ("DATAFORSEO_ORIGIN", origin)]
-					.into_iter()
-					.filter_map(|(n, v)| v.is_none().then_some(n))
-					.collect::<Vec<_>>()
-					.join(", ")
-			),
-		}
+		};
+		let dataforseo = all_or_none([
+			("DATAFORSEO_LOGIN", set(&self.dataforseo_login)),
+			("DATAFORSEO_PASSWORD", set(&self.dataforseo_password)),
+			("DATAFORSEO_ORIGIN", set(&self.dataforseo_origin)),
+		])?
+		.map(|[login, password, origin]| -> eyre::Result<gmaps_scan_seo::DataForSeo> {
+			bare_https_origin(Var { name: "DATAFORSEO_ORIGIN", raw: &origin })?;
+			Ok(gmaps_scan_seo::DataForSeo { login, password, origin })
+		})
+		.transpose()?;
+		let browser = all_or_none([
+			("MAPS_PACK_CHROMIUM", set(&self.maps_pack_chromium)),
+			("MAPS_PACK_PROFILE", set(&self.maps_pack_profile)),
+			("MAPS_PACK_PROXY", set(&self.maps_pack_proxy)),
+		])?
+		.map(|[chromium, profile, proxy]| gmaps_scan_seo::Browser {
+			chromium: chromium.into(),
+			profile: profile.into(),
+			proxy: match proxy.as_str() {
+				"direct" => gmaps_scan_seo::Proxy::Direct,
+				_ => gmaps_scan_seo::Proxy::Via(proxy),
+			},
+		});
+		let maps_pack = match set(&self.maps_pack).as_deref() {
+			None => None,
+			Some("dataforseo") => {
+				eyre::ensure!(dataforseo.is_some(), "MAPS_PACK is dataforseo, and DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD and DATAFORSEO_ORIGIN are unset");
+				Some(gmaps_scan_seo::Provider::DataForSeo)
+			}
+			Some("browser") => {
+				eyre::ensure!(browser.is_some(), "MAPS_PACK is browser, and MAPS_PACK_CHROMIUM, MAPS_PACK_PROFILE and MAPS_PACK_PROXY are unset");
+				Some(gmaps_scan_seo::Provider::Browser)
+			}
+			Some(other) => eyre::bail!("MAPS_PACK is {other:?}: dataforseo or browser"),
+		};
+		let no_maps_pack = maps_pack.is_none().then(|| "no Maps pack source is configured on this server".to_owned());
+		let seo = gmaps_scan_seo::Seo::try_from(gmaps_scan_seo::Config { maps_pack, dataforseo, browser }).wrap_err("what answers what Places does not give")?;
+		Ok((seo, no_maps_pack))
 	}
 
 	/// The gmails' browsers: `None` without the runner; GOLOGIN_TOKEN without it is a mistake, named.
@@ -615,6 +664,9 @@ mod tests {
 				"DATAFORSEO_LOGIN",
 				"DATAFORSEO_PASSWORD",
 				"DATAFORSEO_ORIGIN",
+				"MAPS_PACK_CHROMIUM",
+				"MAPS_PACK_PROFILE",
+				"MAPS_PACK_PROXY",
 				"PANEL_BROWSERS_URL",
 				"PANEL_GRAFANA_SERVER",
 				"PANEL_GRAFANA_DIR",

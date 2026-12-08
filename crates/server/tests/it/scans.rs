@@ -1,5 +1,5 @@
 //! Rank scans: a scan of the caller's GBP is queued; the worker asks each point and each rival it
-//! names of Places once, or each point's Maps SERP of DataForSEO, keeps each cell as it answers and
+//! names of Places once, or each point's Maps pack (of a DataForSEO stub), keeps each cell as it answers and
 //! one refused with why, and each buy is charged at its price.
 
 use std::{
@@ -38,7 +38,7 @@ use sa_server::{
 };
 use sa_wire::{
 	gbp::{Country, OnGoogle},
-	prices::{DataForSeoTask, Item, PlacesRequest, Spender},
+	prices::{Item, PlacesRequest, SeoAsk, Spender},
 };
 use serde_json::{Value, json};
 
@@ -150,18 +150,31 @@ impl Scanning {
 				(Item::Places(PlacesRequest::Details), 0),
 				(Item::Places(PlacesRequest::Ids), 1),
 				(Item::Places(PlacesRequest::Rival), 3),
-				(Item::DataForSeo(DataForSeoTask::MapsSerp), 2),
-				(Item::DataForSeo(DataForSeoTask::KeywordsForKeywords), 5),
-				(Item::DataForSeo(DataForSeoTask::SearchVolume), 5),
+				(Item::Seo(SeoAsk::MapsPack), 2),
+				(Item::Seo(SeoAsk::KeywordIdeas), 5),
+				(Item::Seo(SeoAsk::KeywordVolumes), 5),
 			],
 		)
 		.await;
 		let dir = tempfile::tempdir().unwrap();
-		let dataforseo = match maps_pack {
-			true => Ok(sa_panel::serp::DataForSeo::try_new(&places, "login", "password").unwrap()),
-			false => Err("no DataForSEO account: DATAFORSEO_LOGIN is unset".to_owned()),
+		let config = match maps_pack {
+			true => gmaps_scan_seo::Config {
+				maps_pack: Some(gmaps_scan_seo::Provider::DataForSeo),
+				dataforseo: Some(gmaps_scan_seo::DataForSeo {
+					login: "login".into(),
+					password: "password".into(),
+					origin: places.clone(),
+				}),
+				browser: None,
+			},
+			false => gmaps_scan_seo::Config {
+				maps_pack: None,
+				dataforseo: None,
+				browser: None,
+			},
 		};
-		let placement = Placement::new(dir.path().to_owned(), dataforseo);
+		let why = (!maps_pack).then(|| "no Maps pack source is configured on this server".to_owned());
+		let placement = Placement::new(dir.path().to_owned(), gmaps_scan_seo::Seo::try_from(config).unwrap(), why);
 		let (sign_in, forward) = sa_server::testing::conductor(panel.clone(), admin(), EMAIL, &"http://127.0.0.1:9".parse().unwrap());
 		let app = sa_server::http::app(
 			sign_in,
@@ -357,9 +370,11 @@ async fn a_maps_pack_scan_buys_one_serp_per_cell_and_reads_the_pack() {
 	let read = s.scanned(&maps(&["plombier", "refused", "empty"])).await;
 	assert_eq!(read["scan"]["state"], "partial", "{read}");
 	let why = |t: u64| read["refused"].as_array().unwrap().iter().filter(|r| r["term"] == t).map(|r| r["why"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
-	assert!(why(2).len() == 8 && why(2).iter().all(|w| w.contains("no task")), "{:?}", why(2));
+	assert!(why(2).len() == 8, "{:?}", why(2));
+	assert!(why(2).iter().all(|w| w.contains("no task")), "{:?}", why(2));
 	assert_eq!(read["read"]["cells"][0].as_array().unwrap().iter().filter(|c| c["ids"] == json!([RIVAL, ME])).count(), 8);
-	assert!(why(1).len() == 8 && why(1).iter().all(|w| w.contains("40501")), "{:?}", why(1));
+	assert!(why(1).len() == 8, "{:?}", why(1));
+	assert!(why(1).iter().all(|w| w.contains("40501")), "{:?}", why(1));
 	let names: Vec<&str> = read["read"]["places"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
 	assert_eq!(names.len(), 2, "{names:?}");
 	assert_eq!((s.serped.load(Ordering::SeqCst), s.searched.load(Ordering::SeqCst)), (24, 0));
@@ -374,13 +389,14 @@ async fn a_maps_pack_scan_buys_one_serp_per_cell_and_reads_the_pack() {
 
 /// Without a DataForSEO account the Maps pack is not scanned, and says why; Places still is.
 #[tokio::test]
-async fn the_maps_pack_without_dataforseo_says_why() {
+async fn the_maps_pack_unconfigured_says_why() {
 	let mut s = Scanning::new(false).await;
 	let (_, sources) = s.call(Method::GET, "/api/v1/scans/sources", Value::Null).await;
-	assert!(sources["places"].is_null() && sources["maps_pack"].as_str().unwrap().contains("DATAFORSEO_LOGIN"), "{sources}");
+	assert!(sources["places"].is_null(), "{sources}");
+	assert!(sources["maps_pack"].as_str().unwrap().contains("no Maps pack source"), "{sources}");
 	let (status, body) = s.call(Method::POST, &format!("/api/v1/gmbs/{}/scans", s.gmb), json!(maps(&["plombier"]))).await;
 	assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
-	assert!(body["error"].as_str().unwrap().contains("DATAFORSEO_LOGIN"), "{body}");
+	assert!(body["error"].as_str().unwrap().contains("no Maps pack source"), "{body}");
 }
 
 /// A schedule runs at once and again when due; a run worse than the one before by its threshold is a

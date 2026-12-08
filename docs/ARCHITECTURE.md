@@ -458,7 +458,7 @@ POST /gmbs/{id}/scans ─ setup checked, its target the GBP's place ─▶ queue
 serve's worker, a few at once ─ gmaps_scan says what it lacks since it began ─▶ each request bought:
     Places: the person's own Maps keys (the GBP's gmail's first), else the rotation, charged at the buy
             (places.ids a point's search, places.rival a rival's details, once)
-    Maps pack: the conductor's DataForSEO account (DATAFORSEO_*), each SERP charged at dataforseo.maps_serp
+    Maps pack: whatever MAPS_PACK attached (gmaps_scan_seo), each pack charged at seo.maps_pack
   ─▶ each cell kept as it answers (rank_scan_cells), one Google refused kept with why
   ─▶ done | partial (refused cells, the balance spent; a resume asks only what it lacks) | cancelled | failed
 GET /scans/{id} ─ the setup, the cells kept, the places they name whose details are held (placement's work dir)
@@ -472,16 +472,26 @@ on its pin), a category's (its terms all, so they compare), or one grid over an 
 theirs (`gmb_id` none), ranking rivals alone. The launcher orders by W = 90 days' leads × (1 − SoLV on
 the terms) and cuts to the balance, keeping what it cut and why with the batch.
 
-Keyword ideas (`keywords_for_keywords`) and monthly volumes (`search_volume`) are DataForSEO's Google
-Ads tasks at a GBP's pin (its country's figures), bought through the same account and queries cache as a
-Maps SERP, each charged at its item once: a task held is not bought again.
+Keyword ideas and monthly volumes are Google Ads' figures at a GBP's pin (its country's), asked of the
+same `Seo` and queries cache as a Maps pack, each charged at its item once: an ask held is not bought
+again.
+
+What Places does not give is gmaps_scan_seo's to answer (gmaps_scan, Scans): the conductor builds its
+`Seo` from its settings, the only place a source is named — `MAPS_PACK` (`dataforseo` or `browser`)
+and each source's variables, a source half set or named unset a boot error — and nothing else here can
+tell which answered. MAPS_PACK unset is a conductor without the Maps pack: `GET /scans/sources` says so
+and a Maps pack scan is refused at its start; without DataForSEO's account keyword asks answer 503. An
+answer is a refusal of its ask alone (the cell refused, asked again on a resume) or of the run (the scan
+fails, saying why). A claim on an ask is renewed while it is answered, since a browser's read outlives a
+lease. The price of an item is the admin's whoever answers it: switching MAPS_PACK re-prices nothing, so
+an admin re-prices `seo.*` with it.
 
 A schedule scans one setup of a GBP every 1, 7, 14 or 30 days from its person's decision, its setup
 locked so its runs compare, its alerts said at its creation (off, or a drop in ATRP places): a run worse
 than the one before by that much marks itself `dropped` (the GBP's Rank ↓ while it is the latest) and
 tells rank_drop; a run that fails, or a run its person cannot afford, tells rank_scan_failed, the latter
-stopping the schedule. Without a DataForSEO account the Maps pack is refused at the start, and `GET /scans/sources` says why,
-for the launcher to show. A scan's list carries its target's figures, whole and per term, computed from its cells by gmaps_scan
+stopping the schedule. Without a Maps pack source it is refused at the start, and `GET /scans/sources` says why, for the
+launcher to show. A scan's list carries its target's figures, whole and per term, computed from its cells by gmaps_scan
 at the read; everything finer (a point's ordering, rivals, quadrants, what moved since another scan)
 the page computes from `GET /scans/{id}` through gmaps_scan's overlay. Only scans of one setup
 (`setup_id`) compare point by point; the Stats tab charts the setup scanned most in its period.
@@ -623,7 +633,8 @@ studies. Never over HTTP: a service buying on a key handed it (Forward) keeps it
 - **A `gop` answer keeps the node placement asked it from**, and its field mask, noted the first
   time placement is served it (`queries_cache_nodes`), never in its key: a study finds what is held
   near its own nodes by them. One served for another mask than it was noted with is an error. A rank
-  scan's is asked from no node and noted nowhere: its URL and body decide its mask.
+  scan's is asked from no node and noted nowhere: its URL and body decide its mask. What Places does not
+  give is keyed by the ask it answers (`seo:<kind>` and the ask), never by who answered it.
 - **Buying is claim, buy, keep.** A claim holds the key 30 s; whoever else asks waits on it and is
   served what was bought. A failed buy gives the claim up; a holder that dies lets it lapse.
 - **A keep says what it bought** (`bought`: the catalog item and whose key, null for an answer kept
@@ -1759,7 +1770,7 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   missing and applies the migrations each lacks first (`panel migrate` does only that). A migration newer than the build is let be. Tables are STRICT, foreign keys
   enforced, timestamps INTEGER microseconds since the epoch, UUIDs 16-byte blobs.
 - **The conductor's secrets come from the environment only** (`PANEL_DATA_KEY`, `SENTRY_DSN`,
-  `RP_CLIENT_SECRET_SA`, `PANEL_ASSERTION_KEY`, `TELEGRAM_BOT_TOKEN`, `SMTP_PASSWORD`, `GOLOGIN_TOKEN`, `DATAFORSEO_PASSWORD`,
+  `RP_CLIENT_SECRET_SA`, `PANEL_ASSERTION_KEY`, `TELEGRAM_BOT_TOKEN`, `SMTP_PASSWORD`, `GOLOGIN_TOKEN`, `DATAFORSEO_PASSWORD`, `MAPS_PACK_PROXY`,
   `CLAUDE_CODE_OAUTH_TOKEN`, `PANEL_OPENAI_KEY`), through
   `ev_lib::settings`, and the Google accounts' keys and readers, which the config file names
   (`{ env = "…" }`); a person's (a gmail's IMAP password, its Maps key, its proxy, its Business Profile client and grant, their Claude token, OpenAI key and Multilogin token) through the API, sealed at

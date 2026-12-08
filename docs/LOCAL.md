@@ -260,8 +260,12 @@ running holds the launcher's port), a phone's tools from `.#phone-tools`, the se
 `.local/browsers/`. Without either, a gmail's browser says browsers are not connected. A cloud phone
 started here bills Multilogin's minutes: Multilogin's browser (Mimic) costs none.
 
-With `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` and `DATAFORSEO_ORIGIN=https://sandbox.dataforseo.com` in the shell, a rank
-scan of the Maps pack runs on DataForSEO's sandbox: made-up places, nothing billed. Without them the launcher says why it is unavailable.
+A rank scan of the Maps pack is answered by whatever `MAPS_PACK` in the shell names; unset, the launcher
+says there is none. `MAPS_PACK=dataforseo` with `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` and
+`DATAFORSEO_ORIGIN` (`https://sandbox.dataforseo.com`: made-up places, nothing billed); `MAPS_PACK=browser`
+with `MAPS_PACK_CHROMIUM=$(command -v chrome-headless-shell)`, `MAPS_PACK_PROFILE` (a directory of its
+own) and `MAPS_PACK_PROXY=direct` (or a proxy's URL): Maps read in a headless Chromium from this machine.
+The DataForSEO account alone answers keyword ideas and volumes.
 
 ## The end-to-end check
 

@@ -21,19 +21,22 @@ use gmaps_scan_core::scan::{Answer, Read, Setup, Source};
 use jiff::{SignedDuration, Timestamp};
 use sa_core::gbp::State as GbpState;
 use sa_places::{Bought, Hold, Pending, Purse};
-use sa_wire::prices::{DataForSeoTask, PlacesRequest, Spender};
+use sa_wire::prices::{PlacesRequest, SeoAsk, Spender};
 use uuid::Uuid;
 
 use crate::{
 	Panel, Refused,
 	connections::Tokens,
-	serp::{DataForSeo, SerpError},
+	seo::SeoError,
 	store::{
 		gmbs as gmb_db, rank_scans as db,
 		tokens::{self as ledger},
 	},
 	tokens::is_open,
 };
+
+/// What a schedule's cadence may be, in days.
+pub const EVERY_DAYS: [u8; 4] = [1, 7, 14, 30];
 
 #[derive(Clone, Debug)]
 pub struct Scan {
@@ -76,7 +79,7 @@ pub struct Batch {
 	pub cut: Vec<Cut>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize, schemars::JsonSchema, strum::EnumString, strum::IntoStaticStr)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, strum::EnumString, strum::IntoStaticStr, schemars::JsonSchema, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 #[schemars(rename = "RankScanBatchKind")]
@@ -90,7 +93,7 @@ pub enum BatchKind {
 }
 
 /// A GBP a launcher left out of a batch.
-#[derive(Clone, Debug, serde::Deserialize, serde::Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, serde::Deserialize, schemars::JsonSchema, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 #[schemars(rename = "RankScanCut")]
 pub struct Cut {
@@ -117,10 +120,7 @@ pub struct Schedule {
 	pub stopped: Option<(Timestamp, String)>,
 }
 
-/// What a schedule's cadence may be, in days.
-pub const EVERY_DAYS: [u8; 4] = [1, 7, 14, 30];
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, schemars::JsonSchema, strum::EnumString, strum::IntoStaticStr)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, strum::EnumString, strum::IntoStaticStr, schemars::JsonSchema, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 #[schemars(rename = "RankScanState")]
 #[strum(serialize_all = "snake_case")]
@@ -141,7 +141,7 @@ pub struct Prices {
 	pub search: i64,
 	pub rival: i64,
 	/// A Maps pack scan's point.
-	pub serp: i64,
+	pub pack: i64,
 	pub balance: i64,
 }
 
@@ -151,6 +151,124 @@ pub struct Cell {
 	pub term: usize,
 	pub point: usize,
 	pub answer: Result<Answer, String>,
+}
+
+/// A scan being run: what it buys, and what it keeps.
+pub struct Run {
+	panel: Panel,
+	/// As it began.
+	of: Scan,
+	scan: i64,
+	by: Uuid,
+	/// Its GBP's gmail, whose Maps key is tried first.
+	gmail: Option<i64>,
+	counts: Arc<Counts>,
+}
+impl Run {
+	/// `gop` bought for the scan's person, unless the queries cache holds an answer fetched since `since`.
+	pub async fn buy(&self, gop: sa_places::Gop<'_>, since: Timestamp) -> Result<(), sa_places::Error> {
+		let purse = Counted {
+			tokens: self.panel.purse(Spender::new(self.by)),
+			counts: self.counts.clone(),
+		};
+		let payer = self.panel.payer(self.by, self.gmail, Some(&purse)).await.map_err(|e| sa_places::Error::Purse(format!("{e:#}")))?;
+		self.panel.google.asked(gop, since, &payer).await
+	}
+
+	/// A Maps pack bought for the scan's person of whatever this conductor attached, unless the queries
+	/// cache holds one fetched since `since`; charged once it is kept.
+	pub async fn pack(&self, seo: &gmaps_scan_seo::Seo, ask: &gmaps_scan_core::seo::Ask, since: Timestamp) -> Result<(), SeoError> {
+		let label = format!("Rank scan · Maps pack {}", self.scan);
+		let (_, price) = self.panel.seo(seo, self.by, ask, Some(since), &label).await?;
+		let Some(price) = price else { return Ok(()) };
+		self.counts.searches.fetch_add(1, Ordering::SeqCst);
+		self.counts.spent.fetch_add(price, Ordering::SeqCst);
+		let mut tx = self.panel.store.begin_write().await?;
+		self.counted(&mut tx).await?;
+		tx.commit().await.wrap_err("committing a pack's count")?;
+		Ok(())
+	}
+
+	/// Cell (`term`, `point`) answered, kept with what was bought so far.
+	pub async fn answered(&self, term: usize, point: usize, answer: &Answer) -> eyre::Result<()> {
+		let mut tx = self.panel.store.begin_write().await?;
+		db::answered(&mut tx, self.scan, term, point, answer).await?;
+		self.counted(&mut tx).await?;
+		tx.commit().await.wrap_err("committing a rank scan's cell")
+	}
+
+	/// Cell (`term`, `point`) refused by Google, and why.
+	pub async fn refused(&self, term: usize, point: usize, why: &str) -> eyre::Result<()> {
+		let mut tx = self.panel.store.begin_write().await?;
+		db::refused(&mut tx, self.scan, term, point, why).await?;
+		self.counted(&mut tx).await?;
+		tx.commit().await.wrap_err("committing a rank scan's refusal")
+	}
+
+	/// Its person asked it to stop.
+	pub fn stopping(&self) -> bool {
+		self.panel.scans.stopping.lock().expect("never poisoned: no panic while held").contains(&self.scan)
+	}
+
+	/// Ended `state`, and why when short of done.
+	pub async fn end(self, state: State, why: Option<&str>) -> eyre::Result<()> {
+		assert!(!matches!(state, State::Queued | State::Running), "an end is no {state:?}");
+		assert_eq!(why.is_none(), state == State::Done, "a scan ended short says why, and only one");
+		let mut tx = self.panel.store.begin_write().await?;
+		self.counted(&mut tx).await?;
+		db::set_state(&mut tx, self.scan, state, why, Some(Timestamp::now())).await?;
+		if let Some(schedule) = self.of.schedule {
+			self.ended_run(&mut tx, schedule, state, why).await?;
+		}
+		tx.commit().await.wrap_err("committing a rank scan's end")?;
+		self.panel.scans.stopping.lock().expect("never poisoned: no panic while held").remove(&self.scan);
+		Ok(())
+	}
+
+	/// A run of `schedule` ended `state`: a failure told; a drop past the schedule's threshold marked and told.
+	async fn ended_run(&self, tx: &mut sqlx::SqliteConnection, schedule: i64, state: State, why: Option<&str>) -> eyre::Result<()> {
+		let now = Timestamp::now();
+		let s = db::schedule(tx, schedule).await?.ok_or_else(|| eyre::eyre!("rank scan {} of a schedule gone", self.scan))?;
+		let name = gmb_db::gmb_of(tx, None, s.gmb_id).await?.map(|g| g.name).ok_or_else(|| eyre::eyre!("schedule {schedule} of a GBP gone"))?;
+		match state {
+			State::Failed => {
+				let why = why.expect("a failed scan says why");
+				self.panel.tell_rank_scan_failed(tx, s.by, s.gmb_id, &name, &format!("scan:{}", self.scan), why, now).await
+			}
+			State::Done | State::Partial => {
+				let (Some(drop_by), Some(target)) = (s.drop_by, &s.setup.target) else { return Ok(()) };
+				let Some(before) = db::run_before(tx, schedule, self.scan).await? else { return Ok(()) };
+				let atrp = |setup: &Setup, cells: Vec<Cell>| {
+					let mut kept = vec![vec![None; setup.n()]; setup.terms.len()];
+					for c in cells {
+						if let Ok(a) = c.answer {
+							kept[c.term][c.point] = Some(a);
+						}
+					}
+					let read = Read {
+						setup: setup.clone(),
+						cells: kept,
+						places: Vec::new(),
+					};
+					read.figures(&target.place_id, &(0..setup.terms.len()).collect::<Vec<_>>(), &read.asked()).atrp
+				};
+				let (now_atrp, was) = (atrp(&s.setup, db::cells(tx, self.scan).await?), atrp(&before.setup, db::cells(tx, before.id).await?));
+				let (Some(now_atrp), Some(was)) = (now_atrp, was) else { return Ok(()) };
+				if now_atrp - was < drop_by {
+					return Ok(());
+				}
+				db::set_dropped(tx, self.scan, now_atrp - was).await?;
+				self.panel.tell_rank_drop(tx, s.by, s.gmb_id, &name, self.scan, was, now_atrp, now).await
+			}
+			State::Cancelled => Ok(()),
+			State::Queued | State::Running => unreachable!("asserted an end above"),
+		}
+	}
+
+	async fn counted(&self, tx: &mut sqlx::SqliteConnection) -> eyre::Result<()> {
+		let c = &self.counts;
+		db::bought(tx, self.scan, c.searches.load(Ordering::SeqCst), c.rivals.load(Ordering::SeqCst), c.spent.load(Ordering::SeqCst)).await
+	}
 }
 
 /// The scans the host runs, and those asked to stop.
@@ -316,7 +434,7 @@ impl Panel {
 			let name = gmb_db::gmb_of(&mut tx, None, s.gmb_id).await?.map(|g| g.name).ok_or_else(|| eyre::eyre!("schedule {} of a GBP gone", s.id))?;
 			let price = match s.setup.source {
 				Source::Places => ledger::rate(&mut tx, PlacesRequest::Ids.into()).await?.price(),
-				Source::MapsPack { .. } => ledger::rate(&mut tx, DataForSeoTask::MapsSerp.into()).await?.price(),
+				Source::MapsPack { .. } => ledger::rate(&mut tx, SeoAsk::MapsPack.into()).await?.price(),
 			};
 			let cost = price * i64::try_from(s.setup.searches().first)?;
 			let balance = ledger::renewed(&mut tx, s.by, now, &self.renewal).await?;
@@ -383,7 +501,7 @@ impl Panel {
 			}
 			let price = match setup.source {
 				Source::Places => ledger::rate(&mut tx, PlacesRequest::Ids.into()).await?.price(),
-				Source::MapsPack { .. } => ledger::rate(&mut tx, DataForSeoTask::MapsSerp.into()).await?.price(),
+				Source::MapsPack { .. } => ledger::rate(&mut tx, SeoAsk::MapsPack.into()).await?.price(),
 			};
 			cost += price * i64::try_from(setup.searches().first)?;
 		}
@@ -432,10 +550,10 @@ impl Panel {
 		let mut tx = self.store.begin_write().await?;
 		let search = ledger::rate(&mut tx, PlacesRequest::Ids.into()).await?.price();
 		let rival = ledger::rate(&mut tx, PlacesRequest::Rival.into()).await?.price();
-		let serp = ledger::rate(&mut tx, DataForSeoTask::MapsSerp.into()).await?.price();
+		let pack = ledger::rate(&mut tx, SeoAsk::MapsPack.into()).await?.price();
 		let balance = ledger::renewed(&mut tx, owner, Timestamp::now(), &self.renewal).await?;
 		tx.commit().await.wrap_err("committing a renewal")?;
-		Ok(Prices { search, rival, serp, balance })
+		Ok(Prices { search, rival, pack, balance })
 	}
 
 	/// Every scan queued or running: the host's to run, oldest first.
@@ -473,126 +591,6 @@ impl Panel {
 				prices: (ids, rival),
 			}),
 		})
-	}
-}
-
-/// A scan being run: what it buys, and what it keeps.
-pub struct Run {
-	panel: Panel,
-	/// As it began.
-	of: Scan,
-	scan: i64,
-	by: Uuid,
-	/// Its GBP's gmail, whose Maps key is tried first.
-	gmail: Option<i64>,
-	counts: Arc<Counts>,
-}
-impl Run {
-	/// `gop` bought for the scan's person, unless the queries cache holds an answer fetched since `since`.
-	pub async fn buy(&self, gop: sa_places::Gop<'_>, since: Timestamp) -> Result<(), sa_places::Error> {
-		let purse = Counted {
-			tokens: self.panel.purse(Spender::new(self.by)),
-			counts: self.counts.clone(),
-		};
-		let payer = self.panel.payer(self.by, self.gmail, Some(&purse)).await.map_err(|e| sa_places::Error::Purse(format!("{e:#}")))?;
-		self.panel.google.asked(gop, since, &payer).await
-	}
-
-	/// A Maps SERP (DataForSEO's `url`, `body`) bought for the scan's person on the conductor's account,
-	/// unless the queries cache holds one fetched since `since`; charged once it is kept.
-	pub async fn serp(&self, dfs: &DataForSeo, url: &str, body: &str, since: Timestamp) -> Result<(), SerpError> {
-		let label = format!("Rank scan · Maps SERP {}", self.scan);
-		let (_, price) = self.panel.dataforseo(dfs, self.by, DataForSeoTask::MapsSerp, url, body, Some(since), &label).await?;
-		if price.is_none() {
-			return Ok(());
-		}
-		self.counts.searches.fetch_add(1, Ordering::SeqCst);
-		self.counts.spent.fetch_add(price.expect("checked above"), Ordering::SeqCst);
-		let mut tx = self.panel.store.begin_write().await?;
-		self.counted(&mut tx).await?;
-		tx.commit().await.wrap_err("committing a SERP's count")?;
-		Ok(())
-	}
-
-	/// Cell (`term`, `point`) answered, kept with what was bought so far.
-	pub async fn answered(&self, term: usize, point: usize, answer: &Answer) -> eyre::Result<()> {
-		let mut tx = self.panel.store.begin_write().await?;
-		db::answered(&mut tx, self.scan, term, point, answer).await?;
-		self.counted(&mut tx).await?;
-		tx.commit().await.wrap_err("committing a rank scan's cell")
-	}
-
-	/// Cell (`term`, `point`) refused by Google, and why.
-	pub async fn refused(&self, term: usize, point: usize, why: &str) -> eyre::Result<()> {
-		let mut tx = self.panel.store.begin_write().await?;
-		db::refused(&mut tx, self.scan, term, point, why).await?;
-		self.counted(&mut tx).await?;
-		tx.commit().await.wrap_err("committing a rank scan's refusal")
-	}
-
-	/// Its person asked it to stop.
-	pub fn stopping(&self) -> bool {
-		self.panel.scans.stopping.lock().expect("never poisoned: no panic while held").contains(&self.scan)
-	}
-
-	/// Ended `state`, and why when short of done.
-	pub async fn end(self, state: State, why: Option<&str>) -> eyre::Result<()> {
-		assert!(!matches!(state, State::Queued | State::Running), "an end is no {state:?}");
-		assert_eq!(why.is_none(), state == State::Done, "a scan ended short says why, and only one");
-		let mut tx = self.panel.store.begin_write().await?;
-		self.counted(&mut tx).await?;
-		db::set_state(&mut tx, self.scan, state, why, Some(Timestamp::now())).await?;
-		if let Some(schedule) = self.of.schedule {
-			self.ended_run(&mut tx, schedule, state, why).await?;
-		}
-		tx.commit().await.wrap_err("committing a rank scan's end")?;
-		self.panel.scans.stopping.lock().expect("never poisoned: no panic while held").remove(&self.scan);
-		Ok(())
-	}
-
-	/// A run of `schedule` ended `state`: a failure told; a drop past the schedule's threshold marked and told.
-	async fn ended_run(&self, tx: &mut sqlx::SqliteConnection, schedule: i64, state: State, why: Option<&str>) -> eyre::Result<()> {
-		let now = Timestamp::now();
-		let s = db::schedule(tx, schedule).await?.ok_or_else(|| eyre::eyre!("rank scan {} of a schedule gone", self.scan))?;
-		let name = gmb_db::gmb_of(tx, None, s.gmb_id).await?.map(|g| g.name).ok_or_else(|| eyre::eyre!("schedule {schedule} of a GBP gone"))?;
-		match state {
-			State::Failed => {
-				let why = why.expect("a failed scan says why");
-				self.panel.tell_rank_scan_failed(tx, s.by, s.gmb_id, &name, &format!("scan:{}", self.scan), why, now).await
-			}
-			State::Done | State::Partial => {
-				let (Some(drop_by), Some(target)) = (s.drop_by, &s.setup.target) else { return Ok(()) };
-				let Some(before) = db::run_before(tx, schedule, self.scan).await? else { return Ok(()) };
-				let atrp = |setup: &Setup, cells: Vec<Cell>| {
-					let mut kept = vec![vec![None; setup.n()]; setup.terms.len()];
-					for c in cells {
-						if let Ok(a) = c.answer {
-							kept[c.term][c.point] = Some(a);
-						}
-					}
-					let read = Read {
-						setup: setup.clone(),
-						cells: kept,
-						places: Vec::new(),
-					};
-					read.figures(&target.place_id, &(0..setup.terms.len()).collect::<Vec<_>>(), &read.asked()).atrp
-				};
-				let (now_atrp, was) = (atrp(&s.setup, db::cells(tx, self.scan).await?), atrp(&before.setup, db::cells(tx, before.id).await?));
-				let (Some(now_atrp), Some(was)) = (now_atrp, was) else { return Ok(()) };
-				if now_atrp - was < drop_by {
-					return Ok(());
-				}
-				db::set_dropped(tx, self.scan, now_atrp - was).await?;
-				self.panel.tell_rank_drop(tx, s.by, s.gmb_id, &name, self.scan, was, now_atrp, now).await
-			}
-			State::Cancelled => Ok(()),
-			State::Queued | State::Running => unreachable!("asserted an end above"),
-		}
-	}
-
-	async fn counted(&self, tx: &mut sqlx::SqliteConnection) -> eyre::Result<()> {
-		let c = &self.counts;
-		db::bought(tx, self.scan, c.searches.load(Ordering::SeqCst), c.rivals.load(Ordering::SeqCst), c.spent.load(Ordering::SeqCst)).await
 	}
 }
 

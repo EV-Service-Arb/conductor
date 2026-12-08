@@ -160,19 +160,19 @@ pub enum AdsRequest {
 	HistoricalMetrics,
 }
 
-/// What a study buys of DataForSEO, by the task.
+/// What Places does not give, whoever this conductor attached to answer it (gmaps_scan_seo).
 #[derive(Clone, Copy, Debug, EnumMessage, EnumProperty, Eq, Hash, Ord, PartialEq, PartialOrd, VariantArray, strum::IntoStaticStr)]
 #[strum(serialize_all = "snake_case")]
-pub enum DataForSeoTask {
-	/// `keywords_for_keywords/live`: keyword ideas and their volumes from Google Ads' data.
-	#[strum(message = "Keywords for keywords")]
-	KeywordsForKeywords,
-	/// `search_volume/live`: a category's keywords' volumes, which weigh its terms.
-	#[strum(message = "Search volume")]
-	SearchVolume,
-	/// `serp/google/maps/live/advanced`: a Maps pack rank scan's point, to its depth.
-	#[strum(message = "Maps SERP (scan)")]
-	MapsSerp,
+pub enum SeoAsk {
+	/// The Maps pack at a rank scan's point, to its depth.
+	#[strum(message = "Maps pack (scan)")]
+	MapsPack,
+	/// Keywords Google Ads relates to some, with their volumes.
+	#[strum(message = "Keyword ideas")]
+	KeywordIdeas,
+	/// Keywords' monthly volumes.
+	#[strum(message = "Keyword volumes")]
+	KeywordVolumes,
 }
 
 macro_rules! model_tokens {
@@ -310,7 +310,7 @@ priced! {
 	Phone(PhoneTime) = "phone", Browsers, 1 "minute", "Multilogin's cloud phones";
 	Placement(PlacementRequest) = "placement", Placement, 1 "search", "A study's pull";
 	Ads(AdsRequest) = "ads", Placement, 1 "request", "Google Ads API";
-	DataForSeo(DataForSeoTask) = "dataforseo", Placement, 1 "task", "DataForSEO";
+	Seo(SeoAsk) = "seo", Placement, 1 "ask", "What Places does not give";
 	Browser(BrowserStart) = "browser", Browsers, 1 "start", "Antidetect browsers";
 	Claude(ClaudeTokens) = "claude", Conductor, 1_000_000 "token", "Claude Opus 5.5, the assistant's model";
 	OpenAi(OpenAiTokens) = "openai", Conductor, 1_000_000 "token", "OpenAI GPT-5.6 Terra, the assistant's model";

@@ -28,7 +28,7 @@ export function useVolumes(gmb: Gmb, terms: readonly string[]): { volumes: Reado
   const [volumes, setVolumes] = useState<{ of: string; v: Map<string, number | null> } | null>(null);
   const where = asked(gmb);
   const key = JSON.stringify(terms);
-  const price = held.status === "ok" ? held.data.prices["dataforseo.search_volume"] : undefined;
+  const price = held.status === "ok" ? held.data.prices["seo.keyword_volumes"] : undefined;
   const ask =
     where === null || terms.length === 0
       ? null
@@ -57,7 +57,7 @@ export function Suggestions({ gmb, seeds, tracked, scan, keep }: { gmb: Gmb; see
   const [ideas, setIdeas] = useState<KeywordIdea[] | null>(null);
   const [asking, setAsking] = useState(false);
   const where = asked(gmb);
-  const price = held.status === "ok" ? held.data.prices["dataforseo.keywords_for_keywords"] : undefined;
+  const price = held.status === "ok" ? held.data.prices["seo.keyword_ideas"] : undefined;
   const has = (k: string) => tracked.some((x) => x.toLowerCase() === k.toLowerCase());
   const ask = () =>
     void spend.ask(price, async () => {
