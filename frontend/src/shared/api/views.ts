@@ -1152,6 +1152,77 @@ export const VIEWS = {
       },
       "scope": "v"
     },
+    "sites.calendar": {
+      "description": "The calendars: a week of one, or a day with its workers as lanes; its settings or an\nappointment open.",
+      "needs": "sa:sites:work:read",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "path": "/sites/calendar",
+      "query": {
+        "properties": {
+          "calendar": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "day": {
+            "description": "The day shown, or the week holding it; absent: today.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lead": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "description": "A brand: a lowercase slug, 1–64 of `[a-z0-9_-]`, starting alphanumeric.",
+                "examples": [
+                  "aquafix"
+                ],
+                "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+                "type": "string"
+              },
+              {
+                "description": "A lead, unique within its brand.",
+                "examples": [
+                  "L-1"
+                ],
+                "type": "string"
+              }
+            ],
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "mode": {
+            "description": "Absent: the screen's pick, a week on a desktop and a day on a phone.",
+            "enum": [
+              "day",
+              "week",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "settings": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "type": "object"
+      }
+    },
     "sites.experiments": {
       "description": "The landings' experiments and their overrides, of every brand or one.",
       "needs": "sa:sites:analysis:read",
@@ -1194,6 +1265,21 @@ export const VIEWS = {
         "type": "object"
       }
     },
+    "sites.jobs": {
+      "description": "A subcontracted worker's own appointments.",
+      "needs": "sa:sites:jobs:own",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "path": "/sites/jobs",
+      "query": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      }
+    },
     "sites.leads": {
       "description": "The leads, filtered, and one of them open.",
       "needs": "sa:sites:work:read",
@@ -1214,6 +1300,7 @@ export const VIEWS = {
               "done",
               "no_show",
               "requested",
+              "held",
               null
             ],
             "type": [
