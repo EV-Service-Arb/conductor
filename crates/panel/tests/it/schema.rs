@@ -950,7 +950,8 @@ async fn circles_become_points() {
 			sampling: gmaps_scan_core::Sampling::Lattice,
 		}
 	);
-	assert_eq!((def.category, def.target), (None, None));
+	assert_eq!(def.category, None);
+	assert!(!kept.contains("\"target\""), "a study follows no business: {kept}");
 	let pulls: i64 = sqlx::query_scalar("SELECT count(*) FROM placement_pulls").fetch_one(&mut *conn).await.unwrap();
 	assert_eq!(pulls, 0);
 }

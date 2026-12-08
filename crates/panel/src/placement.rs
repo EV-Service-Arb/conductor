@@ -80,7 +80,8 @@ impl Pull {
 	/// [`Self::budget`] of the rotation's.
 	pub async fn buy(&self, ask: &Ask, since: Timestamp) -> Result<(), sa_places::Error> {
 		let payer = self.panel.payer(self.user, None, Some(self)).await.map_err(|e| sa_places::Error::Purse(format!("{e:#}")))?;
-		self.panel.google.asked(&ask.mask, &ask.body, since, &payer).await
+		let Ask::Search { mask, body, .. } = ask else { unreachable!("a study asks searches alone") };
+		self.panel.google.asked(mask, body, since, &payer).await
 	}
 
 	/// What study `sha`'s pull bought, charged; one that failed is the house's, so all of it is owed back.

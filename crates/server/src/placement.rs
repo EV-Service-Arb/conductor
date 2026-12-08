@@ -41,7 +41,7 @@ use ev_lib::api::{
 	openapi::{MediaType, Operation, Response as Answer, SchemaObject, StatusCode as Status},
 };
 use gmaps_scan::{Answered, Evidence, Held, Work};
-use gmaps_scan_core::{Area, Ask, Country, Cover, Definition, LatLng, Node, Reach, SEARCH_TEXT, Sampling, Searches, grid::Bbox};
+use gmaps_scan_core::{Area, Ask, Country, Cover, Definition, LatLng, Node, Reach, Sampling, Searches, grid::Bbox};
 use jiff::Timestamp;
 use sa_auth::Study;
 use sa_core::queries_cache::{Key, Scheme, gop};
@@ -121,12 +121,13 @@ struct Cached {
 }
 impl Held for Cached {
 	fn held(&self, ask: &Ask) -> eyre::Result<Option<(serde_json::Value, SystemTime)>> {
-		let key = Key::of(&gop(SEARCH_TEXT, &ask.body));
+		let key = Key::of(&gop(&ask.url(), ask.body()));
 		let Some(kept) = self.rt.block_on(self.store.cached_query(Scheme::Gop, key))? else {
 			return Ok(None);
 		};
-		let mask = self.rt.block_on(self.store.asked_from(key, &ask.mask, &ask.node))?;
-		eyre::ensure!(mask == ask.mask, "{key} was answered for the mask {mask:?}, and is asked with {:?}", ask.mask);
+		let node = ask.node().expect("the conductor builds studies alone, whose every search is asked from a node");
+		let mask = self.rt.block_on(self.store.asked_from(key, ask.mask(), &node))?;
+		eyre::ensure!(mask == ask.mask(), "{key} was answered for the mask {mask:?}, and is asked with {:?}", ask.mask());
 		Ok(Some((kept.answer, SystemTime::from(kept.fetched_at))))
 	}
 
@@ -140,8 +141,8 @@ impl Held for Cached {
 			.into_iter()
 			.map(|v| {
 				let (url, body) = v.request.split_once('\n').ok_or_else(|| eyre::eyre!("gop {}: a request with no body", v.key))?;
-				eyre::ensure!(url == SEARCH_TEXT, "gop {} was asked of {url}, which placement never asks", v.key);
 				Ok(Answered {
+					url: url.to_owned(),
 					body: body.to_owned(),
 					answer: v.answer,
 					at: SystemTime::from(v.fetched_at),
@@ -587,8 +588,8 @@ async fn bought(s: &ApiState, p: &Placement, def: &Definition, reach: Reach, hel
 		}
 		for (i, a) in asks.iter().enumerate() {
 			// what was bought is answered, so asking it again would never end
-			if !asked.insert(a.body.clone()) {
-				return Err(eyre::eyre!("placement asked again for {} once it was bought", a.body).into());
+			if !asked.insert(a.body().to_owned()) {
+				return Err(eyre::eyre!("placement asked again for {} once it was bought", a.body()).into());
 			}
 			match held.buy(a, since).await {
 				Ok(()) => {}
@@ -631,7 +632,7 @@ async fn frame(s: &ApiState, p: &Placement, area: Area) -> ApiResult<(LatLng, f6
 	if let Area::Point { center, radius_m, .. } = area {
 		return Ok((center, radius_m));
 	}
-	let alone = Definition { area, category: None, target: None };
+	let alone = Definition { area, category: None };
 	blocking(s, p, None, move |work| {
 		let built = gmaps_scan::load(&alone)?.build(work)?;
 		Ok((
@@ -741,7 +742,6 @@ async fn define(s: &ApiState, caller: &Caller, area: &str, of: Option<Of>) -> Ap
 	let def = Definition {
 		area: placed(area, country),
 		category,
-		target: None,
 	};
 	def.check().map_err(|e| eyre::eyre!("the conductor built a definition placement refuses: {e}"))?;
 	Ok(def)
