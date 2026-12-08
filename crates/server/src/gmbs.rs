@@ -3,7 +3,7 @@
 //!
 //! Before the import from review_archive, the writes answer 503.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use axum::{Extension, Json, extract::State, http::Method, response::NoContent};
 use ev_lib::api::{Body, Created, Ids, JsonSchema, Params, Refusal};
@@ -206,7 +206,7 @@ pub struct SuggestionsDto {
 	pub suggestions: Vec<SuggestionDto>,
 }
 
-/// `GET /gmbs/{id}/log`.
+/// `GET /gmbs/{id}/log`, `GET /gmbs/log`.
 #[derive(Clone, Debug, JsonSchema, Serialize)]
 pub struct LogDto {
 	/// Newest first.
@@ -225,6 +225,8 @@ pub struct LoggedDto {
 	pub by: Option<String>,
 	/// The gmail it was under.
 	pub gmail_id: Option<i64>,
+	/// The GBP it is about; `null` for its gmail's own.
+	pub gmb_id: Option<i64>,
 	/// Its gmail's (a browser run for the gmail alone), not its own.
 	pub of_gmail: bool,
 	/// An email of ours: who sent it.
@@ -285,6 +287,7 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 		ApiRoute::new(M::POST, "/gmbs/{id}/sync", USER, sync_gmb),
 		ApiRoute::new(M::GET, "/gmbs/{id}/photos/{photo}", USER, gmb_photo),
 		ApiRoute::new(M::GET, "/gmbs/{id}/log", USER, gmb_log),
+		ApiRoute::new(M::GET, "/gmbs/log", USER, fleet_log),
 		ApiRoute::new(M::GET, "/gmbs/{id}/note", USER, gmb_note),
 		ApiRoute::new(M::PUT, "/gmbs/{id}/note", USER, set_gmb_note),
 		ApiRoute::new(M::DELETE, "/gmbs/{id}", USER, remove_gmb),
@@ -761,32 +764,66 @@ pub(crate) struct LogQuery {
 /// A GBP's log, newest first, a page at a time: what changed of it (each field before and after) and what was done
 /// with it, in the write that did it; and its gmails' own while it was under them.
 async fn gmb_log(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(Id { id: gmb }): Ids<Id<i64>>, Params(q): Params<LogQuery>) -> ApiResult<Json<LogDto>> {
-	let kinds = q
-		.kinds
+	let page = panel.gmb_log(caller.user_id, gmb, q.before, &kinds(q.kinds.as_deref())?, Timestamp::now()).await??;
+	Ok(Json(page.into()))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct FleetLogQuery {
+	/// The previous page's `next`.
+	before: Option<i64>,
+	/// Comma-separated; none, every kind.
+	kinds: Option<String>,
+	/// The GBPs, comma-separated; none, every one of the caller's.
+	gmbs: Option<String>,
+}
+
+/// Every GBP's log of the caller's, or of the GBPs named, newest first, a page at a time, each row naming its GBP; their
+/// gmails' own beside, an email once.
+async fn fleet_log(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Params(q): Params<FleetLogQuery>) -> ApiResult<Json<LogDto>> {
+	let gmbs = q
+		.gmbs
+		.as_deref()
+		.map(|ids| {
+			ids.split(',')
+				.filter(|id| !id.is_empty())
+				.map(|id| id.parse::<i64>().map_err(|_| Refusal::new(Code::BadRequest, format!("gmbs: {id:?} is no GBP's id"))))
+				.collect::<Result<BTreeSet<_>, _>>()
+		})
+		.transpose()?;
+	let page = panel.fleet_log(caller.user_id, gmbs.as_ref(), q.before, &kinds(q.kinds.as_deref())?, Timestamp::now()).await?;
+	Ok(Json(page.into()))
+}
+
+fn kinds(kinds: Option<&str>) -> Result<Vec<sa_panel::gmbs::EventKind>, Refusal<Code>> {
+	kinds
 		.iter()
 		.flat_map(|k| k.split(','))
-		.map(|k| {
-			k.parse::<sa_panel::gmbs::EventKind>()
-				.map_err(|_| Refusal::new(Code::BadRequest, format!("no kind of event {k:?}")))
-		})
-		.collect::<Result<Vec<_>, _>>()?;
-	let page = panel.gmb_log(caller.user_id, gmb, q.before, &kinds, Timestamp::now()).await??;
-	let full = page.len() == usize::try_from(sa_panel::gmbs::LOG_PAGE).expect("a page fits");
-	Ok(Json(LogDto {
-		next: page.last().filter(|_| full).map(|l| l.id),
-		events: page
-			.into_iter()
-			.map(|l| LoggedDto {
-				id: l.id,
-				at: l.at.to_string(),
-				by: l.by,
-				gmail_id: l.gmail_id,
-				of_gmail: l.of_gmail,
-				sent_by: l.sent_by,
-				event: l.event,
-			})
-			.collect(),
-	}))
+		.map(|k| k.parse().map_err(|_| Refusal::new(Code::BadRequest, format!("no kind of event {k:?}"))))
+		.collect()
+}
+
+impl From<Vec<sa_panel::gmbs::Logged>> for LogDto {
+	fn from(page: Vec<sa_panel::gmbs::Logged>) -> Self {
+		let full = page.len() == usize::try_from(sa_panel::gmbs::LOG_PAGE).expect("a page fits");
+		Self {
+			next: page.last().filter(|_| full).map(|l| l.id),
+			events: page
+				.into_iter()
+				.map(|l| LoggedDto {
+					id: l.id,
+					at: l.at.to_string(),
+					by: l.by,
+					gmail_id: l.gmail_id,
+					gmb_id: l.gmb_id,
+					of_gmail: l.of_gmail,
+					sent_by: l.sent_by,
+					event: l.event,
+				})
+				.collect(),
+		}
+	}
 }
 
 /// What the caller noted on a GBP: theirs alone, read by nobody else.

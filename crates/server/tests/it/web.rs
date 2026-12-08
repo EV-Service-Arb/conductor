@@ -148,7 +148,15 @@ async fn hashed_assets_are_immutable_and_nothing_revalidates_by_date() {
 async fn a_services_views_are_the_page() {
 	let export = Export::new();
 	let app = app(&export.web());
-	for uri in ["/sites", "/sites/leads", "/sites/leads/aquafix/L-1", "/reviews/archive/gmbs/3"] {
+	for uri in [
+		"/sites",
+		"/sites/leads",
+		"/sites/leads/aquafix/L-1",
+		"/history",
+		"/history/3",
+		"/history/reviews",
+		"/history/reviews/gmbs/3",
+	] {
 		let (status, h, body) = get_(&app, uri).await;
 		assert_eq!((status, body.as_str()), (StatusCode::OK, INDEX), "{uri}");
 		assert!(is_page(&h), "{uri}");
@@ -236,6 +244,23 @@ async fn a_kits_paths_are_the_page() {
 	for path in [
 		"/reviews/kit",
 		"/reviews/kit/lyon-east",
+/// The archive's pages from before Profile History held them still open, at their new place.
+#[tokio::test]
+async fn the_archives_old_paths_go_to_profile_history() {
+	let export = Export::new();
+	let app = app(&export.web());
+	for (old, new) in [
+		("/reviews/archive", "/history/reviews"),
+		("/reviews/archive/gmbs/3", "/history/reviews/gmbs/3"),
+		("/reviews/archive?gmbs=1,2", "/history/reviews?gmbs=1,2"),
+	] {
+		let (status, h, _) = get_(&app, old).await;
+		assert_eq!((status, h[header::LOCATION].to_str().unwrap()), (StatusCode::PERMANENT_REDIRECT, new), "{old}");
+	}
+	let (status, _, _) = get_(&app, "/reviews/archived").await;
+	assert_eq!(status, StatusCode::NOT_FOUND, "a whole segment only");
+}
+
 		"/reviews/kit/lyon-east/3",
 		"/reviews/kit/lyon-east/3/qr",
 		"/reviews/kit/lyon-east/pool/2/FR",

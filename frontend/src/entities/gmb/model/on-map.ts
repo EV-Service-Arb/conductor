@@ -3,9 +3,9 @@
 import { useSyncExternalStore } from "react";
 
 import type { Gmb, LatLng } from "@/shared/api/schema";
-import { viewed } from "@/shared/lib/location";
+import { type At, go, useAt, viewed } from "@/shared/lib/location";
 
-import { cardOnly, peek } from "./windows";
+import { shownAt, windowAt } from "./windows";
 
 /** What the map and the outline beside it share about the GMBs. */
 export interface OnMap {
@@ -23,9 +23,13 @@ export interface OnMap {
   marks: readonly LatLng[];
   /** The GMB the map is asked to go to, until it has. */
   focus: number | null;
+  /** A map mode's hold on the GBPs' clicks (a kit's editor ticks them), until it lets go. */
+  taking: ((gmb: Gmb) => void) | null;
+  /** The shown kit's GBPs, once read. */
+  kit: { slug: string; members: ReadonlySet<number> } | null;
 }
 
-const NONE: OnMap = { inView: null, hovered: null, placing: null, picking: null, drafting: null, marks: [], focus: null };
+const NONE: OnMap = { inView: null, hovered: null, placing: null, picking: null, drafting: null, marks: [], focus: null, taking: null, kit: null };
 let state = NONE;
 const listeners = new Set<() => void>();
 
@@ -52,9 +56,43 @@ export function draftAt(at: LatLng): void {
   setOnMap({ drafting: at });
 }
 
-/** A GBP clicked on the map or in the outline beside it: the first click shows its card, the next goes to it on the map, its card alone. */
-export function openOrFocus(gmb: Gmb, peeked: boolean): void {
-  if (!peeked || gmb.location === null) return peek(gmb.id);
-  cardOnly(gmb.id);
-  setOnMap({ focus: gmb.id });
+/** A click on GBP `g` from `at` shows it in what is looked at (docs/ARCHITECTURE.md, The outline): where it lands, and whether the map then goes to it. */
+function landing(at: At, g: Gmb, s: OnMap): { to: At; focus: boolean } {
+  const shown = shownAt(at);
+  const k = shown?.key;
+  const card = (from: At) => {
+    const map = windowAt(null, false, from);
+    return { view: "home", params: { ...(map.view === "home" && map.params), gmb: g.id } } as At;
+  };
+  const there = g.location !== null;
+  if (k?.kind === "kit" && s.kit !== null && k.at.kit === s.kit.slug && s.kit.members.has(g.id)) {
+    const inKit = { kind: "kit", at: { kit: k.at.kit, gmb: g.id } } as const;
+    return k.at.gmb === g.id ? { to: windowAt(inKit, false, at), focus: there } : { to: windowAt(inKit, shown!.page, at), focus: false };
+  }
+  if (k?.kind === "gbp" && shown !== null) {
+    if (k.gmb === g.id) return { to: card(at), focus: there };
+    const tab = g.tabs.some((t) => t.tab === k.tab && t.closed === null) ? k.tab : g.tabs[0]!.tab;
+    return { to: windowAt({ kind: "gbp", gmb: g.id, tab }, shown.page, at), focus: false };
+  }
+  if (at.view === "history" || at.view === "history_gbp") return { to: { view: "history_gbp", params: { gmb: g.id } }, focus: false };
+  if (at.view.startsWith("review_archive")) return { to: { view: "review_archive.mine.gmb", params: { gmb: g.id } }, focus: false };
+  if (at.view !== "home") return { to: card(at), focus: there };
+  if (at.params.gmb === g.id) return { to: card(at), focus: there };
+  return { to: { view: "home", params: { ...at.params, gmb: g.id } }, focus: false };
+}
+
+/** Where a click on a GBP lands, for its link: a new tab opens there. */
+export function useGmbTo(): (g: Gmb) => At {
+  const at = useAt();
+  const kit = useOnMap((s) => s.kit);
+  return (g) => landing(at, g, { ...state, kit }).to;
+}
+
+/** A GBP clicked, on the map or in the outline: a map mode holding the clicks takes it, else it is shown where `landing` says. */
+export function clickGmb(g: Gmb): void {
+  if (state.taking !== null) return state.taking(g);
+  const at = viewed().at;
+  const { to, focus } = landing(at, g, state);
+  go(to, at.view === "home" && to.view === "home" ? "replace" : "push");
+  if (focus) setOnMap({ focus: g.id });
 }

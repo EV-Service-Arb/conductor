@@ -16,7 +16,8 @@ type Keyed = { [N in keyof typeof VIEWS.views]: (typeof VIEWS.views)[N] extends 
 const LABEL: Record<Keyed, (t: T) => string> = {
   home: (t) => t(nav.home, "Home"),
   sites: (t) => t(nav.sites, "Sites"),
-  review_archive: (t) => t(nav.reviewArchive, "Review Archive"),
+  history: (t) => t(nav.history, "Profile History"),
+  review_archive: (t) => t(nav.historyReviews, "Profile History · Reviews"),
   sources: (t) => t(nav.sources, "Sources"),
   admin_tokens: (t) => t(admin.tokens, "Tokens"),
   tokens: (t) => t(nav.tokens, "Tokens"),

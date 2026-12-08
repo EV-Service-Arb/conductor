@@ -131,8 +131,8 @@ mod tests {
 			"/cabinets",
 			"/leads/",
 			"/_next/static/a.js",
-			"/reviews/archive",
-			"/reviews/archive/gmails/3",
+			"/history/reviews",
+			"/history/reviews/gmails/3",
 			"/sites/leads",
 		] {
 			assert!(!reserved(p), "{p}");
@@ -142,3 +142,7 @@ mod tests {
 		}
 	}
 }
+	// bookmarks of the archive from before Profile History held it
+	if let Some(below) = asked.strip_prefix("/reviews/archive").filter(|b| b.is_empty() || b.starts_with(['/', '?'])) {
+		return axum::response::Redirect::permanent(&format!("/history/reviews{below}")).into_response();
+	}

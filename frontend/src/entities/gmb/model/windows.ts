@@ -189,6 +189,13 @@ export function useShown(): Shown | null {
   return shownAt(useAt());
 }
 
+/** Where `k` shows from `at` (none: no window), its page or over the map, the map's own keys kept. */
+export function windowAt(k: WinKey | null, page: boolean, at: At = viewed().at): At {
+  if (page && k !== null) return pageOf(k);
+  const params = { ...(at.view === "home" ? at.params : {}), ...NO_WINDOW, ...(k !== null && route(k).toHome(k)) };
+  return { view: "home", params: Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined)) };
+}
+
 /** Over the map, one at a time. */
 export function floatWindow(k: WinKey): void {
   setHome({ ...NO_WINDOW, ...route(k).toHome(k) });
@@ -237,10 +244,6 @@ export function peek(gmb: number | null): void {
   setHome({ gmb: gmb ?? undefined });
 }
 
-/** GBP `gmb`'s card on its pin, and no window. */
-export function cardOnly(gmb: number): void {
-  setHome({ ...NO_WINDOW, gmb });
-}
 
 /** The open set: what this tab has open, shown or not, in the order each was first shown (sessionStorage). */
 const STORE = "sa-windows";

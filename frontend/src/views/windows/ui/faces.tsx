@@ -156,7 +156,7 @@ export const FACES = {
     icon: QrCode,
     width: 896,
     Title: ({ k }) => <KitTitle at={k.at} />,
-    Body: ({ k, page }) => <KitBody at={k.at} page={page} />,
+    Body: ({ k }) => <KitBody at={k.at} />,
   },
 } satisfies { [K in Kind]: Face<K> };
 

@@ -3,12 +3,12 @@
 Next.js (App Router), Feature-Sliced Design, `@evinvest/uikit`. The host of Service-Arb: a top
 bar over every screen, the conductor's own screens (Sources for admins, Usage, Profile, Wallet,
 access requests), and the services' pages as their elements: `/sites/*` mounts sites_panel's
-`<mfe-sites-panel>`, `/review_archive/*` review_archive's dashboard.
+`<mfe-sites-panel>`, `/history/reviews/*` review_archive's dashboard, under Profile History.
 
 ```text
-[Service-Arb⌄] [Sites⌄] [Review Archive]            [75 tokens] [(V)⌄ account]
+[Service-Arb⌄] [Sites⌄] [Review kits⌄] [Profile History⌄] [Email⌄]   [75 tokens] [(V)⌄ account]
                 └ <mfe-sites-nav>, mounted while closed      Wallet · Usage · Sources (admin) · Sign out
-phone: [☰] [Service-Arb⌄] … [(V)⌄]   ☰ → Sheet: Sites, Review Archive, tokens
+phone: [☰] [Service-Arb⌄] … [(V)⌄]   ☰ → Sheet: Sites, Review kits, Profile History, Email, tokens
 ```
 
 ```text

@@ -1,10 +1,9 @@
 "use client";
 
 import { Hotbar, type HotbarAction, StatusItem, type StatusTone, useBinding, useKeymap } from "@evinvest/uikit";
-import { ArrowDown, Layers, MapPin, Maximize2, QrCode, Satellite } from "lucide-react";
-import { useState } from "react";
+import { ArrowDown, Layers, MapPin, Maximize2, Satellite } from "lucide-react";
 
-import { closeWindow, floatWindow, hideWindow, openWindow, subjectOf, useOpenWindows, useShown } from "@/entities/gmb";
+import { closeWindow, floatWindow, hideWindow, subjectOf, useOpenWindows, useShown } from "@/entities/gmb";
 import { mail } from "@/entities/mail";
 import { useAt } from "@/shared/lib/location";
 
@@ -15,7 +14,6 @@ import { useTakeover } from "@/features/alert-live";
 import { RunningBrowsers } from "@/features/browser-session";
 import { MapPanel, MapPreview } from "@/features/placement-overlay";
 import { setBase, showPlaces, useBase, usePlacesShown } from "@/shared/map";
-import { KitsList } from "@/views/kit";
 import { FACES, useTrackOpen, useWindowLabel } from "@/views/windows";
 
 const LIVE_NAME = {
@@ -42,13 +40,11 @@ export function PanelHotbar() {
   useTrackOpen();
   const takeover = useTakeover();
   const keymap = useKeymap();
-  const [kits, showKits] = useState(false);
   const satellite = useBase() === "satellite";
   const togglePlaces = () => showPlaces(!places);
   const toggleBase = () => setBase(satellite ? "schematic" : "satellite");
   useBinding({ on: { key: "p" }, id: "places", run: { label: t(hotbar.places, "Google's places"), run: onMap ? togglePlaces : null } });
   useBinding({ on: { key: "b" }, id: "base", run: { label: t(hotbar.base, "Satellite"), run: onMap ? toggleBase : null } });
-  useBinding({ on: { key: "k" }, id: "kit-list", run: { label: t(hotbar.kits, "Review kits"), run: () => showKits(!kits) } });
   // shown over the map: pressed, a click hides it; hidden: a click shows it again; as its page: a click floats it back
   const windows: HotbarAction[] = open.map((k) => {
     const here = shown !== null && subjectOf(shown.key) === subjectOf(k) ? shown : null;
@@ -71,20 +67,6 @@ export function PanelHotbar() {
       : []),
     // the email view's
     ...(keymap.bound.has("mail-next") ? [{ id: "mail-next", label: t(mail.next, "Next thread"), icon: ArrowDown, binding: "mail-next", onSelect: () => keymap.run("mail-next") }] : []),
-    {
-      id: "kit-list",
-      label: t(hotbar.kits, "Review kits"),
-      icon: QrCode,
-      binding: "kit-list",
-      open: kits,
-      onOpenChange: showKits,
-      panel: (
-        // every button in the list picks: a kit, or New
-        <div className="max-h-[60vh] w-80 overflow-y-auto" onClick={(e) => (e.target as Element).closest("button") !== null && showKits(false)}>
-          <KitsList go={(at) => openWindow({ kind: "kit", at })} />
-        </div>
-      ),
-    },
     ...windows.filter((w) => w.id !== "window:kit:"),
   ];
   return (

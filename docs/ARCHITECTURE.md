@@ -303,9 +303,9 @@ second block below to it.
   under a service's API needs the conductor's CSRF header, or an MCP client's bearer.
 - **A path stays under its upstream prefix:** a `.` or `..` segment, `%2e`, `%2f`, `%5c` and `\`
   decoded, is a 400.
-- **The outline.** Every signed-in page sits beside it: the open service's own views (the sites:
-  `<mfe-sites-nav>`, mounted on every page and shown on theirs; the review archive: its places,
-  Telegram and settings), then the caller's GMBs under a scope every app shares (gmails × categories × brands, kept in the
+- **The outline.** Every signed-in page sits beside it: the open app's own views (the sites:
+  `<mfe-sites-nav>`, mounted on every page and shown on theirs; Profile History: the GBPs' changes,
+  the review archive's places and settings; the review kits), then the caller's GMBs under a scope every app shares (gmails × categories × brands, kept in the
   browser), with their switches, each row, pin and card with what needs the operator, from the
   services' tags on the GMBs (review_archive `/me/gmbs`, sites `/gmbs`). `/` is the map of them:
   one Google map per page session, kept while the page is away (each built is a billed load), its
@@ -313,7 +313,7 @@ second block below to it.
   out of any mode, starts a draft there (the overlay's `mark`): a name and a note, its trade the shown
   study's, its country and its spot's label the shown area's, if the point is in it.
 - **The pages.** `/sites` mounts `<mfe-sites-panel api="/api/sites" base="/sites" csrf-cookie>`
-  from `/mfe/sites/`; `/reviews/archive` mounts
+  from `/mfe/sites/`; `/history/reviews` (`/reviews/archive` 308s there) mounts
   `<mfe-review-archive-dashboard grafana="/grafana/" ui>` from `/mfe/review_archive/`, `ui` its
   default (`reviewArchiveUi` in `frontend/panel.config.ts`). Every view (`View`, the services'
   nested under their pages) is the front end's one page, which shows the view the location
@@ -349,6 +349,10 @@ second block below to it.
 - **The platform's elements are not forwarded.** The account chip, the sign-in element and the
   wallet load straight from `https://evinvest.ltd`. `/cabinet` stays reserved: a JSON 404, never
   the front end's page.
+- **A click on a GBP shows it in what is looked at** (`clickGmb`: its pin, its outline row, a link to where it
+  lands): a map mode holding the clicks takes it (a kit's editor ticks it); the shown kit opens it when it holds it;
+  the shown GBP window moves to it; Profile History shows its history; the map its card, and clicked again goes to
+  it, its card alone; any other page, the map gone to it, its card on its pin.
 - Without `PANEL_ASSERTION_KEY`, `PANEL_REVIEW_ARCHIVE_URL`, `PANEL_PLAYBOOK_URL` and
   `PANEL_SITES_URL` (all four, or none), nothing is forwarded, nothing ingested, the hubs hear
   nothing of sites, and review_archive is neither followed nor told.

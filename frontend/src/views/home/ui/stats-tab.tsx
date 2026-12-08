@@ -230,7 +230,7 @@ function Changes({ gmb, since, now }: { gmb: number; since: number; now: number 
   const locale = useLocale();
   const at = useAt();
   const ours = useResource(api, "/gmbs/{id}/log", { params: { path: { id: gmb } } });
-  const theirs = useResource(reviewArchive, "/me/gmbs/{gmb}/events", { params: { path: { gmb } } });
+  const theirs = useResource(reviewArchive, "/me/events", { params: { query: { gmbs: String(gmb) } } });
   // a GBP the archive was never told of (a draft, one with no place) has no events there
   const archiveKnows = !(theirs.status === "error" && theirs.failure.code === "not_found");
   if (ours.status === "loading" || (archiveKnows && theirs.status === "loading")) return <Skeleton className="h-64" />;

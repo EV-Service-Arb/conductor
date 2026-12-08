@@ -13,7 +13,7 @@ import { useButtonSize } from "@/shared/ui/touch";
 import { SECTION_HEAD } from "./parts";
 
 /** The caller's kits: one opens, `New` draws one on the map. */
-export function KitsList({ go, current }: { go: (at: KitAt) => void; current?: string }) {
+export function KitsList({ go }: { go: (at: KitAt) => void }) {
   const t = useT();
   const button = useButtonSize();
   const kits = useResource(api, "/kits");
@@ -37,8 +37,7 @@ export function KitsList({ go, current }: { go: (at: KitAt) => void; current?: s
             <button
               type="button"
               onClick={() => go({ kit: k.slug })}
-              aria-current={k.slug === current ? "page" : undefined}
-              className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring", k.slug === current && "bg-hover")}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
             >
               <QrCode aria-hidden className="size-4 shrink-0 text-ink-soft" />
               <span className="flex min-w-0 flex-col">

@@ -5,7 +5,7 @@ import { Button, Skeleton, cn, useDismissableLayer } from "@evinvest/uikit";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { type Listed, type Tags, issueOf, narrowed, openOrFocus, peek, setOnMap, move, useGmails, useGmbTags, useKitEdit, useOnMap, usePeeked, useSelection, useShown } from "@/entities/gmb";
+import { type Listed, type Tags, clickGmb, issueOf, narrowed, peek, setOnMap, move, useGmails, useGmbTags, useKitEdit, useOnMap, usePeeked, useSelection, useShown } from "@/entities/gmb";
 import { DraftHere } from "@/features/add-gmb";
 import { FindPlace } from "@/features/find-place";
 import { PlacingBar } from "@/features/place-gmb";
@@ -135,7 +135,7 @@ function GmbMap({ config }: { config: MapConfig }) {
       dot.innerHTML = TEARDROP;
       dot.addEventListener("mouseenter", () => setOnMap({ hovered: l.gmb.id }));
       dot.addEventListener("mouseleave", () => setOnMap({ hovered: null }));
-      dot.addEventListener("click", () => openOrFocus(l.gmb, styling.current.peeked === l.gmb.id));
+      dot.addEventListener("click", () => clickGmb(l.gmb));
       made.set(l.gmb.id, { remove: pin(map.map, dot, l.gmb.location!, { anchor: "tip" }).remove, dot, listed: l });
     }
     styleDots(made, styling.current);
@@ -184,13 +184,13 @@ function GmbMap({ config }: { config: MapConfig }) {
   const windowed = shownWindow?.key.kind === "gbp";
   const focus = useOnMap((s) => s.focus);
   useEffect(() => {
-    if (map.status !== "ok" || focus === null) return;
-    const at = peekedListed?.gmb.location;
-    if (focus !== peekedListed?.gmb.id || !at) throw new Error(`GMB ${focus} focused while not the peeked one on the map`);
-    map.map.setCenter(at);
+  const focused = focus === null || gmails.status !== "ok" ? undefined : gmails.data.gmbs.find((b) => b.id === focus);
+    if (map.status !== "ok" || focused === undefined) return;
+    if (focused.location === null) throw new Error(`GMB ${focused.id} focused with no point on the map`);
+    map.map.setCenter(focused.location);
     map.map.setZoom(Math.max(map.map.getZoom() ?? FOCUS_ZOOM, FOCUS_ZOOM));
     setOnMap({ focus: null });
-  }, [map, focus, peekedListed?.gmb.id, peekedListed?.gmb.location]);
+  }, [map, focused]);
 
   useDismissableLayer({ enabled: picking !== null, onDismiss: () => setOnMap({ picking: null }), pointerOutside: false });
   useEffect(() => {

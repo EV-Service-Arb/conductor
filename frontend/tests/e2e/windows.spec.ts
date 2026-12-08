@@ -28,10 +28,10 @@ test("a window minimized comes back from the hotbar with what was typed in it, o
 
 test("a panel popped out of the hotbar minimizes to its action, which brings it back where it was", async ({ page }) => {
   await page.goto("/");
-  const action = page.getByRole("region", { name: "Hotbar" }).locator('[data-slot="hotbar-action"]', { hasText: "Review kits" });
+  const action = page.getByRole("region", { name: "Hotbar" }).locator('[data-slot="hotbar-action"]', { hasText: /^Map/ });
   await action.click();
   await page.getByRole("button", { name: "Pop out" }).click();
-  const panel = page.getByRole("dialog", { name: "Review kits" });
+  const panel = page.getByRole("dialog", { name: "Map" });
   const bar = (await panel.locator('[data-slot="floating-panel-title"]').boundingBox())!;
   await page.mouse.move(bar.x + 20, bar.y + 10);
   await page.mouse.down();

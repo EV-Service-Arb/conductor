@@ -193,8 +193,14 @@ pub enum View {
 	/// sites' pages, its element's to route.
 	#[view("/sites", nest = "sites", key = 's', scope = 'v')]
 	Sites { below: String },
-	/// The review archive's dashboard.
-	#[view("/reviews/archive", nest = "review_archive", key = 'r')]
+	/// Every GBP's changes, newest first: the conductor's log and the review archive's events.
+	#[view("/history", key = 'p')]
+	History,
+	/// A GBP's changes.
+	#[view("/history/{gmb}")]
+	HistoryGbp { gmb: i64 },
+	/// The review archive's dashboard, Profile History's reviews.
+	#[view("/history/reviews", nest = "review_archive", key = 'r')]
 	ReviewArchive { below: String },
 }
 

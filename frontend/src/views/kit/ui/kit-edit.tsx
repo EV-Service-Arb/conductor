@@ -3,10 +3,10 @@
 import { useResource } from "@evinvest/api/react";
 import { Button, ConfirmDialog, Skeleton, cn, toast } from "@evinvest/uikit";
 import { Check, CircleSlash, Copy, Printer, Smartphone, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { AreaDraw, type Drawn, categoryName, googleName, useTrade, closeWindow, editKit, kit as kitKeys, move, openWindow, pageOf, saveArea, useGmails, useGmbTags, windowKeys } from "@/entities/gmb";
+import { AreaDraw, type Drawn, categoryName, googleName, useTrade, closeWindow, editKit, kit as kitKeys, move, openWindow, pageOf, saveArea, setOnMap, useGmails, useGmbTags, windowKeys } from "@/entities/gmb";
 import { Refused, api, ok } from "@/shared/api";
 import type { Area, Gmb, Kit } from "@/shared/api/schema";
 import { type T, useLocale, useT } from "@/shared/i18n";
@@ -141,6 +141,7 @@ function Editor({ map, own, kit, area }: { map: google.maps.Map; own: readonly G
         };
         return (
           <>
+            <Takes toggle={(g) => (members.has(g.id) || reviewable(g)) && toggle(g)} />
             <Rows drawn={drawn} own={own} near={near} members={members} toggle={toggle} selectAll={(ids) => setExcluded((s) => new Set([...s].filter((id) => !ids.includes(id))))} />
             <Footer drawn={drawn} kit={kit} members={members} saved={saved} onSaved={setSaved} reread={reread} />
           </>
@@ -148,6 +149,19 @@ function Editor({ map, own, kit, area }: { map: google.maps.Map; own: readonly G
       }}
     </AreaDraw>
   );
+}
+
+/** The editor holds the GBPs' clicks, on the map and in the outline: each ticks or unticks one. */
+function Takes({ toggle }: { toggle: (g: Gmb) => void }) {
+  const latest = useRef(toggle);
+  useEffect(() => {
+    latest.current = toggle;
+  });
+  useEffect(() => {
+    setOnMap({ taking: (g) => latest.current(g) });
+    return () => setOnMap({ taking: null });
+  }, []);
+  return null;
 }
 
 function Rows({ drawn, own, near, members, toggle, selectAll }: { drawn: Drawn | null; own: readonly Gmb[]; near: (g: Gmb) => number | null; members: ReadonlySet<number>; toggle: (g: Gmb) => void; selectAll: (ids: number[]) => void }) {

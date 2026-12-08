@@ -9,6 +9,7 @@ import { AdminTokensView } from "@/views/admin-tokens";
 import { AssistantView } from "@/views/assistant";
 import { ConnectView } from "@/views/connect";
 import { EmailView } from "@/views/email";
+import { HistoryView } from "@/views/history";
 import { Home } from "@/views/home";
 import { KitQr } from "@/views/kit";
 import { MembersView } from "@/views/members";
@@ -65,6 +66,10 @@ function framed(at: Exclude<At, { view: "access" | "kit_qr" | "privacy" | "conne
       return <MembersView />;
     case "email":
       return <EmailView />;
+    case "history":
+      return <HistoryView gmb={null} />;
+    case "history_gbp":
+      return <HistoryView key={at.params.gmb} gmb={at.params.gmb} />;
     case "gbp":
     case "gmail":
     case "category":

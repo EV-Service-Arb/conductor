@@ -14,4 +14,5 @@ export const locate = scope("locate");
 export const find = scope("find");
 export const usage = scope("usage");
 export const reviewArchive = scope("reviewArchive");
+export const history = scope("history");
 export const links = scope("links");

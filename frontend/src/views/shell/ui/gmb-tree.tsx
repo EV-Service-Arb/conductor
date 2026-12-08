@@ -5,7 +5,7 @@ import { CircleMinus, CirclePlus, Link2, Mail, Pencil, RefreshCw, Search, Trash2
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { useNow } from "@/entities/alerts";
-import { byView, chooseGmailScope, ISSUE_NAME, issueCounts, issueOf, ISSUES, issueText, type Listed, LiveReviews, openOrFocus, openWindow, readyCount, useShown, select, setFilter, setOnly, setOnMap, setTrades, type SiteTag, STATE_NAME, switchGmbs, syncGmb, type Tags, gmbsOf, needsOf, useGmails, useGmbTags, useMailCases, useOnMap, usePeeked, useScope, useSelection, TradePicker, useTrash, useUndoable, gmbs as gmbsKeys, trash as trashKeys, trades as tradesKeys } from "@/entities/gmb";
+import { byView, chooseGmailScope, ISSUE_NAME, issueCounts, issueOf, ISSUES, issueText, type Listed, LiveReviews, clickGmb, openWindow, readyCount, select, setFilter, setOnly, setOnMap, setTrades, type SiteTag, STATE_NAME, switchGmbs, syncGmb, type Tags, gmbsOf, needsOf, useGmails, useGmbTags, useGmbTo, useMailCases, useOnMap, usePeeked, useScope, useSelection, TradePicker, useTrash, useUndoable, gmbs as gmbsKeys, trash as trashKeys, trades as tradesKeys } from "@/entities/gmb";
 import { useMe } from "@/entities/session";
 import { useSpendConfirm, useTokens } from "@/entities/tokens";
 import { AddGmbButton } from "@/features/add-gmb";
@@ -87,7 +87,7 @@ export function GmbTree({ onNavigate }: { onNavigate?: () => void }) {
     .map((g) => ({ g, cases: mail.status !== "ok" ? [] : mail.data.cases.filter((c) => c.gmail_id === g.id && gmbsOf(c).length === 0 && needsOf(c) !== null) }))
     .filter(({ cases }) => cases.length > 0);
   const onMap = at.view === "home" && inView !== null;
-  const pointed = at.view === "review_archive.mine.gmb" ? at.params.gmb : null;
+  const pointed = at.view === "review_archive.mine.gmb" || at.view === "history_gbp" ? at.params.gmb : null;
   const row = (l: Listed) => (
     <GmbRow
       key={l.gmb.id}
@@ -97,7 +97,6 @@ export function GmbTree({ onNavigate }: { onNavigate?: () => void }) {
       onMap={onMap}
       peeked={l.gmb.id === peeked}
       current={l.gmb.id === pointed}
-      inArchive={at.view.startsWith("review_archive")}
       selected={isSelected(l.gmb.id)}
       linked={linked}
       onMove={move}
@@ -328,7 +327,6 @@ function GmbRow({
   onMap,
   peeked,
   current,
-  inArchive,
   selected,
   linked,
   onMove,
@@ -342,8 +340,6 @@ function GmbRow({
   onMap: boolean;
   peeked: boolean;
   current: boolean;
-  /** On the archive's pages: a row opens the GBP's there. */
-  inArchive: boolean;
   selected: boolean;
   linked: ReadonlyMap<number, SiteTag> | null;
   onMove: (gmbs: readonly number[], into: boolean) => void;
@@ -374,7 +370,7 @@ function GmbRow({
       }
       onChanged();
     });
-  const page = useShown()?.page === true;
+  const to = useGmbTo();
   const move = (selected ? t(gmbsKeys.deselect, "Leave out") : t(gmbsKeys.select, "Select"));
   const locale = useLocale();
   const now = useNow(60_000);
@@ -457,32 +453,24 @@ function GmbRow({
       </DropdownMenu>
       {spend.dialog}
       {dialog === "edit" && <EditGbp gmb={gmb} onClose={() => setDialog(null)} onChanged={onChanged} />}
-      {dialog === "link" && linked && <LinkPlace gmbId={gmb.id} linked={linked} onClose={() => setDialog(null)} onDone={onChanged} />}      {onMap ? (
-        <button type="button" className={body} title={(gmb.address ? `${name}\n${gmb.address}` : name) + hint} onClick={() => openOrFocus(gmb, peeked)}
-          // a click shows its card; ↵ opens its window
-          onKeyDown={(e) => {
-            if (e.key !== "Enter") return;
-            e.preventDefault();
-            openWindow({ kind: "gbp", gmb: gmb.id, tab: gmb.tabs[0]!.tab });
-          }}
-        >
-          {label}
-        </button>
-      ) : !inArchive ? (
-        <ViewLink to={page ? { view: "gbp", params: { gmb: gmb.id, tab: "profile" } } : { view: "home", params: { gmb: gmb.id, tab: "profile" } }} onClick={() => onNavigate?.()} className={body} title={name + hint}>
-          {label}
-        </ViewLink>
-      ) : (
-        <ViewLink
-          to={{ view: "review_archive.mine.gmb", params: { gmb: gmb.id } }}
-          onClick={() => onNavigate?.()}
-          aria-current={current ? "page" : undefined}
-          className={body}
-          title={(gmb.address ? `${name}\n${gmb.address}` : name) + hint}
-        >
-          {label}
-        </ViewLink>
-      )}
+      {dialog === "link" && linked && <LinkPlace gmbId={gmb.id} linked={linked} onClose={() => setDialog(null)} onDone={onChanged} />}      <ViewLink
+        to={to(gmb)}
+        open={() => {
+          onNavigate?.();
+          clickGmb(gmb);
+        }}
+        // on the map ↵ opens its window
+        onKeyDown={(e) => {
+          if (!onMap || e.key !== "Enter") return;
+          e.preventDefault();
+          openWindow({ kind: "gbp", gmb: gmb.id, tab: gmb.tabs[0]!.tab });
+        }}
+        aria-current={current ? "page" : undefined}
+        className={body}
+        title={(gmb.address ? `${name}\n${gmb.address}` : name) + hint}
+      >
+        {label}
+      </ViewLink>
       {archive && <LiveReviews days={archive.live_30d} />}
       <Switch aria-label={t(gmbsKeys.switch, "{name} on or off", { name })} checked={gmb.enabled} onCheckedChange={(v) => void onFlip([gmb], v)} />
     </li>

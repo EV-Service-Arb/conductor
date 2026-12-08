@@ -322,6 +322,8 @@ pub struct Logged {
 	pub by: Option<String>,
 	/// The gmail it was under.
 	pub gmail_id: Option<i64>,
+	/// The GBP it is about; none for its gmail's own.
+	pub gmb_id: Option<i64>,
 	/// Its gmail's, not its own.
 	pub of_gmail: bool,
 	/// An email of ours: who sent it.
@@ -372,18 +374,81 @@ pub async fn events(conn: &mut SqliteConnection, owner: Uuid, gmb: i64, before: 
 				Event::Email { message, .. } => gmail_id.and_then(|g| filed.get(&(g, message.clone()))),
 				_ => None,
 			};
+			let of_gmail = of_gmail && mail.is_none_or(|(g, _)| g.is_none());
 			Ok(Logged {
 				id,
 				at: from_db(at)?,
 				by,
 				gmail_id,
-				of_gmail: of_gmail && mail.is_none_or(|(g, _)| g.is_none()),
+				gmb_id: (!of_gmail).then_some(gmb),
+				of_gmail,
 				sent_by: mail.and_then(|(_, by)| by.clone()),
 				event,
 			})
 		})
 		.collect::<eyre::Result<_>>()?;
 	Ok(Some(logged))
+}
+
+/// A page of the owner's live GBPs' logs (`gmbs`' alone, when named) before event `before`, newest first, of `kinds`
+/// (none: every kind), with their live gmails' own; an email once, under the GBP it is `filed` with, else as logged.
+pub async fn fleet_events(
+	conn: &mut SqliteConnection,
+	owner: Uuid,
+	gmbs: Option<&BTreeSet<i64>>,
+	before: Option<i64>,
+	kinds: &[EventKind],
+	filed: &Filed,
+	limit: u32,
+) -> eyre::Result<Vec<Logged>> {
+	let kinds: Vec<&'static str> = kinds.iter().map(|k| k.into()).collect();
+	let filed_to: serde_json::Map<String, serde_json::Value> = filed
+		.iter()
+		.filter_map(|((gmail, message), (g, _))| g.map(|g| (format!("{gmail}:{message}"), g.into())))
+		.collect();
+	type Row = (i64, i64, Option<String>, Option<i64>, Option<i64>, String);
+	let rows: Vec<Row> = sqlx::query_as(
+		"SELECT l.id, l.at, l.name, l.gmail_id, l.gmb, l.data FROM ( \
+		   SELECT e.id, e.at, u.name, e.gmail_id, e.data, \
+		     coalesce(CASE WHEN e.kind = 'email' THEN (SELECT f.value FROM json_each($3) f WHERE f.key = e.gmail_id || ':' || (e.data ->> 'message')) END, e.gmb_id) AS gmb \
+		   FROM gmb_events e LEFT JOIN users u ON u.user_id = e.by \
+		   WHERE (e.kind != 'email' OR e.id = (SELECT min(o.id) FROM gmb_events o WHERE o.kind = 'email' AND o.gmail_id = e.gmail_id AND o.data ->> 'message' = e.data ->> 'message')) \
+		     AND ($4 IS NULL OR e.id < $4) AND ($5 = '[]' OR e.kind IN (SELECT value FROM json_each($5))) \
+		 ) l \
+		 WHERE CASE WHEN l.gmb IS NOT NULL \
+		   THEN l.gmb IN (SELECT b.id FROM gmbs b WHERE b.owner = $1 AND b.removed_at IS NULL AND ($2 IS NULL OR b.id IN (SELECT value FROM json_each($2)))) \
+		   ELSE l.gmail_id IN (SELECT g.id FROM gmails g WHERE g.owner = $1 AND g.removed_at IS NULL \
+		     AND ($2 IS NULL OR g.id IN (SELECT b.gmail_id FROM gmbs b WHERE b.owner = $1 AND b.removed_at IS NULL AND b.id IN (SELECT value FROM json_each($2))))) END \
+		 ORDER BY l.id DESC LIMIT $6",
+	)
+	.bind(owner)
+	.bind(gmbs.map(|g| serde_json::to_string(g).expect("ids serialize")))
+	.bind(serde_json::Value::Object(filed_to).to_string())
+	.bind(before)
+	.bind(serde_json::to_string(&kinds).expect("kinds serialize"))
+	.bind(limit)
+	.fetch_all(&mut *conn)
+	.await
+	.wrap_err("reading the GBPs' logs")?;
+	rows.into_iter()
+		.map(|(id, at, by, gmail_id, gmb_id, data)| {
+			let event: Event = serde_json::from_str(&data).wrap_err_with(|| format!("GBP event {id}"))?;
+			let sent_by = match &event {
+				Event::Email { message, .. } => gmail_id.and_then(|g| filed.get(&(g, message.clone()))).and_then(|(_, by)| by.clone()),
+				_ => None,
+			};
+			Ok(Logged {
+				id,
+				at: from_db(at)?,
+				by,
+				gmail_id,
+				gmb_id,
+				of_gmail: gmb_id.is_none(),
+				sent_by,
+				event,
+			})
+		})
+		.collect()
 }
 
 /// The owner's gmails not removed, by address.

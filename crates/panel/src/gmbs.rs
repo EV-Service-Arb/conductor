@@ -789,6 +789,13 @@ impl Panel {
 		Ok(db::events(&mut conn, owner, id, before, kinds, &filed, LOG_PAGE).await?.ok_or(Refused::NotFound))
 	}
 
+	/// A page of the owner's GBPs' logs, `gmbs`' alone when named; see [`db::fleet_events`].
+	pub async fn fleet_log(&self, owner: Uuid, gmbs: Option<&BTreeSet<i64>>, before: Option<i64>, kinds: &[EventKind], now: Timestamp) -> eyre::Result<Vec<Logged>> {
+		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for the GBPs' logs")?;
+		let filed = self.filed_mail(&mut conn, owner, now).await?;
+		db::fleet_events(&mut conn, owner, gmbs, before, kinds, &filed, LOG_PAGE).await
+	}
+
 	/// `by`'s own note on the owner's GBP `id`.
 	pub async fn gmb_note(&self, owner: Uuid, by: Uuid, id: i64) -> eyre::Result<Result<Option<String>, Refused>> {
 		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a note")?;

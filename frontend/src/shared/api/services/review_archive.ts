@@ -115,6 +115,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What happened to the member's GMBs' reviews and scans, each event naming its GMB: reviews that appeared, went (suspended with 5 stars, else removed) or returned, appeals asked and withdrawn, failed scans of their places. Whole UTC days, newest first; `next` pages back. A GMB named that is not the member's is a 404. */
+        get: operations["my_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/gmbs": {
         parameters: {
             query?: never;
@@ -124,23 +141,6 @@ export interface paths {
         };
         /** The archive's tag on each of the member's GMBs, for the conductor's page. */
         get: operations["my_gmbs"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/me/gmbs/{gmb}/events": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** What happened to the GMB's reviews and scans: reviews that appeared, went (suspended with 5 stars, else removed) or returned, appeals asked and withdrawn, failed scans of its place. Whole UTC days, newest first; `next` pages back. */
-        get: operations["gmb_events"];
         put?: never;
         post?: never;
         delete?: never;
@@ -649,6 +649,11 @@ export interface components {
         GmbEvent: {
             /** @description When. */
             at: string;
+            /**
+             * Format: int64
+             * @description The conductor's id of the GMB it happened to.
+             */
+            gmb: number;
         } & (({
             /** @constant */
             kind: "appeared";
@@ -678,7 +683,7 @@ export interface components {
              */
             run: number;
         });
-        /** @description What happened to a GMB's reviews and scans, newest first, in whole UTC days. */
+        /** @description What happened to GMBs' reviews and scans, newest first, in whole UTC days. */
         GmbEvents: {
             /** @description Newest first. */
             events: components["schemas"]["GmbEvent"][];
@@ -2197,25 +2202,30 @@ export interface operations {
             };
         };
     };
-    my_gmbs: {
+    my_events: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description RFC 3339: what happened before it; absent, up to now. */
+                before?: string | null;
+                /** @description The conductor's ids of the GMBs, separated by commas, or `*`; absent, every one of the member's. Empty, none. */
+                gmbs?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description `GET /me/gmbs`: the archive's tag on each of the member's GMBs, for the conductor's page. */
+            /** @description What happened to GMBs' reviews and scans, newest first, in whole UTC days. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MyGmbs"];
+                    "application/json": components["schemas"]["GmbEvents"];
                 };
             };
-            /** @description `invalid` */
+            /** @description `bad_request`, `invalid` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2307,31 +2317,25 @@ export interface operations {
             };
         };
     };
-    gmb_events: {
+    my_gmbs: {
         parameters: {
-            query?: {
-                /** @description RFC 3339: what happened before it; absent, up to now. */
-                before?: string | null;
-            };
+            query?: never;
             header?: never;
-            path: {
-                /** @description The conductor's id of the member's GMB. */
-                gmb: number;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description What happened to a GMB's reviews and scans, newest first, in whole UTC days. */
+            /** @description `GET /me/gmbs`: the archive's tag on each of the member's GMBs, for the conductor's page. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GmbEvents"];
+                    "application/json": components["schemas"]["MyGmbs"];
                 };
             };
-            /** @description `bad_request`, `invalid` */
+            /** @description `invalid` */
             400: {
                 headers: {
                     [name: string]: unknown;
