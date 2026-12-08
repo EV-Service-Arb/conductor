@@ -733,7 +733,7 @@
                 # The audit: custody's lines kept a year past anyone's reach (a locked bucket's retention never shortens)
                 gcloud logging buckets describe custody-audit --project "$P" --location global >/dev/null 2>&1 ||
                   gcloud logging buckets create custody-audit --project "$P" --location global --retention-days 400
-                gcloud logging buckets update custody-audit --project "$P" --location global --locked --quiet
+                yes | gcloud logging buckets update custody-audit --project "$P" --location global --locked # --quiet answers its irreversible-lock prompt no
                 filter='resource.type="cloud_run_revision" AND resource.labels.service_name="custody" AND jsonPayload.audit:*'
                 if gcloud logging sinks describe custody-audit --project "$P" >/dev/null 2>&1; then verb=update; else verb=create; fi
                 gcloud logging sinks "$verb" custody-audit "logging.googleapis.com/projects/$P/locations/global/buckets/custody-audit" --project "$P" --log-filter "$filter"
