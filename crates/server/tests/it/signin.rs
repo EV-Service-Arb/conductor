@@ -1341,7 +1341,7 @@ async fn serve_publishes_the_catalog_first() {
 	assert_eq!(published.version, catalog.version);
 	assert_eq!(published.permissions, catalog.permissions.iter().cloned().collect::<Vec<_>>());
 	let admin = published.aliases.iter().find(|a| a.name == "sa:admin").unwrap();
-	assert_eq!(admin.delegates, ["sa:operator"], "an admin grants operators");
+	assert_eq!(admin.delegates, ["sa:contractor", "sa:operator"], "an admin grants contractors and operators");
 
 	fake.with(|f| f.refuse_catalog = true);
 	let status = tokio::time::timeout(std::time::Duration::from_secs(20), serve().wait())
