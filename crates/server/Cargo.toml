@@ -32,6 +32,7 @@ futures.workspace = true
 getrandom.workspace = true
 gmaps_optimal_placement.workspace = true
 gmaps_optimal_placement_core.workspace = true
+gmaps_optimal_placement_rank.workspace = true
 hex.workspace = true
 http-body-util.workspace = true
 hyper-util.workspace = true

@@ -227,6 +227,34 @@ impl Store {
 			.collect()
 	}
 
+	/// Every version of every answer of `scheme` held, the latest's and the history's.
+	pub async fn query_versions(&self, scheme: Scheme) -> eyre::Result<Vec<Version>> {
+		// The latest first, as in the index.
+		let latest: Vec<(Vec<u8>, String, String, i64)> = sqlx::query_as("SELECT key, request, answer, fetched_at FROM queries_cache WHERE scheme = $1")
+			.bind(scheme.as_str())
+			.fetch_all(self.pool())
+			.await
+			.wrap_err("reading the answers")?;
+		let history: Vec<(Vec<u8>, String, String, i64)> = sqlx::query_as("SELECT key, request, answer, fetched_at FROM queries_history WHERE scheme = $1")
+			.bind(scheme.as_str())
+			.fetch_all(&self.history)
+			.await
+			.wrap_err("reading the history")?;
+		latest
+			.into_iter()
+			.chain(history)
+			.map(|(key, request, answer, at)| {
+				Ok(Version {
+					scheme,
+					key: from_key(key)?,
+					request,
+					answer: serde_json::from_str(&answer).wrap_err("a kept answer is not JSON")?,
+					fetched_at: from_db(at)?,
+				})
+			})
+			.collect()
+	}
+
 	/// The version of `key`'s answer fetched at `fetched_at`, the latest's or the history's.
 	pub async fn query_version(&self, scheme: Scheme, key: Key, fetched_at: Timestamp) -> eyre::Result<Option<Version>> {
 		// The latest first, as in the index.

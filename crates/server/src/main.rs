@@ -57,6 +57,12 @@ enum Cmd {
 		#[command(subcommand)]
 		cmd: QueriesCacheCmd,
 	},
+	/// Placement's ranking model over every gop answer held, the history's included, each read off
+	/// its request in the context of the areas (PANEL_PLACEMENT_DIR).
+	Placement {
+		#[command(subcommand)]
+		cmd: PlacementCmd,
+	},
 	/// The HTTP API.
 	Serve {
 		/// The dev shell sets PANEL_BIND to this machine's port.
@@ -65,6 +71,14 @@ enum Cmd {
 	},
 	/// Print a fresh PANEL_DATA_KEY.
 	GenDataKey,
+}
+
+#[derive(Subcommand)]
+enum PlacementCmd {
+	/// Refit it, and print the table placement's `rank::COEF` is regenerated from.
+	Fit,
+	/// Cross-validate every entrant over the same orderings, held out by the region each was asked from.
+	Strength,
 }
 
 #[derive(Subcommand)]
@@ -212,6 +226,14 @@ async fn run(cli: Cli, settings: Settings, dev_sign_in: Option<settings::DevSign
 			store.close().await;
 			Ok(())
 		}
+		Cmd::Placement { cmd } => {
+			let placement = settings.placement().ok_or_else(|| eyre::eyre!("placement's fit reads its work dir, PANEL_PLACEMENT_DIR"))?;
+			let store = open().await?;
+			let areas = sa_panel::store::areas::areas(&mut *store.pool().acquire().await.wrap_err("a connection for areas")?).await?;
+			let evidence = placement.harvest(store.clone(), areas).await?;
+			store.close().await;
+			fit(cmd, evidence)
+		}
 		Cmd::Serve { bind } => {
 			let identity = match dev_sign_in {
 				Some(dev) => Identity::Dev(dev),
@@ -271,6 +293,31 @@ async fn run(cli: Cli, settings: Settings, dev_sign_in: Option<settings::DevSign
 			Ok(())
 		}
 	}
+}
+
+fn fit(cmd: PlacementCmd, evidence: Vec<gmaps_optimal_placement::Evidence>) -> eyre::Result<()> {
+	use gmaps_optimal_placement_rank::{League, Observed, Ordering, fit::Fit, pooled};
+
+	let observed = evidence
+		.into_iter()
+		.map(|e| Observed::try_new(e.shops, e.places, &e.rankings))
+		.collect::<eyre::Result<Vec<_>>>()?;
+	eyre::ensure!(!observed.is_empty(), "no ordering held was asked inside an area");
+	let (stats, checked) = match cmd {
+		PlacementCmd::Fit => {
+			let fit: Fit = observed.iter().collect();
+			(fit.stats(), fit.check())
+		}
+		PlacementCmd::Strength => {
+			let orderings: Vec<Ordering> = observed.iter().flat_map(Observed::orderings).collect();
+			let league = League::run(&pooled(&observed)?, &orderings)?;
+			(league.stats(), league.check())
+		}
+	};
+	for (k, v) in stats {
+		println!("{k}: {v}");
+	}
+	checked
 }
 
 async fn queries_cache(store: &Store, cmd: QueriesCacheCmd) -> eyre::Result<()> {

@@ -38,7 +38,7 @@ use ev_lib::api::{
 	Body, Created, GenContext, Ids, JsonSchema, OperationOutput, Params, Refusal,
 	openapi::{MediaType, Operation, Response as Answer, SchemaObject, StatusCode as Status},
 };
-use gmaps_optimal_placement::{Held, Work};
+use gmaps_optimal_placement::{Answered, Evidence, Held, Work};
 use gmaps_optimal_placement_core::{Area, Ask, Country, Cover, Definition, LatLng, Node, Reach, SEARCH_TEXT, Sampling, Searches, grid::Bbox};
 use jiff::Timestamp;
 use sa_auth::Study;
@@ -84,6 +84,26 @@ impl Placement {
 		Self { dir, built: Arc::default() }
 	}
 
+	/// Every gop answer held, the history's included, in the context of `areas`: what placement's fit
+	/// reads.
+	pub async fn harvest(&self, store: Store, areas: Vec<sa_panel::areas::Area>) -> eyre::Result<Vec<Evidence>> {
+		let areas: Vec<Area> = areas
+			.into_iter()
+			.filter_map(|a| {
+				let country = a.country.parse().ok()?; // placement holds no base there, so nothing was studied
+				Some(placed(a, country))
+			})
+			.collect();
+		let held = Cached {
+			store,
+			rt: tokio::runtime::Handle::current(),
+		};
+		let dir = self.dir.clone();
+		tokio::task::spawn_blocking(move || gmaps_optimal_placement::harvest(&areas, &Work::at(dir, Box::new(held))))
+			.await
+			.unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
+	}
+
 	/// One study's: a pull and a read of it take turns.
 	fn slot(&self, sha: &str) -> Slot {
 		self.built.lock().expect("no holder panics").entry(sha.to_owned()).or_default().clone()
@@ -108,6 +128,22 @@ impl Held for Cached {
 
 	fn nodes(&self, within: Bbox) -> eyre::Result<Vec<Node>> {
 		self.rt.block_on(self.store.gop_nodes(within))
+	}
+
+	fn every(&self) -> eyre::Result<Vec<Answered>> {
+		self.rt
+			.block_on(self.store.query_versions(Scheme::Gop))?
+			.into_iter()
+			.map(|v| {
+				let (url, body) = v.request.split_once('\n').ok_or_else(|| eyre::eyre!("gop {}: a request with no body", v.key))?;
+				eyre::ensure!(url == SEARCH_TEXT, "gop {} was asked of {url}, which placement never asks", v.key);
+				Ok(Answered {
+					body: body.to_owned(),
+					answer: v.answer,
+					at: SystemTime::from(v.fetched_at),
+				})
+			})
+			.collect()
 	}
 }
 
@@ -573,29 +609,34 @@ async fn define(s: &ApiState, caller: &Caller, area: &str, version: Option<i64>)
 	let country: Country = of_area.as_str().parse().map_err(|_| unstudied())?; // no Country: none of placement's bases
 	let category = category.map(|v| v.category(country)).transpose()?;
 	let def = Definition {
-		area: match area.mode {
-			Mode::City { place, cover } => Area::City {
-				slug: area.slug,
-				country,
-				place,
-				cover,
-				step_m: area.step_m,
-			},
-			Mode::Point => Area::Point {
-				slug: area.slug,
-				country,
-				center: LatLng {
-					lat: area.center.lat,
-					lng: area.center.lng,
-				},
-				radius_m: area.radius_m as f64,
-				sampling: Sampling::Lattice,
-				step_m: area.step_m,
-			},
-		},
+		area: placed(area, country),
 		category,
 		target: None,
 	};
 	def.check().map_err(|e| eyre::eyre!("the conductor built a definition placement refuses: {e}"))?;
 	Ok(def)
+}
+
+/// One of the conductor's areas, as placement reads it.
+fn placed(area: sa_panel::areas::Area, country: Country) -> Area {
+	match area.mode {
+		Mode::City { place, cover } => Area::City {
+			slug: area.slug,
+			country,
+			place,
+			cover,
+			step_m: area.step_m,
+		},
+		Mode::Point => Area::Point {
+			slug: area.slug,
+			country,
+			center: LatLng {
+				lat: area.center.lat,
+				lng: area.center.lng,
+			},
+			radius_m: area.radius_m as f64,
+			sampling: Sampling::Lattice,
+			step_m: area.step_m,
+		},
+	}
 }

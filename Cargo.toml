@@ -30,6 +30,7 @@ getrandom = "0.4.3"
 gmaps_optimal_placement = { git = "https://github.com/EV-Service-Arb/gmaps_optimal_placement", branch = "main" }
 gmaps_optimal_placement_core = { git = "https://github.com/EV-Service-Arb/gmaps_optimal_placement", branch = "main" }
 gmaps_optimal_placement_overlay = { git = "https://github.com/EV-Service-Arb/gmaps_optimal_placement", branch = "main" }
+gmaps_optimal_placement_rank = { git = "https://github.com/EV-Service-Arb/gmaps_optimal_placement", branch = "main" }
 hex = "0.4.3"
 hmac = "0.13.0"
 http-body-util = "0.1.5"

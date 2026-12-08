@@ -359,8 +359,9 @@ gmaps_optimal_placement is a library `placement.rs` links: the builder, its voca
 `Definition`, `Category`, `Ask`, `Country`) and the overlay that draws its payload
 (`crates/placement_overlay` re-exports it) come from one pin, so `Model::try_new` checks a payload
 against the model that built it. It builds over its work dir (`PANEL_PLACEMENT_DIR`: the public
-archives, and every studied definition for its `fit`), on a blocking thread, and reads a billed
-answer only through its `Held`: here, this conductor's queries cache.
+archives), on a blocking thread, and reads a billed answer only through its `Held`: here, this
+conductor's queries cache. `panel placement fit|strength` fits its ranking over every gop version
+held, the history's included, each read off its request in the context of the areas.
 
 ```text
 GET  /placement/study?area&version ── the area, a category version the caller reads (or none) → Definition ─▶ build, kept per id
