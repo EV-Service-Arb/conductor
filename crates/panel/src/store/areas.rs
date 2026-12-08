@@ -1,7 +1,7 @@
 //! The areas' rows (`migrations/…_area_lattices.up.sql`).
 
 use eyre::{WrapErr, bail};
-use gmaps_optimal_placement_core::Cover;
+use gmaps_scan_core::Cover;
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 

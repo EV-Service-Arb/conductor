@@ -14,7 +14,7 @@ Grafana, and the conductor's GMBs and tokens reach review_archive. No concierge,
   their committed documents from it too):
 
   ```json
-  { "sites": "<sites_panel>", "review_archive": "<review_archive>", "placement": "<gmaps_optimal_placement>", "playbook": "<playbook>" }
+  { "sites": "<sites_panel>", "review_archive": "<review_archive>", "placement": "<gmaps_scan>", "playbook": "<playbook>" }
   ```
 
   A sibling whose checkout is missing is skipped with a message. The landings, `sites/aquafix/`,

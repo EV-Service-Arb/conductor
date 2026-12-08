@@ -646,7 +646,7 @@ web_prep() {
 		'cd frontend && if [ node_modules/.package-lock.json -nt package-lock.json ]; then js-local; else npm ci; fi'
 	# skipped while its inputs hash as they did at its last build: the wasm takes ~20s
 	local out="$src/frontend/src/shared/placement_overlay" inputs
-	inputs="$( (cd "$src" && find crates/placement_overlay Cargo.toml Cargo.lock .cargo -type f ! -path '*/target/*'; [ -z "$PLACEMENT_DIR" ] || find "$PLACEMENT_DIR/gmaps_optimal_placement_core" "$PLACEMENT_DIR/gmaps_optimal_placement_overlay" -type f ! -path '*/target/*') | sort | (cd "$src" && xargs -d '\n' sha256sum) | sha256sum)"
+	inputs="$( (cd "$src" && find crates/placement_overlay Cargo.toml Cargo.lock .cargo -type f ! -path '*/target/*'; [ -z "$PLACEMENT_DIR" ] || find "$PLACEMENT_DIR/gmaps_scan_core" "$PLACEMENT_DIR/gmaps_scan_overlay" -type f ! -path '*/target/*') | sort | (cd "$src" && xargs -d '\n' sha256sum) | sha256sum)"
 	if [ ! -f "$out/placement_overlay_bg.wasm" ] || [ "$(cat "$out/.inputs-hash" 2>/dev/null)" != "$inputs" ]; then
 		timed overlay prefixed placement-overlay in_shell "$src" env CARGO_BUILD_BUILD_DIR="$root/target" placement-overlay
 		echo "$inputs" >"$out/.inputs-hash"
@@ -1236,7 +1236,7 @@ if [ "$watch" = 1 ] && [ "$run_panel" = 1 ]; then
 		cd "$root/frontend"
 		# the map's overlay (crates/placement_overlay) again whenever it or the placement crates it links change
 		prefixed placement-overlay watched "$root" --postpone -w crates/placement_overlay -w Cargo.lock -w .cargo/config.toml \
-			${PLACEMENT_DIR:+-w "$PLACEMENT_DIR/gmaps_optimal_placement_core" -w "$PLACEMENT_DIR/gmaps_optimal_placement_overlay"} -- placement-overlay &
+			${PLACEMENT_DIR:+-w "$PLACEMENT_DIR/gmaps_scan_core" -w "$PLACEMENT_DIR/gmaps_scan_overlay"} -- placement-overlay &
 		PANEL_DEV_BACKEND="$origin" PANEL_DEV_DIST=".next${own_port:+/port-$own_port}" \
 			prefixed web npx next dev --port "$WEB_DEV_PORT"
 	) &

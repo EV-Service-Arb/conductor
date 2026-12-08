@@ -8,7 +8,7 @@ import type { Overlay } from "@/shared/placement_overlay/placement_overlay";
 
 import { type Legend, type Payload, type Query, attach, landed, tiersShown, useAreaPayload, useMapView, usePlacement, usePublishedPayload, useStudied } from "../model/placement";
 
-/** gmaps_optimal_placement's drawing on `map`, as the panel's URL state says: the picked category's study over the picked area; and its legend. */
+/** gmaps_scan's drawing on `map`, as the panel's URL state says: the picked category's study over the picked area; and its legend. */
 export function PlacementOverlay({ map }: { map: google.maps.Map }) {
   const placement = usePlacement();
   const view = useMapView();

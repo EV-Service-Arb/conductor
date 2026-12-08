@@ -30,9 +30,9 @@ ev_lib = { workspace = true, features = ["settings", "error_monitoring", "api", 
 eyre.workspace = true
 futures.workspace = true
 getrandom.workspace = true
-gmaps_optimal_placement.workspace = true
-gmaps_optimal_placement_core.workspace = true
-gmaps_optimal_placement_rank.workspace = true
+gmaps_scan.workspace = true
+gmaps_scan_core.workspace = true
+gmaps_scan_rank.workspace = true
 hex.workspace = true
 http-body-util.workspace = true
 hyper-util.workspace = true
@@ -77,7 +77,7 @@ ev_lib = { workspace = true, features = ["api_docs"] }
 
 [dev-dependencies]
 axum = { workspace = true, features = ["multipart"] }
-gmaps_optimal_placement = { workspace = true, features = ["testing"] }
+gmaps_scan = { workspace = true, features = ["testing"] }
 hmac.workspace = true
 image.workspace = true
 sa_custody.workspace = true

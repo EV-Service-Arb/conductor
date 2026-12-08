@@ -1,6 +1,6 @@
 //! Placement's studies (docs/ARCHITECTURE.md, Placement): the conductor builds a study's Definition
 //! from its own areas and the caller's trades, and placement's library builds it over a work dir of
-//! real Filosofi rows (`gmaps_optimal_placement::testing`); a pull is sold per Places search (Tokens
+//! real Filosofi rows (`gmaps_scan::testing`); a pull is sold per Places search (Tokens
 //! and GBPs): the library says what the study lacks, the conductor buys it into the queries cache
 //! and charges the person for it.
 
@@ -15,8 +15,8 @@ use axum::{
 	http::{Method, StatusCode},
 	routing::post,
 };
-use gmaps_optimal_placement::testing;
-use gmaps_optimal_placement_core::Cover;
+use gmaps_scan::testing;
+use gmaps_scan_core::Cover;
 use jiff::Timestamp;
 use sa_auth::PermissionSet;
 use sa_panel::{

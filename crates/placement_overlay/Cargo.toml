@@ -12,7 +12,7 @@ test = false
 crate-type = ["cdylib"]
 
 [dependencies]
-gmaps_optimal_placement_overlay.workspace = true
+gmaps_scan_overlay.workspace = true
 
 [lints]
 workspace = true

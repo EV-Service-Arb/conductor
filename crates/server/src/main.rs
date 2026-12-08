@@ -332,8 +332,8 @@ async fn run(cli: Cli, settings: Settings, dev_sign_in: Option<settings::DevSign
 	}
 }
 
-fn fit(cmd: PlacementCmd, evidence: Vec<gmaps_optimal_placement::Evidence>) -> eyre::Result<()> {
-	use gmaps_optimal_placement_rank::{League, Observed, Ordering, fit::Fit, pooled};
+fn fit(cmd: PlacementCmd, evidence: Vec<gmaps_scan::Evidence>) -> eyre::Result<()> {
+	use gmaps_scan_rank::{League, Observed, Ordering, fit::Fit, pooled};
 
 	let observed = evidence
 		.into_iter()
@@ -416,7 +416,7 @@ async fn queries_cache(store: &Store, cmd: QueriesCacheCmd) -> eyre::Result<()> 
 struct Line {
 	#[serde(flatten)]
 	version: sa_core::queries_cache::Version,
-	asked_from: Option<(String, gmaps_optimal_placement_core::Node)>,
+	asked_from: Option<(String, gmaps_scan_core::Node)>,
 }
 
 /// What alerts go out through, as configured.

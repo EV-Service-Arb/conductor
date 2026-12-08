@@ -17,7 +17,7 @@ use std::sync::{
 };
 
 use eyre::WrapErr;
-use gmaps_optimal_placement_core::{Area, Ask};
+use gmaps_scan_core::{Area, Ask};
 use jiff::Timestamp;
 use sa_core::prices::UNSHARED_PREMIUM;
 use sa_places::{Bought, Hold, Pending, Purse};

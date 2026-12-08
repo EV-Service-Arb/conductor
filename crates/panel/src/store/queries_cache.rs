@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use eyre::WrapErr;
-use gmaps_optimal_placement_core::{Node, grid::Bbox};
+use gmaps_scan_core::{Node, grid::Bbox};
 use jiff::Timestamp;
 use sa_core::{
 	queries_cache::{Claim, Key, LEASE, Put, Scheme, Stored, Version},

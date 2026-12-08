@@ -6,7 +6,7 @@ who a machine is (the source keys), the shell the browser loads, and the forward
 behind the origin — sites_panel (the sites business: leads, places, pricing, experiments,
 bookings, invoices), review_archive and playbook — and each managing gmail's antidetect
 browser or cloud phone, run by sa_browsers and driven through the conductor. Placement
-(gmaps_optimal_placement: where demand sits and how contested it is, drawn over the home map) is
+(gmaps_scan: where demand sits and how contested it is, drawn over the home map) is
 a library it links and runs in process. Each service trusts only the assertion the
 conductor signs for a request; none of them sees a session, and none calls the conductor: it
 reads them, and hands a service the Places key a call of it buys on. Live updates and alerts are its hubs, fed by what the services tell it; tokens are
@@ -397,7 +397,7 @@ second block below to it.
 
 ## Placement
 
-gmaps_optimal_placement is a library `placement.rs` links: the builder, its vocabulary (`_core`:
+gmaps_scan is a library `placement.rs` links: the builder, its vocabulary (`_core`:
 `Definition`, `Category`, `Ask`, `Country`) and the overlay that draws its payload
 (`crates/placement_overlay` re-exports it) come from one pin, so `Model::try_new` checks a payload
 against the model that built it. It builds over its work dir (`PANEL_PLACEMENT_DIR`: the public

@@ -12,7 +12,7 @@
 
 use axum::{Extension, Json, extract::State, http::Method, response::NoContent};
 use ev_lib::api::{Body, Ids, JsonSchema};
-use gmaps_optimal_placement_core::{Demand, Excluded, Keyword};
+use gmaps_scan_core::{Demand, Excluded, Keyword};
 use jiff::Timestamp;
 use sa_panel::{
 	Panel,

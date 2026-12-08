@@ -16,7 +16,7 @@ use axum::{
 	http::{Method, StatusCode},
 	routing::post,
 };
-use gmaps_optimal_placement::testing;
+use gmaps_scan::testing;
 use sa_auth::PermissionSet;
 use sa_panel::{
 	areas::{Area, Mode},

@@ -3,7 +3,7 @@
 //! What is released is readable by everyone, for good; withdrawn hides it from whoever never used it.
 
 use eyre::WrapErr;
-use gmaps_optimal_placement_core::Definition;
+use gmaps_scan_core::Definition;
 use jiff::Timestamp;
 use sa_wire::gbp::Country;
 use uuid::Uuid;

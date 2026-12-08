@@ -4,7 +4,7 @@
 //! `revert`), and its lineage is derived from those moves.
 
 use eyre::WrapErr;
-use gmaps_optimal_placement_core::{Additional as Tier, Category, Demand, Excluded, Gcid, Keyword};
+use gmaps_scan_core::{Additional as Tier, Category, Demand, Excluded, Gcid, Keyword};
 use jiff::Timestamp;
 use sa_wire::{Invalid, gbp::Country};
 use serde::{Deserialize, Serialize};
@@ -41,7 +41,7 @@ impl Key {
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Body {
-	/// [`gmaps_optimal_placement_core::keywords`]' form, the trade's name among them at weight 1.
+	/// [`gmaps_scan_core::keywords`]' form, the trade's name among them at weight 1.
 	pub keywords: Vec<Keyword>,
 	/// In the order they are entered into Google's form: a competitor tier each.
 	pub additional: Vec<Additional>,
@@ -51,7 +51,7 @@ pub struct Body {
 impl Body {
 	/// What a trade picked from Google's list starts from: its name alone, at weight 1.
 	pub fn empty(key: Key) -> Self {
-		let own = gmaps_optimal_placement_core::keywords(&[key.name().to_owned()]).expect("Google's names are keywords").remove(0);
+		let own = gmaps_scan_core::keywords(&[key.name().to_owned()]).expect("Google's names are keywords").remove(0);
 		Self {
 			keywords: vec![Keyword { text: own, weight: Some(1.) }],
 			additional: Vec::new(),
@@ -62,7 +62,7 @@ impl Body {
 
 	/// Placement's category of it, in placement's `placed`: every gcid named in `country`'s
 	/// language. Fails on a gcid Google does not list there.
-	fn category(&self, trade: GoogleCategory, country: Country, placed: gmaps_optimal_placement_core::Country) -> Result<Category, Invalid> {
+	fn category(&self, trade: GoogleCategory, country: Country, placed: gmaps_scan_core::Country) -> Result<Category, Invalid> {
 		let named = |g: GoogleCategory| Gcid {
 			id: g.id.to_owned(),
 			name: g.names.get(country.lang()).expect("google_categories.json names each in its countries' languages").clone(),
@@ -88,15 +88,15 @@ impl Body {
 
 	/// What a study of it under `key` reads, in placement's `placed`, checked as Apply checks it: a
 	/// staged category previewed.
-	pub fn study(self, key: Key, placed: gmaps_optimal_placement_core::Country) -> Result<Category, Refused> {
+	pub fn study(self, key: Key, placed: gmaps_scan_core::Country) -> Result<Category, Refused> {
 		self.checked(key)?.category(key.trade, key.country, placed).map_err(|e| Refused::Invalid(e.0))
 	}
 
 	/// As stored: keywords in their normalized form, excluded words trimmed lowercase; refused where a
 	/// study of it could not be built.
 	fn checked(self, key: Key) -> Result<Self, Refused> {
-		let invalid = |e: gmaps_optimal_placement_core::Invalid| Refused::Invalid(e.to_string());
-		let texts = gmaps_optimal_placement_core::keywords(&self.keywords.iter().map(|k| k.text.clone()).collect::<Vec<_>>()).map_err(invalid)?;
+		let invalid = |e: gmaps_scan_core::Invalid| Refused::Invalid(e.to_string());
+		let texts = gmaps_scan_core::keywords(&self.keywords.iter().map(|k| k.text.clone()).collect::<Vec<_>>()).map_err(invalid)?;
 		let body = Self {
 			keywords: texts.into_iter().zip(&self.keywords).map(|(text, k)| Keyword { text, weight: k.weight }).collect(),
 			excluded: Excluded {
@@ -105,14 +105,14 @@ impl Body {
 			},
 			..self
 		};
-		match key.country.as_str().parse::<gmaps_optimal_placement_core::Country>() {
+		match key.country.as_str().parse::<gmaps_scan_core::Country>() {
 			Ok(placed) => body.category(key.trade, key.country, placed).map_err(|e| Refused::Invalid(e.0))?.check().map_err(invalid)?,
 			// shortcut: a country placement holds no base for has no placement Category, so it is checked part by part (tmp/ongoing_dev/logic_duplication.md)
 			Err(_) => {
 				for a in &body.additional {
 					GoogleCategory::find(key.country, &a.id).map_err(|e| Refused::Invalid(e.to_string()))?;
 				}
-				gmaps_optimal_placement_core::weighed(&body.keywords).map_err(invalid)?;
+				gmaps_scan_core::weighed(&body.keywords).map_err(invalid)?;
 				body.excluded.check().map_err(invalid)?;
 				body.demand.as_ref().map_or(Ok(()), Demand::check).map_err(invalid)?;
 			}
@@ -144,7 +144,7 @@ pub struct Version {
 
 impl Version {
 	/// Placement's category of it, in placement's `placed`, named in its country's language.
-	pub fn category(&self, placed: gmaps_optimal_placement_core::Country) -> eyre::Result<Category> {
+	pub fn category(&self, placed: gmaps_scan_core::Country) -> eyre::Result<Category> {
 		// a gcid a refresh of Google's list dropped: its rows need migrating to what Google replaced it with
 		let trade = GoogleCategory::find(self.country, &self.trade).wrap_err_with(|| format!("version {}", self.id))?;
 		self.body.category(trade, self.country, placed).wrap_err_with(|| format!("version {}", self.id))

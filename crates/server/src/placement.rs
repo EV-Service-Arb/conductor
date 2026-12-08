@@ -40,8 +40,8 @@ use ev_lib::api::{
 	Body, Created, GenContext, Ids, JsonSchema, OperationOutput, Params, Refusal,
 	openapi::{MediaType, Operation, Response as Answer, SchemaObject, StatusCode as Status},
 };
-use gmaps_optimal_placement::{Answered, Evidence, Held, Work};
-use gmaps_optimal_placement_core::{Area, Ask, Country, Cover, Definition, LatLng, Node, Reach, SEARCH_TEXT, Sampling, Searches, grid::Bbox};
+use gmaps_scan::{Answered, Evidence, Held, Work};
+use gmaps_scan_core::{Area, Ask, Country, Cover, Definition, LatLng, Node, Reach, SEARCH_TEXT, Sampling, Searches, grid::Bbox};
 use jiff::Timestamp;
 use sa_auth::Study;
 use sa_core::queries_cache::{Key, Scheme, gop};
@@ -103,7 +103,7 @@ impl Placement {
 			rt: tokio::runtime::Handle::current(),
 		};
 		let dir = self.dir.clone();
-		tokio::task::spawn_blocking(move || gmaps_optimal_placement::harvest(&areas, &Work::at(dir, Box::new(held))))
+		tokio::task::spawn_blocking(move || gmaps_scan::harvest(&areas, &Work::at(dir, Box::new(held))))
 			.await
 			.unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
 	}
@@ -401,7 +401,7 @@ async fn tiers(State(s): State<ApiState>, Extension(caller): Extension<Caller>, 
 	let p = connected(&s)?.clone();
 	let key = CategoryKey::try_new(caller.user_id, &at.trade, at.country)?;
 	let def = define(&s, &caller, &at.area, Some(Of::Staged(key, Settings::from(b)))).await?;
-	let filing = blocking(&s, &p, None, move |work| gmaps_optimal_placement::load(&def)?.filing(work, Reach { depth: None, precision: 0 })).await?;
+	let filing = blocking(&s, &p, None, move |work| gmaps_scan::load(&def)?.filing(work, Reach { depth: None, precision: 0 })).await?;
 	let oldest = filing
 		.competitors
 		.iter()
@@ -517,7 +517,7 @@ async fn quote_published_study(State(s): State<ApiState>, Extension(caller): Ext
 
 async fn quoted(s: &ApiState, p: &Placement, def: Definition, reach: Reach) -> ApiResult<Json<QuoteDto>> {
 	let (price, since) = s.sign_in.panel.quoted(&def.area, &def.id()).await?;
-	let Searches { first, expected, at_most } = blocking(s, p, Some(since), move |work| gmaps_optimal_placement::load(&def)?.quote(work, reach)).await?;
+	let Searches { first, expected, at_most } = blocking(s, p, Some(since), move |work| gmaps_scan::load(&def)?.quote(work, reach)).await?;
 	Ok(Json(QuoteDto { first, expected, at_most, price }))
 }
 
@@ -576,7 +576,7 @@ async fn bought(s: &ApiState, p: &Placement, def: &Definition, reach: Reach, hel
 	//LOOP: a repeated ask errors, so it ends once placement asks for nothing
 	loop {
 		let def = def.clone();
-		let asks = blocking(s, p, Some(since), move |work| gmaps_optimal_placement::load(&def)?.asks(work, reach)).await?;
+		let asks = blocking(s, p, Some(since), move |work| gmaps_scan::load(&def)?.asks(work, reach)).await?;
 		if asks.is_empty() {
 			return Ok(None);
 		}
@@ -608,7 +608,7 @@ async fn bought(s: &ApiState, p: &Placement, def: &Definition, reach: Reach, hel
 
 /// `def` built, serialised, out of what is held.
 async fn built(s: &ApiState, p: &Placement, def: Definition) -> ApiResult<Bytes> {
-	blocking(s, p, None, move |work| Ok(Bytes::from(serde_json::to_vec(&gmaps_optimal_placement::load(&def)?.build(work)?)?))).await
+	blocking(s, p, None, move |work| Ok(Bytes::from(serde_json::to_vec(&gmaps_scan::load(&def)?.build(work)?)?))).await
 }
 
 /// `then` over the work dir, on a blocking thread: placement reads archives and the queries cache
@@ -633,7 +633,7 @@ async fn frame(s: &ApiState, p: &Placement, area: Area) -> ApiResult<(LatLng, f6
 	}
 	let alone = Definition { area, category: None, target: None };
 	blocking(s, p, None, move |work| {
-		let built = gmaps_optimal_placement::load(&alone)?.build(work)?;
+		let built = gmaps_scan::load(&alone)?.build(work)?;
 		Ok((
 			LatLng {
 				lat: built.center[0],
@@ -658,7 +658,7 @@ pub(crate) async fn city_frame(s: &ApiState, by: Spender<PlacesRequest>, slug: &
 		lat: l.location.lat,
 		lng: l.location.lng,
 	};
-	let place = blocking(s, &p, None, move |work| gmaps_optimal_placement::place_at(country, at, work)).await?;
+	let place = blocking(s, &p, None, move |work| gmaps_scan::place_at(country, at, work)).await?;
 	let area = Area::City {
 		slug: slug.to_owned(),
 		country,

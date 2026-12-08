@@ -11,7 +11,7 @@ use axum::{
 	http::{Method, StatusCode},
 	routing::get,
 };
-use gmaps_optimal_placement::testing;
+use gmaps_scan::testing;
 use sa_panel::{
 	import::Export,
 	seal::DataKey,

@@ -939,15 +939,15 @@ async fn circles_become_points() {
 		[("clermont", &sa_panel::areas::Mode::Point, Some("ChIJclermont"), 1000)]
 	);
 	let kept: String = sqlx::query_scalar("SELECT definition FROM published_studies").fetch_one(&mut *conn).await.unwrap();
-	let def: gmaps_optimal_placement_core::Definition = serde_json::from_str(&kept).unwrap();
+	let def: gmaps_scan_core::Definition = serde_json::from_str(&kept).unwrap();
 	assert_eq!(
 		def.area,
-		gmaps_optimal_placement_core::Area::Point {
+		gmaps_scan_core::Area::Point {
 			slug: "clermont".into(),
-			country: gmaps_optimal_placement_core::Country::FR,
-			center: gmaps_optimal_placement_core::LatLng { lat: 45.78, lng: 3.07 },
+			country: gmaps_scan_core::Country::FR,
+			center: gmaps_scan_core::LatLng { lat: 45.78, lng: 3.07 },
 			radius_m: 1000.,
-			sampling: gmaps_optimal_placement_core::Sampling::Lattice,
+			sampling: gmaps_scan_core::Sampling::Lattice,
 			step_m: None,
 		}
 	);

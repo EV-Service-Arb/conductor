@@ -1,7 +1,7 @@
 //! Areas: geography, everyone's. The kit lists a caller's GBPs by one; a study is framed by one.
 
 use eyre::WrapErr;
-use gmaps_optimal_placement_core::{
+use gmaps_scan_core::{
 	Cover,
 	definition::{MAX_RADIUS_M, MAX_STEP_M, STEP_UNIT_M},
 };

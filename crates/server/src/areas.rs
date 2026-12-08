@@ -3,7 +3,7 @@
 
 use axum::{Extension, Json, extract::State, http::Method};
 use ev_lib::api::{Body, Ids, JsonSchema, Params, Refusal};
-use gmaps_optimal_placement_core::Cover;
+use gmaps_scan_core::Cover;
 use jiff::Timestamp;
 use sa_panel::{
 	Panel,
@@ -60,12 +60,12 @@ pub(crate) enum ModeDto {
 	Point,
 }
 
-impl From<&gmaps_optimal_placement_core::Area> for ModeDto {
-	fn from(a: &gmaps_optimal_placement_core::Area) -> Self {
+impl From<&gmaps_scan_core::Area> for ModeDto {
+	fn from(a: &gmaps_scan_core::Area) -> Self {
 		match a {
-			gmaps_optimal_placement_core::Area::City { cover: Cover::Core, .. } => Self::Core,
-			gmaps_optimal_placement_core::Area::City { cover: Cover::Hull, .. } => Self::Hull,
-			gmaps_optimal_placement_core::Area::Point { .. } => Self::Point,
+			gmaps_scan_core::Area::City { cover: Cover::Core, .. } => Self::Core,
+			gmaps_scan_core::Area::City { cover: Cover::Hull, .. } => Self::Hull,
+			gmaps_scan_core::Area::Point { .. } => Self::Point,
 		}
 	}
 }
