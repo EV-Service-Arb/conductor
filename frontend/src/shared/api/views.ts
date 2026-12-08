@@ -354,6 +354,20 @@ export const VIEWS = {
         "type": "object"
       }
     },
+    "connect": {
+      "description": "How to connect Claude to Service-Arb; public.",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "path": "/connect",
+      "query": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      }
+    },
     "email": {
       "description": "Google's mail about the caller's GBPs, as cases.",
       "key": "i",
@@ -501,6 +515,42 @@ export const VIEWS = {
             ]
           }
         },
+        "required": [],
+        "type": "object"
+      }
+    },
+    "history": {
+      "description": "Every GBP's changes, newest first: the conductor's log and the review archive's events.",
+      "key": "p",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "path": "/history",
+      "query": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      }
+    },
+    "history_gbp": {
+      "description": "A GBP's changes.",
+      "params": {
+        "properties": {
+          "gmb": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "gmb"
+        ],
+        "type": "object"
+      },
+      "path": "/history/{gmb}",
+      "query": {
+        "properties": {},
         "required": [],
         "type": "object"
       }
@@ -971,8 +1021,22 @@ export const VIEWS = {
         "type": "object"
       }
     },
+    "privacy": {
+      "description": "The privacy policy; public.",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "path": "/privacy",
+      "query": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      }
+    },
     "review_archive": {
-      "description": "The review archive's dashboard.",
+      "description": "The review archive's dashboard, Profile History's reviews.",
       "key": "r",
       "nest": "review_archive",
       "params": {
@@ -986,7 +1050,7 @@ export const VIEWS = {
         ],
         "type": "object"
       },
-      "path": "/reviews/archive",
+      "path": "/history/reviews",
       "query": {
         "properties": {},
         "required": [],
@@ -1008,7 +1072,7 @@ export const VIEWS = {
         ],
         "type": "object"
       },
-      "path": "/reviews/archive/gmails/{gmail}",
+      "path": "/history/reviews/gmails/{gmail}",
       "query": {
         "properties": {},
         "required": [],
@@ -1030,7 +1094,7 @@ export const VIEWS = {
         ],
         "type": "object"
       },
-      "path": "/reviews/archive/gmbs/{gmb}",
+      "path": "/history/reviews/gmbs/{gmb}",
       "query": {
         "properties": {},
         "required": [],
@@ -1044,7 +1108,7 @@ export const VIEWS = {
         "required": [],
         "type": "object"
       },
-      "path": "/reviews/archive",
+      "path": "/history/reviews",
       "query": {
         "properties": {},
         "required": [],
@@ -1058,7 +1122,7 @@ export const VIEWS = {
         "required": [],
         "type": "object"
       },
-      "path": "/reviews/archive/settings",
+      "path": "/history/reviews/settings",
       "query": {
         "properties": {},
         "required": [],

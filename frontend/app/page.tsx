@@ -7,12 +7,14 @@ import { AccessView } from "@/views/access";
 import { AccountView } from "@/views/account";
 import { AdminTokensView } from "@/views/admin-tokens";
 import { AssistantView } from "@/views/assistant";
+import { ConnectView } from "@/views/connect";
 import { EmailView } from "@/views/email";
 import { Home } from "@/views/home";
 import { KitQr } from "@/views/kit";
 import { MembersView } from "@/views/members";
 import { ReviewArchiveView } from "@/views/review-archive";
 import { PanelShell } from "@/views/shell";
+import { PrivacyView } from "@/views/privacy";
 import { SitesView } from "@/views/sites";
 import { SourcesView } from "@/views/sources";
 import { TokensView } from "@/views/tokens";
@@ -28,9 +30,11 @@ export default function Page() {
   if (here === null) return <Skeleton className="min-h-svh rounded-none" />;
   if ("error" in here) return <NoView />;
   const { at } = here;
-  // Outside the shell: whoever lands here may hold nothing it shows.
+  // Outside the shell: whoever lands here may hold nothing it shows; privacy and connect are public.
   if (at.view === "access") return <AccessView need={at.params.need} continueTo={at.params.continue} />;
   if (at.view === "kit_qr")
+  if (at.view === "privacy") return <PrivacyView />;
+  if (at.view === "connect") return <ConnectView />;
     return (
       <PanelShell bare>
         <KitQr slug={at.params.slug} gmb={at.params.gmb} />
@@ -39,7 +43,7 @@ export default function Page() {
   return <PanelShell>{framed(at)}</PanelShell>;
 }
 
-function framed(at: Exclude<At, { view: "access" | "kit_qr" }>): ReactNode {
+function framed(at: Exclude<At, { view: "access" | "kit_qr" | "privacy" | "connect" }>): ReactNode {
   switch (at.view) {
     case "home":
       return <Home />;

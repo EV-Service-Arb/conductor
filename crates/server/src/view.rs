@@ -140,6 +140,12 @@ pub enum View {
 		/// A path on this origin.
 		r#continue: String,
 	},
+	/// The privacy policy; public.
+	#[view("/privacy")]
+	Privacy,
+	/// How to connect Claude to Service-Arb; public.
+	#[view("/connect")]
+	Connect,
 	/// The caller's review kits.
 	#[view("/reviews/kit", key = 'k')]
 	Kits,

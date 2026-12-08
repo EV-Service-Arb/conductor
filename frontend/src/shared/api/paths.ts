@@ -9,6 +9,7 @@ export const PATHS = [
   "/api",
   "/api/v1",
   "/api/alerts",
+  "/api/csp",
   "/api/ingest",
   "/api/kit",
   "/auth",
