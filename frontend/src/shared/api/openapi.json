@@ -3484,6 +3484,17 @@
             ],
             "description": "Its inbox's last check, as `Connections.imap.checked`; `null`: none set, its mail is not read."
           },
+          "maps_key": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Checked"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its Maps key's last check, as `Connections.maps_key.checked`; `null`: none set."
+          },
           "tabs": {
             "description": "Its window's tabs, in order.",
             "items": {
@@ -3498,6 +3509,7 @@
           "created_at",
           "browser",
           "imap",
+          "maps_key",
           "tabs"
         ],
         "type": "object"
@@ -8582,6 +8594,7 @@
           "sa:review_archive:archive:operate",
           "sa:sites:analysis:experiments:edit",
           "sa:sites:analysis:read",
+          "sa:sites:jobs:own",
           "sa:sites:work:invoices:create",
           "sa:sites:work:leads:edit",
           "sa:sites:work:pii:see",
@@ -8589,6 +8602,7 @@
           "sa:sites:work:pricing:edit",
           "sa:sites:work:read",
           "sa:admin",
+          "sa:contractor",
           "sa:everyone",
           "sa:operator"
         ],
@@ -8606,12 +8620,16 @@
             "sa:review_archive:archive:operate",
             "sa:sites:analysis:experiments:edit",
             "sa:sites:analysis:read",
+            "sa:sites:jobs:own",
             "sa:sites:work:invoices:create",
             "sa:sites:work:leads:edit",
             "sa:sites:work:pii:see",
             "sa:sites:work:places:edit",
             "sa:sites:work:pricing:edit",
             "sa:sites:work:read"
+          ],
+          "sa:contractor": [
+            "sa:sites:jobs:own"
           ],
           "sa:everyone": [
             "sa:own:credentials",
@@ -9102,6 +9120,7 @@
           "sa:review_archive:archive:operate",
           "sa:sites:analysis:experiments:edit",
           "sa:sites:analysis:read",
+          "sa:sites:jobs:own",
           "sa:sites:work:invoices:create",
           "sa:sites:work:leads:edit",
           "sa:sites:work:pii:see",

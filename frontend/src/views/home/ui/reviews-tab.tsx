@@ -20,7 +20,8 @@ import { ErrorState } from "@/shared/ui/error-state";
 import { notifyFailure } from "@/shared/ui/notify";
 
 const SHOWN = 20;
-const WEEK_MS = 7 * 24 * 3600 * 1000;
+const DAY_MS = 24 * 3600 * 1000;
+const WEEK_MS = 7 * DAY_MS;
 
 type Filter = "non_five" | "unresponded" | "new_7d";
 const FILTERS: readonly Filter[] = ["non_five", "unresponded", "new_7d"];
@@ -169,7 +170,7 @@ function Tracked({ gbp, track, reloadTrack, asked }: { gbp: Gmb; track: Location
           <Group tone="bg-ink-faint" name={t(windowKeys.reviews.toRemove, "To remove")} n={b.removed.length} />
           <List cards={b.removed.filter(keep)} replies={null} all={all} onAll={() => setAll(true)} gmb={gmb} reload={board.reload} track={reloadTrack} />
         </section>
-        <Stats track={track} runs={runs.status === "ok" ? runs.data : null} gmb={gmb} />
+        <Stats track={track} runs={runs.status === "ok" ? runs.data : null} gmb={gmb} board={b} now={now} />
       </div>
     </div>
   );
@@ -336,7 +337,15 @@ function Card({ card: { review: r, reinstatement }, replies, compact, gmb, reloa
   );
 }
 
-function Stats({ track, runs, gmb }: { track: LocationSummary; runs: RunDto[] | null; gmb: number }) {
+/** Its reviews posted each UTC day of the last 30, today last, as their dates are estimated (the archive's `new_7d`); gone ones too. */
+function postedPerDay(board: Board, now: number): { day: string; n: number }[] {
+  const today = Math.floor(now / DAY_MS) * DAY_MS;
+  const days = Array.from({ length: 30 }, (_, i) => new Date(today - (29 - i) * DAY_MS).toISOString().slice(0, 10));
+  const posted = [board.snapshotted, board.suspended, board.removed, board.reinstating].flat().flatMap((c) => (c.review.published_est === null ? [] : [new Date(c.review.published_est).toISOString().slice(0, 10)]));
+  return days.map((day) => ({ day, n: posted.filter((p) => p === day).length }));
+}
+
+function Stats({ track, runs, gmb, board, now }: { track: LocationSummary; runs: RunDto[] | null; gmb: number; board: Board; now: number }) {
   const t = useT();
   const locale = useLocale();
   const { tags } = useGmbTags();
@@ -347,15 +356,17 @@ function Stats({ track, runs, gmb }: { track: LocationSummary; runs: RunDto[] | 
     [t(windowKeys.reviews.reinstating, "Reinstating"), track.reinstating],
     [t(windowKeys.reviews.removed, "Removed"), track.removed],
   ];
-  const board = `/grafana/a/evmain-tilers-app/d/ra-location?var-gmb=${gmb}&var-target=${track.target.id}&var-api=${encodeURIComponent(`${window.location.origin}/api/review_archive/`)}`;
+  const grafana = `/grafana/a/evmain-tilers-app/d/ra-location?var-gmb=${gmb}&var-target=${track.target.id}&var-api=${encodeURIComponent(`${window.location.origin}/api/review_archive/`)}`;
   const tone = { ok: "bg-positive", partial: "bg-accent-warn", failed: "bg-accent-error" };
+  const perDay = postedPerDay(board, now);
+  const most = Math.max(1, ...perDay.map((d) => d.n));
   return (
     <aside className="flex min-w-0 flex-col gap-3">
       <h3 className="flex items-baseline gap-2 text-sm font-semibold text-ink">
         {t(windowKeys.reviews.stats, "Stats")}
         <span className="text-xs font-normal text-ink-soft">{t(windowKeys.reviews.statsPeriod, "30 d")}</span>
         <span className="flex-1" />
-        <a href={board} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs font-normal text-ink-soft hover:text-ink">
+        <a href={grafana} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs font-normal text-ink-soft hover:text-ink">
           Grafana
           <ExternalLink aria-hidden className="size-3" />
         </a>
@@ -372,13 +383,17 @@ function Stats({ track, runs, gmb }: { track: LocationSummary; runs: RunDto[] | 
         <p className="text-xs text-ink-soft">{t(windowKeys.reviews.liveTitle, "Live reviews")}</p>
         {archive && <LiveReviews days={archive.live_30d} />}
       </div>
-      <Planned what={t(windowKeys.reviews.perDay, "New reviews per day")}>
-        <div aria-hidden className="flex h-16 items-end gap-0.5">
-          {[15, 4, 26, 15, 4, 4, 37, 15, 26, 4, 15, 48, 26, 15, 4, 15, 26, 37, 15, 4, 26, 15, 4, 15, 59, 26, 15, 4, 15, 26].map((h, i) => (
-            <span key={i} className="w-1 rounded-sm bg-accent-info" style={{ height: h }} />
+      <figure className="flex flex-col gap-1.5 rounded-lg border border-border p-3">
+        <figcaption className="text-xs text-ink-soft">{t(windowKeys.reviews.perDay, "New reviews per day")}</figcaption>
+        <div className="flex h-16 items-end gap-0.5">
+          {perDay.map(({ day, n }) => (
+            <span key={day} className="flex h-full flex-1 flex-col justify-end" title={t(windowKeys.reviews.perDay.day, "{day}: {n, plural, one {# review} other {# reviews}}", { day, n })}>
+              {n === 0 ? <span className="h-px bg-border-subtle" /> : <span className="rounded-sm bg-accent-info" style={{ height: `${(n / most) * 100}%` }} />}
+            </span>
           ))}
         </div>
-      </Planned>
+        <p className="text-xs text-ink-soft">{t(windowKeys.reviews.perDay.dated, "as Google dates them")}</p>
+      </figure>
       <div className="flex flex-col gap-1.5 rounded-lg border border-border p-3">
         <p className="text-xs text-ink-soft">{t(windowKeys.reviews.runs, "Runs")}</p>
         {runs !== null && runs.length > 0 && (

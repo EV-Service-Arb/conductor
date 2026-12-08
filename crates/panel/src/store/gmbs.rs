@@ -25,7 +25,7 @@ const BROWSER: &str = "EXISTS (SELECT 1 FROM gmail_browsers w WHERE w.gmail_id =
 /// Of which GBP a message kept is, by its gmail and Gmail's id of it, and who sent it.
 pub type Filed = HashMap<(i64, String), (Option<i64>, Option<SentBy>)>;
 
-type GmailRow = (i64, Uuid, String, i64, bool, Option<i64>, Option<String>);
+type GmailRow = (i64, Uuid, String, i64, bool, Option<i64>, Option<String>, Option<i64>, Option<String>);
 
 /// A GBP, by its id.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -43,6 +43,8 @@ pub struct Gmail {
 	pub browser: bool,
 	/// Its inbox's last check; `None`: none set.
 	pub imap: Option<Checked>,
+	/// Its Maps key's last check; `None`: none set.
+	pub maps_key: Option<Checked>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -454,7 +456,8 @@ pub async fn fleet_events(
 /// The owner's gmails not removed, by address.
 pub async fn gmails(conn: &mut SqliteConnection, owner: Uuid) -> eyre::Result<Vec<Gmail>> {
 	let rows: Vec<GmailRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-		"SELECT id, owner, gmail, created_at, {BROWSER}, i.checked_at, i.check_error FROM gmails LEFT JOIN gmail_imap i ON i.gmail_id = gmails.id WHERE owner = $1 AND removed_at IS NULL ORDER BY gmail"
+		"SELECT id, owner, gmail, created_at, {BROWSER}, i.checked_at, i.check_error, k.checked_at, k.check_error FROM gmails \
+		 LEFT JOIN gmail_imap i ON i.gmail_id = gmails.id LEFT JOIN gmail_maps_keys k ON k.gmail_id = gmails.id WHERE owner = $1 AND removed_at IS NULL ORDER BY gmail"
 	)))
 	.bind(owner)
 	.fetch_all(&mut *conn)
@@ -488,7 +491,7 @@ pub async fn gmb_of(conn: &mut SqliteConnection, owner: Option<Uuid>, id: i64) -
 pub async fn add_gmail(conn: &mut SqliteConnection, id: Option<i64>, owner: Uuid, address: &str, now: Timestamp) -> eyre::Result<Option<Gmail>> {
 	let row: Option<GmailRow> = sqlx::query_as(
 		"INSERT INTO gmails (id, owner, gmail, created_at) VALUES ($1, $2, $3, $4) \
-		 ON CONFLICT DO NOTHING RETURNING id, owner, gmail, created_at, FALSE, NULL, NULL",
+		 ON CONFLICT DO NOTHING RETURNING id, owner, gmail, created_at, FALSE, NULL, NULL, NULL, NULL",
 	)
 	.bind(id)
 	.bind(owner)
@@ -1076,7 +1079,7 @@ struct GmbRow {
 	spots: String,
 }
 
-fn gmail((id, owner, gmail, created_at, browser, checked_at, error): GmailRow) -> eyre::Result<Gmail> {
+fn gmail((id, owner, gmail, created_at, browser, checked_at, error, key_checked_at, key_error): GmailRow) -> eyre::Result<Gmail> {
 	Ok(Gmail {
 		id,
 		owner,
@@ -1084,6 +1087,7 @@ fn gmail((id, owner, gmail, created_at, browser, checked_at, error): GmailRow) -
 		created_at: from_db(created_at)?,
 		browser,
 		imap: checked_at.map(|at| eyre::Ok(Checked { at: from_db(at)?, error })).transpose()?,
+		maps_key: key_checked_at.map(|at| eyre::Ok(Checked { at: from_db(at)?, error: key_error })).transpose()?,
 	})
 }
 

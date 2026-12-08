@@ -155,6 +155,8 @@ pub struct GmailDto {
 	pub browser: bool,
 	/// Its inbox's last check, as `Connections.imap.checked`; `null`: none set, its mail is not read.
 	pub imap: Option<CheckedDto>,
+	/// Its Maps key's last check, as `Connections.maps_key.checked`; `null`: none set.
+	pub maps_key: Option<CheckedDto>,
 	/// Its window's tabs, in order.
 	pub tabs: Vec<Tab>,
 }
@@ -424,6 +426,7 @@ impl From<Gmail> for GmailDto {
 			created_at: g.created_at.to_string(),
 			browser: g.browser,
 			imap: g.imap.map(CheckedDto::from),
+			maps_key: g.maps_key.map(CheckedDto::from),
 			tabs: vec![Tab::Connections, Tab::Browser],
 		}
 	}

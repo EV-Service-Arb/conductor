@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge, Button, ConfirmDialog, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, type Tone } from "@evinvest/uikit";
+import { Badge, Button, ConfirmDialog, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, type Tone, toast } from "@evinvest/uikit";
 import { ChevronDown, ExternalLink, RotateCcw, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
@@ -139,7 +139,10 @@ export function TrashWindow({ trash }: { trash: Trash }) {
                   {t(trashKeys.gmbs, "GBPs removed on their own")} <span className="font-normal tabular-nums">{trash.gmbs.length}</span>
                 </h3>
                 <ul className="flex flex-col">
-                  {trash.gmbs.map((b) => row(`b${b.id}`, b.name, b.gmail, { name: STATE_NAME[b.state](t), tone: STATE_TONE[b.state] }, b.removed_at, b.purge_at, b.blocked, <Facts gbp={b} />, () => ok(api.POST("/trash/gmbs/{id}/restore", { params: { path: { id: b.id } } })), () => ok(api.DELETE("/trash/gmbs/{id}", { params: { path: { id: b.id } } }))))}
+                  {trash.gmbs.map((b) => row(`b${b.id}`, b.name, b.gmail, { name: STATE_NAME[b.state](t), tone: STATE_TONE[b.state] }, b.removed_at, b.purge_at, b.blocked, <Facts gbp={b} />, async () => {
+                    await ok(api.POST("/trash/gmbs/{id}/restore", { params: { path: { id: b.id } } }));
+                    toast(b.gmail === null ? t(trashKeys.restored, "{name} is back", { name: b.name }) : t(trashKeys.restored.under, "{name} is back under {gmail}", { name: b.name, gmail: b.gmail }));
+                  }, () => ok(api.DELETE("/trash/gmbs/{id}", { params: { path: { id: b.id } } }))))}
                 </ul>
               </section>
             )}

@@ -1,7 +1,7 @@
 "use client";
 
 import { Popover, PopoverContent, PopoverTrigger, Switch, cn } from "@evinvest/uikit";
-import { ArrowUpRight, Check, ChevronDown, ChevronRight, ListFilter, Plug, Plus, Settings } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, ChevronRight, ListFilter, Plug, Plus, Settings, X } from "lucide-react";
 import { type MouseEvent, useEffect, useState } from "react";
 
 import { BrandMark, NewBrand, brandKeys, chooseBrandScope, chooseCategoryScope, chooseGmailScope, covers, inCategories, openWindow, type Pattern, type Selection, under, useBrands, useScope, useTrades, type Traded, categoryName, googleName, scopeKeys, gmbs as gmbsKeys } from "@/entities/gmb";
@@ -143,7 +143,10 @@ export function ScopePicker({ data, selection, onFlip, onChanged }: { data: Gmai
                     title={g.gmail}
                   >
                     <span className="block truncate">{g.gmail}</span>
-                    <Room n={gmbs.length} />
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Room n={gmbs.length} />
+                      <Connected g={g} />
+                    </span>
                   </button>
                   <span className="flex items-center [&>button]:size-6">
                     <OpenAccount gmail={g} onOpened={() => setOpen(false)} />
@@ -340,6 +343,28 @@ function OpenAccount({ gmail, onOpened }: { gmail: Gmail; onOpened: () => void }
     >
       <Plug aria-hidden className="size-3.5" />
     </button>
+  );
+}
+
+/** Its connections as its account window tells them: through, failing (why on hover), or not set (muted). */
+function Connected({ g }: { g: Gmail }) {
+  const t = useT();
+  const checked = (c: Gmail["imap"], unset: string) => (c === null ? { ok: null, why: unset } : { ok: c.error === null, why: c.error });
+  const marks = [
+    { name: t(scopeKeys.gmail.mapsKey, "key"), ...checked(g.maps_key, t(scopeKeys.gmail.mapsKey.unset, "no Maps key")) },
+    { name: "IMAP", ...checked(g.imap, t(scopeKeys.gmail.imap.unset, "no IMAP: its mail is not read")) },
+    { name: t(scopeKeys.gmail.browser, "browser"), ok: g.browser ? true : null, why: g.browser ? null : t(scopeKeys.gmail.browser.unset, "its browser not set up, or its last check failed") },
+  ];
+  return (
+    <span className="flex shrink-0 items-center gap-1.5 text-xs">
+      {marks.map((m) => (
+        <span key={m.name} title={m.why ?? undefined} className={cn("flex items-center gap-0.5", m.ok === null ? "text-ink-faint" : m.ok ? "text-ink-soft" : "text-accent-error")}>
+          {m.name}
+          {m.ok === true && <Check aria-hidden className="size-3 text-positive" />}
+          {m.ok === false && <X aria-hidden className="size-3" />}
+        </span>
+      ))}
+    </span>
   );
 }
 

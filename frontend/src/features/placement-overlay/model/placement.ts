@@ -135,6 +135,8 @@ export interface MapView {
   study: StudyKey | null;
   /** Where `study` comes from. */
   from: "pick" | "scope" | null;
+  /** The outline's scope has a study of its own that `?study` sets aside. */
+  overScope: boolean;
   /** The area it is drawn over, by slug; `""`: one being drawn. */
   area: string | null;
   pressure: boolean;
@@ -157,6 +159,7 @@ export function useMapView(): MapView {
     heat: home.heat ?? null,
     study: study === undefined ? scoped : study === "" ? null : parseStudy(study),
     from: study !== undefined && study !== "" ? "pick" : study === undefined && scoped !== null ? "scope" : null,
+    overScope: study !== undefined && scoped !== null && study !== studyText(scoped),
     area: home.area ?? null,
     pressure: home.pressure === true,
     competitors: home.competitors === true,

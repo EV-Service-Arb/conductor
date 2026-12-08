@@ -37,7 +37,6 @@ export function AddDestination({ className }: { className?: string }) {
   const [adding, setAdding] = useState<Method | null>(null);
   if (alerts.status !== "ok" || !api.mayCall("post", "/alerts/email", me.permissions)) return null;
   const { data } = alerts;
-  const offered = METHODS.filter((k) => k !== "push" || (pushable() !== "no" && me.acting === null));
   const admin = api.mayCall("get", "/sources", me.permissions);
   const done = () => {
     setAdding(null);
@@ -54,16 +53,24 @@ export function AddDestination({ className }: { className?: string }) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-80">
-          {offered.map((k) => {
+          {METHODS.map((k) => {
             const Icon = METHOD_ICON[k];
-            const off = !data.methods.includes(k);
             const needs = NEEDS[k];
+            const off = !data.methods.includes(k)
+              ? admin && needs !== undefined
+                ? t(keys.add.needs, "off on this server: it has no {variable}", { variable: needs })
+                : t(keys.add.notHere, "off on this server: ask an admin to set it up")
+              : k === "push" && pushable() === "no"
+                ? t(keys.add.push.unable, "this browser cannot take push")
+                : k === "push" && me.acting !== null
+                  ? t(keys.add.push.acting, "not while acting as another: push is a person's own browser")
+                  : null;
             return (
-              <DropdownMenuItem key={k} disabled={off} onClick={() => setAdding(k)} className="gap-3 py-2">
+              <DropdownMenuItem key={k} disabled={off !== null} onClick={() => setAdding(k)} className="gap-3 py-2">
                 <Icon className="size-4 shrink-0" />
                 <span className="flex min-w-0 flex-col">
                   <span className="text-ink">{OFFER[k].name(t)}</span>
-                  <span className="text-xs text-ink-soft">{!off ? OFFER[k].what(t) : admin && needs !== undefined ? t(keys.add.needs, "off on this server: it has no {variable}", { variable: needs }) : t(keys.add.notHere, "off on this server: ask an admin to set it up")}</span>
+                  <span className="text-xs text-ink-soft">{off ?? OFFER[k].what(t)}</span>
                 </span>
               </DropdownMenuItem>
             );

@@ -669,7 +669,7 @@ export function MapPreview() {
   const view = useMapView();
   if (placement.status !== "ok") return placement.status === "unconnected" ? t(placementKeys.unconnected, "Placement not connected") : t(placementKeys.title, "Map");
   const heat = placement.data?.layers.find((l) => l.id === view.heat)?.name ?? t(placementKeys.noHeat, "No heat");
-  return [heat, placement.data?.name ?? t(placementKeys.noArea, "no area picked"), view.pressure && placement.data?.trade != null && t(placementKeys.pressureOn, "pressure on")].filter(Boolean).join(" · ");
+  return [heat, placement.data?.name ?? t(placementKeys.noArea, "no area picked"), view.pressure && placement.data?.trade != null && t(placementKeys.pressureOn, "pressure on"), view.overScope && t(placementKeys.overScope, "your pick, not the scope's")].filter(Boolean).join(" · ");
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
