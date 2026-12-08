@@ -5691,22 +5691,6 @@
     "en": "Placement does not study this category here",
     "t": "Placement не изучает эту категорию здесь"
   },
-  "placement.step": {
-    "en": "Grid step",
-    "t": "Шаг сетки"
-  },
-  "placement.step.auto": {
-    "en": "auto · off its people",
-    "t": "авто · по населению"
-  },
-  "placement.step.metres": {
-    "en": "{m} m",
-    "t": "{m} м"
-  },
-  "placement.step.premium": {
-    "en": "A step of its own shares no search with the city's other studies: each is sold at a point's premium.",
-    "t": "Свой шаг не делит ни одного поиска с другими исследованиями города: каждый продаётся с наценкой, как у точки."
-  },
   "placement.studies.category": {
     "en": "Other categories",
     "t": "Другие категории"

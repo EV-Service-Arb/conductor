@@ -1,7 +1,7 @@
 //! Areas (`sa_panel::areas`): geography, everyone's, under `/api/v1`. The kit's list of the
 //! caller's GBPs by one stays `kit`'s.
 
-use axum::{Extension, Json, extract::State, http::Method};
+use axum::{Json, extract::State, http::Method};
 use ev_lib::api::{Body, Ids, JsonSchema, Params, Refusal};
 use gmaps_scan_core::Cover;
 use jiff::Timestamp;
@@ -44,9 +44,6 @@ pub(crate) struct AreaDto {
 	pub mode: ModeDto,
 	/// A city's: the grid's code for its commune.
 	pub place: Option<String>,
-	/// Metres between its lattice's nodes; null: read off the people under it, a city's shared by
-	/// every study of it.
-	pub step_m: Option<u32>,
 }
 
 /// What a study of an area stands on: a city's lattice, shared by every study of the city and framed
@@ -65,6 +62,7 @@ impl From<&gmaps_scan_core::Area> for ModeDto {
 		match a {
 			gmaps_scan_core::Area::City { cover: Cover::Core, .. } => Self::Core,
 			gmaps_scan_core::Area::City { cover: Cover::Hull, .. } => Self::Hull,
+			gmaps_scan_core::Area::City { cover: Cover::Radius(_), .. } => unreachable!("the conductor frames a city by its Core or its Hull"),
 			gmaps_scan_core::Area::Point { .. } => Self::Point,
 		}
 	}
@@ -75,6 +73,7 @@ impl From<&Mode> for ModeDto {
 		match m {
 			Mode::City { cover: Cover::Core, .. } => Self::Core,
 			Mode::City { cover: Cover::Hull, .. } => Self::Hull,
+			Mode::City { cover: Cover::Radius(_), .. } => unreachable!("the conductor frames a city by its Core or its Hull"),
 			Mode::Point => Self::Point,
 		}
 	}
@@ -114,7 +113,25 @@ pub(crate) enum PutAreaDto {
 struct FrameIn {
 	/// A locality's place id, from `/kit/cities`.
 	city: String,
-	cover: Cover,
+	cover: CoverIn,
+}
+
+/// Which of its people's circles a city is framed by: `core` about its centre, `hull` about any.
+#[derive(Clone, Copy, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(rename = "Cover")]
+enum CoverIn {
+	Core,
+	Hull,
+}
+
+impl From<CoverIn> for Cover {
+	fn from(c: CoverIn) -> Self {
+		match c {
+			CoverIn::Core => Self::Core,
+			CoverIn::Hull => Self::Hull,
+		}
+	}
 }
 
 /// A city's circle as the grid frames it, before it is saved.
@@ -163,7 +180,6 @@ impl From<Area> for AreaDto {
 				Mode::City { place, .. } => Some(place),
 				Mode::Point => None,
 			},
-			step_m: a.step_m,
 		}
 	}
 }
@@ -186,7 +202,6 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 		ApiRoute::new(M::GET, "/areas", USER, areas),
 		ApiRoute::new(M::GET, "/areas/{slug}", USER, area),
 		ApiRoute::new(M::PUT, "/areas/{slug}", USER, put_area),
-		ApiRoute::new(M::PUT, "/areas/{slug}/step", USER, put_step),
 		ApiRoute::new(M::GET, "/areas/{slug}/frame", USER, frame),
 		ApiRoute::new(M::GET, "/kit/cities", USER, cities),
 		ApiRoute::new(M::GET, "/kit/cities/{place_id}", USER, city),
@@ -241,24 +256,6 @@ async fn put_area(State(s): State<ApiState>, Spends(caller, by): Spends<PlacesRe
 	Ok(Json(area.into()))
 }
 
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-#[schemars(rename = "PutStep")]
-pub(crate) struct StepIn {
-	/// Metres, a multiple of 100 up to 10 km; null: read off the people under the area.
-	step_m: Option<u32>,
-}
-
-/// The area `slug`'s lattice at a step of its own, or back on the one read off its people. A study of
-/// one at a step of its own shares no search with another, and each is sold at the unshared premium.
-///
-/// 400 a step that is no multiple of 100 m up to 10 km; 404 no such area; 409 someone else's area.
-async fn put_step(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(SlugIn { slug }): Ids<SlugIn>, Body(StepIn { step_m }): Body<StepIn>) -> ApiResult<Json<AreaDto>> {
-	let area = panel.put_step(caller.user_id, &slug, step_m).await??;
-	tracing::info!(user_id = %caller.user_id, slug, ?step_m, "area stepped");
-	Ok(Json(area.into()))
-}
-
 async fn city_area(s: &ApiState, by: Spender<PlacesRequest>, slug: &str, name: String, city: String, cover: Cover) -> ApiResult<NewArea> {
 	let (place, center, radius_m) = crate::placement::city_frame(s, by, slug, &city, cover).await?;
 	Ok(NewArea {
@@ -275,7 +272,7 @@ async fn city_area(s: &ApiState, by: Spender<PlacesRequest>, slug: &str, name: S
 ///
 /// As a city's area is refused.
 async fn frame(State(s): State<ApiState>, Spends(_, by): Spends<PlacesRequest, Caller>, Ids(SlugIn { slug }): Ids<SlugIn>, Params(q): Params<FrameIn>) -> ApiResult<Json<FrameDto>> {
-	let (place, center, radius_m) = crate::placement::city_frame(&s, by, &slug, &q.city, q.cover).await?;
+	let (place, center, radius_m) = crate::placement::city_frame(&s, by, &slug, &q.city, q.cover.into()).await?;
 	Ok(Json(FrameDto { place, center, radius_m }))
 }
 

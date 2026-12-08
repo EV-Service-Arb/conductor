@@ -1,5 +1,5 @@
 //! A study's pull, sold per Places search at the admin's price of [`PlacementRequest::Search`], times
-//! [`UNSHARED_PREMIUM`] for a study whose lattice no other shares: a point's, or a city's at a step of its own.
+//! [`UNSHARED_PREMIUM`] for a study whose lattice no other shares: a point's.
 //!
 //! ```text
 //! pull(user, area): the person's turn held, the search priced — budget = balance ÷ its price
@@ -162,9 +162,9 @@ impl Hold for Counted {
 
 /// A search's price for a study of `area`, of the rate's.
 fn priced(rate: i64, area: &Area) -> i64 {
-	match area.shared() {
-		true => rate,
-		false => (rate * UNSHARED_PREMIUM + 999).div_euclid(1000),
+	match area {
+		Area::City { .. } => rate,
+		Area::Point { .. } => (rate * UNSHARED_PREMIUM + 999).div_euclid(1000),
 	}
 }
 

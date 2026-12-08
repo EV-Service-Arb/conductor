@@ -1,0 +1,1 @@
+ALTER TABLE areas ADD COLUMN step_m INTEGER CHECK (step_m IS NULL OR (step_m BETWEEN 100 AND 10000 AND step_m % 100 = 0));

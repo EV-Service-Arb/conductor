@@ -1,10 +1,7 @@
 //! Areas: geography, everyone's. The kit lists a caller's GBPs by one; a study is framed by one.
 
 use eyre::WrapErr;
-use gmaps_scan_core::{
-	Cover,
-	definition::{MAX_RADIUS_M, MAX_STEP_M, STEP_UNIT_M},
-};
+use gmaps_scan_core::{Cover, definition::MAX_RADIUS_M};
 use jiff::Timestamp;
 use sa_places::{LatLng, Locality, Suggestion};
 use sa_wire::{
@@ -27,8 +24,6 @@ pub struct Area {
 	/// The locality's place it was drawn from: a point's outline to see it by, a city's own.
 	pub city: Option<String>,
 	pub mode: Mode,
-	/// Metres between its lattice's nodes; none: read off the people under it.
-	pub step_m: Option<u32>,
 	pub created_by: Uuid,
 	pub created_at: Timestamp,
 }
@@ -37,7 +32,8 @@ pub struct Area {
 /// point's own.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mode {
-	/// The commune the grid names `place`; the area's circle is the frame `cover` draws of its people.
+	/// The commune the grid names `place`; the area's circle is the frame `cover` draws of its people,
+	/// its Core or its Hull.
 	City {
 		place: String,
 		cover: Cover,
@@ -109,32 +105,11 @@ impl Panel {
 			radius_m,
 			city,
 			mode,
-			step_m: was.and_then(|w| w.step_m),
 			created_by: user,
 			created_at: now,
 		};
 		db::put_area(&mut tx, &area).await?;
 		tx.commit().await.wrap_err("committing an area")?;
-		Ok(Ok(area))
-	}
-
-	/// Area `slug`'s lattice at `step_m`, none being the one read off its people, if `user` drew it.
-	pub async fn put_step(&self, user: Uuid, slug: &str, step_m: Option<u32>) -> eyre::Result<Result<Area, Refused>> {
-		if let Some(s) = step_m
-			&& !(s <= MAX_STEP_M && s > 0 && s % STEP_UNIT_M == 0)
-		{
-			return Ok(Err(Refused::Invalid(format!("a step is a multiple of {STEP_UNIT_M} m up to {MAX_STEP_M} m, not {s} m"))));
-		}
-		let mut tx = self.store.begin_write().await?;
-		let Some(mut area) = db::area(&mut tx, slug).await? else {
-			return Ok(Err(Refused::NotFound));
-		};
-		if area.created_by != user {
-			return Ok(Err(Refused::Conflict(format!("/{slug}/ is {}'s to step", area.name))));
-		}
-		area.step_m = step_m;
-		db::put_step(&mut tx, slug, step_m).await?;
-		tx.commit().await.wrap_err("committing an area's step")?;
 		Ok(Ok(area))
 	}
 

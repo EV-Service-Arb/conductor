@@ -116,8 +116,6 @@ pub struct PublishedStudyDto {
 	/// Its area's slug, as it was frozen.
 	pub area: String,
 	pub mode: ModeDto,
-	/// Its lattice's own step, as it was frozen; null: read off the people under its area.
-	pub step_m: Option<u32>,
 	pub listing: i64,
 	pub listing_title: String,
 	pub trade: GoogleCategoryDto,
@@ -132,7 +130,6 @@ impl PublishedStudyDto {
 			trade: GoogleCategory::find(p.country, &p.trade)?.into(),
 			area: p.definition.area.slug().to_owned(),
 			mode: (&p.definition.area).into(),
-			step_m: p.definition.area.step_m(),
 			sha: p.sha,
 			title: p.title,
 			author: p.author_name,

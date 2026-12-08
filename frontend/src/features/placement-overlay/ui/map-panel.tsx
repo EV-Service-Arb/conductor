@@ -118,7 +118,7 @@ export function MapPanel() {
           )}
           {ok && data !== null && studied.status === "ok" && (
             <Resolve view={view} studied={studied}>
-              {(picked) => <DataSection view={view} data={data} ages={legend?.ages ?? null} notice={ok.notice} pulling={ok.pulling} pullFailed={ok.pullFailed} pullShort={ok.pullShort} drawn={studied.drawn} area={studied.area} published={picked?.published ?? null} picked={picked?.version ?? null} />}
+              {(picked) => <DataSection view={view} data={data} ages={legend?.ages ?? null} notice={ok.notice} pulling={ok.pulling} pullFailed={ok.pullFailed} pullShort={ok.pullShort} drawn={studied.drawn} picked={picked?.version ?? null} />}
             </Resolve>
           )}
           {ok && data === null && ok.notice !== null && <Note tone="warn">{ok.notice.text}</Note>}
@@ -437,9 +437,6 @@ function Tiers({ shown, trade }: { shown: readonly string[] | null; trade: Trade
   );
 }
 
-/** Each a lattice step the area may name, in metres; none is the one read off its people. */
-const STEPS = [200, 300, 400, 500, 600, 800, 1000, 1200, 1500, 2000, 2500, 3000, 4000, 5000];
-
 /** Pages of 20 each search of a pull goes down: a page is billed whatever it holds. */
 const DEPTHS = [1, 2];
 /** The lattice's step × 2^-precision, finest first. */
@@ -524,34 +521,7 @@ function PullButton({ quote, drawn, reach, pulling }: { quote: Resource<PullQuot
   );
 }
 
-/** The area's lattice step: the one read off its people, or one of its own, whose searches no other study shares. */
-function StepSelect({ area }: { area: Area }) {
-  const t = useT();
-  const id = useId();
-  const steps = area.step_m === null || STEPS.includes(area.step_m) ? STEPS : [...STEPS, area.step_m].toSorted((a, b) => a - b);
-  const put = (raw: string) =>
-    void ok(api.PUT("/areas/{slug}/step", { params: { path: { slug: area.slug } }, body: { step_m: raw === "" ? null : Number(raw) } })).catch((e: unknown) => notifyFailure(e, t));
-  return (
-    <div className="flex flex-col gap-1 px-2 py-1">
-      <div className="flex items-center gap-2">
-        <label htmlFor={id} className="w-24 shrink-0 text-ink-mid">
-          {t(placementKeys.step, "Grid step")}
-        </label>
-        <NativeSelect id={id} size="sm" value={area.step_m === null ? "" : String(area.step_m)} onChange={(e) => put(e.target.value)}>
-          <NativeSelectOption value="">{t(placementKeys.step.auto, "auto · off its people")}</NativeSelectOption>
-          {steps.map((m) => (
-            <NativeSelectOption key={m} value={String(m)}>
-              {t(placementKeys.step.metres, "{m} m", { m })}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </div>
-      {area.step_m !== null && area.mode !== "point" && <p className="text-caption text-ink-soft">{t(placementKeys.step.premium, "A step of its own shares no search with the city's other studies: each is sold at a point's premium.")}</p>}
-    </div>
-  );
-}
-
-function DataSection({ view, data, ages, notice, pulling, pullFailed, pullShort, drawn, area, published, picked }: { view: MapView; data: Data; ages: Ages | null; notice: { text: string; missing: number | null } | null; pulling: boolean; pullFailed: string | null; pullShort: number | null; drawn: Query | null; area: Area | null; published: PublishedStudy | null; picked: CategoryVersion | null }) {
+function DataSection({ view, data, ages, notice, pulling, pullFailed, pullShort, drawn, picked }: { view: MapView; data: Data; ages: Ages | null; notice: { text: string; missing: number | null } | null; pulling: boolean; pullFailed: string | null; pullShort: number | null; drawn: Query | null; picked: CategoryVersion | null }) {
   const t = useT();
   const me = useMe();
   const trade = data.trade;
@@ -565,7 +535,6 @@ function DataSection({ view, data, ages, notice, pulling, pullFailed, pullShort,
         </Fold>
       )}
       {/* a sweep never bought has no trade yet: what it lacks is the notice's */}
-      {published === null && area !== null && api.mayCall("put", "/areas/{slug}/step", me.permissions) && <StepSelect area={area} />}
       {drawn !== null && (trade !== null || notice?.missing != null) && api.mayCall("post", "sha" in drawn ? "/placement/studies/{sha}/pull" : "/placement/study/pull", me.permissions) && <Pull pulling={pulling} drawn={drawn} />}
       {pullFailed !== null && <Note tone="error">{pullFailed}</Note>}
       {pullShort !== null && <Note tone="warn">{t(placementKeys.pull.stopped, "The pull stopped short of its reach at your balance: {n} searches of its last round were not bought.", { n: pullShort })}</Note>}

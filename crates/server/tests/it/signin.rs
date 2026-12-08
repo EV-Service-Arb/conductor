@@ -1162,7 +1162,6 @@ async fn no_permission_opens_no_section() {
 			"/areas/{slug}",
 			"/areas/{slug}",
 			"/areas/{slug}/frame",
-			"/areas/{slug}/step",
 			"/kit/cities",
 			"/kit/cities/{place_id}",
 			"/kit/locality",
