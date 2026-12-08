@@ -1,0 +1,12 @@
+{
+  "name": "service-arb",
+  "description": "Run Service-Arb from Claude: Google Business Profiles and their mail with Google, studies of where to open, sites' leads, the review archive, and the playbook on running GBPs into subcontracted trade work",
+  "author": {
+    "name": "EV-Service-Arb",
+    "url": "https://github.com/EV-Service-Arb"
+  },
+  "homepage": "https://sa.evinvest.ltd/connect",
+  "repository": "https://github.com/EV-Service-Arb/conductor",
+  "license": "BlueOak-1.0.0",
+  "privacyPolicyUrl": "https://sa.evinvest.ltd/privacy"
+}

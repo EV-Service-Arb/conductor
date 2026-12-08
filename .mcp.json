@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "service-arb": {
+      "type": "http",
+      "url": "https://sa.evinvest.ltd/mcp"
+    }
+  }
+}
