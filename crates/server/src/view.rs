@@ -319,6 +319,8 @@ pub enum Issue {
 	Suspended,
 	/// The archive's walks of it fail.
 	Failing,
+	/// Its latest scheduled rank scan read it worse than the run before, past the schedule's threshold.
+	RankDrop,
 	/// Not on Google yet.
 	Draft,
 	/// No point on the map.

@@ -467,7 +467,11 @@ GET /scans/{id} ─ the setup, the cells kept, the places they name whose detail
 A scan asks every answer again (gmaps_scan, Scans), each a new version in the queries cache, which
 the fit harvests like the probe's. Progress is the cells' table changing on the live bus.
 
-Without a DataForSEO account the Maps pack is refused at the start, and `GET /scans/sources` says why,
+A schedule scans one setup of a GBP every 1, 7, 14 or 30 days from its person's decision, its setup
+locked so its runs compare, its alerts said at its creation (off, or a drop in ATRP places): a run worse
+than the one before by that much marks itself `dropped` (the GBP's Rank ↓ while it is the latest) and
+tells rank_drop; a run that fails, or a run its person cannot afford, tells rank_scan_failed, the latter
+stopping the schedule. Without a DataForSEO account the Maps pack is refused at the start, and `GET /scans/sources` says why,
 for the launcher to show. A scan's list carries its target's figures, whole and per term, computed from its cells by gmaps_scan
 at the read; everything finer (a point's ordering, rivals, quadrants, what moved since another scan)
 the page computes from `GET /scans/{id}` through gmaps_scan's overlay. Only scans of one setup
@@ -810,6 +814,10 @@ GET    /gmbs/{id}/scans
 POST   /gmbs/{id}/scans
 POST   /scans/quote
 GET    /scans/sources
+GET    /scans/drops
+GET    /gmbs/{id}/schedules
+POST   /gmbs/{id}/schedules
+POST   /schedules/{id}/stop
 GET    /scans
 GET    /scans/{id}                          slow
 POST   /scans/{id}/{stop,resume}
@@ -1561,6 +1569,7 @@ review_gone                                                   review_archive  th
 review_new, review_changed, review_reappeared, scan_failed    review_archive  (the same)                            info
 google_mail, connection_lost                                  conductor       the gmail's owner                     important
 tokens_low, browser_stopped, assistant_waiting                conductor       the person                            important
+rank_drop, rank_scan_failed                                   conductor       the person                            important
 kickback, access_granted, release_out, trash_purge            conductor       the person                            info
 access_requested                                              conductor       every permission of sa:admin          important
 source_silent, feed_stalled, meter_held                       conductor       sa:admin:sources:manage               important

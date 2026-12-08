@@ -73,13 +73,14 @@ describe("a GMB's issue", () => {
         ]),
         categories: null,
         mail: null,
+        ranks: null,
       },
       { 1: "overdue", 2: "failing", 3: null, 4: "no_site", 5: "off" },
     );
   });
 
   it("drops what a service that did not answer would have said", () => {
-    const tags: Tags = { archive: null, sites: null, categories: null, mail: null };
+    const tags: Tags = { archive: null, sites: null, categories: null, mail: null, ranks: null };
     check(every, tags, { 1: "unlocated", 2: null, 3: null, 4: null, 5: "off" });
     expect(issueCounts(every, tags)).toEqual(
       new Map<Issue, number>([
@@ -93,12 +94,12 @@ describe("a GMB's issue", () => {
 describe("a GBP's category", () => {
   it("is missing, last before off, while it has no trade or its trade is not set up in its country", () => {
     const us = { ...gmb(3, { located: true }), trade: PLUMBING, country: { code: "US" as const, by_hand: false } };
-    check([gmb(1), { ...gmb(2), trade: PLUMBING }, us, gmb(4, { enabled: false })], { archive: null, sites: null, categories: plumbing(), mail: null }, { 1: "no_category", 2: null, 3: "no_category", 4: "off" });
+    check([gmb(1), { ...gmb(2), trade: PLUMBING }, us, gmb(4, { enabled: false })], { archive: null, sites: null, categories: plumbing(), mail: null, ranks: null }, { 1: "no_category", 2: null, 3: "no_category", 4: "off" });
   });
 
   it("is an issue, never overwritten, when its trade is not the primary Google gives it", () => {
     const synced = { ...gmb(5), trade: PLUMBING, google_primary: "gcid:drainage_service" };
-    check([synced, { ...gmb(6), trade: PLUMBING, google_primary: PLUMBING }], { archive: null, sites: null, categories: plumbing(), mail: null }, { 5: "not_googles_primary", 6: null });
+    check([synced, { ...gmb(6), trade: PLUMBING, google_primary: PLUMBING }], { archive: null, sites: null, categories: plumbing(), mail: null, ranks: null }, { 5: "not_googles_primary", 6: null });
   });
 });
 
@@ -135,7 +136,7 @@ const listed = (g: Gmb, browser = true): { gmb: Gmb; gmail: Gmail | null } => ({
 
 describe("a draft", () => {
   it("is a draft's issue, after overdue leads and before a missing point, told as its count of must-haves ready", () => {
-    const tags: Tags = { archive: null, sites: new Map([[2, site(1)]]), categories: plumbing(), mail: null };
+    const tags: Tags = { archive: null, sites: new Map([[2, site(1)]]), categories: plumbing(), mail: null, ranks: null };
     const all = { ...full, readiness: { missing: ["site" as const], unknown: [] } };
     check([draft(1, all), draft(2), gmb(3, { located: false })], tags, { 1: "draft", 2: "overdue", 3: "unlocated" });
     expect(issueText("draft", listed(draft(1, all)), tags, translator({}, "en"))).toBe("8/9");
@@ -180,7 +181,7 @@ describe("Google's mail", () => {
   });
 
   it("is an issue of every GBP it is about, an off one's too; what goes by itself is a time alone", () => {
-    const tags: Tags = { archive: null, sites: null, categories: null, mail: mailTags([asks, dated, ready, held, waits]) };
+    const tags: Tags = { archive: null, sites: null, categories: null, mail: mailTags([asks, dated, ready, held, waits]), ranks: null };
     expect(issuesOf(gmb(1, { enabled: false }), tags)).toEqual(["mail_deadline", "mail_asks", "off"]);
     check([gmb(1), gmb(2), gmb(3), gmb(4)], tags, { 1: "mail_deadline", 2: "mail_asks", 3: "mail_reply", 4: null });
     expect(tags.mail?.get(4)?.held).toBe(at);

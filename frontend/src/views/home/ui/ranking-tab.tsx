@@ -7,7 +7,7 @@ import { useState } from "react";
 import type { RankScan } from "@/shared/api/schema";
 
 import { type Listed, categoryName, categoryOf, googleName, openWindow, useGmbTags, useTrade, windowKeys } from "@/entities/gmb";
-import { Launcher, ScanView, scanKeys, setScanParams, useScanParams, useScans } from "@/features/rank-scan";
+import { Launcher, ScanView, Schedules, scanKeys, setScanParams, useScanParams, useScans } from "@/features/rank-scan";
 import { useLocale, useT } from "@/shared/i18n";
 import { useButtonSize } from "@/shared/ui/touch";
 
@@ -77,6 +77,8 @@ export function RankingTab({ listed }: { listed: Listed }) {
           </ul>
         </section>
       )}
+
+      <Schedules gmb={gmb.id} setup={at >= 0 ? list[at]!.setup : null} />
 
       <section className="flex flex-col gap-2">
         <h3 className="flex items-baseline justify-between text-sm font-semibold text-ink">

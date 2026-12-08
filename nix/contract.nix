@@ -18,6 +18,8 @@ in
     SMTP_PASSWORD = "optional";
     # GoLogin's browsers; unset, its routes answer 503
     GOLOGIN_TOKEN = "optional";
+    # a Maps pack rank scan's SERPs, with DATAFORSEO_LOGIN and DATAFORSEO_ORIGIN; unset, the launcher says why
+    DATAFORSEO_PASSWORD = "optional";
     # the in-page assistant's models: a Claude subscription, and an OpenAI key asked when that does not answer
     CLAUDE_CODE_OAUTH_TOKEN = "optional";
     PANEL_OPENAI_KEY = "optional";
@@ -43,6 +45,9 @@ in
       # the gmails' browsers: the runner (sa_browsers), GoLogin by its token, Multilogin each person's own;
       # unset, their routes answer 503
       "PANEL_BROWSERS_URL"
+      # DataForSEO, with DATAFORSEO_PASSWORD: its login, and its API's or its sandbox's origin
+      "DATAFORSEO_LOGIN"
+      "DATAFORSEO_ORIGIN"
     ];
     # Custody (docs/ARCHITECTURE.md, Custody) knows the pod by a token the kubelet projects into it, of this
     # audience, under this service account: no secret of the conductor's opens a person's credential. The
@@ -66,14 +71,14 @@ in
       grpcEnv = [ "CONCIERGE_GRPC_ADDR" ];
       # the Bot API; the Places API (the accounts' Places keys); GoLogin's (GOLOGIN_TOKEN) and
       # Multilogin's (people's own tokens) APIs; the Claude API (CLAUDE_CODE_OAUTH_TOKEN) and its sign-in;
-      # OpenAI's (PANEL_OPENAI_KEY, and people's own keys)
+      # OpenAI's (PANEL_OPENAI_KEY, and people's own keys); DataForSEO's API and sandbox (DATAFORSEO_ORIGIN)
       # alerts: the mail relay, Discord, Slack; a push service or a person's own webhook, any https host
       # the meters' baseline: each account's billing export, its service account's token
       # custody, and Google's STS and IAM credentials the pod's token is exchanged at for its ID token
       # a gmail's inbox, at whatever public host its owner set (crates/panel/src/imap.rs); its replies
       # to Google, over smtp.gmail.com (crates/panel/src/smtp.rs)
       ports = [ 993 465 ];
-      hosts = [ "api.telegram.org:443" "places.googleapis.com:443" "geocode.googleapis.com:443" "api.gologin.com:443" "api.multilogin.com:443" "bigquery.googleapis.com:443" "oauth2.googleapis.com:443" "api.anthropic.com:443" "platform.claude.com:443" "api.openai.com:443" "discord.com:443" "hooks.slack.com:443" "smtp.gmail.com:587" "custody-457304112528.europe-west1.run.app:443" "sts.googleapis.com:443" "iamcredentials.googleapis.com:443" ];
+      hosts = [ "api.telegram.org:443" "places.googleapis.com:443" "geocode.googleapis.com:443" "api.gologin.com:443" "api.multilogin.com:443" "bigquery.googleapis.com:443" "oauth2.googleapis.com:443" "api.anthropic.com:443" "platform.claude.com:443" "api.openai.com:443" "api.dataforseo.com:443" "sandbox.dataforseo.com:443" "discord.com:443" "hooks.slack.com:443" "smtp.gmail.com:587" "custody-457304112528.europe-west1.run.app:443" "sts.googleapis.com:443" "iamcredentials.googleapis.com:443" ];
     };
   };
 

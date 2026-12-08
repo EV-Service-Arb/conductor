@@ -7,21 +7,26 @@ use sqlx::SqliteConnection;
 use uuid::Uuid;
 
 use super::{from_db, to_db};
-use crate::scans::{Cell, Scan, State};
+use crate::scans::{Cell, Scan, Schedule, State};
 
 const SCAN: &str = "SELECT id, gmb_id, by, setup, started_at, ended_at, state, why, searches, rivals, spent, \
-	(SELECT count(*) FROM rank_scan_cells c WHERE c.scan = s.id) FROM rank_scans s";
+	(SELECT count(*) FROM rank_scan_cells c WHERE c.scan = s.id), schedule, dropped FROM rank_scans s";
+const SCHEDULE: &str = "SELECT id, gmb_id, by, setup, every_days, drop_by, created_at, next_at, stopped_at, why FROM rank_scan_schedules";
 
-type ScanRow = (i64, i64, Uuid, String, i64, Option<i64>, String, Option<String>, i64, i64, i64, i64);
+type ScanRow = (i64, i64, Uuid, String, i64, Option<i64>, String, Option<String>, i64, i64, i64, i64, Option<i64>, Option<f64>);
+type ScheduleRow = (i64, i64, Uuid, String, i64, Option<f64>, i64, i64, Option<i64>, Option<String>);
 type CellRow = (i64, i64, Option<String>, Option<i64>, Option<String>);
 
-pub(crate) async fn insert(conn: &mut SqliteConnection, gmb_id: i64, by: Uuid, setup: &Setup, now: Timestamp) -> eyre::Result<i64> {
-	sqlx::query_scalar("INSERT INTO rank_scans (gmb_id, by, setup, setup_id, started_at, state, searches, rivals, spent) VALUES ($1, $2, $3, $4, $5, 'queued', 0, 0, 0) RETURNING id")
-		.bind(gmb_id)
-		.bind(by)
-		.bind(serde_json::to_string(setup)?)
-		.bind(setup.id())
-		.bind(to_db(now))
+pub(crate) async fn insert(conn: &mut SqliteConnection, gmb_id: i64, by: Uuid, setup: &Setup, schedule: Option<i64>, now: Timestamp) -> eyre::Result<i64> {
+	sqlx::query_scalar(
+		"INSERT INTO rank_scans (gmb_id, by, setup, setup_id, started_at, state, searches, rivals, spent, schedule) VALUES ($1, $2, $3, $4, $5, 'queued', 0, 0, 0, $6) RETURNING id",
+	)
+	.bind(gmb_id)
+	.bind(by)
+	.bind(serde_json::to_string(setup)?)
+	.bind(setup.id())
+	.bind(to_db(now))
+	.bind(schedule)
 		.fetch_one(&mut *conn)
 		.await
 		.wrap_err("writing a rank scan")
@@ -145,7 +150,133 @@ pub(crate) async fn set_state(conn: &mut SqliteConnection, scan: i64, state: Sta
 	Ok(())
 }
 
-fn scan_of((id, gmb_id, by, setup, started_at, ended_at, state, why, searches, rivals, spent, cells): ScanRow) -> eyre::Result<Scan> {
+/// Schedule `schedule`'s run that ended last before `scan` began, done or partial.
+pub(crate) async fn run_before(conn: &mut SqliteConnection, schedule: i64, scan: i64) -> eyre::Result<Option<Scan>> {
+	let row: Option<ScanRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+		"{SCAN} WHERE s.schedule = $1 AND s.id < $2 AND s.state IN ('done', 'partial') ORDER BY s.started_at DESC, s.id DESC LIMIT 1"
+	)))
+	.bind(schedule)
+	.bind(scan)
+	.fetch_optional(&mut *conn)
+	.await
+	.wrap_err("loading a schedule's run before")?;
+	row.map(scan_of).transpose()
+}
+
+pub(crate) async fn set_dropped(conn: &mut SqliteConnection, scan: i64, by: f64) -> eyre::Result<()> {
+	sqlx::query("UPDATE rank_scans SET dropped = $2 WHERE id = $1")
+		.bind(scan)
+		.bind(by)
+		.execute(&mut *conn)
+		.await
+		.wrap_err("marking a rank scan's drop")?;
+	Ok(())
+}
+
+/// Of `owner`'s GBPs, each whose latest scheduled run to end dropped: that run.
+pub(crate) async fn drops(conn: &mut SqliteConnection, owner: Uuid) -> eyre::Result<Vec<Scan>> {
+	let rows: Vec<ScanRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+		"{SCAN} WHERE s.gmb_id IN (SELECT g.id FROM gmbs g WHERE g.owner = $1) AND s.dropped IS NOT NULL AND s.id = (SELECT l.id FROM rank_scans l \
+		 WHERE l.gmb_id = s.gmb_id AND l.schedule IS NOT NULL AND l.state IN ('done', 'partial') ORDER BY l.started_at DESC, l.id DESC LIMIT 1)"
+	)))
+	.bind(owner)
+	.fetch_all(&mut *conn)
+	.await
+	.wrap_err("listing the rank drops")?;
+	rows.into_iter().map(scan_of).collect()
+}
+
+pub(crate) async fn insert_schedule(conn: &mut SqliteConnection, s: &Schedule) -> eyre::Result<i64> {
+	sqlx::query_scalar(
+		"INSERT INTO rank_scan_schedules (gmb_id, by, setup, setup_id, every_days, drop_by, created_at, next_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
+	)
+	.bind(s.gmb_id)
+	.bind(s.by)
+	.bind(serde_json::to_string(&s.setup)?)
+	.bind(s.setup.id())
+	.bind(i64::from(s.every_days))
+	.bind(s.drop_by)
+	.bind(to_db(s.created_at))
+	.bind(to_db(s.next_at))
+	.fetch_one(&mut *conn)
+	.await
+	.wrap_err("writing a rank scan schedule")
+}
+
+pub(crate) async fn schedule(conn: &mut SqliteConnection, id: i64) -> eyre::Result<Option<Schedule>> {
+	let row: Option<ScheduleRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SCHEDULE} WHERE id = $1")))
+		.bind(id)
+		.fetch_optional(&mut *conn)
+		.await
+		.wrap_err("loading a rank scan schedule")?;
+	row.map(schedule_of).transpose()
+}
+
+/// GBP `gmb_id`'s, newest first, stopped ones too.
+pub(crate) async fn schedules_of(conn: &mut SqliteConnection, gmb_id: i64) -> eyre::Result<Vec<Schedule>> {
+	let rows: Vec<ScheduleRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SCHEDULE} WHERE gmb_id = $1 ORDER BY created_at DESC, id DESC")))
+		.bind(gmb_id)
+		.fetch_all(&mut *conn)
+		.await
+		.wrap_err("listing a GBP's rank scan schedules")?;
+	rows.into_iter().map(schedule_of).collect()
+}
+
+/// Running, and due by `now`.
+pub(crate) async fn schedules_due(conn: &mut SqliteConnection, now: Timestamp) -> eyre::Result<Vec<Schedule>> {
+	let rows: Vec<ScheduleRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SCHEDULE} WHERE stopped_at IS NULL AND next_at <= $1 ORDER BY next_at, id")))
+		.bind(to_db(now))
+		.fetch_all(&mut *conn)
+		.await
+		.wrap_err("listing the rank scan schedules due")?;
+	rows.into_iter().map(schedule_of).collect()
+}
+
+/// When the next running schedule is due.
+pub(crate) async fn next_due(conn: &mut SqliteConnection) -> eyre::Result<Option<Timestamp>> {
+	let at: Option<i64> = sqlx::query_scalar("SELECT min(next_at) FROM rank_scan_schedules WHERE stopped_at IS NULL")
+		.fetch_one(&mut *conn)
+		.await
+		.wrap_err("the next rank scan schedule due")?;
+	at.map(from_db).transpose()
+}
+
+pub(crate) async fn set_next(conn: &mut SqliteConnection, id: i64, at: Timestamp) -> eyre::Result<()> {
+	sqlx::query("UPDATE rank_scan_schedules SET next_at = $2 WHERE id = $1")
+		.bind(id)
+		.bind(to_db(at))
+		.execute(&mut *conn)
+		.await
+		.wrap_err("moving a rank scan schedule on")?;
+	Ok(())
+}
+
+pub(crate) async fn stop_schedule(conn: &mut SqliteConnection, id: i64, why: &str, at: Timestamp) -> eyre::Result<()> {
+	sqlx::query("UPDATE rank_scan_schedules SET stopped_at = $2, why = $3 WHERE id = $1 AND stopped_at IS NULL")
+		.bind(id)
+		.bind(to_db(at))
+		.bind(why)
+		.execute(&mut *conn)
+		.await
+		.wrap_err("stopping a rank scan schedule")?;
+	Ok(())
+}
+
+fn schedule_of((id, gmb_id, by, setup, every_days, drop_by, created_at, next_at, stopped_at, why): ScheduleRow) -> eyre::Result<Schedule> {
+	Ok(Schedule {
+		id,
+		gmb_id,
+		by,
+		setup: serde_json::from_str(&setup).wrap_err_with(|| format!("rank scan schedule {id}'s setup"))?,
+		every_days: u8::try_from(every_days)?,
+		drop_by,
+		created_at: from_db(created_at)?,
+		next_at: from_db(next_at)?,
+		stopped: stopped_at.map(|at| eyre::Ok((from_db(at)?, why.ok_or_else(|| eyre::eyre!("rank scan schedule {id} stopped without why"))?))).transpose()?,
+	})
+}
+
+fn scan_of((id, gmb_id, by, setup, started_at, ended_at, state, why, searches, rivals, spent, cells, schedule, dropped): ScanRow) -> eyre::Result<Scan> {
 	Ok(Scan {
 		id,
 		gmb_id,
@@ -159,5 +290,7 @@ fn scan_of((id, gmb_id, by, setup, started_at, ended_at, state, why, searches, r
 		rivals,
 		spent,
 		cells: usize::try_from(cells)?,
+		schedule,
+		dropped,
 	})
 }

@@ -27,6 +27,7 @@ export const ISSUE_NAME = {
   mail_reply: (t) => t(issueKeys.mail_reply, "Reply to confirm"),
   suspended: (t) => t(issueKeys.suspended, "Reviews suspended"),
   failing: (t) => t(issueKeys.failing, "Failing"),
+  rank_drop: (t) => t(issueKeys.rank_drop, "Rank ↓"),
   draft: (t) => t(issueKeys.draft, "Drafts"),
   unlocated: (t) => t(issueKeys.unlocated, "No location"),
   no_site: (t) => t(issueKeys.no_site, "No site"),
@@ -43,6 +44,7 @@ export const ISSUE_TONE = {
   mail_reply: "warn",
   suspended: "error",
   failing: "error",
+  rank_drop: "warn",
   draft: "info",
   unlocated: "warn",
   no_site: "warn",
@@ -57,6 +59,8 @@ export interface Tags {
   sites: ReadonlyMap<number, SiteTag> | null;
   categories: readonly Category[] | null;
   mail: ReadonlyMap<number, MailTag> | null;
+  /** How many places worse its latest scheduled rank scan read it, where that crossed its schedule's threshold. */
+  ranks: ReadonlyMap<number, number> | null;
 }
 
 /** Every issue of the GMB, most pressing first. An off GMB is out of every service, and Google writes of it all the same; a draft has no location or site yet by being one. */
@@ -72,6 +76,7 @@ export function issuesOf(gmb: Gmb, tags: Tags): Issue[] {
     mail_reply: mail?.has("mail_reply") === true,
     suspended: archive !== undefined && archive.suspended > 0,
     failing: archive?.failing === true,
+    rank_drop: tags.ranks?.has(gmb.id) === true,
     draft,
     unlocated: !draft && gmb.location === null,
     no_site: !draft && tags.sites !== null && site === undefined,

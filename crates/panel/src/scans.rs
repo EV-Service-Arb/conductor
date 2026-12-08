@@ -17,8 +17,8 @@ use std::{
 };
 
 use eyre::WrapErr;
-use gmaps_scan_core::scan::{Answer, Setup};
-use jiff::Timestamp;
+use gmaps_scan_core::scan::{Answer, Read, Setup, Source};
+use jiff::{SignedDuration, Timestamp};
 use sa_core::gbp::State as GbpState;
 use sa_places::{Bought, Hold, Pending, Purse};
 use sa_core::{
@@ -63,7 +63,32 @@ pub struct Scan {
 	pub spent: i64,
 	/// Cells kept: answered or refused.
 	pub cells: usize,
+	/// The schedule it is a run of.
+	pub schedule: Option<i64>,
+	/// How much worse its ATRP read than its schedule's run before, that being past the schedule's threshold.
+	pub dropped: Option<f64>,
 }
+
+/// A setup of a GBP's scanned again every few days, from its person's own decision: its setup locked,
+/// so its runs compare point by point.
+#[derive(Clone, Debug)]
+pub struct Schedule {
+	pub id: i64,
+	pub gmb_id: i64,
+	pub by: Uuid,
+	pub setup: Setup,
+	/// One of [`EVERY_DAYS`].
+	pub every_days: u8,
+	/// A run whose ATRP is this much worse than the one before raises rank_drop; none raises none.
+	pub drop_by: Option<f64>,
+	pub created_at: Timestamp,
+	pub next_at: Timestamp,
+	/// When it stopped, and why.
+	pub stopped: Option<(Timestamp, String)>,
+}
+
+/// What a schedule's cadence may be, in days.
+pub const EVERY_DAYS: [u8; 4] = [1, 7, 14, 30];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, schemars::JsonSchema, strum::EnumString, strum::IntoStaticStr)]
 #[serde(rename_all = "snake_case")]
@@ -108,32 +133,11 @@ pub(crate) struct Scans {
 impl Panel {
 	/// `setup` of the owner's GBP `gmb`, queued for the host to run.
 	pub async fn start_scan(&self, owner: Uuid, gmb: i64, setup: Setup, now: Timestamp) -> eyre::Result<Result<Scan, Refused>> {
-		if let Err(e) = setup.check() {
-			return Ok(Err(Refused::Invalid(e.to_string())));
-		}
-		let Some(target) = &setup.target else {
-			return Ok(Err(Refused::Invalid("a GBP's scan follows it: its setup names it as its target".to_owned())));
-		};
 		let mut tx = self.store.begin_write().await?;
-		if !is_open(&mut tx).await? {
-			return Ok(Err(Refused::Closed));
+		if let Err(r) = startable(&mut tx, owner, gmb, &setup).await? {
+			return Ok(Err(r));
 		}
-		let Some(g) = gmb_db::gmb_of(&mut tx, Some(owner), gmb).await? else {
-			return Ok(Err(Refused::NotFound));
-		};
-		match g.state {
-			GbpState::Draft | GbpState::Verifying => {
-				return Ok(Err(Refused::Conflict(format!("{} is not in the pack until Google verifies it", g.name))));
-			}
-			GbpState::Verified | GbpState::Suspended => {}
-		}
-		if g.place_id.as_deref() != Some(target.place_id.as_str()) {
-			return Ok(Err(Refused::Invalid(format!(
-				"a scan of {} follows its place {:?}, not {:?}",
-				g.name, g.place_id, target.place_id
-			))));
-		}
-		let id = db::insert(&mut tx, gmb, owner, &setup, now).await?;
+		let id = db::insert(&mut tx, gmb, owner, &setup, None, now).await?;
 		let scan = db::scan(&mut tx, id).await?.expect("written above");
 		tx.commit().await.wrap_err("committing a rank scan")?;
 		self.scans.due.notify_one();
@@ -207,6 +211,104 @@ impl Panel {
 		Ok(Ok(()))
 	}
 
+	/// `setup` of the owner's GBP `gmb` scanned every `every_days`, its first run now; `drop_by` the ATRP
+	/// worsening that raises rank_drop, none for no alert, as the person chose.
+	pub async fn schedule_scan(&self, owner: Uuid, gmb: i64, setup: Setup, every_days: u8, drop_by: Option<f64>, now: Timestamp) -> eyre::Result<Result<Schedule, Refused>> {
+		if !EVERY_DAYS.contains(&every_days) {
+			return Ok(Err(Refused::Invalid(format!("every {every_days} days is not one of {EVERY_DAYS:?}"))));
+		}
+		if drop_by.is_some_and(|d| !(d.is_finite() && d > 0.)) {
+			return Ok(Err(Refused::Invalid(format!("a drop of {drop_by:?} is not a positive number of places"))));
+		}
+		let mut tx = self.store.begin_write().await?;
+		if let Err(r) = startable(&mut tx, owner, gmb, &setup).await? {
+			return Ok(Err(r));
+		}
+		let mut s = Schedule {
+			id: 0,
+			gmb_id: gmb,
+			by: owner,
+			setup,
+			every_days,
+			drop_by,
+			created_at: now,
+			next_at: now,
+			stopped: None,
+		};
+		s.id = db::insert_schedule(&mut tx, &s).await?;
+		tx.commit().await.wrap_err("committing a rank scan schedule")?;
+		self.scans.due.notify_one();
+		Ok(Ok(s))
+	}
+
+	/// The owner's GBP `gmb`'s schedules, newest first, stopped ones too.
+	pub async fn schedules_of(&self, owner: Uuid, gmb: i64) -> eyre::Result<Result<Vec<Schedule>, Refused>> {
+		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for rank scan schedules")?;
+		if gmb_db::gmb_of(&mut conn, Some(owner), gmb).await?.is_none() {
+			return Ok(Err(Refused::NotFound));
+		}
+		Ok(Ok(db::schedules_of(&mut conn, gmb).await?))
+	}
+
+	/// The owner's schedule `id` stopped: no run more; one under way runs on.
+	pub async fn stop_schedule(&self, owner: Uuid, id: i64, now: Timestamp) -> eyre::Result<Result<(), Refused>> {
+		let mut tx = self.store.begin_write().await?;
+		let Some(s) = db::schedule(&mut tx, id).await? else {
+			return Ok(Err(Refused::NotFound));
+		};
+		if gmb_db::gmb_of(&mut tx, Some(owner), s.gmb_id).await?.is_none() {
+			return Ok(Err(Refused::NotFound));
+		}
+		if s.stopped.is_some() {
+			return Ok(Err(Refused::Conflict(format!("rank scan schedule {id} is stopped already"))));
+		}
+		db::stop_schedule(&mut tx, id, "stopped by its person", now).await?;
+		tx.commit().await.wrap_err("committing a rank scan schedule's stop")?;
+		Ok(Ok(()))
+	}
+
+	/// Of the owner's GBPs, each whose latest scheduled run dropped: that run.
+	pub async fn rank_drops(&self, owner: Uuid) -> eyre::Result<Vec<Scan>> {
+		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for rank drops")?;
+		db::drops(&mut conn, owner).await
+	}
+
+	/// Each schedule due by `now` run: its scan queued, its next run set; one its GBP can no longer be
+	/// scanned for, or whose person cannot afford a run's first searches, stopped and its person told.
+	/// When the next is due.
+	pub async fn run_schedules(&self, now: Timestamp) -> eyre::Result<Option<Timestamp>> {
+		let mut tx = self.store.begin_write().await?;
+		let due = db::schedules_due(&mut tx, now).await?;
+		for s in &due {
+			let name = gmb_db::gmb_of(&mut tx, None, s.gmb_id).await?.map(|g| g.name).ok_or_else(|| eyre::eyre!("schedule {} of a GBP gone", s.id))?;
+			let price = match s.setup.source {
+				Source::Places => ledger::rate(&mut tx, PlacesRequest::Ids.into()).await?.price(),
+				Source::MapsPack { .. } => ledger::rate(&mut tx, DataForSeoTask::MapsSerp.into()).await?.price(),
+			};
+			let cost = price * i64::try_from(s.setup.searches().first)?;
+			let balance = ledger::renewed(&mut tx, s.by, now, &self.renewal).await?;
+			let stopped = match startable(&mut tx, s.by, s.gmb_id, &s.setup).await? {
+				Err(r) => Some(r.to_string()),
+				Ok(()) if balance < cost => Some(format!("a run costs {cost} tokens and you hold {balance}")),
+				Ok(()) => None,
+			};
+			if let Some(why) = stopped {
+				db::stop_schedule(&mut tx, s.id, &why, now).await?;
+				self.tell_rank_scan_failed(&mut tx, s.by, s.gmb_id, &name, &format!("schedule:{}", s.id), &why, now).await?;
+				continue;
+			}
+			db::insert(&mut tx, s.gmb_id, s.by, &s.setup, Some(s.id), now).await?;
+			let after = s.next_at + SignedDuration::from_hours(24 * i64::from(s.every_days));
+			db::set_next(&mut tx, s.id, if after > now { after } else { now + SignedDuration::from_hours(24 * i64::from(s.every_days)) }).await?;
+		}
+		let next = db::next_due(&mut tx).await?;
+		tx.commit().await.wrap_err("committing the rank scan schedules run")?;
+		if !due.is_empty() {
+			self.scans.due.notify_one();
+		}
+		Ok(next)
+	}
+
 	/// What a scan's search and a rival's details cost §owner§ on the rotation, and what they hold.
 	pub async fn scan_prices(&self, owner: Uuid) -> eyre::Result<Prices> {
 		let mut tx = self.store.begin_write().await?;
@@ -243,6 +345,7 @@ impl Panel {
 		tx.commit().await.wrap_err("committing a rank scan's run")?;
 		Ok(Run {
 			panel: self.clone(),
+			of: scan.clone(),
 			scan: scan.id,
 			by: scan.by,
 			gmail,
@@ -260,6 +363,8 @@ impl Panel {
 /// A scan being run: what it buys, and what it keeps.
 pub struct Run {
 	panel: Panel,
+	/// As it began.
+	of: Scan,
 	scan: i64,
 	by: Uuid,
 	/// Its GBP's gmail, whose Maps key is tried first.
@@ -403,15 +508,82 @@ impl Run {
 		let mut tx = self.panel.store.begin_write().await?;
 		self.counted(&mut tx).await?;
 		db::set_state(&mut tx, self.scan, state, why, Some(Timestamp::now())).await?;
+		if let Some(schedule) = self.of.schedule {
+			self.ended_run(&mut tx, schedule, state, why).await?;
+		}
 		tx.commit().await.wrap_err("committing a rank scan's end")?;
 		self.panel.scans.stopping.lock().expect("never poisoned: no panic while held").remove(&self.scan);
 		Ok(())
+	}
+
+	/// A run of `schedule` ended `state`: a failure told; a drop past the schedule's threshold marked and told.
+	async fn ended_run(&self, tx: &mut sqlx::SqliteConnection, schedule: i64, state: State, why: Option<&str>) -> eyre::Result<()> {
+		let now = Timestamp::now();
+		let s = db::schedule(tx, schedule).await?.ok_or_else(|| eyre::eyre!("rank scan {} of a schedule gone", self.scan))?;
+		let name = gmb_db::gmb_of(tx, None, s.gmb_id).await?.map(|g| g.name).ok_or_else(|| eyre::eyre!("schedule {schedule} of a GBP gone"))?;
+		match state {
+			State::Failed => {
+				let why = why.expect("a failed scan says why");
+				self.panel.tell_rank_scan_failed(tx, s.by, s.gmb_id, &name, &format!("scan:{}", self.scan), why, now).await
+			}
+			State::Done | State::Partial => {
+				let (Some(drop_by), Some(target)) = (s.drop_by, &s.setup.target) else { return Ok(()) };
+				let Some(before) = db::run_before(tx, schedule, self.scan).await? else { return Ok(()) };
+				let atrp = |setup: &Setup, cells: Vec<Cell>| {
+					let mut kept = vec![vec![None; setup.n()]; setup.terms.len()];
+					for c in cells {
+						if let Ok(a) = c.answer {
+							kept[c.term][c.point] = Some(a);
+						}
+					}
+					let read = Read {
+						setup: setup.clone(),
+						cells: kept,
+						places: Vec::new(),
+					};
+					read.figures(&target.place_id, &(0..setup.terms.len()).collect::<Vec<_>>(), &read.asked()).atrp
+				};
+				let (now_atrp, was) = (atrp(&s.setup, db::cells(tx, self.scan).await?), atrp(&before.setup, db::cells(tx, before.id).await?));
+				let (Some(now_atrp), Some(was)) = (now_atrp, was) else { return Ok(()) };
+				if now_atrp - was < drop_by {
+					return Ok(());
+				}
+				db::set_dropped(tx, self.scan, now_atrp - was).await?;
+				self.panel.tell_rank_drop(tx, s.by, s.gmb_id, &name, self.scan, was, now_atrp, now).await
+			}
+			State::Cancelled => Ok(()),
+			State::Queued | State::Running => unreachable!("asserted an end above"),
+		}
 	}
 
 	async fn counted(&self, tx: &mut sqlx::SqliteConnection) -> eyre::Result<()> {
 		let c = &self.counts;
 		db::bought(tx, self.scan, c.searches.load(Ordering::SeqCst), c.rivals.load(Ordering::SeqCst), c.spent.load(Ordering::SeqCst)).await
 	}
+}
+
+/// Why `owner` cannot scan `setup` of their GBP `gmb` now, if they cannot.
+async fn startable(tx: &mut sqlx::SqliteConnection, owner: Uuid, gmb: i64, setup: &Setup) -> eyre::Result<Result<(), Refused>> {
+	if let Err(e) = setup.check() {
+		return Ok(Err(Refused::Invalid(e.to_string())));
+	}
+	let Some(target) = &setup.target else {
+		return Ok(Err(Refused::Invalid("a GBP's scan follows it: its setup names it as its target".to_owned())));
+	};
+	if !is_open(tx).await? {
+		return Ok(Err(Refused::Closed));
+	}
+	let Some(g) = gmb_db::gmb_of(tx, Some(owner), gmb).await? else {
+		return Ok(Err(Refused::NotFound));
+	};
+	match g.state {
+		GbpState::Draft | GbpState::Verifying => return Ok(Err(Refused::Conflict(format!("{} is not in the pack until Google verifies it", g.name)))),
+		GbpState::Verified | GbpState::Suspended => {}
+	}
+	if g.place_id.as_deref() != Some(target.place_id.as_str()) {
+		return Ok(Err(Refused::Invalid(format!("a scan of {} follows its place {:?}, not {:?}", g.name, g.place_id, target.place_id))));
+	}
+	Ok(Ok(()))
 }
 
 /// The scan's own owner's scan `id`.

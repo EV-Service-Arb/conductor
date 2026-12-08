@@ -60,6 +60,10 @@ pub enum Rule {
 	FeedStalled,
 	/// A Google account's meter reached its stop, or its guard unlinked its billing.
 	MeterHeld,
+	/// A scheduled rank scan read its GBP's ATRP worse than the run before, by its schedule's threshold or more.
+	RankDrop,
+	/// A scheduled rank scan failed, or its schedule stopped.
+	RankScanFailed,
 }
 
 impl Rule {
@@ -80,7 +84,9 @@ impl Rule {
 			| Self::AccessRequested
 			| Self::SourceSilent
 			| Self::FeedStalled
-			| Self::MeterHeld => None,
+			| Self::MeterHeld
+			| Self::RankDrop
+			| Self::RankScanFailed => None,
 		}
 	}
 
@@ -100,7 +106,9 @@ impl Rule {
 			| Self::AccessRequested
 			| Self::SourceSilent
 			| Self::FeedStalled
-			| Self::MeterHeld => Tier::Important,
+			| Self::MeterHeld
+			| Self::RankDrop
+			| Self::RankScanFailed => Tier::Important,
 			Self::PaymentReceived
 			| Self::InvoicePaid
 			| Self::ReviewNew

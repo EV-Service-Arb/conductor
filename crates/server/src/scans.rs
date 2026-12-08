@@ -24,7 +24,7 @@ use sa_panel::{
 	serp::SerpError,
 };
 use sa_wire::prices::{DataForSeoTask, PlacesRequest, Spends};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
 	api::{ApiResult, Code, Id},
@@ -35,6 +35,9 @@ use crate::{
 
 /// Scans run at once: each its requests one at a time.
 const AT_ONCE: usize = 4;
+
+/// The longest the worker waits before it looks at the schedules again.
+const SCHEDULES_AT_MOST: std::time::Duration = std::time::Duration::from_secs(3600);
 
 #[derive(Clone, Debug, JsonSchema, Serialize)]
 #[schemars(rename = "RankScan")]
@@ -62,6 +65,10 @@ pub(crate) struct ScanDto {
 	figures: Option<Figures>,
 	/// Its target's per term, by [`Setup::terms`]' index; empty for a scan of rivals alone.
 	by_term: Vec<Figures>,
+	/// The schedule it is a run of.
+	schedule: Option<i64>,
+	/// How much worse its ATRP read than its schedule's run before, past the schedule's threshold.
+	dropped: Option<f64>,
 }
 impl ScanDto {
 	/// `s` with its figures over `kept`.
@@ -101,6 +108,8 @@ impl From<Scan> for ScanDto {
 			rivals: s.rivals,
 			spent: s.spent,
 			cells: s.cells,
+			schedule: s.schedule,
+			dropped: s.dropped,
 			setup: s.setup,
 		}
 	}
@@ -157,6 +166,59 @@ pub(crate) struct QuoteDto {
 	balance: i64,
 }
 
+/// A setup scanned again every few days, as its person set it.
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+#[schemars(rename = "RankScanSchedule")]
+pub(crate) struct ScheduleDto {
+	id: i64,
+	gmb_id: i64,
+	setup: Setup,
+	setup_id: String,
+	every_days: u8,
+	alerts: Alerts,
+	/// RFC 3339.
+	created_at: String,
+	next_at: String,
+	stopped_at: Option<String>,
+	why: Option<String>,
+	/// Tokens a run's first searches cost at today's prices…
+	run: i64,
+	/// …and at most, every search past its first page.
+	run_at_most: i64,
+}
+
+/// Whether a schedule's runs raise rank_drop: its person says, there is no default.
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[schemars(rename = "RankScanAlerts")]
+pub(crate) enum Alerts {
+	Off,
+	/// When a run's ATRP is this many places worse than the run before.
+	DropBy { places: f64 },
+}
+
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "RankScanScheduleIn")]
+pub(crate) struct ScheduleIn {
+	setup: Setup,
+	every_days: u8,
+	alerts: Alerts,
+}
+
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+#[schemars(rename = "RankScanSchedules")]
+pub(crate) struct SchedulesDto {
+	schedules: Vec<ScheduleDto>,
+}
+
+/// Each of the caller's GBPs whose latest scheduled run dropped, with that run.
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+#[schemars(rename = "RankDrops")]
+pub(crate) struct DropsDto {
+	drops: Vec<ScanDto>,
+}
+
 /// Why each source cannot be scanned on this conductor, when it cannot.
 #[derive(Clone, Debug, JsonSchema, Serialize)]
 #[schemars(rename = "RankScanSources")]
@@ -172,6 +234,10 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 		ApiRoute::new(M::POST, "/gmbs/{id}/scans", USER, start_rank_scan),
 		ApiRoute::new(M::POST, "/scans/quote", USER, quote_rank_scan),
 		ApiRoute::new(M::GET, "/scans/sources", USER, rank_scan_sources),
+		ApiRoute::new(M::GET, "/scans/drops", USER, rank_drops),
+		ApiRoute::new(M::GET, "/gmbs/{id}/schedules", USER, rank_scan_schedules),
+		ApiRoute::new(M::POST, "/gmbs/{id}/schedules", USER, schedule_rank_scan),
+		ApiRoute::new(M::POST, "/schedules/{id}/stop", USER, stop_rank_scan_schedule),
 		ApiRoute::new(M::GET, "/scans", USER, rank_scans_under_way),
 		ApiRoute::new(M::GET, "/scans/{id}", SLOW, rank_scan),
 		ApiRoute::new(M::POST, "/scans/{id}/stop", USER, stop_rank_scan),
@@ -223,6 +289,76 @@ async fn quote_rank_scan(State(panel): State<Panel>, Extension(caller): Extensio
 		rival,
 		balance: p.balance,
 	}))
+}
+
+/// The caller's GBP's schedules, newest first, stopped ones too, each with what a run costs today.
+async fn rank_scan_schedules(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<Json<SchedulesDto>> {
+	let all = panel.schedules_of(caller.user_id, id).await??;
+	let p = panel.scan_prices(caller.user_id).await?;
+	Ok(Json(SchedulesDto {
+		schedules: all.into_iter().map(|s| schedule_dto(s, &p)).collect(),
+	}))
+}
+
+/// Scans a setup of the caller's GBP every few days, its first run now, until stopped; each run charged
+/// as a scan is. Its alerts are said: off, or a drop in places.
+///
+/// As a scan is refused, and: 400 a cadence not 1, 7, 14 or 30 days, or a drop not a positive number;
+/// 503 a source this conductor cannot scan.
+async fn schedule_rank_scan(
+	Spends(caller, _): Spends<(PlacesRequest, DataForSeoTask), Caller>,
+	State(s): State<ApiState>,
+	Ids(Id { id }): Ids<Id<i64>>,
+	Body(b): Body<ScheduleIn>,
+) -> ApiResult<Created<ScheduleDto>> {
+	if let Some(why) = unavailable(&s, &b.setup.source) {
+		return Err(Refusal::new(Code::Unavailable, why));
+	}
+	let drop_by = match b.alerts {
+		Alerts::Off => None,
+		Alerts::DropBy { places } => Some(places),
+	};
+	let panel = &s.sign_in.panel;
+	let schedule = panel.schedule_scan(caller.user_id, id, b.setup, b.every_days, drop_by, Timestamp::now()).await??;
+	tracing::info!(user_id = %caller.user_id, gmb = id, schedule = schedule.id, "rank scan scheduled");
+	let p = panel.scan_prices(caller.user_id).await?;
+	Ok(Created(schedule_dto(schedule, &p)))
+}
+
+/// Stops the caller's schedule: no run more; one under way runs on.
+async fn stop_rank_scan_schedule(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<NoContent> {
+	panel.stop_schedule(caller.user_id, id, Timestamp::now()).await??;
+	Ok(NoContent)
+}
+
+/// The caller's GBPs whose latest scheduled run dropped past its schedule's threshold: their Rank ↓.
+async fn rank_drops(State(panel): State<Panel>, Extension(caller): Extension<Caller>) -> ApiResult<Json<DropsDto>> {
+	Ok(Json(DropsDto {
+		drops: panel.rank_drops(caller.user_id).await?.into_iter().map(ScanDto::from).collect(),
+	}))
+}
+
+fn schedule_dto(s: sa_panel::scans::Schedule, p: &sa_panel::scans::Prices) -> ScheduleDto {
+	let price = match s.setup.source {
+		Source::Places => p.search,
+		Source::MapsPack { .. } => p.serp,
+	};
+	let searches = s.setup.searches();
+	let as_i64 = |n: usize| i64::try_from(n).expect("a scan asks under 2^63 searches");
+	ScheduleDto {
+		id: s.id,
+		gmb_id: s.gmb_id,
+		setup_id: s.setup.id(),
+		every_days: s.every_days,
+		alerts: s.drop_by.map_or(Alerts::Off, |places| Alerts::DropBy { places }),
+		created_at: s.created_at.to_string(),
+		next_at: s.next_at.to_string(),
+		stopped_at: s.stopped.as_ref().map(|(at, _)| at.to_string()),
+		why: s.stopped.map(|(_, why)| why),
+		run: price * as_i64(searches.first),
+		run_at_most: price * as_i64(searches.at_most),
+		setup: s.setup,
+	}
 }
 
 /// Why each source cannot be scanned here, when it cannot: the launcher shows it beside the source.
@@ -320,6 +456,15 @@ pub async fn run(panel: Panel, placement: Placement, mut shutdown: tokio::sync::
 	let mut ids: HashSet<i64> = HashSet::new();
 	//LOOP: runs until shutdown
 	loop {
+		let next = match panel.run_schedules(Timestamp::now()).await {
+			Ok(next) => next,
+			Err(e) => {
+				tracing::error!(error = format!("{e:#}"), "running the rank scan schedules due");
+				None
+			}
+		};
+		// a schedule made since is told by `scan_queued`; an hour bounds a clock that jumped
+		let wait = next.map_or(SCHEDULES_AT_MOST, |at| at.duration_since(Timestamp::now()).unsigned_abs().min(SCHEDULES_AT_MOST));
 		match panel.scans_due().await {
 			Ok(due) =>
 				for scan in due {
@@ -338,6 +483,7 @@ pub async fn run(panel: Panel, placement: Placement, mut shutdown: tokio::sync::
 				ids.remove(&id);
 			}
 			() = panel.scan_queued() => {}
+			() = tokio::time::sleep(wait) => {}
 			_ = shutdown.changed() => return,
 		}
 	}

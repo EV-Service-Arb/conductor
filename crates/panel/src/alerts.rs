@@ -163,7 +163,7 @@ impl Routed for Rule {
 		match self {
 			Self::NewLead | Self::ContactOverdue | Self::Booked | Self::PaymentReceived | Self::InvoicePaid | Self::InvoiceLost | Self::CalendarLost => Family::Leads,
 			Self::ReviewNew | Self::ReviewChanged | Self::ReviewGone | Self::ReviewReappeared | Self::ScanFailed => Family::Reviews,
-			Self::GoogleMail | Self::ConnectionLost => Family::Profiles,
+			Self::GoogleMail | Self::ConnectionLost | Self::RankDrop | Self::RankScanFailed => Family::Profiles,
 			Self::TokensLow | Self::BrowserStopped | Self::Kickback => Family::Money,
 			Self::AssistantWaiting | Self::AccessGranted | Self::ReleaseOut | Self::TrashPurge => Family::Panel,
 			Self::AccessRequested | Self::SourceSilent | Self::FeedStalled | Self::MeterHeld => Family::Team,

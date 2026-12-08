@@ -15,6 +15,8 @@
 //! access_granted     a need asked for, now held
 //! release_out        a next version of a listing one's category was taken from
 //! trash_purge        3 days before what was kept a week or more goes
+//! rank_drop          a scheduled scan's ATRP worse than its run before, by the schedule's threshold
+//! rank_scan_failed   a scheduled scan failed, or its schedule stopped
 //! ```
 
 use std::collections::BTreeMap;
@@ -198,6 +200,33 @@ impl Panel {
 			};
 			self.tell(tx, &telling, now).await?;
 		}
+		Ok(())
+	}
+
+	/// `user`'s GBP `gmb` (`name`) read at an ATRP of `now_atrp` by scan `scan`, `was` the run before.
+	#[expect(clippy::too_many_arguments, reason = "each is said")]
+	pub(crate) async fn tell_rank_drop(&self, tx: &mut SqliteConnection, user: Uuid, gmb: i64, name: &str, scan: i64, was: f64, now_atrp: f64, now: Timestamp) -> eyre::Result<()> {
+		let said = format!("{} ranks lower: ATRP {now_atrp:.1}, was {was:.1}\nIts scheduled scan read it worse than the run before.", one_line(name, MAX_NAME));
+		let telling = Telling {
+			person: Some(user),
+			link: Some(format!("/?gmb={gmb}&tab=ranking&scan={scan}")),
+			..Telling::new(Rule::RankDrop, derived_event_id(&["rank_drop", &scan.to_string()]), now, text(&said))
+		};
+		self.tell(tx, &telling, now).await?;
+		Ok(())
+	}
+
+	/// `user`'s scheduled scan of GBP `gmb` (`name`) went wrong (`what`: the scan's or the schedule's
+	/// id, as `scan:<id>` or `schedule:<id>`), and why.
+	pub(crate) async fn tell_rank_scan_failed(&self, tx: &mut SqliteConnection, user: Uuid, gmb: i64, name: &str, what: &str, why: &str, now: Timestamp) -> eyre::Result<()> {
+		let mut said = text(&format!("A scheduled rank scan of {} stopped\n", one_line(name, MAX_NAME)));
+		said.code(&one_line(why, QUOTE));
+		let telling = Telling {
+			person: Some(user),
+			link: Some(format!("/?gmb={gmb}&tab=ranking")),
+			..Telling::new(Rule::RankScanFailed, derived_event_id(&["rank_scan_failed", what]), now, said)
+		};
+		self.tell(tx, &telling, now).await?;
 		Ok(())
 	}
 

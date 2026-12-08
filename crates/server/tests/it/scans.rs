@@ -5,7 +5,7 @@
 use std::{
 	sync::{
 		Arc,
-		atomic::{AtomicUsize, Ordering},
+		atomic::{AtomicBool, AtomicUsize, Ordering},
 	},
 	time::Duration,
 };
@@ -47,9 +47,12 @@ const AT: LatLng = LatLng { lat: 45.75, lng: 4.84 };
 /// The GBP's place, and its rival's.
 const ME: &str = "ChIJmeLyonSevenPlombier01";
 const RIVAL: &str = "ChIJrivalLyonPlombier0001";
+const RIVAL_2: &str = "ChIJrivalLyonPlombier0002";
+const RIVAL_3: &str = "ChIJrivalLyonPlombier0003";
+const RIVAL_4: &str = "ChIJrivalLyonPlombier0004";
 
 struct Scanning {
-	_db: TestDb,
+	db: TestDb,
 	_dir: tempfile::TempDir,
 	panel: Panel,
 	placement: Placement,
@@ -60,6 +63,8 @@ struct Scanning {
 	searched: Arc<AtomicUsize>,
 	/// SERPs DataForSEO answered or refused.
 	serped: Arc<AtomicUsize>,
+	/// Places ranks three more rivals above the GBP.
+	worse: Arc<AtomicBool>,
 }
 
 impl Scanning {
@@ -70,10 +75,13 @@ impl Scanning {
 		let db = TestDb::create().await;
 		let searched = Arc::<AtomicUsize>::default();
 		let counted = searched.clone();
+		let worse = Arc::<AtomicBool>::default();
+		let lower = worse.clone();
 		let search = move |Json(body): Json<Value>| async move {
 			counted.fetch_add(1, Ordering::SeqCst);
 			match body["textQuery"].as_str() {
 				Some("refused") => (StatusCode::FORBIDDEN, Json(json!({"error": {"code": 403, "status": "PERMISSION_DENIED"}}))).into_response(),
+				_ if lower.load(Ordering::SeqCst) => Json(json!({"places": [{"id": RIVAL}, {"id": RIVAL_2}, {"id": RIVAL_3}, {"id": RIVAL_4}, {"id": ME}]})).into_response(),
 				_ => Json(json!({"places": [{"id": RIVAL}, {"id": ME}]})).into_response(),
 			}
 		};
@@ -154,7 +162,7 @@ impl Scanning {
 		let mut b = Browser::default();
 		b.sign_in(&app).await;
 		let mut s = Self {
-			_db: db,
+			db,
 			_dir: dir,
 			panel: panel.clone(),
 			placement,
@@ -163,6 +171,7 @@ impl Scanning {
 			gmb: 0,
 			searched,
 			serped,
+			worse,
 		};
 		s.call(Method::GET, "/api/v1/tokens", Value::Null).await; // the gate records who they are
 		let owner = DevIdentity::named(EMAIL);
@@ -213,6 +222,11 @@ impl Scanning {
 			() = worker => unreachable!("the worker runs until it is stopped"),
 			read = ended => read,
 		}
+	}
+
+	/// Every schedule's next run due now, as a week on.
+	async fn due_now(&self) {
+		sqlx::query("UPDATE rank_scan_schedules SET next_at = 0").execute(&self.db.pool().await).await.unwrap();
 	}
 
 	async fn balance(&mut self) -> i64 {
@@ -345,4 +359,46 @@ async fn the_maps_pack_without_dataforseo_says_why() {
 	let (status, body) = s.call(Method::POST, &format!("/api/v1/gmbs/{}/scans", s.gmb), json!(maps(&["plombier"]))).await;
 	assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
 	assert!(body["error"].as_str().unwrap().contains("DATAFORSEO_LOGIN"), "{body}");
+}
+
+/// A schedule runs at once and again when due; a run worse than the one before by its threshold is a
+/// rank drop, told and listed; one its person cannot afford stops the schedule, told why.
+#[tokio::test]
+async fn a_schedule_runs_tells_a_drop_and_stops_when_unaffordable() {
+	let mut s = Scanning::new(false).await;
+	let (status, schedule) = s
+		.call(
+			Method::POST,
+			&format!("/api/v1/gmbs/{}/schedules", s.gmb),
+			json!({"setup": setup(&["plombier"]), "every_days": 7, "alerts": {"kind": "drop_by", "places": 1.0}}),
+		)
+		.await;
+	assert_eq!(status, StatusCode::CREATED, "{schedule}");
+	assert_eq!((schedule["run"].as_i64(), &schedule["alerts"]), (Some(8), &json!({"kind": "drop_by", "places": 1.0})));
+	let (status, missing) = s.call(Method::POST, &format!("/api/v1/gmbs/{}/schedules", s.gmb), json!({"setup": setup(&["plombier"]), "every_days": 7})).await;
+	assert_eq!(status, StatusCode::BAD_REQUEST, "alerts have no default: {missing}");
+	s.panel.run_schedules(Timestamp::now()).await.unwrap();
+	let first = s.call(Method::GET, &format!("/api/v1/gmbs/{}/scans", s.gmb), Value::Null).await.1["scans"][0]["id"].as_i64().unwrap();
+	assert_eq!(s.run(first).await["scan"]["state"], "done");
+
+	s.worse.store(true, Ordering::SeqCst);
+	s.due_now().await;
+	s.panel.run_schedules(Timestamp::now()).await.unwrap();
+	let second = s.call(Method::GET, &format!("/api/v1/gmbs/{}/scans", s.gmb), Value::Null).await.1["scans"][0]["id"].as_i64().unwrap();
+	assert_ne!(second, first);
+	let read = s.run(second).await;
+	assert_eq!(read["scan"]["dropped"].as_f64(), Some(3.), "ATRP 2 → 5: {read}");
+	let (_, drops) = s.call(Method::GET, "/api/v1/scans/drops", Value::Null).await;
+	assert_eq!(drops["drops"][0]["id"].as_i64(), Some(second), "{drops}");
+	let (_, inbox) = s.call(Method::GET, "/api/v1/alerts/inbox", Value::Null).await;
+	assert!(inbox["alerts"].as_array().unwrap().iter().any(|a| a["rule"] == "rank_drop"), "{inbox}");
+
+	let owner = DevIdentity::named(EMAIL);
+	s.panel.change_balance(owner, Change::Set { n: 0, note: None }, "admin@localhost", Timestamp::now()).await.unwrap().unwrap();
+	s.due_now().await;
+	s.panel.run_schedules(Timestamp::now()).await.unwrap();
+	let (_, all) = s.call(Method::GET, &format!("/api/v1/gmbs/{}/schedules", s.gmb), Value::Null).await;
+	assert!(all["schedules"][0]["why"].as_str().unwrap().contains("you hold 0"), "{all}");
+	let (_, inbox) = s.call(Method::GET, "/api/v1/alerts/inbox", Value::Null).await;
+	assert!(inbox["alerts"].as_array().unwrap().iter().any(|a| a["rule"] == "rank_scan_failed"), "{inbox}");
 }

@@ -73,6 +73,7 @@ export const VIEWS = {
           "mail_reply",
           "suspended",
           "failing",
+          "rank_drop",
           "draft",
           "unlocated",
           "no_site",

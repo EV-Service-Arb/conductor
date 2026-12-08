@@ -5,7 +5,7 @@ import { type UndoEntry, useUndo } from "@evinvest/uikit";
 import { type ReactNode, createContext, useContext, useMemo } from "react";
 
 import { type Failure, api, reviewArchive, sites as sitesApi } from "@/shared/api";
-import type { Brand, Category, Gmails, MailCases, Trash } from "@/shared/api/schema";
+import type { Brand, Category, Gmails, MailCases, RankDrops, Trash } from "@/shared/api/schema";
 import type { MyGmbs } from "@/shared/api/services/review_archive";
 import type { GmbPlace } from "@/shared/api/services/sites";
 
@@ -22,6 +22,7 @@ interface Gmbs {
   sites: Read<{ [gmb: string]: GmbPlace }>;
   trash: Read<Trash>;
   mail: Read<MailCases>;
+  drops: Read<RankDrops>;
 }
 
 const GmbsContext = createContext<Gmbs | null>(null);
@@ -36,7 +37,8 @@ export function GmailsProvider({ children }: { children: ReactNode }) {
   const sites = useResource(sitesApi, "/gmbs");
   const trash = useResource(api, "/trash");
   const mail = useResource(api, "/mail/cases");
-  return <GmbsContext value={{ gmails, categories, brands, archive, sites, trash, mail }}>{children}</GmbsContext>;
+  const drops = useResource(api, "/scans/drops");
+  return <GmbsContext value={{ gmails, categories, brands, archive, sites, trash, mail, drops }}>{children}</GmbsContext>;
 }
 
 function useGmbs(): Gmbs {
@@ -77,7 +79,7 @@ export function useBrands(): Read<Brand[]> {
 
 /** The services' reads, and their tags and the categories as an issue is judged by: one not answered yet has none. */
 export function useGmbTags(): { archive: Gmbs["archive"]; sites: Gmbs["sites"]; tags: Tags } {
-  const { archive, sites, mail } = useGmbs();
+  const { archive, sites, mail, drops } = useGmbs();
   const categories = useCategories();
   const gmbs = archive.status === "ok" ? archive.data.gmbs : null;
   const places = sites.status === "ok" ? sites.data : null;
@@ -86,6 +88,8 @@ export function useGmbTags(): { archive: Gmbs["archive"]; sites: Gmbs["sites"]; 
   const byGmb = useMemo(() => (gmbs === null ? null : new Map(Object.entries(gmbs).map(([id, tag]) => [Number(id), tag]))), [gmbs]);
   const placed = useMemo(() => (places === null ? null : new Map(Object.entries(places).map(([id, tag]) => [Number(id), tag]))), [places]);
   const mailed = useMemo(() => (cases === null ? null : mailTags(cases)), [cases]);
+  const dropped = drops.status === "ok" ? drops.data.drops : null;
+  const ranks = useMemo(() => (dropped === null ? null : new Map(dropped.map((s) => [s.gmb_id, s.dropped!]))), [dropped]);
   return {
     archive,
     sites,
@@ -94,6 +98,7 @@ export function useGmbTags(): { archive: Gmbs["archive"]; sites: Gmbs["sites"]; 
       sites: placed,
       categories: categories.status === "ok" ? categories.data : null,
       mail: mailed,
+      ranks,
     },
   };
 }
