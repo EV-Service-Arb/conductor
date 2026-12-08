@@ -2889,6 +2889,65 @@
         ],
         "type": "string"
       },
+      "Dock": {
+        "description": "A page laid out in a dock.",
+        "enum": [
+          "admin_tokens"
+        ],
+        "type": "string"
+      },
+      "DockBand": {
+        "description": "tilers' width bands, each with an arrangement of its own.",
+        "enum": [
+          "sm",
+          "md",
+          "xl"
+        ],
+        "type": "string"
+      },
+      "DockLayout": {
+        "additionalProperties": false,
+        "description": "`PUT /me/layouts/{dock}/{band}`.",
+        "properties": {
+          "layout": {
+            "description": "tilers' layout JSON.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "layout"
+        ],
+        "type": "object"
+      },
+      "DockLayouts": {
+        "description": "`GET /me/layouts/{dock}`: tilers' layout JSON per band; `null`, the page's seed there.",
+        "properties": {
+          "md": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sm": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "xl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "sm",
+          "md",
+          "xl"
+        ],
+        "type": "object"
+      },
       "DroppedPlace": {
         "properties": {
           "id": {
@@ -45591,6 +45650,517 @@
         "x-permission": "sa:own:credentials"
       }
     },
+    "/me/layouts/{dock}": {
+      "delete": {
+        "operationId": "reset_layouts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dock",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Dock"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "no content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "The dock back to the page's seed, in every band.",
+        "tags": [
+          "layouts"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        }
+      },
+      "get": {
+        "operationId": "layouts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dock",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Dock"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DockLayouts"
+                }
+              }
+            },
+            "description": "`GET /me/layouts/{dock}`: tilers' layout JSON per band; `null`, the page's seed there."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "The caller's arrangements of the dock, by band.",
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        }
+      }
+    },
+    "/me/layouts/{dock}/{band}": {
+      "put": {
+        "operationId": "save_layout",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dock",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Dock"
+            },
+            "style": "simple"
+          },
+          {
+            "in": "path",
+            "name": "band",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DockBand"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DockLayout"
+              }
+            }
+          },
+          "description": "`PUT /me/layouts/{dock}/{band}`.",
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "no content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "Keeps the caller's arrangement of the dock in `band`.",
+        "tags": [
+          "layouts"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        }
+      }
+    },
     "/me/multilogin": {
       "delete": {
         "operationId": "remove_multilogin",
@@ -47313,11 +47883,11 @@
             "style": "simple"
           },
           {
-            "description": "1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds.",
+            "description": "1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds.",
             "in": "query",
             "name": "depth",
             "schema": {
-              "description": "1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds.",
+              "description": "1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds.",
               "format": "uint8",
               "maximum": 255,
               "minimum": 0,
@@ -47517,11 +48087,11 @@
             "style": "simple"
           },
           {
-            "description": "1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds.",
+            "description": "1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds.",
             "in": "query",
             "name": "depth",
             "schema": {
-              "description": "1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds.",
+              "description": "1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds.",
               "format": "uint8",
               "maximum": 255,
               "minimum": 0,
@@ -47921,11 +48491,11 @@
             "style": "form"
           },
           {
-            "description": "1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds.",
+            "description": "1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds.",
             "in": "query",
             "name": "depth",
             "schema": {
-              "description": "1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds.",
+              "description": "1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds.",
               "format": "uint8",
               "maximum": 255,
               "minimum": 0,
@@ -48140,11 +48710,11 @@
             "style": "form"
           },
           {
-            "description": "1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds.",
+            "description": "1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds.",
             "in": "query",
             "name": "depth",
             "schema": {
-              "description": "1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds.",
+              "description": "1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds.",
               "format": "uint8",
               "maximum": 255,
               "minimum": 0,

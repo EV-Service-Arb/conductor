@@ -2624,6 +2624,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/layouts/{dock}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's arrangements of the dock, by band. */
+        get: operations["layouts"];
+        put?: never;
+        post?: never;
+        /** The dock back to the page's seed, in every band. */
+        delete: operations["reset_layouts"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/layouts/{dock}/{band}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Keeps the caller's arrangement of the dock in `band`. */
+        put: operations["save_layout"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/multilogin": {
         parameters: {
             query?: never;
@@ -4324,6 +4359,27 @@ export interface components {
          * @enum {string}
          */
         Device: "pixel_7" | "galaxy_s23" | "redmi_note_14";
+        /**
+         * @description A page laid out in a dock.
+         * @enum {string}
+         */
+        Dock: "admin_tokens";
+        /**
+         * @description tilers' width bands, each with an arrangement of its own.
+         * @enum {string}
+         */
+        DockBand: "sm" | "md" | "xl";
+        /** @description `PUT /me/layouts/{dock}/{band}`. */
+        DockLayout: {
+            /** @description tilers' layout JSON. */
+            layout: string;
+        };
+        /** @description `GET /me/layouts/{dock}`: tilers' layout JSON per band; `null`, the page's seed there. */
+        DockLayouts: {
+            md: string | null;
+            sm: string | null;
+            xl: string | null;
+        };
         DroppedPlace: {
             id: string;
             name: string;
@@ -8112,6 +8168,10 @@ export type Demand = components['schemas']['Demand'];
 export type Destination = components['schemas']['Destination'];
 export type DestinationKind = components['schemas']['DestinationKind'];
 export type Device = components['schemas']['Device'];
+export type Dock = components['schemas']['Dock'];
+export type DockBand = components['schemas']['DockBand'];
+export type DockLayout = components['schemas']['DockLayout'];
+export type DockLayouts = components['schemas']['DockLayouts'];
 export type DroppedPlace = components['schemas']['DroppedPlace'];
 export type EditBrand = components['schemas']['EditBrand'];
 export type EditKitDraft = components['schemas']['EditKitDraft'];
@@ -32252,6 +32312,398 @@ export interface operations {
             };
         };
     };
+    layouts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dock: components["schemas"]["Dock"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `GET /me/layouts/{dock}`: tilers' layout JSON per band; `null`, the page's seed there. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DockLayouts"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reset_layouts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dock: components["schemas"]["Dock"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description no content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    save_layout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dock: components["schemas"]["Dock"];
+                band: components["schemas"]["DockBand"];
+            };
+            cookie?: never;
+        };
+        /** @description `PUT /me/layouts/{dock}/{band}`. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DockLayout"];
+            };
+        };
+        responses: {
+            /** @description no content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     own_multilogin: {
         parameters: {
             query?: never;
@@ -33604,7 +34056,7 @@ export interface operations {
     pull_published_study: {
         parameters: {
             query?: {
-                /** @description 1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds. */
+                /** @description 1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds. */
                 depth?: number | null;
                 /** @description -2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short. */
                 precision?: number;
@@ -33740,7 +34192,7 @@ export interface operations {
     quote_published_study: {
         parameters: {
             query?: {
-                /** @description 1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds. */
+                /** @description 1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds. */
                 depth?: number | null;
                 /** @description -2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short. */
                 precision?: number;
@@ -34019,7 +34471,7 @@ export interface operations {
                  *     grid alone, nothing billed.
                  */
                 version?: number | null;
-                /** @description 1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds. */
+                /** @description 1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds. */
                 depth?: number | null;
                 /** @description -2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short. */
                 precision?: number;
@@ -34159,7 +34611,7 @@ export interface operations {
                  *     grid alone, nothing billed.
                  */
                 version?: number | null;
-                /** @description 1 or 2: the pages of 20 each search goes down; none, every page Places hands back. A page is billed whatever it holds. */
+                /** @description 1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds. */
                 depth?: number | null;
                 /** @description -2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short. */
                 precision?: number;
@@ -38455,6 +38907,8 @@ export const countryValues: ReadonlyArray<FlattenedDeepRequired<components>["sch
 export const coverValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Cover"]> = ["core", "hull"];
 export const destinationKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DestinationKind"]> = ["channel", "private", "group"];
 export const deviceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Device"]> = ["pixel_7", "galaxy_s23", "redmi_note_14"];
+export const dockValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Dock"]> = ["admin_tokens"];
+export const dockBandValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DockBand"]> = ["sm", "md", "xl"];
 export const errorCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorCode"]> = ["another_country", "bad_gateway", "bad_request", "browsers_not_connected", "conflict", "csrf", "forbidden", "internal", "not_found", "too_large", "too_many", "unaffordable", "unauthenticated", "unavailable", "unreleased_category", "unstudied"];
 export const familyValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Family"]> = ["leads", "reviews", "profiles", "money", "panel", "team"];
 export const feedbackValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Feedback"]> = ["up", "down"];

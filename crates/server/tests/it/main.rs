@@ -18,6 +18,7 @@ mod gmbs;
 mod grafana;
 mod ingest;
 mod kit;
+mod layouts;
 mod library;
 mod live;
 mod mail;

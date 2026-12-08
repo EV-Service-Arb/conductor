@@ -145,6 +145,7 @@ crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`;
                          cell's calls relayed as its caller's, held as the level holds them
   src/model.rs           whom an answer is asked of (`ask_llm`), on whose account; what is said when none answers
   src/claude.rs          /api/v1/me/claude: a person's own Claude, connected; src/openai.rs: their OpenAI key
+  src/layouts.rs         /api/v1/me/layouts: a person's own arrangement of a page's dock (tilers), per width band
   src/ask.rs             the in-page assistant's loop (`POST /assistant/chats/{id}/ask`): a model with
                          `search`/`call`/`execute`/`poll`, `open` (a view) and `run` (a binding); what the
                          level holds is proposed, the user confirms it, and a cell waiting on it goes on
@@ -697,6 +698,9 @@ GET    /me/connections                      own:credentials
 PUT    /me/connections/{id}                 own:credentials
 DELETE /me/connections/{id}                 own:credentials
 GET    /me/multilogin/phones                own:credentials
+GET    /me/layouts/{dock}
+PUT    /me/layouts/{dock}/{band}
+DELETE /me/layouts/{dock}
 GET    /openapi.json
 GET    /live                                socket
 GET    /sources                             sources:manage

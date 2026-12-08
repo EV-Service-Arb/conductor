@@ -35,6 +35,7 @@ mod imap;
 pub mod import;
 pub mod inbox;
 pub mod kit;
+pub mod layouts;
 pub mod library;
 pub mod live;
 pub mod mail;
