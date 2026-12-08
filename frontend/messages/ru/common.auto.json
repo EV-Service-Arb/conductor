@@ -7483,25 +7483,13 @@
     "en": "Service areas",
     "t": "Зоны обслуживания"
   },
-  "window.browser.callLog": {
-    "en": "Film fed · call joined",
-    "t": "Видео подано · звонок подключён"
-  },
   "window.browser.copy": {
     "en": "Copy {what}",
     "t": "Копировать: {what}"
   },
-  "window.browser.feed": {
-    "en": "Feed as the call's camera",
-    "t": "Подать как камеру звонка"
-  },
   "window.browser.film": {
     "en": "film {film}",
     "t": "видео {film}"
-  },
-  "window.browser.films": {
-    "en": "Films",
-    "t": "Видео"
   },
   "window.browser.formStep": {
     "en": "Google's form · step {n} of {of}",
@@ -7510,10 +7498,6 @@
   "window.browser.hiddenAddress": {
     "en": "Hidden address",
     "t": "Скрытый адрес"
-  },
-  "window.browser.liveCall": {
-    "en": "Live call on the gmail's Multilogin cloud phone beside its desktop browser: a film from its library fed as the call's camera",
-    "t": "Живой звонок на облачном телефоне Multilogin этого gmail рядом с его браузером для компьютера: видео из его библиотеки подаётся как камера звонка"
   },
   "window.browser.needsGmail": {
     "en": "Needs a gmail",

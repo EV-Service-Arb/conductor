@@ -1,8 +1,8 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Button, Planned, cn } from "@evinvest/uikit";
-import { Check, Copy, Keyboard, Mail, MonitorSmartphone, ShieldCheck, Smartphone, Video } from "lucide-react";
+import { Button, cn } from "@evinvest/uikit";
+import { Check, Copy, Keyboard, Mail, MonitorSmartphone, ShieldCheck, Smartphone } from "lucide-react";
 
 import { DEVICE_NAME, LANG, type Listed, PROVIDER_NAME, STATE_NAME, googleName, useTrade, windowKeys } from "@/entities/gmb";
 import { BrowserSession, type TypeIn } from "@/features/browser-session";
@@ -33,7 +33,6 @@ export function BrowserTab({ listed }: { listed: Listed }) {
           </aside>
         )}
       />
-      {gmb.state === "verifying" && <LiveCall />}
     </div>
   );
 }
@@ -197,28 +196,5 @@ function Sessions({ gmb }: { gmb: number }) {
         </ol>
       )}
     </section>
-  );
-}
-
-/** 02e: a live call on the gmail's cloud phone, its film fed as the camera. */
-function LiveCall() {
-  const t = useT();
-  return (
-    <Planned what={t(windowKeys.browser.liveCall, "Live call on the gmail's Multilogin cloud phone beside its desktop browser: a film from its library fed as the call's camera")}>
-      <div className="flex gap-4">
-        <div className="flex h-80 w-40 shrink-0 items-center justify-center rounded-2xl border border-border bg-black/40">
-          <Video aria-hidden className="size-8 text-ink-soft" />
-        </div>
-        <div className="flex flex-col gap-2 text-sm">
-          <p className="font-medium text-ink">{t(windowKeys.browser.films, "Films")}</p>
-          <p className="text-ink-soft">verif_vid · 42 · used</p>
-          <p className="text-ink-soft">verif_vid · 43 · ready</p>
-          <Button size="sm" className="self-start">
-            {t(windowKeys.browser.feed, "Feed as the call's camera")}
-          </Button>
-          <p className="text-xs text-ink-soft">{t(windowKeys.browser.callLog, "Film fed · call joined")}</p>
-        </div>
-      </div>
-    </Planned>
   );
 }
