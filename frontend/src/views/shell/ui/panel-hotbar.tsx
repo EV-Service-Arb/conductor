@@ -12,7 +12,7 @@ import { live as liveKeys } from "../model/i18n";
 import { type LiveStatus, useLiveStatus } from "@evinvest/api/react";
 import { useTakeover } from "@/features/alert-live";
 import { RunningBrowsers } from "@/features/browser-session";
-import { RunningScans } from "@/features/rank-scan";
+import { RunningScans, usePinnedScans } from "@/features/rank-scan";
 import { MapPanel, MapPreview } from "@/features/placement-overlay";
 import { setBase, showPlaces, useBase, usePlacesShown } from "@/shared/map";
 import { FACES, useTrackOpen, useWindowLabel } from "@/views/windows";
@@ -58,6 +58,7 @@ export function PanelHotbar() {
       onClose: () => closeWindow(k),
     };
   });
+  const pinned = usePinnedScans();
   const actions: HotbarAction[] = [
     ...(onMap
       ? [
@@ -68,6 +69,7 @@ export function PanelHotbar() {
       : []),
     // the email view's
     ...(keymap.bound.has("mail-next") ? [{ id: "mail-next", label: t(mail.next, "Next thread"), icon: ArrowDown, binding: "mail-next", onSelect: () => keymap.run("mail-next") }] : []),
+    ...pinned,
     ...windows.filter((w) => w.id !== "window:kit:"),
   ];
   return (

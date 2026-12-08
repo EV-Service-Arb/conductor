@@ -1,8 +1,10 @@
 "use client";
 
-import { Button, NativeSelect, NativeSelectOption, Skeleton, Slider, Toggle, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
+import { Button, toast, NativeSelect, NativeSelectOption, Skeleton, Slider, Toggle, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
 import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
 
+import { syncGmb, useGmails } from "@/entities/gmb";
+import { useSpendConfirm, useTokens } from "@/entities/tokens";
 import type { Gmb, LatLng, RankScan, RankScanRead, ScanPlace as Place } from "@/shared/api/schema";
 import { useLocale, useT } from "@/shared/i18n";
 import { formatDistance } from "@/shared/lib/format";
@@ -11,16 +13,20 @@ import { ErrorState } from "@/shared/ui/error-state";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize } from "@/shared/ui/touch";
 
+import { type Pin, isPinned, togglePin, usePins } from "../model/pins";
 import { type Mark, drawScan, metresBetween, pointsOf, readOf, resumeScan, scanKeys, setScanParams, startScan, stopScan, useScanParams, useScanRead } from "../model/scan";
 
 type Loaded = { data: RankScanRead; code: ScanRead; points: LatLng[] };
 
+/** The study shown on the map (`shown`, by identity), and its pressure under points. */
+export type Study = { shown: unknown; pressureAt: (points: readonly LatLng[]) => Promise<number[] | null> };
+
 /** A scan's read, its code and its points, once each has loaded. */
-function useLoaded(id: number | null): { loaded: Loaded | null; read: ReturnType<typeof useScanRead> | null } {
+function useLoaded(id: number): { loaded: Loaded | null; read: ReturnType<typeof useScanRead> } {
   const t = useT();
-  const read = useScanRead(id ?? 0);
+  const read = useScanRead(id);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const data = id === null || read.status !== "ok" ? null : read.data;
+  const data = read.status !== "ok" ? null : read.data;
   const key = data === null ? "" : `${data.scan.id} ${data.scan.cells} ${data.scan.state} ${data.read.places.length}`;
   useEffect(() => {
     if (data === null) return;
@@ -35,7 +41,7 @@ function useLoaded(id: number | null): { loaded: Loaded | null; read: ReturnType
     // `key` is what changes as it runs
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  return { loaded: id === null || loaded?.data.scan.id !== id ? null : loaded, read: id === null ? null : read };
+  return { loaded: loaded?.data.scan.id !== id ? null : loaded, read };
 }
 
 /**
@@ -43,18 +49,32 @@ function useLoaded(id: number | null): { loaded: Loaded | null; read: ReturnType
  * ordering, walked by the arrow keys; its figures against the scan compared, and the points it rose or fell at; its
  * rivals, one drawn in blue; its quadrants; what to check when it is found nowhere. `list` is the GBP's scans.
  */
-export function ScanView({ id, gmb, list }: { id: number; gmb: Gmb; list: readonly RankScan[] }) {
+export function ScanView({ id, gmb, list, study }: { id: number; gmb: Gmb; list: readonly RankScan[]; study: Study | null }) {
   const t = useT();
   const button = useButtonSize();
   const params = useScanParams();
   const { loaded, read } = useLoaded(id);
-  const { loaded: then } = useLoaded(params.vs);
+  const [lifted, setLifted] = useState<Loaded | null>(null);
+  const then = params.vs !== null && lifted?.data.scan.id === params.vs ? lifted : null;
   const self = list.find((x) => x.id === id) ?? null;
   const twin = self === null ? null : (list.find((x) => x.setup.source.kind !== self.setup.source.kind && sameGrid(x.setup, self.setup) && x.cells > 0) ?? null);
 
   const [numbers, setNumbers] = useState(true);
   const [heat, setHeat] = useState(false);
   const [sort, setSort] = useState<"solv" | "atrp" | "found">("solv");
+  const [pressure, setPressure] = useState<{ of: unknown; at: Float64Array } | null>(null);
+  useEffect(() => {
+    if (loaded === null || study === null) return;
+    let live = true;
+    study.pressureAt(loaded.points).then(
+      (p) => live && setPressure(p === null ? null : { of: study.shown, at: Float64Array.from(p) }),
+      (e: unknown) => live && notifyFailure(e, t),
+    );
+    return () => {
+      live = false;
+    };
+  }, [loaded, study, t]);
+  const under = study !== null && pressure !== null && pressure.of === study.shown ? pressure.at : null;
 
   const s = loaded?.data.read.setup ?? null;
   const target = s?.target?.place_id ?? null;
@@ -78,7 +98,7 @@ export function ScanView({ id, gmb, list }: { id: number; gmb: Gmb; list: readon
     const off = new Set(s.off);
     const marks: Mark[] = ranks.map((r, i) => (off.has(i) ? "off" : refused.has(i) ? "refused" : r === null ? "lacking" : { rank: r }));
     const moved = then !== null && incomparable === null && params.rival === null ? loaded.code.moved(then.code, shownId, s.terms[term]!) : null;
-    const quads = params.rival !== null || target === null ? [] : (loaded.code.quadrants(target, terms, null) as Quadrant[]);
+    const quads = params.rival !== null || target === null ? [] : (loaded.code.quadrants(target, terms, under) as Quadrant[]);
     drawScan({
       kind: "read",
       points: loaded.points,
@@ -92,11 +112,11 @@ export function ScanView({ id, gmb, list }: { id: number; gmb: Gmb; list: readon
       selected: params.pt,
       select: (pt) => setScanParams({ pt }),
     });
-  }, [loaded, then, s, term, shownId, numbers, heat, params.pt, params.rival, incomparable, target, terms, t]);
+  }, [loaded, then, s, term, shownId, numbers, heat, params.pt, params.rival, incomparable, target, terms, t, under]);
   useEffect(() => () => drawScan(null), []);
 
-  if (read === null || read.status === "loading" || loaded === null || s === null) return <Skeleton className="h-24" />;
   if (read.status === "error") return <ErrorState failure={read.failure} onRetry={read.reload} />;
+  if (read.status === "loading" || loaded === null || s === null) return <Skeleton className="h-24" />;
   const { scan } = loaded.data;
   const fig = target === null ? null : (loaded.code.figures(target, terms) as Figures);
   const was = then === null || target === null ? null : (then.code.figures(target, Uint32Array.from(then.data.read.setup.terms.map((_, i) => i))) as Figures);
@@ -120,7 +140,8 @@ export function ScanView({ id, gmb, list }: { id: number; gmb: Gmb; list: readon
 
   return (
     <div className="flex flex-col gap-3 outline-none" tabIndex={-1} onKeyDown={walk}>
-      <State scan={scan} button={button} rerun={() => startScan(gmb.id, scan.setup).then((n) => setScanParams({ scan: n.id, vs: scan.id, pt: null }), (e: unknown) => notifyFailure(e, t))} />
+      {params.vs !== null && <Lift id={params.vs} set={setLifted} />}
+      <State scan={scan} button={button} pin={{ gmb: gmb.id, name: gmb.name, setup: scan.setup }} rerun={() => startScan(gmb.id, scan.setup).then((n) => setScanParams({ scan: n.id, vs: scan.id, pt: null }), (e: unknown) => notifyFailure(e, t))} />
       <div className="flex flex-wrap items-center gap-2">
         {s.terms.length > 1 && (
           <ToggleGroup type="single" variant="outline" size="sm" value={String(term)} onValueChange={(v) => v !== "" && setScanParams({ term: Number(v) })} aria-label={t(scanKeys.term, "The term the map reads")}>
@@ -184,7 +205,7 @@ export function ScanView({ id, gmb, list }: { id: number; gmb: Gmb; list: readon
       {fig !== null && <Tiles fig={fig} was={was} depth={s.depth} />}
       {params.pt !== null && <AtPoint loaded={loaded} pt={params.pt} term={term} byId={byId} target={target} />}
       {fig !== null && fig.answered > 0 && fig.found === 0 && <Nowhere gmb={gmb} terms={s.terms} />}
-      {target !== null && <Quadrants quads={loaded.code.quadrants(target, terms, null) as Quadrant[]} />}
+      {target !== null && <Quadrants quads={loaded.code.quadrants(target, terms, under) as Quadrant[]} />}
       <Rivals rivals={rivals} was={then === null || incomparable !== null ? null : (id) => then.code.figures(id, terms, null) as Figures} byId={byId} sort={sort} setSort={setSort} shown={params.rival} total={rivals.length} best={rivals[0]?.[1].solv ?? null} ours={fig?.solv ?? null} />
       <p className="text-xs text-ink-soft">
         {s.source.kind === "maps_pack"
@@ -194,6 +215,13 @@ export function ScanView({ id, gmb, list }: { id: number; gmb: Gmb; list: readon
       </p>
     </div>
   );
+}
+
+/** Scan §id§'s read, handed up once loaded. */
+function Lift({ id, set }: { id: number; set: (l: Loaded | null) => void }) {
+  const { loaded } = useLoaded(id);
+  useEffect(() => set(loaded), [loaded, set]);
+  return null;
 }
 
 /** Whether two setups ask the same points to the same depth, whatever their sources. */
@@ -238,8 +266,9 @@ function chip(q: Quadrant, t: ReturnType<typeof useT>): string {
   return `ATRP ${q.figures.atrp.toFixed(1)} · ${VERDICT[q.verdict](t)}`;
 }
 
-function State({ scan, button, rerun }: { scan: RankScan; button: ReturnType<typeof useButtonSize>; rerun: () => void }) {
+function State({ scan, button, rerun, pin }: { scan: RankScan; button: ReturnType<typeof useButtonSize>; rerun: () => void; pin: Pin }) {
   const t = useT();
+  const pins = usePins();
   const running = scan.state === "queued" || scan.state === "running";
   const short = scan.state === "partial" || scan.state === "cancelled" || scan.state === "failed";
   return (
@@ -262,6 +291,9 @@ function State({ scan, button, rerun }: { scan: RankScan; button: ReturnType<typ
           {t(scanKeys.rerun, "Re-run")}
         </Button>
       )}
+      <Button variant="ghost" size={button("xs")} onClick={() => togglePin(pin)}>
+        {isPinned(pins, pin) ? t(scanKeys.pin.off, "Unpin from the hotbar") : t(scanKeys.pin.on, "Pin to the hotbar")}
+      </Button>
     </div>
   );
 }
@@ -354,9 +386,31 @@ function AtPoint({ loaded, pt, term, byId, target }: { loaded: Loaded; pt: numbe
   );
 }
 
-/** Found nowhere: what of the GBP's we can check. */
+/** Found nowhere: what of the GBP's we can check, Google asked only when the person presses, at its price. */
 function Nowhere({ gmb, terms }: { gmb: Gmb; terms: readonly string[] }) {
   const t = useT();
+  const button = useButtonSize();
+  const held = useTokens();
+  const spend = useSpendConfirm();
+  const { reload } = useGmails();
+  const [checking, setChecking] = useState(false);
+  const prices = held.status === "ok" ? held.data.prices : null;
+  const [profile, photo] = [prices?.["places.profile"], prices?.["places.photo"]];
+  // a Sync: its profile, and up to 10 photos Google counts only once asked
+  const price = profile === undefined || photo === undefined ? undefined : profile + 10 * photo;
+  const check = () =>
+    void spend.ask(price, async () => {
+      setChecking(true);
+      try {
+        const synced = await syncGmb(gmb);
+        toast(t(scanKeys.nowhere.synced, "{name} is on Maps under this place id: Sync read it again", { name: synced.name }));
+      } catch (e) {
+        notifyFailure(e, t);
+      } finally {
+        setChecking(false);
+      }
+      reload();
+    });
   const named = terms.some((x) => gmb.name.toLowerCase().includes(x.toLowerCase()));
   return (
     <section className="flex flex-col gap-1 rounded-lg border border-accent-warn/50 bg-accent-warn/10 p-3 text-sm text-ink">
@@ -367,6 +421,12 @@ function Nowhere({ gmb, terms }: { gmb: Gmb; terms: readonly string[] }) {
         {gmb.google_primary === null && <li>{t(scanKeys.nowhere.category, "Its primary category on Google is not known: a Sync reads it.")}</li>}
         <li>{t(scanKeys.nowhere.place, "Check it is still open on Maps under this place id.")}</li>
       </ul>
+      {spend.dialog}
+      {gmb.state === "verified" && (
+        <Button variant="outline" size={button("xs")} className="self-start" disabled={checking || price === undefined} onClick={check}>
+          {t(scanKeys.nowhere.check, "Check it is still on Maps · at most {n} tokens", { n: price ?? "…" })}
+        </Button>
+      )}
     </section>
   );
 }

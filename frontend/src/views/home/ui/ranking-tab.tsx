@@ -2,11 +2,12 @@
 
 import { Button, Planned, cn } from "@evinvest/uikit";
 import { ChevronLeft, ChevronRight, Plus, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import type { RankScan } from "@/shared/api/schema";
 
 import { type Listed, categoryName, categoryOf, googleName, openWindow, useGmbTags, useTrade, windowKeys } from "@/entities/gmb";
+import { pressureAt, setMapView, usePlacement } from "@/features/placement-overlay";
 import { Launcher, ScanView, Schedules, scanKeys, setScanParams, useScanParams, useScans } from "@/features/rank-scan";
 import { useLocale, useT } from "@/shared/i18n";
 import { useButtonSize } from "@/shared/ui/touch";
@@ -22,6 +23,9 @@ export function RankingTab({ listed }: { listed: Listed }) {
   const placed = tags.categories === null || (gmb.trade !== null && trade === null) ? null : categoryOf(gmb, tags.categories);
   const scans = useScans(gmb.id);
   const params = useScanParams();
+  const placement = usePlacement();
+  const shownStudy = placement.status === "ok" ? placement.data : null;
+  const study = useMemo(() => (shownStudy === null ? null : { shown: shownStudy, pressureAt }), [shownStudy]);
   const [fresh, setFresh] = useState(false);
   const list = scans.status === "ok" ? scans.data.scans : [];
   const shown = fresh ? "new" : (params.scan ?? list[0]?.id ?? "new");
@@ -56,7 +60,17 @@ export function RankingTab({ listed }: { listed: Listed }) {
             )}
           </span>
         </h3>
-        {shown === "new" ? <Launcher key={gmb.id} listed={listed} offered={offered} last={last} onStarted={setPicked} /> : <ScanView key={shown} id={shown} gmb={gmb} list={list} />}
+        {shown !== "new" && gmb.areas.length > 0 && gmb.trade !== null && gmb.country !== null && study === null && (
+          <Button
+            variant="ghost"
+            size={button("xs")}
+            className="self-start"
+            onClick={() => setMapView({ study: { kind: "head", trade: gmb.trade!, country: gmb.country!.code }, area: gmb.areas[0]!, pressure: true })}
+          >
+            {t(scanKeys.study, "Show its area's study: rivals' pressure on the map, and under each quadrant")}
+          </Button>
+        )}
+        {shown === "new" ? <Launcher key={gmb.id} listed={listed} offered={offered} last={last} onStarted={setPicked} /> : <ScanView key={shown} id={shown} gmb={gmb} list={list} study={study} />}
       </section>
 
       {list.length > 0 && (

@@ -115,7 +115,7 @@ export function ScanLayer({ map }: { map: google.maps.Map }) {
   useEffect(() => {
     const d = latest.current;
     if (d === null || d.kind !== "read" || !d.heat) return;
-    const overlay = idw(d.points, d.marks, d.depth);
+    const overlay = idw(d.points, d.marks, d.depth, d.quadrants.length > 0);
     if (overlay === null) return;
     overlay.setMap(map);
     return () => overlay.setMap(null);
@@ -150,7 +150,8 @@ function Legend({ map, depth }: { map: google.maps.Map; depth: number }) {
 }
 
 /** Ranks between the points, each pixel the inverse-distance mean of the marks answered (a miss as depth + 1), banded as the marks are. */
-function idw(points: readonly { lat: number; lng: number }[], marks: readonly Mark[], depth: number): google.maps.GroundOverlay | null {
+/** The ranks between the points; at 35% under the quadrants' chips, so they read over it. */
+function idw(points: readonly { lat: number; lng: number }[], marks: readonly Mark[], depth: number, dim: boolean): google.maps.GroundOverlay | null {
   const known = points.flatMap((p, i) => {
     const m = marks[i]!;
     return typeof m === "string" ? [] : [{ p, r: m.rank === "Past" ? depth + 1 : m.rank.At }];
@@ -185,7 +186,7 @@ function idw(points: readonly { lat: number; lng: number }[], marks: readonly Ma
       img.data[o] = c[0];
       img.data[o + 1] = c[1];
       img.data[o + 2] = c[2];
-      img.data[o + 3] = 110;
+      img.data[o + 3] = dim ? 89 : 110;
     }
   }
   ctx.putImageData(img, 0, 0);
