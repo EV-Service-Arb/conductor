@@ -1082,6 +1082,8 @@ async fn no_permission_opens_no_section() {
 			"/library/studies/{sha}/withdraw",
 			"/brands",
 			"/brands/{id}",
+			"/premises",
+			"/premises/{id}",
 			"/brands/{id}/logo",
 			"/brands/{id}/photos",
 			"/brands/{id}/photos/{file}",

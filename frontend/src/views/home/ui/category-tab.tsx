@@ -8,15 +8,17 @@ import { type ReactNode, useState } from "react";
 import { BrandMark, HeadBadges, PublishDialog, STATE_NAME, VersionDiff, VersionRead, adoptRelease, categoryName, googleName, kit, normalized, openWindow, revertCategory, select, trades as tradesKeys, useBrands, useCategories } from "@/entities/gmb";
 import { setMapView } from "@/features/placement-overlay";
 import { Refused, api, ok } from "@/shared/api";
-import { type Category, type CategoryMove, type Demand, type Excluded, type Gmb, type Keyword, type State, type Why, scaleValues, stateValues } from "@/shared/api/schema";
+import { type Category, type CategoryMove, type Demand, type Excluded, type Gmb, type GoogleCategory, type Keyword, type State, type Tiers, type Why, scaleValues, stateValues } from "@/shared/api/schema";
 import { type T, state, useLocale, useT } from "@/shared/i18n";
 import { formatDateTime } from "@/shared/lib/format";
 import { failureText } from "@/shared/ui/failure-text";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize, useControlSize } from "@/shared/ui/touch";
 import { KitPool } from "@/views/kit";
+import { metres, usePremises } from "@/entities/premises";
 
 import { GoogleCategories, type Tier } from "./google-categories";
+import { moves, settingsOf, useTiers, type Tiered } from "../model/tiers";
 import { useSplit } from "./split";
 
 const MAX_KEYWORDS = 50;
@@ -82,7 +84,7 @@ export function CategoryTab({ category, here, page }: { category: Category; here
       case "overview":
         return <Overview category={category} here={here} areas={areas} />;
       case "definition":
-        return <Definition key={`${category.trade.id}.${category.country}`} category={category} base={base} draft={draft ?? base} staged={staged} setDraft={setDraft} />;
+        return <Definition key={`${category.trade.id}.${category.country}`} category={category} areas={areas} base={base} draft={draft ?? base} staged={staged} setDraft={setDraft} />;
       case "history":
         return <History category={category} moves={history} />;
       case "kit":
@@ -257,25 +259,27 @@ function History({ category, moves }: { category: Category; moves: ReturnType<ty
 
 const useMoves = (c: Category) => useResource(api, "/categories/{trade}/{country}/history", { params: { path: { trade: c.trade.id, country: c.country } } });
 
-/** The areas the category's GBPs stand in, most held first, each with how many. */
-function useAreasOf(category: Category, here: readonly Gmb[]): { slug: string; name: string; gbps: number }[] | null {
+/** An area of the category's country holding its GBPs or the caller's premises, with how many of each. */
+type Held = { slug: string; name: string; gbps: number; premises: number };
+
+/** The areas the category's GBPs or the caller's premises stand in, most GBPs first. */
+function useAreasOf(category: Category, here: readonly Gmb[]): Held[] | null {
   const read = useResource(api, "/areas");
-  if (read.status !== "ok") return null;
+  const premises = usePremises();
+  if (read.status !== "ok" || premises.status !== "ok") return null;
   return read.data.areas
     .filter((a) => a.country === category.country)
-    .map((a) => ({ slug: a.slug, name: a.name, gbps: here.filter((b) => b.location !== null && metres(b.location, a.center) <= a.radius_m).length }))
-    .filter((a) => a.gbps > 0)
-    .toSorted((a, b) => b.gbps - a.gbps);
+    .map((a) => ({
+      slug: a.slug,
+      name: a.name,
+      gbps: here.filter((b) => b.location !== null && metres(b.location, a.center) <= a.radius_m).length,
+      premises: premises.data.premises.filter((p) => metres(p.at, a.center) <= a.radius_m).length,
+    }))
+    .filter((a) => a.gbps + a.premises > 0)
+    .toSorted((a, b) => b.gbps - a.gbps || b.premises - a.premises);
 }
 
-/** Great-circle distance, haversine. */
-function metres(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
-  const rad = Math.PI / 180;
-  const h = Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lng - a.lng) * rad) / 2) ** 2;
-  return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
-}
-
-function Overview({ category, here, areas }: { category: Category; here: readonly Gmb[]; areas: { slug: string; name: string; gbps: number }[] | null }) {
+function Overview({ category, here, areas }: { category: Category; here: readonly Gmb[]; areas: Held[] | null }) {
   const t = useT();
   const brands = useBrands();
   const mine = brands.status === "ok" ? brands.data.filter((b) => b.trade === category.trade.id && b.country === category.country) : null;
@@ -350,20 +354,48 @@ function Overview({ category, here, areas }: { category: Category; here: readonl
           <span className="flex-1" />
           <span className={HINT}>{t(tradesKeys.overview.areas.what, "where its GBPs are · the map opens on its study")}</span>
         </h3>
-        {areas !== null && areas.length === 0 && <p className="text-sm text-ink-soft">{t(tradesKeys.overview.areas.none, "None of its GBPs stands in an area yet: draw one on the map.")}</p>}
+        {areas !== null && areas.length === 0 && <p className="text-sm text-ink-soft">{t(tradesKeys.overview.areas.none, "None of its GBPs or your premises stands in an area yet: draw one on the map.")}</p>}
         {(areas ?? []).map((a) => (
-          <div key={a.slug} className="flex items-center gap-3 border-t border-border py-2">
-            <span className="min-w-0 flex-1 truncate text-sm text-ink">{a.name}</span>
-            <span className="w-20 text-sm text-ink-soft tabular-nums">{t(tradesKeys.overview.areas.gbps, "{n} GBPs", { n: a.gbps })}</span>
-            <Button variant="ghost" size="sm" onClick={() => setMapView({ area: a.slug, study: { kind: "head", trade: category.trade.id, country: category.country } })}>
-              <MapIcon aria-hidden />
-              {t(tradesKeys.overview.areas.map, "Map")}
-            </Button>
-          </div>
+          <AreaRow key={a.slug} category={category} area={a} />
         ))}
       </section>
     </div>
   );
+}
+
+/** An area's GBPs and premises, and what its study of the category's head holds: its competitors and how old, or what a pull lacks. */
+function AreaRow({ category, area }: { category: Category; area: Held }) {
+  const t = useT();
+  const tiers = useTiers(area.slug, category, settingsOf(draftOf(category)));
+  const held = tiers?.status === "ok" ? tiers.data : null;
+  const competitors = held === null ? 0 : held.tiers.reduce((n, x) => n + x.competitors.length, 0);
+  return (
+    <div className="flex items-center gap-3 border-t border-border py-2">
+      <span className="min-w-0 flex-1 truncate text-sm text-ink">{area.name}</span>
+      <span className="text-sm text-ink-soft tabular-nums">
+        {[area.gbps > 0 && t(tradesKeys.overview.areas.gbps, "{n} GBPs", { n: area.gbps }), area.premises > 0 && t(tradesKeys.overview.areas.premises, "{n} premises", { n: area.premises })].filter(Boolean).join(" · ")}
+      </span>
+      <span className={cn("w-52 text-right text-sm tabular-nums", held?.oldest === null ? "text-accent-warn" : "text-ink-soft")}>
+        {tiers?.status === "error"
+          ? failureText(tiers.failure, t)
+          : held === null
+            ? ""
+            : held.oldest === null
+              ? t(tradesKeys.overview.areas.unpulled, "not pulled · {n} searches lack", { n: held.lacking.first })
+              : t(tradesKeys.overview.areas.held, "{n} competitors · {age} old", { n: competitors, age: age(held.oldest) })}
+      </span>
+      <Button variant="ghost" size="sm" onClick={() => setMapView({ area: area.slug, study: { kind: "head", trade: category.trade.id, country: category.country } })}>
+        <MapIcon aria-hidden />
+        {t(tradesKeys.overview.areas.map, "Map")}
+      </Button>
+    </div>
+  );
+}
+
+/** "3 h", "2 d": since `at`, in its largest whole unit. */
+function age(at: string): string {
+  const s = (Date.now() - Date.parse(at)) / 1000;
+  return s < 3600 ? `${Math.max(1, Math.floor(s / 60))} min` : s < 86_400 ? `${Math.floor(s / 3600)} h` : `${Math.floor(s / 86_400)} d`;
 }
 
 /** Edits staged against `base`: how many, by piece. */
@@ -379,7 +411,7 @@ function unapplied(base: Draft, d: Draft): number {
 }
 
 /** What Google and every study of the category read, staged until applied: the whole of it is PUT at once, a new version its head moves onto. */
-function Definition({ category, base, draft, staged, setDraft }: { category: Category; base: Draft; draft: Draft; staged: number; setDraft: (d: Draft | null) => void }) {
+function Definition({ category, areas, base, draft, staged, setDraft }: { category: Category; areas: Held[] | null; base: Draft; draft: Draft; staged: number; setDraft: (d: Draft | null) => void }) {
   const t = useT();
   const locale = useLocale();
   const button = useButtonSize();
@@ -395,21 +427,24 @@ function Definition({ category, base, draft, staged, setDraft }: { category: Cat
   };
   const unweighed = draft.additional.filter((a) => a.weight === null);
   const added = draft.additional.some((a) => !base.additional.some((b) => b.google.id === a.google.id));
+  const [picked, setPicked] = useState<string | null>(null);
+  const area = areas?.find((a) => a.slug === picked) ?? areas?.[0] ?? null;
+  const headFiled = useTiers(area?.slug ?? null, category, settingsOf(base));
+  const stagedFiled = useTiers(staged > 0 ? (area?.slug ?? null) : null, category, settingsOf(draft));
+  const filed = { head: filedOf(headFiled), staged: staged > 0 ? filedOf(stagedFiled) : filedOf(headFiled) };
+  const lacking = (x: Tiers) => x.lacking.expected ?? x.lacking.first;
+  const extra = filed.head !== null && filed.staged !== null && staged > 0 ? Math.ceil(lacking(filed.staged) - lacking(filed.head)) : 0;
   const apply = async () => {
     setApplying(true);
     try {
       await ok(
         api.PUT("/categories/{trade}/{country}", {
           params: { path: { trade: trade.id, country } },
-          body: {
-            additional: draft.additional.map((a) => {
-              if (a.weight === null) throw new Error(`${a.google.id} unweighed: Apply is disabled until each tier has a weight`);
-              return { id: a.google.id, weight: a.weight };
-            }),
-            keywords: draft.keywords,
-            excluded: draft.excluded,
-            demand: draft.demand,
-          },
+          body:
+            settingsOf(draft) ??
+            (() => {
+              throw new Error("a tier unweighed: Apply is disabled until each has a weight");
+            })(),
         }),
       );
       setDraft(null);
@@ -440,8 +475,18 @@ function Definition({ category, base, draft, staged, setDraft }: { category: Cat
         </div>
         <div className="flex flex-col gap-6">
           <Heading title={t(tradesKeys.definition.placement, "To placement")} what={t(tradesKeys.definition.placement.what, "What every area's study of it is built from. The map's sliders try other weights for one view.")} />
-          <Competitors primary={googleName(trade, locale)} additional={draft.additional} set={(additional) => change({ additional })} />
-          <ExcludedEditor excluded={draft.excluded} set={(excluded) => change({ excluded })} />
+          <Competitors
+            trade={trade}
+            additional={draft.additional}
+            set={(additional) => change({ additional })}
+            over={<FiledOver areas={areas} area={area} pick={setPicked} filed={filed.staged ?? filed.head} failed={[headFiled, stagedFiled]} />}
+            count={(google) => {
+              const n = (x: Tiers | null) => x?.tiers.find((tier) => tier.name === googleName(google, head.lang))?.competitors.length;
+              return <Count was={n(filed.head)} now={n(filed.staged)} />;
+            }}
+          />
+          <ExcludedEditor excluded={draft.excluded} set={(excluded) => change({ excluded })} count={<Count was={filed.head?.excluded.length} now={filed.staged?.excluded.length} />} />
+          {staged > 0 && filed.head !== null && filed.staged !== null && area !== null && <Moved area={area.name} moved={moves(filed.head, filed.staged)} />}
           <DemandEditor demand={draft.demand} set={(demand) => change({ demand })} />
         </div>
       </div>
@@ -455,7 +500,9 @@ function Definition({ category, base, draft, staged, setDraft }: { category: Cat
               <span className="text-xs text-accent-warn">{t(tradesKeys.definition.unweighed, "Weigh {categories}'s tier first: a weight is a person's to give", { categories: unweighed.map((a) => googleName(a.google, locale)).join(", ") })}</span>
             ) : (
               <span className="text-xs text-ink-soft">
-                {[t(tradesKeys.definition.applies, "rebuilds the studies of {category}'s pulled areas from what is held · no search bought", { category: name }), added && t(tradesKeys.definition.applies.added, "a Google category added: the next pull buys its sweep")].filter(Boolean).join(" · ")}
+                {[t(tradesKeys.definition.applies, "rebuilds the studies of {category}'s pulled areas from what is held · no search bought", { category: name }), extra > 0 && area !== null
+                    ? t(tradesKeys.definition.applies.extra, "the next pull of {area} buys ≈ {n} more searches", { area: area.name, n: extra })
+                    : added && t(tradesKeys.definition.applies.added, "a Google category added: the next pull buys its sweep")].filter(Boolean).join(" · ")}
               </span>
             )}
           </span>
@@ -468,6 +515,67 @@ function Definition({ category, base, draft, staged, setDraft }: { category: Cat
         </div>
       )}
     </div>
+  );
+}
+
+const filedOf = (t: Tiered | null) => (t?.status === "ok" ? t.data : null);
+
+/** Which area the counts are of, and how many competitors it holds. */
+function FiledOver({ areas, area, pick, filed, failed }: { areas: Held[] | null; area: Held | null; pick: (slug: string) => void; filed: Tiers | null; failed: (Tiered | null)[] }) {
+  const t = useT();
+  const refused = failed.find((f) => f?.status === "error");
+  if (areas === null) return null;
+  if (area === null) return <span>{t(tradesKeys.competitors.noArea, "no area holds its GBPs or your premises: its counts need one")}</span>;
+  return (
+    <span className="flex items-center gap-1.5">
+      <NativeSelect size="sm" value={area.slug} onChange={(e) => pick(e.currentTarget.value)} aria-label={t(tradesKeys.competitors.area, "Counted in")}>
+        {areas.map((a) => (
+          <NativeSelectOption key={a.slug} value={a.slug}>
+            {a.name}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+      {refused?.status === "error" ? (
+        <span className="text-accent-error">{failureText(refused.failure, t)}</span>
+      ) : (
+        filed !== null && (filed.oldest === null ? t(tradesKeys.competitors.unpulled, "not pulled: nothing to count") : t(tradesKeys.competitors.held, "{n} competitors", { n: filed.tiers.reduce((n, x) => n + x.competitors.length, 0) + filed.excluded.length }))
+      )}
+    </span>
+  );
+}
+
+/** `was`, or `was → now` once a staged edit moves it. */
+function Count({ was, now }: { was: number | undefined; now: number | undefined }) {
+  if (was === undefined && now === undefined) return null;
+  const moved = now !== undefined && now !== (was ?? 0);
+  return (
+    <span className="w-16 shrink-0 text-right font-mono text-xs text-ink-soft tabular-nums">
+      {moved ? (
+        <>
+          {was ?? 0} <span className="text-accent-warn">→ {now}</span>
+        </>
+      ) : (
+        (was ?? now)
+      )}
+    </span>
+  );
+}
+
+/** Who a staged edit moves out of a tier or Excluded, and in. */
+function Moved({ area, moved }: { area: string; moved: ReturnType<typeof moves> }) {
+  const t = useT();
+  if (moved.length === 0) return null;
+  const names = (ns: string[]) => [...ns.slice(0, 2).map((n) => `“${n}”`), ...(ns.length > 2 ? [`+${ns.length - 2}`] : [])].join(", ");
+  return (
+    <ul className="flex flex-col gap-1 rounded-md border border-accent-info/40 bg-accent-info/5 px-3 py-2 text-xs text-ink">
+      {moved.flatMap(({ tier, left, joined }) => {
+        const what = tier ?? t(tradesKeys.excluded, "Excluded");
+        return [
+          left.length > 0 && <li key={`${what}-left`}>{t(tradesKeys.moved.left, "{n} of {area}'s {tier} leave: {names}", { n: left.length, area, tier: what, names: names(left) })}</li>,
+          joined.length > 0 && <li key={`${what}-joined`}>{t(tradesKeys.moved.joined, "{n} join {area}'s {tier}: {names}", { n: joined.length, area, tier: what, names: names(joined) })}</li>,
+        ];
+      })}
+    </ul>
   );
 }
 
@@ -545,7 +653,7 @@ function Keywords({ lang, primary, keywords, set }: { lang: string; primary: str
 }
 
 /** Its tiers, derived: the primary's, then one per additional Google category in order, each weighed against the primary. */
-function Competitors({ primary, additional, set }: { primary: string; additional: readonly Tier[]; set: (t: Tier[]) => void }) {
+function Competitors({ trade, additional, set, over, count }: { trade: GoogleCategory; additional: readonly Tier[]; set: (t: Tier[]) => void; over: ReactNode; count: (tier: GoogleCategory) => ReactNode }) {
   const t = useT();
   const locale = useLocale();
   return (
@@ -553,15 +661,19 @@ function Competitors({ primary, additional, set }: { primary: string; additional
       <h4 className={SECTION_HEAD}>
         {t(tradesKeys.competitors, "Competitors")}
         <span className="flex-1" />
-        <span className={HINT}>{t(tradesKeys.competitors.what, "one tier per Google category")}</span>
+        <span className={cn(HINT, "flex items-center gap-1.5")}>
+          {t(tradesKeys.competitors.what, "one tier per Google category")} · {over}
+        </span>
       </h4>
       <ol className="flex flex-col divide-y divide-border">
-        <TierRow n={1} name={primary} kind={t(tradesKeys.competitors.primary, "primary")} what={t(tradesKeys.competitors.primary.what, "what searching its name or a keyword finds")}>
+        <TierRow n={1} name={googleName(trade, locale)} kind={t(tradesKeys.competitors.primary, "primary")} what={t(tradesKeys.competitors.primary.what, "what searching its name or a keyword finds")}>
           <Weight label={t(tradesKeys.competitors.reference, "the reference")} value={1} locked />
+          {count(trade)}
         </TierRow>
         {additional.map((a, i) => (
           <TierRow key={a.google.id} n={i + 2} name={googleName(a.google, locale)} kind={t(tradesKeys.competitors.additional, "additional")} what={a.weight === null ? t(tradesKeys.competitors.unweighed, "not weighed yet: give it a weight") : t(tradesKeys.competitors.additional.what, "what searching its name finds")} warn={a.weight === null}>
             <Weight label={t(tradesKeys.competitors.weigh, "Weight of one {tier}", { tier: googleName(a.google, locale) })} value={a.weight} set={(w) => set(additional.map((x, j) => (j === i ? { ...x, weight: w } : x)))} />
+            {count(a.google)}
           </TierRow>
         ))}
       </ol>
@@ -586,7 +698,7 @@ function TierRow({ n, name, kind, what, warn, children }: { n: number; name: str
   );
 }
 
-function ExcludedEditor({ excluded, set }: { excluded: Excluded; set: (e: Excluded) => void }) {
+function ExcludedEditor({ excluded, set, count }: { excluded: Excluded; set: (e: Excluded) => void; count: ReactNode }) {
   const t = useT();
   return (
     <section className={SECTION}>
@@ -594,6 +706,7 @@ function ExcludedEditor({ excluded, set }: { excluded: Excluded; set: (e: Exclud
         {t(tradesKeys.excluded, "Excluded")}
         <span className="flex-1" />
         <span className={HINT}>{t(tradesKeys.excluded.what, "never a competitor: checked before any tier")}</span>
+        {count}
       </h4>
       <Chips
         values={excluded.words}

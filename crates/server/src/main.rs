@@ -63,6 +63,12 @@ enum Cmd {
 		#[command(subcommand)]
 		cmd: PlacementCmd,
 	},
+	/// The premises on stdin, a JSON array of `{name, at: {lat, lng}, note}`, given to the person who
+	/// signs in as `--owner`: each they lack by name and point (`tmp/import_premises.sh`).
+	ImportPremises {
+		#[arg(long)]
+		owner: String,
+	},
 	/// Seeds the account `--email` (signed in once, holding nothing yet) for the directory's reviewer:
 	/// a gmail, two draft GBPs, a category, and `--tokens` added to its balance.
 	SeedReview {
@@ -248,6 +254,15 @@ async fn run(cli: Cli, settings: Settings, dev_sign_in: Option<settings::DevSign
 			let evidence = placement.harvest(store.clone(), areas).await?;
 			store.close().await;
 			fit(cmd, evidence)
+		}
+		Cmd::ImportPremises { owner } => {
+			let specs: Vec<sa_panel::premises::Spec> = serde_json::from_reader(std::io::stdin().lock()).wrap_err("the premises on stdin")?;
+			let panel = connect().await?;
+			let owner = panel.user_by_email(&owner).await??;
+			let added = panel.import_premises(owner, specs, jiff::Timestamp::now()).await??;
+			tracing::info!(%owner, added, "premises imported");
+			panel.store().close().await;
+			Ok(())
 		}
 		Cmd::SeedReview { email, tokens } => {
 			let panel = connect().await?;

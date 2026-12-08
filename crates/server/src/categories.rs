@@ -250,6 +250,17 @@ pub(crate) struct AdditionalIn {
 	weight: f64,
 }
 
+impl From<SettingsIn> for Settings {
+	fn from(b: SettingsIn) -> Self {
+		Self {
+			keywords: b.keywords,
+			additional: b.additional.into_iter().map(|a| Additional { id: a.id, weight: a.weight }).collect(),
+			excluded: b.excluded,
+			demand: b.demand,
+		}
+	}
+}
+
 /// Where a head moves.
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -277,13 +288,7 @@ async fn categories(State(panel): State<Panel>, Extension(caller): Extension<Cal
 /// column twice.
 async fn apply_category(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(at): Ids<CategoryIn>, Body(b): Body<SettingsIn>) -> ApiResult<Json<CategoryDto>> {
 	let key = at.key(&caller)?;
-	let settings = Settings {
-		keywords: b.keywords,
-		additional: b.additional.into_iter().map(|a| Additional { id: a.id, weight: a.weight }).collect(),
-		excluded: b.excluded,
-		demand: b.demand,
-	};
-	let set = panel.apply(key, settings, Timestamp::now()).await??;
+	let set = panel.apply(key, b.into(), Timestamp::now()).await??;
 	tracing::info!(user_id = %caller.user_id, trade = key.trade.id, country = %key.country, head = set.head.id, "category applied");
 	Ok(Json(CategoryDto::of(set)?))
 }

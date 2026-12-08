@@ -27,6 +27,7 @@ mod model;
 mod operations;
 mod paths;
 mod placement;
+mod premises;
 mod review_replies;
 mod signin;
 mod web;

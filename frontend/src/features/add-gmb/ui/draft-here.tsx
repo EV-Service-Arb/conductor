@@ -4,6 +4,7 @@ import { Button, Card, CardContent, CardHeader, CardTitle, CloseButton, Field, F
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import { NOTE_MAX, TradeName, TradePicker, gmbs, trades, windowKeys } from "@/entities/gmb";
+import { premisesKeys } from "@/entities/premises";
 import { api, ok } from "@/shared/api";
 import { type Area, type LatLng, countryValues } from "@/shared/api/schema";
 import { placement, useT } from "@/shared/i18n";
@@ -68,6 +69,18 @@ export function DraftHere({ at, trade: shown, area, onClose }: { at: LatLng; tra
     }
   };
 
+  const asPremises = async () => {
+    setBusy(true);
+    try {
+      await ok(api.POST("/premises", { body: { name: name.trim(), at, note: note.trim() === "" ? null : note.trim() } }));
+      onClose();
+    } catch (e) {
+      notifyFailure(e, t);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const title = t(addKeys.draft.here, "A draft here");
   const inherited = (label: string, value: ReactNode) => (
     <>
@@ -100,7 +113,10 @@ export function DraftHere({ at, trade: shown, area, onClose }: { at: LatLng; tra
             <Input ref={first} id={`${id}-name`} size={size} required value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
           <Textarea size={size} rows={2} maxLength={NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t(addKeys.draft.note, "A note, optional: only you see it")} aria-label={t(addKeys.draft.note, "A note, optional: only you see it")} />
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" size={button("sm")} disabled={busy || name.trim() === ""} onClick={() => void asPremises()} title={t(premisesKeys.save.what, "A unit a GBP of any trade could sit at")}>
+              {t(premisesKeys.save, "Save as premises")}
+            </Button>
             <Button type="submit" size={button("sm")} disabled={busy || !ready}>
               {t(gmbs.gbp.create, "Create the draft")}
             </Button>

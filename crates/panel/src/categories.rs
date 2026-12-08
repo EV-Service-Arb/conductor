@@ -86,6 +86,12 @@ impl Body {
 		})
 	}
 
+	/// What a study of it under `key` reads, in placement's `placed`, checked as Apply checks it: a
+	/// staged category previewed.
+	pub fn study(self, key: Key, placed: gmaps_optimal_placement_core::Country) -> Result<Category, Refused> {
+		self.checked(key)?.category(key.trade, key.country, placed).map_err(|e| Refused::Invalid(e.0))
+	}
+
 	/// As stored: keywords in their normalized form, excluded words trimmed lowercase; refused where a
 	/// study of it could not be built.
 	fn checked(self, key: Key) -> Result<Self, Refused> {

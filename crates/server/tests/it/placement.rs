@@ -287,6 +287,45 @@ async fn a_pull_buys_what_the_study_lacks_and_is_charged_for_it() {
 	);
 }
 
+/// A category, applied or staged, files what an area holds without buying or keeping anything: Excluded
+/// moves a competitor out of its tier, and what a pull lacks is said before one.
+#[tokio::test]
+async fn tiers_file_a_staged_category_over_what_is_held() {
+	let mut c = Conductor::new(admin(), 8, 1000).await;
+	let tiers = "/api/v1/placement/tiers?area=clermont&trade=gcid:plumber&country=FR";
+	let (status, unpulled) = c.call(Method::POST, tiers, plumbing()).await;
+	assert_eq!(status, StatusCode::OK, "{unpulled}");
+	assert_eq!(
+		(&unpulled["tiers"], &unpulled["excluded"], &unpulled["lacking"]["first"], &unpulled["oldest"]),
+		(&json!([{ "name": "Plombier", "competitors": [] }]), &json!([]), &json!(NEED), &Value::Null),
+		"a category set up nowhere yet files nothing, and lacks the sweep"
+	);
+
+	let version = c.category(PLUMBER, "FR", plumbing()).await;
+	let (status, _) = c.call(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={version}"), Value::Null).await;
+	assert_eq!(status, StatusCode::OK);
+	let (searched, kept) = (c.searched(), c.studied());
+
+	let (_, head) = c.call(Method::POST, tiers, plumbing()).await;
+	assert_eq!(head["tiers"][0]["competitors"], json!([{ "id": "dupont", "name": "Dupont plombier" }]));
+	assert_eq!(head["lacking"]["first"], 0, "{head}");
+	assert!(head["oldest"].is_string(), "{head}");
+
+	let mut staged = plumbing();
+	staged["excluded"]["words"] = json!(["dupont"]);
+	let (_, staged) = c.call(Method::POST, tiers, staged).await;
+	assert_eq!(staged["tiers"][0]["competitors"], json!([]));
+	assert_eq!(staged["excluded"], json!([{ "id": "dupont", "name": "Dupont plombier", "tier": "Plombier" }]));
+	assert_eq!((c.searched(), c.studied()), (searched, kept), "nothing bought, no definition kept");
+
+	let (status, _) = c.call(Method::POST, "/api/v1/placement/tiers?area=london&trade=gcid:plumber&country=FR", plumbing()).await;
+	assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "an area of another country");
+	let mut unweighed = plumbing();
+	unweighed["keywords"] = json!([{ "text": "fuite d'eau", "weight": 1.0 }]);
+	let (status, _) = c.call(Method::POST, tiers, unweighed).await;
+	assert_eq!(status, StatusCode::BAD_REQUEST, "settings Apply refuses: no trade's name at weight 1");
+}
+
 /// Every study of a city stands on the city's one lattice and shares what any of them bought; a
 /// point's lattice is its own, and each of its searches is sold at the unshared premium.
 #[tokio::test]

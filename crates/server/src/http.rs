@@ -35,7 +35,7 @@ use crate::{
 	live::{self, Live, LiveLimits},
 	mail, mcp, meters,
 	model::Model,
-	oauth, openai, placement, review_replies,
+	oauth, openai, placement, premises, review_replies,
 	signin::{self, Freshness, SignIn},
 	tokens,
 	tools::Tools,
@@ -227,6 +227,7 @@ pub(crate) fn api_routes() -> Vec<ApiRoute> {
 		brands::routes(),
 		areas::routes(),
 		placement::routes(),
+		premises::routes(),
 		meters::routes(),
 		live::routes(),
 	]

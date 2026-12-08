@@ -43,6 +43,7 @@ pub mod oauth;
 pub mod own_alerts;
 pub mod own_models;
 pub mod placement;
+pub mod premises;
 pub mod review_replies;
 pub mod scope;
 pub mod seal;

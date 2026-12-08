@@ -11,6 +11,7 @@ import { FindPlace } from "@/features/find-place";
 import { PlacingBar } from "@/features/place-gmb";
 import { useSpendConfirm, useTokens } from "@/entities/tokens";
 import { PlacementOverlay, StudyAreaWindow, StudyAt } from "@/features/placement-overlay";
+import { PremisesLayer } from "@/features/premises";
 import type { LatLng, MapConfig, State } from "@/shared/api/schema";
 import { api, takeReturnPage } from "@/shared/api";
 import { useT, home } from "@/shared/i18n";
@@ -249,6 +250,7 @@ function GmbMap({ config }: { config: MapConfig }) {
     <>
       <div ref={host} className="absolute inset-0" />
       {map.status === "ok" && <PlacementOverlay map={map.map} />}
+      {map.status === "ok" && <PremisesLayer map={map.map} />}
       {map.status === "ok" && <StreetView map={map.map} account={map.account} spend={(open) => spend.ask(panorama, open)} />}
       {spend.dialog}
       {map.status === "ok" && <Locate map={map.map} />}

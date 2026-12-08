@@ -5,6 +5,7 @@ import { Crosshair, GripVertical, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { setOnMap, useOnMap } from "@/entities/gmb";
+import { metres, premisesKeys, usePremises } from "@/entities/premises";
 import type { Country, Place, Spot } from "@/shared/api/schema";
 import { useT } from "@/shared/i18n";
 import { notifyFailure } from "@/shared/ui/notify";
@@ -128,6 +129,7 @@ export function SpotsEditor({
           ))}
         </ol>
       )}
+      {!full && <FromPremises near={spots[0] ?? null} taken={spots} onPick={(s) => added(s, null)} />}
       {!full && (
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
@@ -162,6 +164,34 @@ export function SpotsEditor({
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** The caller's premises not listed yet, nearest the first spot first: each a spot in one click. */
+function FromPremises({ near, taken, onPick }: { near: Spot | null; taken: readonly Spot[]; onPick: (s: Spot) => void }) {
+  const t = useT();
+  const premises = usePremises();
+  if (premises.status !== "ok") return null;
+  const free = premises.data.premises
+    .filter((p) => !taken.some((s) => spotKey(s) === spotKey(p.at)))
+    .toSorted((a, b) => (near === null ? 0 : metres(near, a.at) - metres(near, b.at)))
+    .slice(0, 8);
+  if (free.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="text-xs text-ink-soft">{t(premisesKeys.asSpot, "Premises")}</span>
+      {free.map((p) => (
+        <button
+          key={p.id}
+          type="button"
+          title={p.note ?? undefined}
+          onClick={() => onPick({ ...p.at, label: p.name, note: p.note })}
+          className="max-w-48 truncate rounded-full border border-border px-2 py-0.5 text-xs text-ink outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {p.name}
+        </button>
+      ))}
     </div>
   );
 }

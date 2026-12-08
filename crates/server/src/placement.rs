@@ -12,6 +12,8 @@
 //!                                           → held: what the study lacks at the reach, each search bought,
 //!                                             asked again until it lacks none or the budget runs out past
 //!                                             the first round (short) → built again, charged what was bought
+//! POST /placement/tiers?area&trade&country  settings (Apply's body) → how they file what the area holds,
+//!                                           what a whole pull lacks; nothing bought or kept
 //! GET  /placement/studies/{sha}             a published one, as the study above
 //! GET  /placement/studies/{sha}/quote?depth&precision
 //! POST /placement/studies/{sha}/pull?depth&precision  as the pull above, charged to whoever pulls
@@ -45,6 +47,7 @@ use sa_auth::Study;
 use sa_core::queries_cache::{Key, Scheme, gop};
 use sa_panel::{
 	areas::Mode,
+	categories::{Body as Settings, Key as CategoryKey},
 	library::{NewListing, Release},
 	placement::End,
 	store::Store,
@@ -58,6 +61,7 @@ use strum::VariantArray;
 
 use crate::{
 	api::{ApiResult, Code},
+	categories::SettingsIn,
 	http::{ApiRoute, ApiState, Flags, Gate, SLOW, USER},
 	library::PublishedStudyDto,
 	signin::{Caller, Freshness},
@@ -154,6 +158,7 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 		ApiRoute::new(M::GET, "/placement/study", SLOW.needs(Study::Read), study),
 		ApiRoute::new(M::GET, "/placement/study/quote", SLOW.needs(Study::Spend), quote),
 		ApiRoute::new(M::POST, "/placement/study/pull", PULL.needs(Study::Spend), pull),
+		ApiRoute::new(M::POST, "/placement/tiers", SLOW.needs(Study::Read), tiers),
 		ApiRoute::new(M::GET, "/placement/studies/{sha}", SLOW.needs(Study::Read), published_study),
 		ApiRoute::new(M::GET, "/placement/studies/{sha}/quote", SLOW.needs(Study::Spend), quote_published_study),
 		ApiRoute::new(M::POST, "/placement/studies/{sha}/pull", PULL.needs(Study::Spend), pull_published_study),
@@ -262,6 +267,65 @@ struct StudiesDto {
 	studies: Vec<PublishedStudyDto>,
 }
 
+/// Where a category, applied or staged, is studied.
+#[derive(Deserialize, JsonSchema)]
+struct TiersIn {
+	/// The area's slug.
+	area: String,
+	/// A gcid.
+	trade: String,
+	country: gbp::Country,
+}
+
+/// How a category files what an area's sweep holds.
+#[derive(JsonSchema, Serialize)]
+#[schemars(rename = "Tiers")]
+struct TiersDto {
+	/// The trade's, then each additional category's: a competitor is in the first whose search found it.
+	tiers: Vec<TierDto>,
+	/// What Excluded drops, each with the tier its search would have filed it under.
+	excluded: Vec<DroppedDto>,
+	/// What a pull at the whole reach (every page, the lattice's own step) lacks.
+	lacking: LackingDto,
+	/// RFC 3339: the oldest answer behind what is filed; none while nothing is held.
+	oldest: Option<String>,
+}
+
+#[derive(JsonSchema, Serialize)]
+#[schemars(rename = "Tier")]
+struct TierDto {
+	/// The Google category's name, in the country's language.
+	name: String,
+	competitors: Vec<PlaceDto>,
+}
+
+#[derive(JsonSchema, Serialize)]
+#[schemars(rename = "FiledPlace")]
+struct PlaceDto {
+	/// Google's place id.
+	id: String,
+	name: String,
+}
+
+#[derive(JsonSchema, Serialize)]
+#[schemars(rename = "DroppedPlace")]
+struct DroppedDto {
+	id: String,
+	name: String,
+	tier: String,
+}
+
+/// Searches a pull lacks.
+#[derive(JsonSchema, Serialize)]
+#[schemars(rename = "Lacking")]
+struct LackingDto {
+	/// Its first round's, which are certain.
+	first: usize,
+	/// What is held asked again, each tile nothing is held of at the mean of those that are; none when nothing is.
+	expected: Option<f64>,
+	at_most: usize,
+}
+
 /// The countries placement holds a base for.
 #[derive(JsonSchema, Serialize)]
 struct Catalog {
@@ -324,8 +388,62 @@ async fn catalog(State(s): State<ApiState>) -> ApiResult<Json<Catalog>> {
 /// an area where placement holds no base (`unstudied`); 503 placement not connected.
 async fn study(State(s): State<ApiState>, Extension(caller): Extension<Caller>, Params(at): Params<StudyIn>) -> ApiResult<Payload> {
 	let p = connected(&s)?.clone();
-	let def = define(&s, &caller, &at.area, at.version).await?;
+	let def = define(&s, &caller, &at.area, at.version.map(Of::Version)).await?;
 	opened(&s, &p, def).await
+}
+
+/// How a category of the caller's files what an area's sweep holds, under the settings given (its
+/// head's, or staged ones): each tier's competitors, what Excluded drops, and what a whole pull lacks.
+/// Of what is held: never spends, and keeps nothing.
+///
+/// As a study is refused, and as Apply refuses the settings.
+async fn tiers(State(s): State<ApiState>, Extension(caller): Extension<Caller>, Params(at): Params<TiersIn>, Body(b): Body<SettingsIn>) -> ApiResult<Json<TiersDto>> {
+	let p = connected(&s)?.clone();
+	let key = CategoryKey::try_new(caller.user_id, &at.trade, at.country)?;
+	let def = define(&s, &caller, &at.area, Some(Of::Staged(key, Settings::from(b)))).await?;
+	let filing = blocking(&s, &p, None, move |work| gmaps_optimal_placement::load(&def)?.filing(work, Reach { depth: None, precision: 0 })).await?;
+	let oldest = filing
+		.competitors
+		.iter()
+		.chain(&filing.excluded)
+		.map(|c| c.fetched_s)
+		.min()
+		.map(|s| Timestamp::from_second(i64::try_from(s).expect("a fetch time after 1970")).map(|t| t.to_string()))
+		.transpose()
+		.map_err(|e| eyre::eyre!("a fetch time past jiff's range: {e}"))?;
+	Ok(Json(TiersDto {
+		tiers: filing
+			.tiers
+			.iter()
+			.map(|t| TierDto {
+				name: t.name.clone(),
+				competitors: filing
+					.competitors
+					.iter()
+					.filter(|c| c.tier == t.name)
+					.map(|c| PlaceDto {
+						id: c.id.clone(),
+						name: c.name.clone(),
+					})
+					.collect(),
+			})
+			.collect(),
+		excluded: filing
+			.excluded
+			.into_iter()
+			.map(|c| DroppedDto {
+				id: c.id,
+				name: c.name,
+				tier: c.tier,
+			})
+			.collect(),
+		lacking: LackingDto {
+			first: filing.lacking.first,
+			expected: filing.lacking.expected,
+			at_most: filing.lacking.at_most,
+		},
+		oldest,
+	}))
 }
 
 /// A published study, built as a study is: of what is held, nothing bought.
@@ -386,7 +504,7 @@ async fn opened(s: &ApiState, p: &Placement, def: Definition) -> ApiResult<Paylo
 /// As the study is refused, and: 400 a reach past depth 1 or 2 or precision -2 to 2.
 async fn quote(State(s): State<ApiState>, Extension(caller): Extension<Caller>, Params(at): Params<StudyIn>, Params(reach): Params<ReachIn>) -> ApiResult<Json<QuoteDto>> {
 	let p = connected(&s)?.clone();
-	let def = define(&s, &caller, &at.area, at.version).await?;
+	let def = define(&s, &caller, &at.area, at.version.map(Of::Version)).await?;
 	quoted(&s, &p, def, reach.try_into()?).await
 }
 
@@ -412,7 +530,7 @@ async fn quoted(s: &ApiState, p: &Placement, def: Definition, reach: Reach) -> A
 /// What it bought is charged, and owed back when the pull failed.
 async fn pull(State(s): State<ApiState>, Spends(caller, _): Spends<PlacementRequest, Caller>, Params(at): Params<StudyIn>, Params(reach): Params<ReachIn>) -> ApiResult<Pulled> {
 	let p = connected(&s)?.clone();
-	let def = define(&s, &caller, &at.area, at.version).await?;
+	let def = define(&s, &caller, &at.area, at.version.map(Of::Version)).await?;
 	pulled(&s, &caller, &p, def, reach.try_into()?).await
 }
 
@@ -562,7 +680,7 @@ fn connected(s: &ApiState) -> ApiResult<&Placement> {
 /// As a study is refused, and: 400 a title empty or past 100 characters; 409 published already;
 /// 422 `unreleased_category`, a version no listing released and no `release`.
 async fn publish_study(State(s): State<ApiState>, Extension(caller): Extension<Caller>, Body(b): Body<PublishIn>) -> ApiResult<Created<PublishedStudyDto>> {
-	let def = define(&s, &caller, &b.area, Some(b.version)).await?;
+	let def = define(&s, &caller, &b.area, Some(Of::Version(b.version))).await?;
 	let release = b.release.map(|r| match r {
 		ReleaseIn::New { title, about, notes, forked_from } => Release::New(NewListing { title, about, notes, forked_from }),
 		ReleaseIn::Next { listing, notes } => Release::Next { listing, notes },
@@ -587,27 +705,40 @@ async fn withdraw_study(State(s): State<ApiState>, Extension(caller): Extension<
 	Ok(NoContent)
 }
 
-/// The study of `area` under `version`, as the conductor's own areas and the caller's reading of
-/// that version say it: the one function every study's definition is built by.
-async fn define(s: &ApiState, caller: &Caller, area: &str, version: Option<i64>) -> ApiResult<Definition> {
+/// What a study is of.
+enum Of {
+	/// A category version the caller may read.
+	Version(i64),
+	/// A category of the caller's as staged, never applied.
+	Staged(CategoryKey, Settings),
+}
+
+/// The study of `area` under `of`, as the conductor's own areas, the caller's reading of a version
+/// and Apply's check of staged settings say it: the one function every study's definition is built by.
+async fn define(s: &ApiState, caller: &Caller, area: &str, of: Option<Of>) -> ApiResult<Definition> {
 	let area = s.sign_in.panel.area(area).await?.ok_or_else(|| Refusal::new(Code::NotFound, "not found"))?;
 	let unstudied = || Refusal::new(Code::Unstudied, format!("{} is in {}, where nothing is studied", area.name, area.country));
 	let of_area: gbp::Country = area.country.parse().map_err(|_| unstudied())?;
-	let category = match version {
+	let another = |what: &str, of: gbp::Country| Refusal::new(Code::AnotherCountry, format!("{what} is of {of}, not {of_area}, where {} is", area.name));
+	// no Country: none of placement's bases
+	let country = || of_area.as_str().parse::<Country>().map_err(|_| unstudied());
+	let category = match of {
 		None => None,
-		Some(id) => {
+		Some(Of::Version(id)) => {
 			let v = s.sign_in.panel.version(caller.user_id, id).await??;
 			if v.country != of_area {
-				return Err(Refusal::new(
-					Code::AnotherCountry,
-					format!("version {id} is of {}, not {of_area}, where {} is", v.country, area.name),
-				));
+				return Err(another(&format!("version {id}"), v.country));
 			}
-			Some(v)
+			Some(v.category(country()?)?)
+		}
+		Some(Of::Staged(key, settings)) => {
+			if key.country != of_area {
+				return Err(another(key.trade.id, key.country));
+			}
+			Some(settings.study(key, country()?)?)
 		}
 	};
-	let country: Country = of_area.as_str().parse().map_err(|_| unstudied())?; // no Country: none of placement's bases
-	let category = category.map(|v| v.category(country)).transpose()?;
+	let country = country()?;
 	let def = Definition {
 		area: placed(area, country),
 		category,

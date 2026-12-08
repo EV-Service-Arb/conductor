@@ -39,6 +39,7 @@ mod oauth;
 pub mod openai;
 pub mod outlets;
 pub mod placement;
+mod premises;
 mod review_replies;
 pub mod reviewer;
 pub mod signin;

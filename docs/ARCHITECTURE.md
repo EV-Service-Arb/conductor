@@ -68,7 +68,8 @@ crates/panel/            the engine: `Panel` (sources and their authentication, 
                          grants and tokens), `scope` (the sa scope's people as concierge's streams tell them), `brands` (a gmail's in a category: name, logo,
                          site, the kit's photos), `categories` (a person's: versions, moves, lineage), `library`
                          (listings, their versions, published studies), `kit` (the review kit: a category's drafts, the offer, an owner's kits and their tally, the posted reviews matched to copies), `areas` (geography,
-                         everyone's: the kit's links and studies' frames, a city's lattice or a point's)
+                         everyone's: the kit's links and studies' frames, a city's lattice or a point's),
+                         `premises` (a person's units a GBP of any trade could sit at; an area's are those in its circle)
 crates/alerts/           no I/O: the alert rules, and the notes a service publishes to the
                          conductor and their check; how the hub routes a rule is sa_panel's (`alerts::Routed`)
 crates/auth/             the `sa` permissions (concierge_iam derives), the aliases `sa:operator` /
@@ -149,8 +150,10 @@ crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`;
   src/areas.rs           /api/v1/areas, and the cities and localities they are drawn from; a city's
                          circle framed by placement's grid
   src/placement.rs       /api/v1/placement, /api/v1/library/studies: a study's Definition built from an area
-                         and a category version, or kept frozen when published, and built by placement's
-                         library in process; a pull held, what the study lacks bought, charged
+                         and a category version (or staged settings, for its tiers), or kept frozen when
+                         published, and built by placement's library in process; a pull held, what the study
+                         lacks bought, charged
+  src/premises.rs        /api/v1/premises
   src/alerts.rs          /api/v1/alerts; the services' feeds as the hub reads them; the hub's
                          work in `serve`
   src/outlets.rs         the networks alerts go out through, a message's shape on each
@@ -407,6 +410,8 @@ GET  /placement/study?area&version ── the area, a category version the calle
 GET  /placement/studies/{sha} ─────── a published study's frozen Definition ─▶ the same build, the same keeping
      ◀── the payload ── the front end hands it to the overlay (wasm, built with the front end)
 GET  /placement/study/quote?…&depth&precision ─ what a pull at that reach buys (placement's Searches), at a search's price
+POST /placement/tiers?area&trade&country ─ a category's settings, staged or its head's (Apply's body, checked as Apply
+     checks it) ─▶ placement's filing: each tier's competitors, what Excluded drops, what a whole pull lacks; kept nowhere
 POST /placement/study/pull?…&depth&precision  ─ since: when the first pull since the study's last whole one began
      asks at the reach ─▶ [Ask], each bought into the queries cache (`gop`), asked again until none ─▶ build ◀── the payload
      a whole pull forgets since; a short or failed one keeps it, so its retry buys only what it did not
@@ -755,8 +760,13 @@ GET    /areas/{slug}
 PUT    /areas/{slug}
 PUT    /areas/{slug}/step
 GET    /areas/{slug}/frame
+GET    /premises
+POST   /premises
+PUT    /premises/{id}
+DELETE /premises/{id}
 GET    /placement/catalog                   study:read
 GET    /placement/study                     study:read, slow
+POST   /placement/tiers                     study:read, slow
 GET    /placement/study/quote               study:spend, slow
 POST   /placement/study/pull                study:spend, fresh, slow
 GET    /placement/studies/{sha}             study:read, slow
@@ -1452,7 +1462,7 @@ What is global and what is a person's:
 
 ```text
 global     Google's list (the trades) · category versions · listings and their versions · published studies
-personal   categories: (owner, trade, country) ─ head ─▶ a version · their moves · GBPs, brands, kit drafts
+personal   categories: (owner, trade, country) ─ head ─▶ a version · their moves · GBPs, brands, kit drafts, premises
 ```
 
 ```text

@@ -30,6 +30,7 @@ pub mod outbox;
 pub(crate) mod own_alerts;
 pub mod own_models;
 pub(crate) mod placement;
+pub(crate) mod premises;
 mod queries_cache;
 pub mod review_replies;
 pub mod scope;
