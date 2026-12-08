@@ -431,9 +431,11 @@ function Definition({ category, areas, base, draft, staged, setDraft }: { catego
   const area = areas?.find((a) => a.slug === picked) ?? areas?.[0] ?? null;
   const headFiled = useTiers(area?.slug ?? null, category, settingsOf(base));
   const stagedFiled = useTiers(staged > 0 ? (area?.slug ?? null) : null, category, settingsOf(draft));
-  const filed = { head: filedOf(headFiled), staged: staged > 0 ? filedOf(stagedFiled) : filedOf(headFiled) };
+  const pulled = (x: Tiers | null) => (x?.oldest ?? null) === null ? null : x;
+  const filed = { head: pulled(filedOf(headFiled)), staged: pulled(staged > 0 ? filedOf(stagedFiled) : filedOf(headFiled)) };
   const lacking = (x: Tiers) => x.lacking.expected ?? x.lacking.first;
-  const extra = filed.head !== null && filed.staged !== null && staged > 0 ? Math.ceil(lacking(filed.staged) - lacking(filed.head)) : 0;
+  const [headRaw, stagedRaw] = [filedOf(headFiled), filedOf(stagedFiled)];
+  const extra = headRaw !== null && stagedRaw !== null && staged > 0 ? Math.ceil(lacking(stagedRaw) - lacking(headRaw)) : 0;
   const apply = async () => {
     setApplying(true);
     try {
@@ -479,7 +481,7 @@ function Definition({ category, areas, base, draft, staged, setDraft }: { catego
             trade={trade}
             additional={draft.additional}
             set={(additional) => change({ additional })}
-            over={<FiledOver areas={areas} area={area} pick={setPicked} filed={filed.staged ?? filed.head} failed={[headFiled, stagedFiled]} />}
+            over={<FiledOver areas={areas} area={area} pick={setPicked} filed={filedOf(stagedFiled) ?? filedOf(headFiled)} failed={[headFiled, stagedFiled]} />}
             count={(google) => {
               const n = (x: Tiers | null) => x?.tiers.find((tier) => tier.name === googleName(google, head.lang))?.competitors.length;
               return <Count was={n(filed.head)} now={n(filed.staged)} />;
@@ -661,10 +663,9 @@ function Competitors({ trade, additional, set, over, count }: { trade: GoogleCat
       <h4 className={SECTION_HEAD}>
         {t(tradesKeys.competitors, "Competitors")}
         <span className="flex-1" />
-        <span className={cn(HINT, "flex items-center gap-1.5")}>
-          {t(tradesKeys.competitors.what, "one tier per Google category")} · {over}
-        </span>
+        <span className={HINT}>{t(tradesKeys.competitors.what, "one tier per Google category")}</span>
       </h4>
+      <div className="flex items-center gap-2 text-xs text-ink-soft">{over}</div>
       <ol className="flex flex-col divide-y divide-border">
         <TierRow n={1} name={googleName(trade, locale)} kind={t(tradesKeys.competitors.primary, "primary")} what={t(tradesKeys.competitors.primary.what, "what searching its name or a keyword finds")}>
           <Weight label={t(tradesKeys.competitors.reference, "the reference")} value={1} locked />
