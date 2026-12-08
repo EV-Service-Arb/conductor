@@ -1093,6 +1093,7 @@ async fn no_permission_opens_no_section() {
 			"/gmbs/{id}/review_replies",
 			"/gmbs/{id}/review_replies/{review}",
 			"/gmbs/{id}/log",
+			"/gmbs/log",
 			"/gmbs/{id}/mail",
 			"/mail/cases",
 			"/mail/cases/{id}",
