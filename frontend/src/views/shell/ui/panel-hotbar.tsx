@@ -12,6 +12,7 @@ import { live as liveKeys } from "../model/i18n";
 import { type LiveStatus, useLiveStatus } from "@evinvest/api/react";
 import { useTakeover } from "@/features/alert-live";
 import { RunningBrowsers } from "@/features/browser-session";
+import { RunningScans } from "@/features/rank-scan";
 import { MapPanel, MapPreview } from "@/features/placement-overlay";
 import { setBase, showPlaces, useBase, usePlacesShown } from "@/shared/map";
 import { FACES, useTrackOpen, useWindowLabel } from "@/views/windows";
@@ -76,6 +77,7 @@ export function PanelHotbar() {
       status={
         <>
           <RunningBrowsers />
+          <RunningScans />
           {live !== null && <StatusItem tone={LIVE_TONE[live]}>{LIVE_NAME[live](t)}</StatusItem>}
         </>
       }

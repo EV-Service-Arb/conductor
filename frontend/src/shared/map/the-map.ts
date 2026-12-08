@@ -181,14 +181,14 @@ export function pin(
   };
 }
 
-/** The box of the control named, over the zoom in the bottom-right corner: pushed once per page session, in the order first asked for. */
-export function corner(map: google.maps.Map, name: string): HTMLDivElement {
+/** The box of the control named, over the zoom in the bottom-right corner (or the bottom-left's, `left`): pushed once per page session, in the order first asked for. */
+export function corner(map: google.maps.Map, name: string, left = false): HTMLDivElement {
   kept.saCorner ??= new Map();
   const held = kept.saCorner.get(name);
   if (held !== undefined) return held;
   const box = document.createElement("div");
-  box.style.margin = "0 10px 10px 0";
-  const controls = map.controls[google.maps.ControlPosition.RIGHT_BOTTOM];
+  box.style.margin = left ? "0 0 28px 10px" : "0 10px 10px 0";
+  const controls = map.controls[left ? google.maps.ControlPosition.LEFT_BOTTOM : google.maps.ControlPosition.RIGHT_BOTTOM];
   if (controls === undefined) throw new Error("the map has no bottom-right controls");
   controls.push(box);
   kept.saCorner.set(name, box);

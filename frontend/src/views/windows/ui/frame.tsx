@@ -69,7 +69,7 @@ function WindowFrame({ k }: { k: WinKey }) {
     <FloatingPanel
       handle={panel}
       title={<face.Title k={k} page={false} />}
-      at={placed ?? { x: Math.max(16, (window.innerWidth - width) / 2), y: TOP_PX }}
+      at={placed ?? { x: face.beside?.(k) === true ? Math.max(16, window.innerWidth - width - 16) : Math.max(16, (window.innerWidth - width) / 2), y: TOP_PX }}
       size={placed?.size ?? null}
       width={width}
       onPlaced={(p) => sessionStorage.setItem(PLACES, JSON.stringify({ ...places(), [subject]: p }))}

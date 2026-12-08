@@ -6513,7 +6513,7 @@ export interface components {
             spent: number;
             /** @description RFC 3339: what it reads is answered since. */
             started_at: string;
-            state: components["schemas"]["State2"];
+            state: components["schemas"]["RankScanState"];
             /** @description Why it ended short of done. */
             why: string | null;
         };
@@ -6546,6 +6546,12 @@ export interface components {
             term: number;
             why: string;
         };
+        /**
+         * @description - `done`: Every cell answered.
+         *     - `partial`: Ended with cells Google refused, or the balance spent: a resume asks only what it lacks.
+         * @enum {string}
+         */
+        RankScanState: "queued" | "running" | "cancelled" | "failed" | "done" | "partial";
         /** @description A scan under way, by its GBP's name. */
         RankScanUnderWay: {
             gmb: string;
@@ -7164,12 +7170,6 @@ export interface components {
          * @enum {string}
          */
         State: "draft" | "verifying" | "verified" | "suspended";
-        /**
-         * @description - `done`: Every cell answered.
-         *     - `partial`: Ended with cells Google refused, or the balance spent: a resume asks only what it lacks.
-         * @enum {string}
-         */
-        State2: "queued" | "running" | "cancelled" | "failed" | "done" | "partial";
         Step: {
             done: boolean;
             label: string;
@@ -7934,6 +7934,7 @@ export type RankScan = components['schemas']['RankScan'];
 export type RankScanQuote = components['schemas']['RankScanQuote'];
 export type RankScanRead = components['schemas']['RankScanRead'];
 export type RankScanRefused = components['schemas']['RankScanRefused'];
+export type RankScanState = components['schemas']['RankScanState'];
 export type RankScanUnderWay = components['schemas']['RankScanUnderWay'];
 export type RankScans = components['schemas']['RankScans'];
 export type RankScansUnderWay = components['schemas']['RankScansUnderWay'];
@@ -7990,7 +7991,6 @@ export type Spot = components['schemas']['Spot'];
 export type SpotInput = components['schemas']['SpotInput'];
 export type StartBrowser = components['schemas']['StartBrowser'];
 export type State = components['schemas']['State'];
-export type State2 = components['schemas']['State2'];
 export type Step = components['schemas']['Step'];
 export type Stop = components['schemas']['Stop'];
 export type StudyRelease = components['schemas']['StudyRelease'];
@@ -36794,6 +36794,7 @@ export const onGoogleValues: ReadonlyArray<FlattenedDeepRequired<components>["sc
 export const permissionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Permission"]> = ["sa:admin:sources:manage", "sa:admin:tokens:grant", "sa:admin:trash:keep", "sa:members:act_as", "sa:own:credentials", "sa:own:payments", "sa:placement:library:curate", "sa:placement:study:read", "sa:placement:study:spend", "sa:playbook:mcp:use", "sa:review_archive:archive:operate", "sa:sites:analysis:experiments:edit", "sa:sites:analysis:read", "sa:sites:jobs:own", "sa:sites:work:invoices:create", "sa:sites:work:leads:edit", "sa:sites:work:pii:see", "sa:sites:work:places:edit", "sa:sites:work:pricing:edit", "sa:sites:work:read"];
 export const pricedItemValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PricedItem"]> = ["places.details", "places.search", "places.autocomplete", "places.geocode", "places.profile", "places.photo", "places.ids", "places.rival", "street_view.panorama", "map.map", "walk.open", "walk.reviews", "walk.sort", "walk.sort_retry", "walk.step", "phone.running", "placement.search", "ads.location", "ads.keyword_ideas", "ads.historical_metrics", "dataforseo.keywords_for_keywords", "dataforseo.search_volume", "browser.gologin", "browser.mimic", "claude.input", "claude.cache_write", "claude.cache_read", "claude.output", "openai.input", "openai.cache_write", "openai.cache_read", "openai.output"];
 export const providerValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Provider"]> = ["multilogin", "multilogin_browser", "gologin"];
+export const rankScanStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankScanState"]> = ["queued", "running", "cancelled", "failed", "done", "partial"];
 export const roleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Role"]> = ["owner", "member", "viewer"];
 export const ruleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Rule"]> = ["new_lead", "contact_overdue", "booked", "payment_received", "invoice_paid", "review_new", "review_changed", "review_gone", "review_reappeared", "scan_failed", "tokens_low", "browser_stopped", "kickback", "access_granted", "access_requested", "source_silent", "invoice_lost", "calendar_lost", "google_mail", "connection_lost", "assistant_waiting", "release_out", "trash_purge", "feed_stalled", "meter_held"];
 export const scaleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Scale"]> = ["linear", "percentile"];
@@ -36801,7 +36802,6 @@ export const scopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schem
 export const sortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Sort"]> = ["rank", "recent", "used"];
 export const sourceKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SourceKind"]> = ["site", "review_archive", "gbp", "posthog", "sheet", "telephony", "panel", "booking", "bot"];
 export const stateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["State"]> = ["draft", "verifying", "verified", "suspended"];
-export const state2Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["State2"]> = ["queued", "running", "cancelled", "failed", "done", "partial"];
 export const stopValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Stop"]> = ["at_free", "never"];
 export const tabValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Tab"]> = ["profile", "log", "launch", "browser", "connections", "stats", "ranking", "reviews", "verification", "appeal"];
 export const tierValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Tier"]> = ["info", "important", "urgent"];

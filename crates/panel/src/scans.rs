@@ -54,6 +54,7 @@ pub struct Scan {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, schemars::JsonSchema, strum::EnumString, strum::IntoStaticStr)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "RankScanState")]
 #[strum(serialize_all = "snake_case")]
 pub enum State {
 	Queued,

@@ -10005,7 +10005,7 @@
             "type": "string"
           },
           "state": {
-            "$ref": "#/components/schemas/State2"
+            "$ref": "#/components/schemas/RankScanState"
           },
           "why": {
             "description": "Why it ended short of done.",
@@ -10105,6 +10105,18 @@
           "why"
         ],
         "type": "object"
+      },
+      "RankScanState": {
+        "description": "- `done`: Every cell answered.\n- `partial`: Ended with cells Google refused, or the balance spent: a resume asks only what it lacks.",
+        "enum": [
+          "queued",
+          "running",
+          "cancelled",
+          "failed",
+          "done",
+          "partial"
+        ],
+        "type": "string"
       },
       "RankScanUnderWay": {
         "description": "A scan under way, by its GBP's name.",
@@ -11810,18 +11822,6 @@
           "verifying",
           "verified",
           "suspended"
-        ],
-        "type": "string"
-      },
-      "State2": {
-        "description": "- `done`: Every cell answered.\n- `partial`: Ended with cells Google refused, or the balance spent: a resume asks only what it lacks.",
-        "enum": [
-          "queued",
-          "running",
-          "cancelled",
-          "failed",
-          "done",
-          "partial"
         ],
         "type": "string"
       },

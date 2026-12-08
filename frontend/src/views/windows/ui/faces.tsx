@@ -44,6 +44,8 @@ interface Face<K extends Kind> {
   useFound: () => readonly Found<K>[];
   /** Its width over the map, in px. */
   width: number | ((k: KeyOf<K>) => number);
+  /** Over the map at its right, not its middle: what it reads is drawn on the map beside it. */
+  beside?: (k: KeyOf<K>) => boolean;
   /** Over the map its title bar's, as a page its header's. */
   Title: ComponentType<{ k: KeyOf<K>; page: boolean }>;
   /** The same over the map and as a page. */
@@ -139,7 +141,9 @@ export const FACES = {
           };
         });
     },
-    width: (k) => (k.tab === "profile" || k.tab === "log" ? 760 : 1000),
+    // the ranking's grid is drawn on the map beside it
+    width: (k) => (k.tab === "profile" || k.tab === "log" ? 760 : k.tab === "ranking" ? 560 : 1000),
+    beside: (k) => k.tab === "ranking",
     Title: GbpTitle,
     Body: GbpBody,
   },
