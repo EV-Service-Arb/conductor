@@ -490,6 +490,8 @@ async fn serve(
 	let origin = config.panel_origin.clone();
 	let hub_panel = panel.clone();
 	let hub_concierge = concierge.clone();
+	// a bearer is answered on its user's standing as concierge holds it now
+	sa_server::concierge::catch_up(&panel, &concierge).await.wrap_err("catching up on concierge's scope streams")?;
 	let scope = sa_server::concierge::follow(panel.clone(), concierge.clone(), stopped.clone());
 	let engine = panel.clone();
 	let metered = panel.clone();

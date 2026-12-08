@@ -120,7 +120,7 @@ async fn concierge_refusing_closes_and_an_outage_does_not() {
 async fn pre_logins() {
 	let db = TestDb::create().await;
 	let panel = panel(&db).await;
-	let begun = panel.begin_sign_in(Some("/review_archive"), None, None, now()).unwrap();
+	let begun = panel.begin_sign_in(Some("/review_archive"), None, now()).unwrap();
 	assert_eq!(begun.state.len(), 64, "256 bits");
 	assert_eq!(begun.challenge.len(), 43);
 
@@ -171,7 +171,7 @@ async fn pre_logins() {
 			)
 			.is_none()
 	);
-	let other = sa_panel::testing::panel(&db).await.begin_sign_in(None, None, None, now()).unwrap();
+	let other = sa_panel::testing::panel(&db).await.begin_sign_in(None, None, now()).unwrap();
 	assert!(
 		panel
 			.finish_sign_in(

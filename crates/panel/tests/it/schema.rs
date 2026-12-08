@@ -33,6 +33,8 @@ const DEFINITION: i64 = 20261119130000;
 const GOOGLES: i64 = 20261121180000;
 /// The migration that made an area a city's lattice or a point's.
 const LATTICES: i64 = 20261129120000;
+/// The migration that made an MCP client's grant the conductor's own, not a session.
+const GRANTS: i64 = 20261208120000;
 
 /// A refresher that must not be asked: the tokens above are fresh.
 struct Never;
@@ -952,4 +954,63 @@ async fn circles_become_points() {
 	assert_eq!((def.category, def.target), (None, None));
 	let pulls: i64 = sqlx::query_scalar("SELECT count(*) FROM placement_pulls").fetch_one(&mut *conn).await.unwrap();
 	assert_eq!(pulls, 0);
+}
+
+/// An MCP client keeps its bearer across grants replacing sessions: its session's id goes on as
+/// its grant's access token, at the level it was granted, until the session's deadline; a lapsed
+/// session carries nothing.
+#[tokio::test]
+async fn an_mcp_sessions_bearer_goes_on_as_its_grants_access_token() {
+	use sha2::{Digest, Sha256};
+	let db = TestDb::create().await;
+	let pool = db.pool().await;
+	let mut conn = pool.acquire().await.unwrap();
+	let migrator = sqlx::migrate!("./migrations");
+	migrator.undo(&mut *conn, GRANTS - 1).await.unwrap();
+	let now = Timestamp::now();
+	let deadline = now + SignedDuration::from_hours(24 * 20);
+	let ann = uuid::Uuid::from_u128(1);
+	let client = "c".repeat(64);
+	let (live, lapsed) = ("ab".repeat(32), "cd".repeat(32));
+	let id_hash = |cookie: &str| -> Vec<u8> { Sha256::new().chain_update(b"sa-panel/session/v1/").chain_update(cookie.as_bytes()).finalize().to_vec() };
+	sqlx::query("INSERT INTO users VALUES ($1, 'ann@localhost', 'Ann', 1, 1)")
+		.bind(ann)
+		.execute(&mut *conn)
+		.await
+		.unwrap();
+	sqlx::query("INSERT INTO oauth_clients (client_id, redirect_uris, name, created_at) VALUES ($1, '[\"https://claude.ai/api/mcp/auth_callback\"]', 'Claude', 1)")
+		.bind(&client)
+		.execute(&mut *conn)
+		.await
+		.unwrap();
+	for (cookie, expires_at) in [(&live, deadline), (&lapsed, now - SignedDuration::from_hours(1))] {
+		sqlx::query(
+			"INSERT INTO sessions (id_hash, user_id, access_sealed, access_expires_at, refresh_sealed, data_key_fp, expires_at, client_id, approval, last_seen_at) \
+			 VALUES ($1, $2, x'00', 1, x'00', zeroblob(32), $3, $4, 'spend', 7)",
+		)
+		.bind(id_hash(cookie))
+		.bind(ann)
+		.bind(expires_at.as_microsecond())
+		.bind(&client)
+		.execute(&mut *conn)
+		.await
+		.unwrap();
+	}
+
+	migrator.run(&mut *conn).await.unwrap();
+	drop(conn);
+	pool.close().await;
+	let panel = panel_with(db.store().await, DataKey::from_hex(&DataKey::generate_hex().unwrap()).unwrap());
+	let bearer = panel.bearer(&live, now).await.unwrap().expect("carried over");
+	assert_eq!((bearer.user_id, bearer.approval), (ann, sa_wire::agent::Approval::Spend));
+	assert!(panel.bearer(&live, deadline).await.unwrap().is_none(), "until the session's deadline");
+	assert!(panel.bearer(&lapsed, now).await.unwrap().is_none());
+	let connections = panel.grants_of(ann).await.unwrap();
+	assert_eq!(connections.len(), 1);
+	assert_eq!(
+		(connections[0].id, connections[0].client.as_deref(), connections[0].used_at.as_microsecond()),
+		(bearer.grant, Some("Claude"), 7)
+	);
+	let sessions: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions").fetch_one(panel.store().pool()).await.unwrap();
+	assert_eq!(sessions, 0, "an MCP client's session is not a browser's");
 }

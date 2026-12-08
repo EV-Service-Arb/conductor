@@ -110,7 +110,7 @@ fn code_hash(code: &str) -> [u8; 32] {
 }
 
 pub(crate) fn token_hash(token: &str) -> [u8; 32] {
-	hashed("sa-panel/mcp-token/v1/", token)
+	hashed("sa-panel/session/v1/", token) // an MCP session's id, carried over as its grant's access token, was hashed so
 }
 
 fn successor_aad(hash: &[u8; 32]) -> Vec<u8> {

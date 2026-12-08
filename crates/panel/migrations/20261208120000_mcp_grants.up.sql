@@ -1,10 +1,5 @@
 -- docs/ARCHITECTURE.md, Agents over MCP: a grant is the conductor's own, outliving every sign-in;
 -- what its user may do is read from concierge's scope events, not from a session.
-DELETE FROM sessions WHERE client_id IS NOT NULL;
-DROP TABLE oauth_codes;
-ALTER TABLE sessions DROP COLUMN approval;
-ALTER TABLE sessions DROP COLUMN client_id;
-
 CREATE TABLE mcp_grants (
 	id BLOB PRIMARY KEY CHECK (length(id) = 16),
 	user_id BLOB NOT NULL REFERENCES users (user_id),
@@ -48,6 +43,20 @@ CREATE TABLE mcp_tokens (
 ) STRICT;
 
 CREATE INDEX mcp_tokens_by_grant ON mcp_tokens (grant_id);
+
+-- An MCP client's bearer was its session's id: it goes on as its grant's access token, until the
+-- session's deadline, hashed as the session's id was (oauth::token_hash).
+CREATE TEMP TABLE carried AS
+	SELECT id_hash, randomblob(16) AS grant_id, user_id, client_id, approval, created_at, coalesce(last_seen_at, created_at) AS used_at, expires_at
+	FROM sessions WHERE client_id IS NOT NULL AND expires_at > CAST(unixepoch('subsec') * 1000000 AS INTEGER);
+INSERT INTO mcp_grants (id, user_id, client_id, approval, created_at, used_at) SELECT grant_id, user_id, client_id, approval, created_at, used_at FROM carried;
+INSERT INTO mcp_tokens (hash, grant_id, kind, expires_at) SELECT id_hash, grant_id, 'access', expires_at FROM carried;
+DROP TABLE carried;
+
+DELETE FROM sessions WHERE client_id IS NOT NULL;
+DROP TABLE oauth_codes;
+ALTER TABLE sessions DROP COLUMN approval;
+ALTER TABLE sessions DROP COLUMN client_id;
 
 -- Each person of the sa scope as concierge's streams say (ScopeEvents, UserEvents), each part
 -- applied only past the sequence it holds. NULL: not told yet, until a grant seeds it from the

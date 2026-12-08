@@ -297,30 +297,36 @@ impl DevIdentity {
 	}
 }
 
-/// Follows the scope's streams into the panel until `stop`: each page applied with its cursor,
-/// asked again at once while pages come full. Nothing under dev sign-in, which has no concierge.
+/// Follows the scope's streams into the panel until `stop`, [`catch_up`] every [`FOLLOW_EVERY`].
+/// Nothing under dev sign-in, which has no concierge.
 pub async fn follow(panel: Panel, concierge: Concierge, stop: tokio::sync::watch::Receiver<bool>) {
-	let Backend::Grpc(g) = &concierge.backend else { return };
-	crate::every(FOLLOW_EVERY, stop, "following concierge's scope streams", || async {
-		loop {
-			let (told, next) = g.scope_page(panel.concierge_cursor(Stream::ScopeEvents).await?).await.map_err(|e| eyre::eyre!(e))?;
-			let full = told.len() >= PAGE as usize;
-			panel.apply_scope(&told, next).await?;
-			if !full {
-				break;
-			}
+	if let Backend::Dev(_) = concierge.backend {
+		return;
+	}
+	crate::every(FOLLOW_EVERY, stop, "following concierge's scope streams", || catch_up(&panel, &concierge)).await;
+}
+
+/// Applies the scope's streams up to their end: each page with its cursor, asked again at once
+/// while pages come full. Nothing under dev sign-in.
+pub async fn catch_up(panel: &Panel, concierge: &Concierge) -> eyre::Result<()> {
+	let Backend::Grpc(g) = &concierge.backend else { return Ok(()) };
+	loop {
+		let (told, next) = g.scope_page(panel.concierge_cursor(Stream::ScopeEvents).await?).await.map_err(|e| eyre::eyre!(e))?;
+		let full = told.len() >= PAGE as usize;
+		panel.apply_scope(&told, next).await?;
+		if !full {
+			break;
 		}
-		loop {
-			let (events, next) = g.lifecycle_page(panel.concierge_cursor(Stream::UserLifecycle).await?).await.map_err(|e| eyre::eyre!(e))?;
-			let full = events.len() >= PAGE as usize;
-			panel.apply_lifecycle(&events, next).await?;
-			if !full {
-				break;
-			}
+	}
+	loop {
+		let (events, next) = g.lifecycle_page(panel.concierge_cursor(Stream::UserLifecycle).await?).await.map_err(|e| eyre::eyre!(e))?;
+		let full = events.len() >= PAGE as usize;
+		panel.apply_lifecycle(&events, next).await?;
+		if !full {
+			break;
 		}
-		Ok(())
-	})
-	.await;
+	}
+	Ok(())
 }
 
 #[derive(Clone)]
