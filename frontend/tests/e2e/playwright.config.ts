@@ -14,7 +14,7 @@ export const port = (name: string): number => {
 // The real stack on ports of its own (its conductor, dev sign-in as an admin), never a running one's servers: those may
 // face the real backend, as an operator. It outlives the run, reused by the next (stack.ts). Run through the flake, which
 // supplies `@playwright/test` with its pinned browsers.
-export function stackConfig({ stack, specs }: { stack: Stack; specs: { testMatch: string } | { testIgnore: string } }) {
+export function stackConfig({ stack, specs }: { stack: Stack; specs: { testMatch: string } | { testIgnore: string[] } }) {
   const tmp = (path: string) => `${root}frontend/tmp/playwright-${basename(stack.state)}/${path}`;
   process.env.STACK_TIMELINE = `${stack.state}/timeline.tsv`; // where local-stack keeps it; read by timeline.ts, written by sign-in.ts too
   return defineConfig({
@@ -49,5 +49,5 @@ export default stackConfig({
     health: `http://127.0.0.1:${E2E}/health`,
     fresh: "watched",
   },
-  specs: { testIgnore: "figma.spec.ts" },
+  specs: { testIgnore: ["figma.spec.ts", "*.fixed.spec.ts"] },
 });

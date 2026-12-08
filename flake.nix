@@ -38,6 +38,7 @@
           PANEL_WEB_PORT = local 1; # the front end's `npm run dev`
           FIGMA_STACK_PORT = local 9; # `nix run .#figma`'s (`dev --port --fixed`), the next one its own too
           E2E_STACK_PORT = local 7; # `nix run .#e2e`'s (`dev --port`), its next dev on the next
+          E2E_FIXED_STACK_PORT = local 11; # `nix run .#e2e -- -c tests/e2e/fixed.config.ts`'s (`dev --port --fixed`), the next one its own too
           CUSTODY_BIND = "127.0.0.1:${local 2}"; # custody's, a local key in place of KMS's
           BROWSERS_BIND = "127.0.0.1:${local 5}"; # sa_browsers' runner
           PROD_SSH = prodSsh;

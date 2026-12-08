@@ -184,8 +184,8 @@ function GmbMap({ config }: { config: MapConfig }) {
   // the GBP's window over the map stands in for its card
   const windowed = shownWindow?.key.kind === "gbp";
   const focus = useOnMap((s) => s.focus);
-  useEffect(() => {
   const focused = focus === null || gmails.status !== "ok" ? undefined : gmails.data.gmbs.find((b) => b.id === focus);
+  useEffect(() => {
     if (map.status !== "ok" || focused === undefined) return;
     if (focused.location === null) throw new Error(`GMB ${focused.id} focused with no point on the map`);
     map.map.setCenter(focused.location);

@@ -14,8 +14,8 @@ import { Home } from "@/views/home";
 import { KitQr } from "@/views/kit";
 import { MembersView } from "@/views/members";
 import { ReviewArchiveView } from "@/views/review-archive";
-import { PanelShell } from "@/views/shell";
 import { PrivacyView } from "@/views/privacy";
+import { PanelShell } from "@/views/shell";
 import { SitesView } from "@/views/sites";
 import { SourcesView } from "@/views/sources";
 import { TokensView } from "@/views/tokens";
@@ -33,9 +33,9 @@ export default function Page() {
   const { at } = here;
   // Outside the shell: whoever lands here may hold nothing it shows; privacy and connect are public.
   if (at.view === "access") return <AccessView need={at.params.need} continueTo={at.params.continue} />;
-  if (at.view === "kit_qr")
   if (at.view === "privacy") return <PrivacyView />;
   if (at.view === "connect") return <ConnectView />;
+  if (at.view === "kit_qr")
     return (
       <PanelShell bare>
         <KitQr slug={at.params.slug} gmb={at.params.gmb} />

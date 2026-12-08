@@ -117,8 +117,8 @@ dev [--port <n>] [--reset] [--role admin|operator] [--from-prod] [--no-peers] [-
   dev (--dev): --watch without the landings. A conductor or its next dev already on their ports is
   stopped, with the run that started it, and replaced; sites_panel and review_archive are started
   unless they already answer on their ports, a peer without a checkout skipped with a warning.
-  --port <n>: the conductor on n and its next dev on n+1, in SA_PORT_RANGE, with a state of its own; no browsers'
-  runner, whose port is the stack's on the usual one.
+  --port <n>: the conductor on n and its next dev on n+1, in SA_PORT_RANGE, with a state of its own; its custody on
+  the range's first free port down from its top; no browsers' runner, whose port is the stack's on the usual one.
   --no-peers: neither built nor started: sites_panel, review_archive, playbook; the conductor answers 502 for them.
   --fixed (--frozen) [<rev>]: nothing watched; the conductor and its static front end built once from a copy of this checkout
   as it is now, or at <rev> (a commit, a tag), into this checkout's build dir: only what differs compiles. Without --port,
@@ -348,6 +348,14 @@ opens=""
 printf '%s\033[1;34m▶ %s%s\033[0m\n' "$clr" "$url" "$opens" >&2
 BROWSERS_PORT=$((BROWSERS_PORT + offset)) # a sibling's, as the others are
 CUSTODY_PORT=$((CUSTODY_PORT + offset))
+# --port: the usual custody port is the usual stack's; this one's is the range's first free one down from its top
+if [ "$side" = 1 ]; then
+	CUSTODY_PORT="${range#*-}"
+	while busy "$CUSTODY_PORT" || [ "$CUSTODY_PORT" = "$PANEL_PORT" ] || [ "$CUSTODY_PORT" = "$WEB_DEV_PORT" ]; do
+		CUSTODY_PORT=$((CUSTODY_PORT - 1))
+		[ "$CUSTODY_PORT" -ge "${range%-*}" ] || die "--port: no free port left for custody in SA_PORT_RANGE $range"
+	done
+fi
 SITES_PORT="$(shell_port "$SITES_DIR" PANEL_BIND)"
 REVIEW_ARCHIVE_PORT="$(shell_port "$REVIEW_ARCHIVE_DIR" REVIEW_ARCHIVE_SERVER_BIND)"
 PLAYBOOK_PORT="$(shell_port "$PLAYBOOK_DIR" PORT)"

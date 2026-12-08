@@ -76,7 +76,7 @@ mounts — `devPeers` in flake.nix — each from its `_.siblings-local.json` che
 is skipped with a warning. `devUsers` in flake.nix gives a user (`id -un`) a `command` for a peer,
 run as is in its checkout in place of the stack's own serve, which must answer on the port its dev
 shell sets and watch by itself. `--port` takes two ports of
-`SA_PORT_RANGE` (docs/port_range.md) and a state of its own, `result/port-<n>/`: two conductors
+`SA_PORT_RANGE` (docs/port_range.md), custody the range's first free one down from its top, and a state of its own, `result/port-<n>/`: two conductors
 never share a `panel.db`. Next runs one `next dev` per `frontend/`: `--port` beside a dev stack of
 the same checkout fails to start its front end; run it from another checkout (a worktree). The concierge and banking bundles come from the platform's origin, so
 they are nobody's peer here.
@@ -332,6 +332,8 @@ Over a `dev --port $E2E_STACK_PORT --no-peers` stack of its own, which outlives 
 holds ~1–2 GB and rebuilds on every save until `nix run .#e2e -- --stop`; `-- --restart` starts the run on a new
 one. `nix run .#figma`'s (`--port $FIGMA_STACK_PORT --fixed`) outlives its run too, restarted on a copy of the checkout
 once that differs, each start on a new copy of `.local`'s state: `-- --restart` copies both anew, `-- --stop` stops it.
+`nix run .#e2e -- -c tests/e2e/fixed.config.ts` runs the `*.fixed.spec.ts` over the static export prod serves
+(`--port $E2E_FIXED_STACK_PORT --fixed --no-peers`), restarted on a copy of the checkout once that differs.
 
 ## Troubleshooting
 
