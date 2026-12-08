@@ -8,7 +8,7 @@ import type { RankScan } from "@/shared/api/schema";
 
 import { type Listed, categoryName, categoryOf, googleName, openWindow, useGmbTags, useTrade, windowKeys } from "@/entities/gmb";
 import { pressureAt, setMapView, usePlacement } from "@/features/placement-overlay";
-import { Launcher, Suggestions, useVolumes, ScanView, Schedules, scanKeys, setScanParams, useScanParams, useScans } from "@/features/rank-scan";
+import { Launcher, Suggestions, useVolumes, ScanView, Schedules, SCAN_STATE, scanKeys, setScanParams, useScanParams, useScans } from "@/features/rank-scan";
 import { useLocale, useT } from "@/shared/i18n";
 import { useButtonSize } from "@/shared/ui/touch";
 
@@ -87,7 +87,7 @@ export function RankingTab({ listed }: { listed: Listed }) {
                   <span className="min-w-0 flex-1 truncate">{s.setup.terms.join(", ")}</span>
                   <span className="tabular-nums text-ink-soft">{s.setup.shape.kind === "square" ? `${s.setup.shape.side}×${s.setup.shape.side}` : `◎${s.setup.shape.rings}`}</span>
                   <span className="w-28 text-right tabular-nums text-ink">{headline(s)}</span>
-                  <span className="text-ink-soft">{t(scanKeys.state[s.state], s.state)}</span>
+                  <span className="text-ink-soft">{SCAN_STATE[s.state](t)}</span>
                 </button>
               </li>
             ))}

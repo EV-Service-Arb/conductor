@@ -12,7 +12,7 @@ import { ErrorState } from "@/shared/ui/error-state";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize, useControlSize } from "@/shared/ui/touch";
 
-import { M_PER_MI, drawScan, milesIn, pointsOf, quoteScan, readOf, scanKeys, startBatch, useBatch, useBatches, useScanRead, useScanSources } from "../model/scan";
+import { M_PER_MI, drawScan, milesIn, pointsOf, quoteScan, readOf, SCAN_STATE, scanKeys, startBatch, useBatch, useBatches, useScanRead, useScanSources } from "../model/scan";
 
 type Source = { kind: "places" } | { kind: "maps_pack"; zoom: number | null; device: "mobile" | "desktop" | null };
 
@@ -459,7 +459,7 @@ function BatchRead({ id }: { id: number }) {
               <li key={s.id}>
                 <button type="button" className="flex w-full gap-2 px-3 py-1.5 text-left hover:bg-hover" onClick={() => openWindow({ kind: "gbp", gmb: s.gmb_id!, tab: "ranking" })}>
                   <span className="min-w-0 flex-1 truncate">{s.setup.target?.name}</span>
-                  <span className="tabular-nums">{s.figures === null || s.figures.answered === 0 ? t(scanKeys.state[s.state], s.state) : `ATRP ${s.figures.atrp?.toFixed(1) ?? "–"} · SoLV ${Math.round(s.figures.solv ?? 0)}%`}</span>
+                  <span className="tabular-nums">{s.figures === null || s.figures.answered === 0 ? SCAN_STATE[s.state](t) : `ATRP ${s.figures.atrp?.toFixed(1) ?? "–"} · SoLV ${Math.round(s.figures.solv ?? 0)}%`}</span>
                 </button>
               </li>
             ))}

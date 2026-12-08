@@ -15,7 +15,7 @@ import { useButtonSize } from "@/shared/ui/touch";
 
 import { type Pin, isPinned, togglePin, usePins } from "../model/pins";
 import { timelapse } from "./timelapse";
-import { type Mark, drawScan, metresBetween, pointsOf, readOf, resumeScan, scanKeys, setScanParams, startScan, stopScan, useScanParams, useScanRead } from "../model/scan";
+import { type Mark, drawScan, metresBetween, pointsOf, readOf, resumeScan, SCAN_STATE, scanKeys, setScanParams, startScan, stopScan, useScanParams, useScanRead } from "../model/scan";
 
 type Loaded = { data: RankScanRead; code: ScanRead; points: LatLng[] };
 
@@ -298,7 +298,7 @@ function State({ scan, button, rerun, pin }: { scan: RankScan; button: ReturnTyp
   const short = scan.state === "partial" || scan.state === "cancelled" || scan.state === "failed";
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      <span className={cn("rounded px-2 py-0.5 text-xs", running ? "bg-accent-info/20" : short ? "bg-accent-warn/20" : "bg-positive/20")}>{t(scanKeys.state[scan.state], scan.state)}</span>
+      <span className={cn("rounded px-2 py-0.5 text-xs", running ? "bg-accent-info/20" : short ? "bg-accent-warn/20" : "bg-positive/20")}>{SCAN_STATE[scan.state](t)}</span>
       <span className="tabular-nums text-ink-soft">{t(scanKeys.progress, "{n} of {of} answered · {spent} tokens", { n: scan.cells, of: scan.of, spent: scan.spent })}</span>
       {scan.why !== null && <span className="text-xs text-ink-soft">{scan.why}</span>}
       {running && (

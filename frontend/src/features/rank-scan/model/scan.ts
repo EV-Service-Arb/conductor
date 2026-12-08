@@ -5,12 +5,22 @@ import { useResource } from "@evinvest/api/react";
 import { useSyncExternalStore } from "react";
 
 import { go, useAt, viewed } from "@/shared/lib/location";
+import type { useT } from "@/shared/i18n";
 
 import { api, ok } from "@/shared/api";
-import type { LatLng, RankScan, RankScanBatch, RankScanBatchIn, RankScanQuote, RankScanSchedule, RankScanScheduleIn, Setup } from "@/shared/api/schema";
+import type { LatLng, RankScanState, RankScan, RankScanBatch, RankScanBatchIn, RankScanQuote, RankScanSchedule, RankScanScheduleIn, Setup } from "@/shared/api/schema";
 import type { Rank, ScanRead, ScanSetup } from "@/shared/placement_overlay/placement_overlay";
 
 export const scanKeys = scope("rankScan");
+
+export const SCAN_STATE = {
+  queued: (t) => t(scanKeys.state.queued, "queued"),
+  running: (t) => t(scanKeys.state.running, "running"),
+  cancelled: (t) => t(scanKeys.state.cancelled, "cancelled"),
+  failed: (t) => t(scanKeys.state.failed, "failed"),
+  done: (t) => t(scanKeys.state.done, "done"),
+  partial: (t) => t(scanKeys.state.partial, "partial"),
+} satisfies Record<RankScanState, (t: ReturnType<typeof useT>) => string>;
 
 export type { Setup };
 
