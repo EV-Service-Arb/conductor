@@ -181,7 +181,7 @@ impl Stack {
 
 	/// An MCP client of the asker's at `approval`, declaring `capabilities`.
 	async fn mcp(&self, approval: &str, capabilities: Value) -> Mcp {
-		let (bearer, _, _) = mcp_grant(&self.app, approval).await;
+		let bearer = mcp_grant(&self.app, approval).await.access;
 		Mcp::initialize(&self.app, &bearer, capabilities).await.1
 	}
 }

@@ -73,7 +73,7 @@ pub fn document() -> OpenApi {
 		Some(<crate::view::View as ev_lib::views::Views>::table()),
 	);
 	doc.info.description =
-		Some("The Service-Arb panel, as the signed-in user: `search` for an operation, then `call` it. What removes or spends runs only once the user agreed to it.".into());
+		Some("The Service-Arb panel, as the signed-in user: `search` for an operation, then run it with the tool its `tool` names (`read`, `write`, `spend`, `delete` or `send`). What spends, deletes or sends runs on its own only as far as the user let it when they connected.".into());
 	doc
 }
 
@@ -208,6 +208,7 @@ pub(crate) fn api_routes() -> Vec<ApiRoute> {
 		api::routes(),
 		admin::routes(),
 		access::routes(),
+		oauth::api_routes(),
 		alerts::routes(),
 		gmbs::routes(),
 		categories::routes(),

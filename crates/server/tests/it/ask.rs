@@ -54,8 +54,8 @@ async fn the_assistant_calls_as_the_asker_and_proposes_what_destroys() {
 		json!({ "stop_reason": "tool_use", "content": [tool_use("t1", "search", json!({ "query": "delete a category" }))] }),
 		json!({ "stop_reason": "tool_use", "content": [
 			{ "type": "text", "text": "Reading your categories." },
-			tool_use("t2", "call", json!({ "operation": "categories" })),
-			tool_use("t3", "call", json!({ "operation": "delete_category", "path": { "trade": "gcid:plumber", "country": "FR" } })),
+			tool_use("t2", "read", json!({ "operation": "categories" })),
+			tool_use("t3", "delete", json!({ "operation": "delete_category", "path": { "trade": "gcid:plumber", "country": "FR" } })),
 			tool_use("t4", "open", json!({ "view": "home", "params": { "trash": true }, "label": "Open the trash" })),
 			tool_use("t5", "open", json!({ "view": "admin_tokens", "params": {}, "label": "Everyone's tokens" })),
 			tool_use("t6", "open", json!({ "view": "home", "params": { "nope": 1 }, "label": "Somewhere" })),
@@ -164,8 +164,8 @@ async fn the_approval_level_holds_only_what_it_does_not_cover() {
 	let p = panel(&db).await;
 	let round = || {
 		json!({ "stop_reason": "tool_use", "content": [
-			tool_use("spend", "call", json!({ "operation": "buy_map", "body": { "account": "nope" } })),
-			tool_use("destroy", "call", json!({ "operation": "delete_category", "path": { "trade": "gcid:plumber", "country": "FR" } })),
+			tool_use("spend", "spend", json!({ "operation": "buy_map", "body": { "account": "nope" } })),
+			tool_use("destroy", "delete", json!({ "operation": "delete_category", "path": { "trade": "gcid:plumber", "country": "FR" } })),
 		] })
 	};
 	let end = || json!({ "stop_reason": "end_turn", "content": [{ "type": "text", "text": "Done." }] });
@@ -232,7 +232,7 @@ async fn the_approval_level_holds_only_what_it_does_not_cover() {
 	assert!(!proposed(&result(5, 0)), "acting on its own, both ran: {} {}", result(5, 0), result(5, 1));
 	assert!(!proposed(&result(5, 1)), "acting on its own, both ran: {} {}", result(5, 0), result(5, 1));
 	let call = |n: usize| {
-		sent[n]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "call").unwrap()["description"]
+		sent[n]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "delete").unwrap()["description"]
 			.as_str()
 			.unwrap()
 			.to_owned()

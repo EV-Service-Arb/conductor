@@ -63,8 +63,8 @@ crates/panel/            the engine: `Panel` (sources and their authentication, 
                          (a panorama bought), `meters` (the vendors' readings, synced; a meter's
                          use on an account, an account's standing; Google's billing export read), `import`
                          (review_archive's, once), `assistant` (the assistant's chats), `trash`
-                         (what was removed, restored until purged), `oauth` (MCP clients, the
-                         sessions granted them), `brands` (a gmail's in a category: name, logo,
+                         (what was removed, restored until purged), `oauth` (MCP clients, their
+                         grants and tokens), `scope` (the sa scope's people as concierge's streams tell them), `brands` (a gmail's in a category: name, logo,
                          site, the kit's photos), `categories` (a person's: versions, moves, lineage), `library`
                          (listings, their versions, published studies), `kit` (the review kit: a category's drafts, the offer, an owner's kits and their tally, the posted reviews matched to copies), `areas` (geography,
                          everyone's: the kit's links and studies' frames, a city's lattice or a point's)
@@ -95,10 +95,11 @@ crates/trace/            `SA_TRACE`: the spans a run closes, as Chrome trace eve
 crates/contracts/        concierge's gRPC contract (tonic, from contracts/proto)
 crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`; thin over `Panel`
   src/signin.rs          /auth/login, /auth/callback, /auth/logout; the /api/v1 gate
-  src/oauth.rs           /mcp/{register,authorize,token} and their metadata: OAuth 2.1 for MCP clients
-  src/mcp.rs             /mcp: MCP sessions; `search`, `call`, `execute` and `poll` to an MCP client
+  src/oauth.rs           /mcp/{register,authorize,token} and their metadata: OAuth 2.1 for MCP clients;
+                         /api/v1/me/connections
+  src/mcp.rs             /mcp: MCP sessions; the agent's tools to an MCP client
   src/concierge.rs       concierge over gRPC: ExchangeCode, RefreshClientToken, GetMe,
-                         PublishCatalog; its development stand-in (PANEL_DEV_SIGN_IN)
+                         PublishCatalog, the scope's streams followed; its development stand-in (PANEL_DEV_SIGN_IN)
   src/cookies.rs         __Host- cookies, the double-submit CSRF check
   src/http.rs            the router; the /api/v1 route table and each row's gate
   src/admin.rs           the admin operations: a site key's origin, a gmail for a person, the imports
@@ -133,7 +134,7 @@ crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`;
   src/brands.rs          /api/v1/brands, /api/v1/gmbs/brand
   src/catalog.rs         every operation behind the origin: the conductor's own and the services'
                          documents, pulled and merged under their forward prefixes
-  src/tools.rs           an agent's `search`, `call`, `execute` and `poll` over the catalog: a call runs through
+  src/tools.rs           an agent's tools over the catalog, an operation's class the one that runs it: a call runs through
                          the app with the caller's credentials, as their own request would
   src/execute.rs         `execute`, `poll`: the sessions, each a worker of this binary, driven in `serve`; a
                          cell's calls relayed as its caller's, held as the level holds them
@@ -181,7 +182,7 @@ GET /auth/callback   state = the cookie's (constant time), and not redeemed befo
                      previous session, if any, closed → a session row (tokens sealed under
                      PANEL_DATA_KEY, keyed by the hash of a random id) → sa_session (HttpOnly)
                      + sa_csrf → 303 return_to, else /
-/api/v1/*            Authorization: Bearer, an MCP client's session (Agents over MCP); else, not
+/api/v1/*            Authorization: Bearer, an MCP client's access token (Agents over MCP); else, not
                      GET: x-sa-csrf must equal sa_csrf; the session (access token rotated
                      when within 30 s of expiry, see below); GetMe (cached ≤ 60 s per session,
                      asked afresh for POST/DELETE /sources, the Telegram link and a chat added,
@@ -207,7 +208,7 @@ POST /auth/logout    CSRF; every session of the user is closed
   newer one); concierge refusing it fails the boot. Not under dev sign-in. Its `sa:everyone`
   alias is held by every member of the `sa` scope with no grant.
 - **Acting as another** (`sa:members:act_as`): `PUT /me/acting {user_id}` (fresh; never oneself,
-  while acting, or on an MCP client's session) has the browser's session act in that user's
+  while acting, or with an MCP client's token) has the browser's session act in that user's
   account (`sessions.acting_as`) until `DELETE /me/acting`. The gate then answers the subject
   (id, email and name from `users`) holding the actor's permissions `lent`: all but those
   `sa_auth` derives `bound` (`sa:own:*`, held through `sa:everyone` only). `/me`'s `acting` and
@@ -820,9 +821,9 @@ lacking `need`: it asks, then reads `/me` every 30 s and goes on to `continue` (
 
 `<origin>/mcp` serves MCP (Streamable HTTP: `initialize` opens an MCP session, `Mcp-Session-Id`, which
 every later request names and `DELETE` ends; JSON answers, SSE where it asks the user) as the
-signed-in user, the only MCP of the services: `search` and `call` over the catalog (`tools.rs`),
-`execute` and `poll` (Code mode, below), and each operation
-a service marks its own tool (`x-tool`, `sa_wire::agent::Tool`) as `<service>_<operation_id>`
+granted user, the only MCP of the services: `search` over the catalog, a tool per class of operation
+that runs that class alone (`tools.rs`, `Class`), `execute` and `poll` (Code mode, below), and each
+operation a service marks its own tool (`x-tool`, `sa_wire::agent::Tool`) as `<service>_<operation_id>`
 (`playbook_search`), its parameters and body the tool's input, a text answer handed on as it
 came. Its instructions are the documents' descriptions, the conductor's then each service's. A
 call runs as their own request would, through the gate or the forward, unless the approval level
@@ -831,30 +832,47 @@ form of one boolean, on the answer's stream) and runs it on their yes; any other
 would do until it comes with `confirmed: true`, which the client sets once its user agreed.
 
 ```text
-POST /mcp/register    open (RFC 7591): redirect_uris (https, or http on loopback, any port), a name
-GET  /mcp/authorize   client + redirect_uri registered, PKCE S256, else a 400 page; signed out →
-                      /auth/login?return_to= and back; the consent page, its form carrying sa_csrf
-POST /mcp/authorize   the form's CSRF, the session → concierge's sign-in again, the grant sealed in
-                      sa_prelogin → /auth/callback: a session of the client's (sessions.client_id),
-                      the same user's or refused → redirect_uri?code&state
-POST /mcp/token       code (60 s, once; its hash, the bearer sealed) + verifier → {access_token}
-POST /mcp             Bearer, else 401 with WWW-Authenticate's resource_metadata; initialize → Mcp-Session-Id,
-                      named by every later request (none 400, unknown or ended 404); a client's
-                      answer to what it was asked → 202
-DELETE /mcp           its session ends, the sandbox's with it
-/.well-known/oauth-{protected-resource,authorization-server}/mcp   RFC 9728, 8414
+class    an operation that          annotations              held below
+read     GETs, buys nothing         readOnly                 —
+write    changes, buys nothing      destructive              —
+spend    buys (x-spends)            destructive, open world  spend
+delete   DELETEs                    destructive              act
+send     reaches outside (Outward)  destructive, open world  act
 ```
 
-- **One approval level, at the gate.** `ask` proposes what destroys or spends, `spend` runs what
-  spends, `act` runs both; what speaks to someone outside (`sa_wire::agent::Outward`) is held as what
-  destroys (`sa_wire::agent::Approval`; `Hints::held_by`, which `call`, an
+A class is the operation's (`Hints::tool`), never the call's, so a tool's annotations hold for every
+call of it and one tool never runs another's class. Every tool has a title.
+
+```text
+POST /mcp/register    open (RFC 7591): redirect_uris (https, or http on loopback, any port), a name
+GET  /mcp/authorize   client + redirect_uri registered, PKCE S256, else a 400 page; signed out →
+                      /auth/login?return_to= and back; the consent page, its form carrying sa_csrf,
+                      "Ask me first" chosen whatever scope is asked
+POST /mcp/authorize   the form's CSRF, the session's own user → a grant (mcp_grants) and its code →
+                      redirect_uri?code&state
+POST /mcp/token       authorization_code: code (60 s, once) + verifier; refresh_token: rotated →
+                      {access_token (1 h), refresh_token, expires_in}
+POST /mcp             Bearer, else 401 with WWW-Authenticate's resource_metadata; an Origin neither
+                      ours nor Claude's 403; initialize → Mcp-Session-Id, named by every later
+                      request (none 400, unknown or ended 404); a client's answer to what it was asked → 202
+DELETE /mcp           its session ends, the sandbox's with it
+/.well-known/oauth-{protected-resource,authorization-server}/mcp   RFC 9728, 8414
+/api/v1/me/connections  its person's grants: listed, a level set, revoked; never through a grant
+```
+
+- **One approval level, at the gate.** `ask` proposes what deletes, sends or spends, `spend` runs what
+  spends, `act` runs all (`sa_wire::agent::Approval`; `Class::held_by`, which the class tools, an
   operation's own tool and a cell's relay all ask). The in-page assistant is told it with each
-  question (the composer's chip); an MCP client's is its grant's scope, chosen on the consent page
-  and kept on its session: `spend`, `act`, or neither for `ask` (`scopes_supported`). A call that
-  destroys or spends and ran on its own is an action already done in the answer.
-- **A grant is a session**, its id the bearer: rotated, refused and closed as a browser's, so a
-  family revoked at concierge or a sign-out (every session of the user) ends it, and it lives as
-  long as the session does: no refresh token. A browser's id is no bearer, nor a client's a cookie.
+  question (the composer's chip); an MCP client's is its grant's, chosen on the consent page and
+  changed on the account page: `spend`, `act`, or neither for `ask` (`scopes_supported`). A call that
+  deletes, sends or spends and ran on its own is an action already done in the answer.
+- **A grant is the conductor's own, not a session.** Its tokens are random, stored hashed
+  (`mcp_tokens`); a refresh token is spent once, its successor answered again within a minute (a lost
+  answer), and presented past that it revokes the grant. Who its user is and may do is what
+  concierge's scope streams say (`ScopeEvents`, `UserEvents`, followed with the client credential into
+  `scope_users`, seeded by the consenting session's `GetMe`), so a sign-out or a session's end leaves it
+  be; a permission withdrawn reaches it within the follow's period, a suspension refuses it while it
+  lasts, concierge ending every session of the user (`SESSIONS_REVOKED`) revokes it.
 - **Bounded:** the OAuth routes as `/auth/*`; `/mcp` 32 at once, 10 min each (a call waits on its
   operation).
 
@@ -1573,7 +1591,7 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   listener, on GETs, for that query's life. The public listener never takes a token.
 - **A source is only ever revoked.** `sources` refuses DELETE and any UPDATE but of `revoked_at`
   and a site's `origin` set once from NULL (only a `site` has one); a key id is never reused.
-- **Secrets never sit in the clear.** Sources' HMAC secrets, sessions' tokens, an MCP code's bearer, alerts' notes and destinations' addresses, a gmail's IMAP password, Maps key, proxy and Business Profile client secret and grant, the bodies of its mail with Google and of the replies to it (what they were read as is in the clear), a GBP's documents, and a person's Claude token, OpenAI key and Multilogin token are sealed (XChaCha20-Poly1305, what they belong
+- **Secrets never sit in the clear.** Sources' HMAC secrets, sessions' tokens, a spent refresh token's successor, alerts' notes and destinations' addresses, a gmail's IMAP password, Maps key, proxy and Business Profile client secret and grant, the bodies of its mail with Google and of the replies to it (what they were read as is in the clear), a GBP's documents, and a person's Claude token, OpenAI key and Multilogin token are sealed (XChaCha20-Poly1305, what they belong
   to as associated data) under `PANEL_DATA_KEY`, whose fingerprint is stored beside each. A
   person's are never read back out: the browser sees a key's last four.
 - **No price beside its use.** What a person is charged is an item of `sa_wire::prices` at its

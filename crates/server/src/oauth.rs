@@ -1,38 +1,45 @@
 //! The authorization server MCP clients sign in through (OAuth 2.1: RFC 8414 and 9728 metadata,
-//! RFC 7591 registration, the code with PKCE S256). A consent sends the browser through
-//! concierge's sign-in once more: the session it opens is the client's, its id the bearer.
+//! RFC 7591 registration, the code with PKCE S256, rotated refresh tokens). A consent makes a
+//! grant of the conductor's own ([`sa_panel::oauth`]): it outlives the browser's session and every
+//! sign-in, until its user revokes it (`/me/connections`) or concierge withdraws it.
 //!
 //! ```text
 //! GET  /mcp/authorize   client and redirect_uri registered, else 400 page (nothing redirected)
 //!                       decision=deny → redirect_uri?error=access_denied
 //!                       signed out → /auth/login?return_to=<this> → back
 //!                       → the consent page: a form carrying the request and the CSRF token
-//! POST /mcp/authorize   CSRF (the form's), the session → concierge's sign-in, the grant sealed in
-//!                       the pre-login → /auth/callback: a session for the client
-//!                       → redirect_uri?code&state (the code: 60 s, once)
-//! POST /mcp/token       code + verifier + client_id + redirect_uri → {access_token}: the
-//!                       session's id, as long as the session lives
+//! POST /mcp/authorize   CSRF (the form's), the session's own user → the grant → redirect_uri?code&state
+//!                       (the code: 60 s, once)
+//! POST /mcp/token       authorization_code: code + verifier + client_id + redirect_uri
+//!                       refresh_token: refresh_token + client_id (rotated; presented again past
+//!                       its grace, the grant is revoked)
+//!                       → {access_token (1 h), refresh_token, expires_in}
 //! ```
 
 use axum::{
-	Form, Json, Router,
+	Extension, Form, Json, Router,
 	extract::{Query, State, rejection::QueryRejection},
 	http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
-	response::{Html, IntoResponse, Redirect, Response},
+	response::{Html, IntoResponse, NoContent, Redirect, Response},
 	routing::{get, post},
 };
+use ev_lib::api::{Body, Ids, JsonSchema, Refusal};
 use jiff::Timestamp;
 use sa_auth::Own;
-use sa_panel::oauth::{Client, Grant, TokenRequest};
+use sa_panel::{
+	Panel,
+	oauth::{Client, Connection, Grant, Pair, TokenRequest},
+};
 use sa_wire::agent::Approval;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 use crate::{
-	api::Code,
-	concierge::Issued,
+	api::{ApiResult, Code, Id},
 	cookies::{self, CSRF_HEADER},
-	signin::{self, Freshness, Page, SignIn, private},
+	http::{ApiRoute, USER},
+	signin::{self, Caller, Freshness, Page, SignIn, private},
 };
 
 /// Where the MCP endpoint is: the resource, and the issuer under it.
@@ -80,7 +87,7 @@ async fn server_metadata(State(s): State<SignIn>) -> Json<Value> {
 		"token_endpoint": format!("{base}/token"),
 		"registration_endpoint": format!("{base}/register"),
 		"response_types_supported": ["code"],
-		"grant_types_supported": ["authorization_code"],
+		"grant_types_supported": ["authorization_code", "refresh_token"],
 		"code_challenge_methods_supported": ["S256"],
 		"token_endpoint_auth_methods_supported": ["none"],
 		"scopes_supported": SCOPES,
@@ -114,7 +121,7 @@ async fn register(State(s): State<SignIn>, Json(reg): Json<Registration>) -> Res
 		"client_name": reg.client_name,
 		"redirect_uris": reg.redirect_uris,
 		"token_endpoint_auth_method": "none",
-		"grant_types": ["authorization_code"],
+		"grant_types": ["authorization_code", "refresh_token"],
 		"response_types": ["code"],
 	});
 	(StatusCode::CREATED, Json(body)).into_response()
@@ -132,8 +139,6 @@ struct AuthorizeQuery {
 	code_challenge_method: String,
 	state: Option<String>,
 	resource: Option<String>,
-	/// What the consent page offers first: the widest of [`SCOPES`] asked; any other scope is not ours to grant.
-	scope: Option<String>,
 	decision: Option<Decision>,
 }
 
@@ -188,15 +193,6 @@ async fn authorize(State(s): State<SignIn>, uri: Uri, headers: HeaderMap, q: Res
 		field("csrf", csrf),
 	]
 	.concat();
-	let asked = q
-		.scope
-		.as_deref()
-		.unwrap_or_default()
-		.split(' ')
-		.filter_map(|s| s.parse::<Approval>().ok())
-		.filter(|a| *a != Approval::Ask)
-		.max()
-		.unwrap_or(Approval::Ask); // no scope of ours asked: the narrowest
 	let levels = [
 		(Approval::Ask, "Ask me first", "it proposes whatever removes or spends, and waits for me"),
 		(Approval::Spend, "Spend on its own", "it spends tokens without asking, and asks before it removes anything"),
@@ -204,7 +200,8 @@ async fn authorize(State(s): State<SignIn>, uri: Uri, headers: HeaderMap, q: Res
 	]
 	.map(|(level, name, hint)| {
 		let value: &str = level.into();
-		let checked = if level == asked { " checked" } else { "" };
+		// What costs money is spent by a person's decision (README), never by a scope a client asked for.
+		let checked = if level == Approval::Ask { " checked" } else { "" };
 		format!("<label><input type=\"radio\" name=\"approval\" value=\"{value}\"{checked}> <b>{name}</b>: {hint}</label><br>")
 	})
 	.concat();
@@ -213,7 +210,7 @@ async fn authorize(State(s): State<SignIn>, uri: Uri, headers: HeaderMap, q: Res
 		"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
 		 <title>Connect {client_name}</title></head><body><main><h1>{client_name} wants to act as you on Service-Arb</h1>\
 		 <p>Signed in as <b>{email}</b>.</p>\
-		 <p>It will read and change what you can in the panel.</p>\
+		 <p>It will read and change what you can in the panel, until you revoke it on your account page.</p>\
 		 <p>You will be returned to <code>{redirect}</code>.</p>\
 		 <form method=\"post\" action=\"{PATH}/authorize\">{fields}<fieldset><legend>Before it acts</legend>{levels}</fieldset><button>Allow</button> <a href=\"{cancel}\">Cancel</a></form>\
 		 </main></body></html>",
@@ -243,7 +240,7 @@ struct ConsentForm {
 	approval: Approval,
 }
 
-/// The consent page's POST: concierge signs the user in again, for the client.
+/// The consent page's POST: the grant, and its code back to the client.
 async fn consent(State(s): State<SignIn>, mut headers: HeaderMap, Form(f): Form<ConsentForm>) -> Response {
 	let Ok(csrf) = HeaderValue::from_str(&f.csrf) else {
 		return bad_link();
@@ -274,37 +271,25 @@ async fn consent(State(s): State<SignIn>, mut headers: HeaderMap, Form(f): Form<
 		client_id: f.link.client_id,
 		redirect_uri: f.link.redirect_uri,
 		challenge: f.link.code_challenge,
-		state: f.state,
 		approval: f.approval,
+		permissions: caller.permissions,
+		email_verified: caller.email_verified,
 	};
-	// Dev sign-in signs in whoever its configuration names: this user, by name.
-	let dev_as = s.concierge.is_dev().then_some(caller.email);
-	signin::to_concierge(&s, None, dev_as.as_deref(), Some(&grant), None, None)
-}
-
-/// The callback's end of a consent: concierge signed the user in again, for the client.
-pub(crate) async fn granted(s: &SignIn, grant: &Grant, issued: Issued) -> Response {
-	if issued.user_id != grant.user_id {
-		return Page {
-			status: StatusCode::FORBIDDEN,
-			title: "Another account",
-			message: "evinvest.ltd is signed in as another account than this panel. Sign in as one account, then connect again.",
-		}
-		.into_response();
-	}
-	match s.panel.grant(grant, &issued.tokens, Timestamp::now()).await {
+	match s.panel.grant(&grant, Timestamp::now()).await {
 		Ok(code) => {
 			tracing::info!(user_id = %grant.user_id, client_id = grant.client_id, "an MCP client granted");
-			back(&grant.redirect_uri, &[("code", &code)], grant.state.as_deref())
+			back(&grant.redirect_uri, &[("code", &code)], f.state.as_deref())
 		}
 		Err(e) => {
 			crate::report(&e, "granting an MCP client");
-			Page {
-				status: StatusCode::INTERNAL_SERVER_ERROR,
-				title: "Connecting failed",
-				message: "Something went wrong on our side. Try again.",
-			}
-			.into_response()
+			private(
+				Page {
+					status: StatusCode::INTERNAL_SERVER_ERROR,
+					title: "Connecting failed",
+					message: "Something went wrong on our side. Try again.",
+				}
+				.into_response(),
+			)
 		}
 	}
 }
@@ -316,32 +301,50 @@ struct TokenForm {
 	code: Option<String>,
 	code_verifier: Option<String>,
 	redirect_uri: Option<String>,
+	refresh_token: Option<String>,
 }
 
 async fn token(State(s): State<SignIn>, Form(f): Form<TokenForm>) -> Response {
-	if f.grant_type.as_deref() != Some("authorization_code") {
-		return oauth_error(OauthError::UnsupportedGrantType, "authorization_code");
-	}
-	let (Some(client_id), Some(code), Some(verifier), Some(redirect_uri)) = (f.client_id, f.code, f.code_verifier, f.redirect_uri) else {
-		return oauth_error(OauthError::InvalidRequest, "client_id, code, code_verifier and redirect_uri");
-	};
-	let request = TokenRequest {
-		code: &code,
-		client_id: &client_id,
-		redirect_uri: &redirect_uri,
-		verifier: &verifier,
-	};
-	match s.panel.redeem(request, Timestamp::now()).await {
-		Ok(Some((bearer, approval))) => {
-			let mut granted = json!({ "access_token": bearer.as_str(), "token_type": "Bearer" });
-			if approval != Approval::Ask {
-				granted["scope"] = json!(<&str>::from(approval));
-			}
-			private(Json(granted).into_response())
+	let now = Timestamp::now();
+	let issued = match f.grant_type.as_deref() {
+		Some("authorization_code") => {
+			let (Some(client_id), Some(code), Some(verifier), Some(redirect_uri)) = (f.client_id, f.code, f.code_verifier, f.redirect_uri) else {
+				return oauth_error(OauthError::InvalidRequest, "client_id, code, code_verifier and redirect_uri");
+			};
+			let request = TokenRequest {
+				code: &code,
+				client_id: &client_id,
+				redirect_uri: &redirect_uri,
+				verifier: &verifier,
+			};
+			s.panel.redeem(request, now).await
 		}
-		Ok(None) => oauth_error(OauthError::InvalidGrant, "the code is spent, expired, or not this client's"),
-		Err(e) => internal(&e, "redeeming an MCP code"),
+		Some("refresh_token") => {
+			let (Some(client_id), Some(refresh)) = (f.client_id, f.refresh_token) else {
+				return oauth_error(OauthError::InvalidRequest, "client_id and refresh_token");
+			};
+			s.panel.refresh(&client_id, &refresh, now).await
+		}
+		_ => return oauth_error(OauthError::UnsupportedGrantType, "authorization_code or refresh_token"),
+	};
+	match issued {
+		Ok(Some(pair)) => private(Json(pair_json(&pair, now)).into_response()),
+		Ok(None) => oauth_error(OauthError::InvalidGrant, "the code or refresh token is spent, expired, revoked, or not this client's"),
+		Err(e) => internal(&e, "issuing MCP tokens"),
 	}
+}
+
+fn pair_json(pair: &Pair, now: Timestamp) -> Value {
+	let mut granted = json!({
+		"access_token": pair.access.as_str(),
+		"token_type": "Bearer",
+		"expires_in": pair.access_expires_at.duration_since(now).as_secs(),
+		"refresh_token": pair.refresh.as_str(),
+	});
+	if pair.approval != Approval::Ask {
+		granted["scope"] = json!(<&str>::from(pair.approval));
+	}
+	granted
 }
 
 /// The client, when `redirect_uri` is one of its own (a loopback one on any port, RFC 8252 §7.3)
@@ -425,4 +428,88 @@ fn internal(e: &eyre::Report, what: &str) -> Response {
 
 fn escape(s: &str) -> String {
 	s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
+}
+
+pub(crate) fn api_routes() -> Vec<ApiRoute> {
+	use axum::http::Method as M;
+	vec![
+		ApiRoute::new(M::GET, "/me/connections", USER.needs(Own::Credentials), connections),
+		ApiRoute::new(M::PUT, "/me/connections/{id}", USER.needs(Own::Credentials), set_connection),
+		ApiRoute::new(M::DELETE, "/me/connections/{id}", USER.needs(Own::Credentials), revoke_connection),
+	]
+}
+
+/// An MCP client the caller connected, live until they revoke it.
+#[derive(JsonSchema, Serialize)]
+#[schemars(rename = "Connection")]
+pub(crate) struct ConnectionDto {
+	id: Uuid,
+	/// The name the client registered under.
+	client: Option<String>,
+	#[schemars(with = "String")]
+	approval: Approval,
+	/// RFC 3339.
+	connected_at: String,
+	/// RFC 3339: its last refresh.
+	used_at: String,
+}
+
+impl From<Connection> for ConnectionDto {
+	fn from(c: Connection) -> Self {
+		Self {
+			id: c.id,
+			client: c.client,
+			approval: c.approval,
+			connected_at: c.connected_at.to_string(),
+			used_at: c.used_at.to_string(),
+		}
+	}
+}
+
+#[derive(JsonSchema, Serialize)]
+#[schemars(rename = "Connections")]
+pub(crate) struct ConnectionsDto {
+	connections: Vec<ConnectionDto>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SetConnection {
+	#[schemars(with = "String")]
+	approval: Approval,
+}
+
+/// A connection is its person's to change, from their own page: never by the client it is.
+fn by_its_person(caller: &Caller) -> Result<(), Refusal<Code>> {
+	match caller.granted {
+		Some(_) => Err(Refusal::new(Code::Forbidden, "a connection is changed from the account page, not through one")),
+		None => Ok(()),
+	}
+}
+
+/// The MCP clients the caller connected, newest first.
+async fn connections(State(panel): State<Panel>, Extension(caller): Extension<Caller>) -> ApiResult<Json<ConnectionsDto>> {
+	by_its_person(&caller)?;
+	let connections = panel.grants_of(caller.user_id).await?.into_iter().map(ConnectionDto::from).collect();
+	Ok(Json(ConnectionsDto { connections }))
+}
+
+/// Sets what a connection does without asking. 404 none of the caller's.
+async fn set_connection(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(Id { id }): Ids<Id<Uuid>>, Body(b): Body<SetConnection>) -> ApiResult<NoContent> {
+	by_its_person(&caller)?;
+	if !panel.set_approval(caller.user_id, id, b.approval).await? {
+		return Err(Refusal::new(Code::NotFound, "no such connection"));
+	}
+	tracing::info!(user_id = %caller.user_id, grant = %id, approval = <&str>::from(b.approval), "a connection's level set");
+	Ok(NoContent)
+}
+
+/// Revokes a connection: its client signs in again to come back. 404 none of the caller's.
+async fn revoke_connection(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(Id { id }): Ids<Id<Uuid>>) -> ApiResult<NoContent> {
+	by_its_person(&caller)?;
+	if !panel.revoke_grant(caller.user_id, id, Timestamp::now()).await? {
+		return Err(Refusal::new(Code::NotFound, "no such connection"));
+	}
+	tracing::info!(user_id = %caller.user_id, grant = %id, "a connection revoked");
+	Ok(NoContent)
 }

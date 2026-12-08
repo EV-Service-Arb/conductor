@@ -799,7 +799,7 @@ async fn an_agent_sends_only_what_its_person_agreed_to() {
 }
 
 async fn held_for_its_person(operation: &str, body: Value) {
-	let send = json!({ "content": [{ "type": "tool_use", "id": "t1", "name": "call", "input": { "operation": operation, "path": { "id": 1 }, "body": body } }] });
+	let send = json!({ "content": [{ "type": "tool_use", "id": "t1", "name": "send", "input": { "operation": operation, "path": { "id": 1 }, "body": body } }] });
 	let done = json!({ "content": [{ "type": "text", "text": "Confirm to send it." }] });
 	let mut w = World::new(vec![send, done], true).await;
 	let chat = Uuid::now_v7();

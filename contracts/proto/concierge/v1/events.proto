@@ -1,0 +1,135 @@
+syntax = "proto3";
+
+package concierge.v1;
+
+// Cross-plane bridge — the ONE-WAY identity→money seam.
+//
+// `UserLifecycleEvent` is emitted by concierge's outbox when an identity changes
+// state, and consumed by the banking money plane to gate or freeze money ops
+// (e.g. a SUSPENDED user or a SESSIONS_REVOKED bump must stop downstream
+// authorization). Banking PULLS — concierge never calls banking.
+//
+// `UserEvents.PullUserLifecycle` serves `user_outbox` rows with
+// `position > after_position`, oldest-first, capped by `limit`; the puller stores
+// `next_position` as its cursor and advances. Read-only: concierge never deletes
+// rows — banking dedupes by `event_id` and orders per-user by `sequence`.
+//
+// The seam is authenticated with a shared bridge service token (env
+// BRIDGE_SERVICE_TOKEN on both ends). Graduate to mTLS/SPIFFE at platform scale.
+//
+// RELYING PARTIES read the same RPC with their client credential instead
+// (docs/SCOPES-AND-APPROVALS.md, "Service callers"). The request is unchanged — the
+// filter comes from WHO is asking, never from a field a caller could widen: a client
+// sees only users visible to its scope and to the scopes that name it an observer, and
+// each row is redacted for it (`seat_permissions` absent — the
+// money plane's seat set is not a direction's business). The bridge token keeps the
+// unfiltered stream.
+//
+// `Kind` below is the MONEY plane's vocabulary and grows only when banking must act on
+// the new kind: banking halts its cursor on a kind it cannot name. Scope and grant
+// changes travel on ScopeEvents (scopes.proto) for that reason.
+service UserEvents {
+  rpc PullUserLifecycle(PullUserLifecycleRequest) returns (PullUserLifecycleResponse);
+}
+
+message PullUserLifecycleRequest {
+  // Exclusive lower bound: serve rows with `position > after_position`. The puller's
+  // stored cursor; 0 to read from the beginning of the outbox.
+  int64 after_position = 1;
+  // Max rows to return. The server caps this at its own ceiling.
+  uint32 limit = 2;
+}
+
+message PullUserLifecycleResponse {
+  // The matched events, oldest-first by `position`.
+  repeated UserLifecycleEvent events = 1;
+  // The cursor to pass as the next `after_position`: the MAXIMUM POSITION SCANNED for
+  // this caller — the same rule on every concierge pull stream. It may lie past the last
+  // event returned when the rows after it were not the caller's to see, so a filtered
+  // reader never re-scans them; the request's `after_position` unchanged when nothing was
+  // scanned. To the unfiltered reader (the bridge token) it is the max position returned.
+  // A page that FILLS `limit` ends its scan at its last event, so then `next_position` is
+  // exactly that event's `position` — in particular `limit = 1` returning one event
+  // answers that event's position, which is what lets a consumer re-pull ONE parked event
+  // (`after_position = position - 1, limit = 1`) and know it got that one and no other.
+  // The scan may run past the last event only when the page did not fill.
+  int64 next_position = 2;
+}
+
+message UserLifecycleEvent {
+  // The concierge canonical user id (a UUID) the event is about.
+  string user_id = 1;
+
+  // What changed about the user's lifecycle.
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    CREATED = 1;
+    SUSPENDED = 2;
+    REINSTATED = 3;
+    KYC_CHANGED = 4;
+    SESSIONS_REVOKED = 5;
+    // The user's platform access role changed. Carries the new role in `role` so the
+    // money plane can mirror it and gate operator RPCs.
+    ROLE_CHANGED = 6;
+    // The user's last row disagreed with what their seat now means on the money plane:
+    // the seat was redefined, or the row predates the set being stated. The set is in
+    // `seat_permissions`, as on every row.
+    PERMISSIONS_CHANGED = 7;
+  }
+  Kind kind = 2;
+
+  // The user's KYC level after the change (relevant chiefly for KYC_CHANGED).
+  uint32 kyc_level = 3;
+
+  // When the change happened, unix SECONDS.
+  int64 occurred_at = 4;
+
+  // The outbox row key (a UUID), minted by the concierge outbox when the row is
+  // written. The unit of at-least-once delivery: the banking consumer upserts /
+  // dedupes by this id, so a redelivery or two same-second events are distinct.
+  string event_id = 5;
+
+  // Per-user strictly-increasing version, stamped from the user's row version at
+  // emit time. event_id gives dedupe; this gives ORDER — the consumer applies an
+  // event only if its sequence exceeds the last one stored for the user, so a
+  // stale REINSTATED cannot un-freeze a user a later SUSPENDED already froze.
+  uint64 sequence = 6;
+
+  // The account subject: opaque and immutable, the shared correlation key both
+  // planes provision against (older accounts carry a Google `sub`, newer ones their
+  // own id — never parse it). user_id above is concierge's OWN canonical id and means
+  // nothing to banking, which keys its users on this subject — so this is what
+  // the banking provisioner matches a CREATED event to a local UserId on.
+  string auth_subject = 7;
+
+  // Identity payload banking needs to materialize a user from CREATED without a
+  // synchronous callback (which would defeat the one-way bridge).
+  string email = 8;
+  bool email_verified = 9;
+
+  // The user's token_version after the change. SESSIONS_REVOKED carries the new
+  // floor so a banking consumer gating on token_version learns the value to
+  // store, not merely that "something was revoked".
+  uint64 token_version = 10;
+
+  // The user's platform access role after the change (snake_case: investor /
+  // operator / admin / owner). Carried on every row (a snapshot, like kyc_level) and
+  // authoritative for ROLE_CHANGED — the money plane mirrors it to gate operator RPCs.
+  string role = 11;
+
+  // Field 12 was `repeated string permissions`, superseded by `seat_permissions` (#111):
+  // never reuse the number or the name.
+  reserved 12;
+  reserved "permissions";
+
+  // The user's concrete `bank:*` permissions as of this row (no alias, no wildcard): a
+  // snapshot on EVERY kind, like `role` and `kyc_level`, so the two can never disagree
+  // between rows. Absent: not stated for this row, keep what you have. Present with an
+  // empty `bank`: the seat holds no `bank:*`, and a consumer MUST apply it on every kind,
+  // a demotion included.
+  SeatPermissions seat_permissions = 13;
+}
+
+message SeatPermissions {
+  repeated string bank = 1;
+}

@@ -1,9 +1,10 @@
 # concierge.v1, vendored
 
-`v1/auth.proto` and `v1/directory.proto` are copies, byte for byte, of
+`v1/{auth,directory,events,scopes,approvals}.proto` are copies, byte for byte, of
 `contracts/proto/concierge/v1/` in [EV-invest/concierge](https://github.com/EV-invest/concierge)
 at the commit in [`REV`](REV). The panel is a relying party of concierge: it calls
-`AuthService.ExchangeCode` / `RefreshClientToken` and `UserDirectory.GetMe`, and
+`AuthService.ExchangeCode` / `RefreshClientToken`, `UserDirectory.GetMe`, `ScopeEvents` and
+`UserEvents` (`approvals.proto` only because `scopes.proto` imports it), and
 `crates/contracts` generates their tonic clients (and servers, for the tests' mock
 concierge) from these files.
 

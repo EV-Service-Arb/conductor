@@ -16,7 +16,9 @@ use sa_auth::{PermissionSet, SA_ADMIN, SA_OPERATOR};
 use sa_contracts::concierge::v1::{
 	self as pb,
 	auth_service_server::{AuthService, AuthServiceServer},
+	scope_events_server::{ScopeEvents, ScopeEventsServer},
 	user_directory_server::{UserDirectory, UserDirectoryServer},
+	user_events_server::{UserEvents, UserEventsServer},
 };
 use sa_core::notify::Locale;
 use sa_panel::{
@@ -68,6 +70,9 @@ struct Fake {
 	/// Every catalog published, and whether the next is refused.
 	published: Vec<pb::PublishCatalogRequest>,
 	refuse_catalog: bool,
+	/// The scope's stream and the lifecycle's, their positions their index + 1.
+	scope_events: Vec<pb::ScopeEvent>,
+	lifecycle: Vec<pb::UserLifecycleEvent>,
 }
 
 #[derive(Clone, Default)]
@@ -142,10 +147,6 @@ impl AuthService for FakeConcierge {
 			f.published.push(r);
 			Ok(GrpcResponse::new(pb::PublishCatalogResponse {}))
 		})
-	}
-
-	async fn exchange(&self, _: GrpcRequest<pb::ExchangeRequest>) -> Result<GrpcResponse<pb::TokenResponse>, Status> {
-		Err(Status::unimplemented("exchange"))
 	}
 
 	async fn refresh(&self, _: GrpcRequest<pb::RefreshRequest>) -> Result<GrpcResponse<pb::TokenResponse>, Status> {
@@ -242,13 +243,50 @@ impl UserDirectory for FakeConcierge {
 	}
 }
 
+/// The client credential, as concierge's service callers present it.
+fn credentialed<T>(req: &GrpcRequest<T>) -> Result<(), Status> {
+	let m = req.metadata();
+	let ok = m.get("x-ev-client-id").is_some_and(|v| v == CLIENT_ID) && m.get("authorization").is_some_and(|v| v.to_str().is_ok_and(|v| v == format!("Bearer {SECRET}")));
+	ok.then_some(()).ok_or_else(|| Status::unauthenticated("client credential"))
+}
+
+/// The page of `events` past `after`, its positions their index + 1.
+fn page<T: Clone>(events: &[T], after: i64, limit: u32) -> (Vec<T>, i64) {
+	let from = usize::try_from(after).unwrap();
+	let page: Vec<T> = events.iter().skip(from).take(limit as usize).cloned().collect();
+	let next = after + i64::try_from(page.len()).unwrap();
+	(page, next)
+}
+
+#[tonic::async_trait]
+impl ScopeEvents for FakeConcierge {
+	async fn pull_scope_events(&self, req: GrpcRequest<pb::PullScopeEventsRequest>) -> Result<GrpcResponse<pb::PullScopeEventsResponse>, Status> {
+		credentialed(&req)?;
+		let r = req.into_inner();
+		let (events, next_position) = self.with(|f| page(&f.scope_events, r.after_position, r.limit));
+		Ok(GrpcResponse::new(pb::PullScopeEventsResponse { events, next_position }))
+	}
+}
+
+#[tonic::async_trait]
+impl UserEvents for FakeConcierge {
+	async fn pull_user_lifecycle(&self, req: GrpcRequest<pb::PullUserLifecycleRequest>) -> Result<GrpcResponse<pb::PullUserLifecycleResponse>, Status> {
+		credentialed(&req)?;
+		let r = req.into_inner();
+		let (events, next_position) = self.with(|f| page(&f.lifecycle, r.after_position, r.limit));
+		Ok(GrpcResponse::new(pb::PullUserLifecycleResponse { events, next_position }))
+	}
+}
+
 /// Serves the fake on a free port for the life of the test; its address.
 async fn serve_fake(fake: FakeConcierge) -> String {
 	let incoming = TcpIncoming::bind("127.0.0.1:0".parse().unwrap()).unwrap();
 	let addr = incoming.local_addr().unwrap();
 	let server = tonic::transport::Server::builder()
 		.add_service(AuthServiceServer::new(fake.clone()))
-		.add_service(UserDirectoryServer::new(fake))
+		.add_service(UserDirectoryServer::new(fake.clone()))
+		.add_service(ScopeEventsServer::new(fake.clone()))
+		.add_service(UserEventsServer::new(fake))
 		.serve_with_incoming(incoming);
 	// Dropped with the test's runtime; a failure shows up as UNAVAILABLE in the assertions.
 	let _server = tokio::spawn(server);
@@ -1341,4 +1379,124 @@ async fn a_login_hint_is_passed_on_to_concierge() {
 	let location = login.headers[header::LOCATION].to_str().unwrap();
 	assert!(location.ends_with(&format!("&login_hint={ADMIN}")), "{location}");
 	assert_eq!(b.get(&app, "/auth/login?login_hint=admin%40evinvest.ltd").await.status, StatusCode::BAD_REQUEST);
+}
+
+/// An MCP client's grant is no session: signing out of the panel leaves it be, and what its user may do
+/// is what concierge's scope streams say, read with the conductor's client credential: a permission
+/// withdrawn, a suspension and a reinstatement reach it, and concierge ending every session of the
+/// user ends it.
+#[tokio::test]
+async fn a_grant_follows_concierge_not_a_session() {
+	let db = TestDb::create().await;
+	let fake = FakeConcierge::default();
+	let addr = serve_fake(fake.clone()).await;
+	let (app, _, panel) = {
+		let panel = panel(&db).await;
+		let concierge = Concierge::try_new(&addr, SECRET.to_owned().into()).unwrap();
+		let sign_in = SignIn::new(
+			panel.clone(),
+			concierge,
+			SignInConfig {
+				panel_origin: format!("{PANEL}/"),
+				concierge_origin: "http://concierge.test".to_owned(),
+			},
+		);
+		let app = http::app(sign_in, None, None, http::Limits::default(), None, None, None, sa_server::testing::sandbox(), None);
+		(app, (), panel)
+	};
+	fake.with(|f| {
+		f.profiles.insert("seed-operator".into(), Ok(profile(OPERATOR, "investor", SA_OPERATOR.members)));
+		f.next_user = Some((OPERATOR.into(), SignedDuration::from_mins(15)));
+	});
+	let mut b = Browser::default();
+	assert_eq!(b.sign_in(&app, &fake, None).await.status, StatusCode::SEE_OTHER);
+	assert_eq!(b.get(&app, "/api/v1/me").await.status, StatusCode::OK, "as the consent page's GetMe: the user is known");
+
+	let now = Timestamp::now();
+	let client = panel.register_client(&["http://127.0.0.1/callback".to_owned()], Some("Claude"), now).await.unwrap();
+	let verifier = "a-verifier-of-forty-three-or-more-characters-0123456789";
+	let grant = sa_panel::oauth::Grant {
+		user_id: OPERATOR.parse().unwrap(),
+		client_id: client.clone(),
+		redirect_uri: "http://127.0.0.1/callback".to_owned(),
+		challenge: pkce_challenge(verifier),
+		approval: sa_wire::agent::Approval::Ask,
+		permissions: operator(),
+		email_verified: true,
+	};
+	let code = panel.grant(&grant, now).await.unwrap();
+	let request = sa_panel::oauth::TokenRequest {
+		code: &code,
+		client_id: &client,
+		redirect_uri: "http://127.0.0.1/callback",
+		verifier,
+	};
+	let pair = panel.redeem(request, now).await.unwrap().unwrap();
+	let me = || {
+		let (app, bearer) = (app.clone(), format!("Bearer {}", *pair.access));
+		async move {
+			let req = Request::get("/api/v1/me").header(header::AUTHORIZATION, bearer).body(Body::empty()).unwrap();
+			let res = app.oneshot(req).await.unwrap();
+			let status = res.status();
+			let body = to_bytes(res.into_body(), 1 << 20).await.unwrap();
+			(status, serde_json::from_slice::<Value>(&body).unwrap_or(Value::Null))
+		}
+	};
+	assert_eq!(me().await.1["permissions"], json!(operator()), "until concierge says otherwise, the consenting session's");
+	assert_eq!(b.send(&app, Method::POST, "/auth/logout", None, true).await.status, StatusCode::NO_CONTENT);
+	assert_eq!(me().await.0, StatusCode::OK, "signing out leaves the grant be");
+
+	let follow = |until: (i64, i64)| {
+		let (panel, concierge) = (panel.clone(), Concierge::try_new(&addr, SECRET.to_owned().into()).unwrap());
+		async move {
+			let (_stop, stopped) = tokio::sync::watch::channel(false);
+			tokio::select! {
+				() = sa_server::concierge::follow(panel.clone(), concierge, stopped) => unreachable!("follows until stopped"),
+				() = async {
+					while (panel.concierge_cursor(sa_panel::scope::Stream::ScopeEvents).await.unwrap(), panel.concierge_cursor(sa_panel::scope::Stream::UserLifecycle).await.unwrap()) != until {
+						tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+					}
+				} => {}
+			}
+		}
+	};
+	let grants = |sequence: u64, permissions: &[&str]| pb::ScopeEvent {
+		event_id: format!("g{sequence}"),
+		scope: "sa".into(),
+		kind: pb::scope_event::Kind::GrantsChanged.into(),
+		sequence,
+		user_id: OPERATOR.into(),
+		grants: Some(pb::ScopeGrants {
+			permissions: permissions.iter().map(|p| (*p).to_owned()).collect(),
+		}),
+		..Default::default()
+	};
+	let lifecycle = |sequence: u64, kind: pb::user_lifecycle_event::Kind, at: Timestamp| pb::UserLifecycleEvent {
+		user_id: OPERATOR.into(),
+		kind: kind.into(),
+		occurred_at: at.as_second(),
+		event_id: format!("l{sequence}"),
+		sequence,
+		..Default::default()
+	};
+	fake.with(|f| {
+		f.scope_events.push(grants(2, &["sa:sites:work:read"]));
+		f.scope_events.push(grants(1, &[]));
+		f.lifecycle.push(lifecycle(1, pb::user_lifecycle_event::Kind::Suspended, now));
+	});
+	follow((2, 1)).await;
+	assert_eq!(me().await.0, StatusCode::FORBIDDEN, "suspended");
+	fake.with(|f| f.lifecycle.push(lifecycle(2, pb::user_lifecycle_event::Kind::Reinstated, now)));
+	follow((2, 2)).await;
+	let (status, body) = me().await;
+	assert_eq!(status, StatusCode::OK, "reinstated, nothing to reconnect: {body}");
+	assert_eq!(body["permissions"], json!(["sa:sites:work:read"]), "the later sequence stands, whatever the order told");
+
+	fake.with(|f| {
+		f.lifecycle
+			.push(lifecycle(3, pb::user_lifecycle_event::Kind::SessionsRevoked, Timestamp::now() + SignedDuration::from_secs(1)))
+	});
+	follow((2, 3)).await;
+	assert_eq!(me().await.0, StatusCode::UNAUTHORIZED, "concierge ended every session: the grant with them");
+	assert!(panel.refresh(&client, &pair.refresh, Timestamp::now()).await.unwrap().is_none());
 }

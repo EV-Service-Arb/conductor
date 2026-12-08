@@ -1,6 +1,7 @@
 //! concierge over gRPC: the calls a relying party makes (spec §4). Redeeming a code, rotating
 //! a refresh token and publishing the `sa` catalog authenticate with the panel's client
-//! secret; `GetMe` with the user's access token, the only RPC that token opens.
+//! secret; `GetMe` with the user's access token, the only RPC that token opens; the scope's
+//! streams ([`follow`]) with the client credential in the metadata.
 //!
 //! In development there may be no concierge at all: [`Concierge::dev`] answers the sign-in's
 //! three calls for made-up users (`PANEL_DEV_SIGN_IN`, refused outside development and off
@@ -12,11 +13,13 @@ use eyre::WrapErr as _;
 use jiff::{SignedDuration, Timestamp};
 use sa_auth::{Catalog, PermissionSet};
 use sa_contracts::concierge::v1::{
-	CatalogAlias, ClientTokenResponse, ExchangeCodeRequest, GetMeRequest, PublishCatalogRequest, RefreshClientTokenRequest, UserProfile, auth_service_client::AuthServiceClient,
-	user_directory_client::UserDirectoryClient,
+	CatalogAlias, ClientTokenResponse, ExchangeCodeRequest, GetMeRequest, PublishCatalogRequest, PullScopeEventsRequest, PullUserLifecycleRequest, RefreshClientTokenRequest, UserProfile,
+	auth_service_client::AuthServiceClient, scope_event, scope_events_client::ScopeEventsClient, user_directory_client::UserDirectoryClient, user_events_client::UserEventsClient,
+	user_lifecycle_event,
 };
 use sa_panel::{
 	Panel,
+	scope::{Change, Lifecycle, Stream, Told},
 	session::{RefreshError, Refresher, Tokens, random_token},
 };
 use sha2::{Digest, Sha256};
@@ -37,6 +40,13 @@ pub const DEV_CODE: &str = "dev-sign-in";
 
 /// How long a call to concierge may take, connecting included.
 const CALL_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// A page of a concierge stream: the server caps it lower when it likes.
+const PAGE: u32 = 500;
+
+/// How often the streams are asked again once caught up: a permission revoked at concierge, a
+/// suspension, reaches a grant's caller this much later at most.
+const FOLLOW_EVERY: Duration = Duration::from_secs(5);
 
 /// What a failed call to concierge means to the panel.
 #[derive(Debug, thiserror::Error)]
@@ -111,7 +121,9 @@ impl Concierge {
 		Ok(Self {
 			backend: Backend::Grpc(Arc::new(Grpc {
 				auth: AuthServiceClient::new(channel.clone()),
-				directory: UserDirectoryClient::new(channel),
+				directory: UserDirectoryClient::new(channel.clone()),
+				scope: ScopeEventsClient::new(channel.clone()),
+				lifecycle: UserEventsClient::new(channel),
 				secret: client_secret,
 			})),
 		})
@@ -285,6 +297,32 @@ impl DevIdentity {
 	}
 }
 
+/// Follows the scope's streams into the panel until `stop`: each page applied with its cursor,
+/// asked again at once while pages come full. Nothing under dev sign-in, which has no concierge.
+pub async fn follow(panel: Panel, concierge: Concierge, stop: tokio::sync::watch::Receiver<bool>) {
+	let Backend::Grpc(g) = &concierge.backend else { return };
+	crate::every(FOLLOW_EVERY, stop, "following concierge's scope streams", || async {
+		loop {
+			let (told, next) = g.scope_page(panel.concierge_cursor(Stream::ScopeEvents).await?).await.map_err(|e| eyre::eyre!(e))?;
+			let full = told.len() >= PAGE as usize;
+			panel.apply_scope(&told, next).await?;
+			if !full {
+				break;
+			}
+		}
+		loop {
+			let (events, next) = g.lifecycle_page(panel.concierge_cursor(Stream::UserLifecycle).await?).await.map_err(|e| eyre::eyre!(e))?;
+			let full = events.len() >= PAGE as usize;
+			panel.apply_lifecycle(&events, next).await?;
+			if !full {
+				break;
+			}
+		}
+		Ok(())
+	})
+	.await;
+}
+
 #[derive(Clone)]
 enum Backend {
 	Grpc(Arc<Grpc>),
@@ -294,7 +332,94 @@ enum Backend {
 struct Grpc {
 	auth: AuthServiceClient<Channel>,
 	directory: UserDirectoryClient<Channel>,
+	scope: ScopeEventsClient<Channel>,
+	lifecycle: UserEventsClient<Channel>,
 	secret: Zeroizing<String>,
+}
+
+impl Grpc {
+	/// `req` carrying the client credential (concierge's "Service callers").
+	fn credentialed<T>(&self, message: T) -> Result<Request<T>, ConciergeError> {
+		let mut req = Request::new(message);
+		let bearer: MetadataValue<_> = format!("Bearer {}", *self.secret)
+			.parse()
+			.map_err(|_| ConciergeError::Failed("a client secret that is not a header value".into()))?;
+		req.metadata_mut().insert("authorization", bearer);
+		req.metadata_mut().insert("x-ev-client-id", MetadataValue::from_static(CLIENT_ID));
+		Ok(req)
+	}
+
+	async fn scope_page(&self, after: i64) -> Result<(Vec<Told>, i64), ConciergeError> {
+		let page = self
+			.scope
+			.clone()
+			.pull_scope_events(self.credentialed(PullScopeEventsRequest { after_position: after, limit: PAGE })?)
+			.await?
+			.into_inner();
+		let mut told = Vec::new();
+		for e in page.events {
+			match e.kind() {
+				scope_event::Kind::GrantsChanged => told.push(Told::Grants {
+					user_id: user_id(&e.user_id)?,
+					sequence: sequence(e.sequence)?,
+					permissions: e.grants.ok_or_else(|| ConciergeError::Failed("GRANTS_CHANGED without its grants".into()))?.permissions,
+				}),
+				scope_event::Kind::MemberJoined => {
+					let m = e.member.ok_or_else(|| ConciergeError::Failed("MEMBER_JOINED without its member".into()))?;
+					told.push(Told::Joined {
+						user_id: user_id(&e.user_id)?,
+						lifecycle_sequence: sequence(m.lifecycle_sequence)?,
+						active: match m.status.as_str() {
+							"active" => true,
+							"disabled" => false,
+							other => return Err(ConciergeError::Failed(format!("a member's status {other:?}"))),
+						},
+						email_verified: m.email_verified,
+					});
+				}
+				scope_event::Kind::ScopeChanged => {}
+				scope_event::Kind::Unspecified => return Err(ConciergeError::Failed("a scope event of no kind".into())),
+			}
+		}
+		Ok((told, page.next_position))
+	}
+
+	async fn lifecycle_page(&self, after: i64) -> Result<(Vec<Lifecycle>, i64), ConciergeError> {
+		let page = self
+			.lifecycle
+			.clone()
+			.pull_user_lifecycle(self.credentialed(PullUserLifecycleRequest { after_position: after, limit: PAGE })?)
+			.await?
+			.into_inner();
+		let events = page
+			.events
+			.into_iter()
+			.map(|e| {
+				use user_lifecycle_event::Kind;
+				Ok(Lifecycle {
+					user_id: user_id(&e.user_id)?,
+					sequence: sequence(e.sequence)?,
+					occurred_at: Timestamp::from_second(e.occurred_at).map_err(|_| ConciergeError::Failed("occurred_at out of range".into()))?,
+					change: match e.kind() {
+						Kind::Suspended => Change::Suspended,
+						Kind::Reinstated => Change::Reinstated,
+						Kind::SessionsRevoked => Change::SessionsRevoked,
+						Kind::Created | Kind::KycChanged | Kind::RoleChanged | Kind::PermissionsChanged => Change::Other,
+						Kind::Unspecified => return Err(ConciergeError::Failed("a lifecycle event of no kind".into())),
+					},
+				})
+			})
+			.collect::<Result<_, ConciergeError>>()?;
+		Ok((events, page.next_position))
+	}
+}
+
+fn user_id(id: &str) -> Result<Uuid, ConciergeError> {
+	Uuid::parse_str(id).map_err(|_| ConciergeError::Failed(format!("a user id {id:?} that is not a UUID")))
+}
+
+fn sequence(s: u64) -> Result<i64, ConciergeError> {
+	i64::try_from(s).map_err(|_| ConciergeError::Failed(format!("a sequence {s} past SQLite's integers")))
 }
 
 impl std::fmt::Debug for Concierge {

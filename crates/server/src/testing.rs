@@ -109,6 +109,15 @@ pub async fn upstream(routes: Router) -> (String, Log) {
 	(format!("http://{addr}"), seen)
 }
 
+/// Custody on loopback, its key a fresh local one, answering anyone; what it was asked.
+pub async fn custody() -> (sa_panel::custody::Custody, Log) {
+	let mut key = [0u8; 32];
+	getrandom::fill(&mut key).expect("the OS random source");
+	let kek = sa_custody::Kek::Local(zeroize::Zeroizing::new(key));
+	let (url, seen) = upstream(sa_custody::router(sa_custody::Custody::new(kek, None))).await;
+	(sa_panel::custody::Custody::new(url, None), seen)
+}
+
 /// Every provider at the stand-in `base`.
 pub fn origins(base: &str) -> crate::model::Origins {
 	crate::model::Origins {
@@ -247,8 +256,19 @@ impl Browser {
 }
 
 /// An MCP client registered and authorized through the whole OAuth dance, its user consenting to
-/// `approval`: its bearer, the browser of the user who consented, and that browser's own session.
-pub async fn mcp_grant(app: &Router, approval: &str) -> (String, Browser, String) {
+/// `approval`.
+pub struct Granted {
+	pub access: String,
+	pub refresh: String,
+	pub client_id: String,
+	/// The browser of the user who consented.
+	pub user: Browser,
+	/// That browser's own session.
+	pub session: String,
+}
+
+/// [`Granted`], from the client's registration to its first token pair.
+pub async fn mcp_grant(app: &Router, approval: &str) -> Granted {
 	let app = app.clone();
 	let mut client = Browser::default();
 	let (status, _, body) = client.send_body(&app, Method::GET, "/.well-known/oauth-protected-resource/mcp", &[], false, Body::empty()).await;
@@ -271,7 +291,7 @@ pub async fn mcp_grant(app: &Router, approval: &str) -> (String, Browser, String
 	// Signed out: the sign-in, then back to the consent page.
 	let mut user = Browser::default();
 	let authorize = format!(
-		"/mcp/authorize?response_type=code&client_id={client_id}&redirect_uri={}&code_challenge={}&code_challenge_method=S256&state=xyz",
+		"/mcp/authorize?response_type=code&client_id={client_id}&redirect_uri={}&code_challenge={}&code_challenge_method=S256&state=xyz&scope=spend%20act",
 		url::form_urlencoded::byte_serialize(MCP_LISTENING.as_bytes()).collect::<String>(),
 		pkce_challenge(MCP_VERIFIER),
 	);
@@ -285,7 +305,9 @@ pub async fn mcp_grant(app: &Router, approval: &str) -> (String, Browser, String
 	assert_eq!(headers[header::LOCATION], authorize.as_str(), "back where the sign-in began");
 	let (status, _, page) = user.send_body(&app, Method::GET, &authorize, &[], false, Body::empty()).await;
 	assert_eq!(status, StatusCode::OK);
-	assert!(String::from_utf8_lossy(&page).contains("Claude Code wants to act as you"));
+	let page = String::from_utf8_lossy(&page);
+	assert!(page.contains("Claude Code wants to act as you"));
+	assert!(page.contains(r#"value="ask" checked"#), "every scope asked, as Claude asks them, still starts at asking: {page}");
 
 	let form = |csrf: &str| {
 		url::form_urlencoded::Serializer::new(String::new())
@@ -305,9 +327,7 @@ pub async fn mcp_grant(app: &Router, approval: &str) -> (String, Browser, String
 	let csrf = user.jar["sa_csrf"].clone();
 	let session = user.jar["sa_session"].clone();
 	let (status, headers, _) = user.send_body(&app, Method::POST, "/mcp/authorize", &urlencoded, false, Body::from(form(&csrf))).await;
-	assert_eq!(status, StatusCode::FOUND, "to concierge's sign-in, for the client");
-	let (status, headers) = user.send(&app, Method::GET, &path_of(headers[header::LOCATION].to_str().unwrap()), &[], false).await;
-	assert_eq!(status, StatusCode::SEE_OTHER);
+	assert_eq!(status, StatusCode::SEE_OTHER, "straight back to the client: no second sign-in");
 	assert_eq!(user.jar["sa_session"], session, "the browser keeps its own session");
 	let back = url::Url::parse(headers[header::LOCATION].to_str().unwrap()).unwrap();
 	assert_eq!(format!("{}://{}{}", back.scheme(), back.authority(), back.path()), MCP_LISTENING);
@@ -327,11 +347,30 @@ pub async fn mcp_grant(app: &Router, approval: &str) -> (String, Browser, String
 	};
 	let (status, _, body) = client.send_body(&app, Method::POST, "/mcp/token", &urlencoded, false, Body::from(exchange(MCP_VERIFIER))).await;
 	assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
-	let bearer = serde_json::from_slice::<serde_json::Value>(&body).unwrap()["access_token"].as_str().unwrap().to_owned();
+	let pair: serde_json::Value = serde_json::from_slice(&body).unwrap();
+	assert_eq!(pair["token_type"], "Bearer");
+	assert_eq!(pair["expires_in"], 3600);
 	let (status, _, _) = client.send_body(&app, Method::POST, "/mcp/token", &urlencoded, false, Body::from(exchange(MCP_VERIFIER))).await;
 	assert_eq!(status, StatusCode::BAD_REQUEST, "a code redeems once");
 
-	(bearer, user, session)
+	Granted {
+		access: pair["access_token"].as_str().unwrap().to_owned(),
+		refresh: pair["refresh_token"].as_str().unwrap().to_owned(),
+		client_id,
+		user,
+		session,
+	}
+}
+
+/// What `/mcp/token` answers a refresh of `refresh` by `client_id`.
+pub async fn mcp_refresh(app: &Router, client_id: &str, refresh: &str) -> (StatusCode, serde_json::Value) {
+	let form = url::form_urlencoded::Serializer::new(String::new())
+		.extend_pairs([("grant_type", "refresh_token"), ("client_id", client_id), ("refresh_token", refresh)])
+		.finish();
+	let (status, _, body) = Browser::default()
+		.send_body(app, Method::POST, "/mcp/token", &[("content-type", "application/x-www-form-urlencoded")], false, Body::from(form))
+		.await;
+	(status, serde_json::from_slice(&body).unwrap())
 }
 
 /// An MCP client's session at `/mcp`.

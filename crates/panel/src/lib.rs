@@ -43,6 +43,7 @@ pub mod own_alerts;
 pub mod own_models;
 pub mod placement;
 pub mod review_replies;
+pub mod scope;
 pub mod seal;
 pub mod session;
 mod smtp;

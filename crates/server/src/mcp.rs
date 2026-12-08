@@ -1,6 +1,7 @@
 //! `/mcp`: the operations to an MCP client (Streamable HTTP), as tools over [`Tools`]: `search`,
-//! `call`, `execute`, `poll`, and each operation that is its own (`x-tool`). The bearer is a grant's
-//! session ([`crate::oauth`]); a call runs through the `/api/v1` gate with it, as a click would.
+//! a tool per [`Class`], `execute`, `poll`, and each operation that is its own (`x-tool`). The bearer
+//! is a grant's access token ([`crate::oauth`]); a call runs through the `/api/v1` gate with it, as a
+//! click would. A request whose `Origin` is a browser page of anyone but ours or Claude's is refused.
 //!
 //! `initialize` opens an MCP session (`Mcp-Session-Id`), which every later request names: it keys the
 //! sandbox session `execute` runs in, and holds what the client can do. What the grant's level holds
@@ -34,13 +35,17 @@ use crate::{
 	catalog::Catalog,
 	execute::{CellState, Key, PAUSE, Told},
 	oauth,
-	signin::{self, Caller, Freshness, SignIn},
-	tools::{self, Def, Gate, Tools},
+	signin::{self, Caller, SignIn},
+	tools::{self, Class, Def, Gate, Tools},
 };
 
 /// Newest first; the first is answered to a client asking for one not here.
 const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const SESSION: &str = "mcp-session-id";
+
+/// The pages of Claude's own that may send `Origin` (MCP's transport: an `Origin` present and not
+/// one of the server's is refused, against DNS rebinding). Native clients send none.
+const CLAUDE: [&str; 2] = ["https://claude.ai", "https://claude.com"];
 
 #[derive(Clone)]
 pub(crate) struct Mcp {
@@ -118,12 +123,27 @@ struct Session {
 
 pub(crate) fn routes(mcp: Mcp) -> Router {
 	let no_stream = || async { (StatusCode::METHOD_NOT_ALLOWED, [(header::ALLOW, "POST, DELETE")]) };
-	Router::new().route(oauth::PATH, post(endpoint).get(no_stream).delete(end)).with_state(mcp)
+	let origin = mcp.sign_in.panel_origin().to_owned();
+	Router::new()
+		.route(oauth::PATH, post(endpoint).get(no_stream).delete(end))
+		.layer(axum::middleware::from_fn(move |req: axum::extract::Request, next: axum::middleware::Next| {
+			let origin = origin.clone();
+			async move {
+				match req.headers().get(header::ORIGIN) {
+					Some(o) if o.as_bytes() != origin.as_bytes() && !CLAUDE.iter().any(|c| o.as_bytes() == c.as_bytes()) => {
+						tracing::warn!(origin = ?o, "an MCP request from a page of another origin refused");
+						(StatusCode::FORBIDDEN, "an MCP request from a page of another origin").into_response()
+					}
+					_ => next.run(req).await,
+				}
+			}
+		}))
+		.with_state(mcp)
 }
 
 /// The caller, else the answer refusing them.
 async fn caller(m: &Mcp, headers: &HeaderMap) -> Result<Caller, Box<Response>> {
-	match signin::bearer(&m.sign_in, headers, Freshness::Cached).await {
+	match signin::bearer(&m.sign_in, headers).await {
 		Ok(c) => Ok(c),
 		Err(r) if r.code() == Code::Unauthenticated => {
 			let challenge = HeaderValue::from_str(&oauth::challenge(&m.sign_in)).expect("the origin is visible ASCII");
@@ -206,7 +226,7 @@ async fn endpoint(State(m): State<Mcp>, headers: HeaderMap, body: Result<Json<Va
 		.is_some_and(|a| a.split(',').any(|t| t.trim().starts_with("text/event-stream")));
 	let answer = match method {
 		"ping" => Ok(json!({})),
-		"tools/list" => Ok(json!({ "tools": list(m.tools.definitions(|p| may(&caller, p), false, approval(&caller)), approval(&caller), s.elicit) })),
+		"tools/list" => Ok(json!({ "tools": list(m.tools.definitions(|p| may(&caller, p), false, approval(&caller)), s.elicit) })),
 		"tools/call" => match call(&m, &caller, &s, &headers, params, streams).await {
 			Ok(Reply::Now(result)) => Ok(result),
 			Ok(Reply::Asking(work)) => return stream(m, s, headers, *work, id),
@@ -229,20 +249,21 @@ fn confirmed_property() -> Value {
 	})
 }
 
-fn list(defs: Vec<Def>, approval: Approval, elicit: bool) -> Value {
+fn list(defs: Vec<Def>, elicit: bool) -> Value {
 	let tools = defs
 		.into_iter()
 		.map(|t| {
 			let mut input = t.input;
-			if !elicit && (t.hints.held_by(approval) || t.name == "call") {
+			if !elicit && t.held {
 				input["properties"]["confirmed"] = confirmed_property();
 			}
-			let h = &t.hints;
+			let a = t.annotations;
 			json!({
 				"name": t.name,
+				"title": t.title,
 				"description": t.description,
 				"inputSchema": input,
-				"annotations": { "readOnlyHint": h.read_only, "destructiveHint": h.destructive, "idempotentHint": h.idempotent, "openWorldHint": !h.read_only },
+				"annotations": { "title": t.title, "readOnlyHint": a.read_only, "destructiveHint": a.destructive, "idempotentHint": a.idempotent, "openWorldHint": a.open_world },
 			})
 		})
 		.collect();
@@ -302,11 +323,17 @@ async fn call(m: &Mcp, caller: &Caller, s: &Session, headers: &HeaderMap, params
 		Some(Value::Bool(true)) => return Err((-32602, "confirmed: this client asks its user itself".to_owned())),
 		Some(_) => return Err((-32602, "confirmed is a boolean".to_owned())),
 	};
-	let (c, own) = match name {
-		"call" => (serde_json::from_value::<Call>(Value::Object(args)).map_err(invalid)?, false),
-		_ => match m.tools.own(|p| may(caller, p)).into_iter().find(|t| t.name == name) {
+	let (c, own) = match name.parse::<Class>() {
+		Ok(class) => {
+			let c = serde_json::from_value::<Call>(Value::Object(args)).map_err(invalid)?;
+			if let Err(e) = m.tools.of_class(class, &c) {
+				return Ok(Reply::Now(text(&json!({ "error": e }), true)));
+			}
+			(c, false)
+		}
+		Err(_) => match m.tools.own(|p| may(caller, p)).into_iter().find(|t| t.name == name) {
 			Some(t) => (t.call(args), true),
-			None => return Err((-32602, format!("no tool {name}: search, call, or one tools/list names"))),
+			None => return Err((-32602, format!("no tool {name}: search, then the tool it names, or one tools/list names"))),
 		},
 	};
 	let gate = match m.tools.gate(&c, approval(caller)) {

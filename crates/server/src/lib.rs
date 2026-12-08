@@ -40,6 +40,7 @@ pub mod openai;
 pub mod outlets;
 pub mod placement;
 mod review_replies;
+pub mod reviewer;
 pub mod signin;
 pub mod telegram;
 #[cfg(feature = "testing")]

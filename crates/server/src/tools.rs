@@ -1,5 +1,5 @@
-//! The operations as an agent reaches them: `search` finds them by what they do, `call` runs one as
-//! its caller, through the same `/api/v1` gate a browser's request takes — sections, freshness and
+//! The operations as an agent reaches them: `search` finds them by what they do, the tool of
+//! each one's [`Class`] (`read`, `write`, `spend`, `delete`, `send`) runs it as its caller, through the same `/api/v1` gate a browser's request takes — sections, freshness and
 //! the live bus apply as to a click. Nothing here makes a [`crate::signin::Caller`].
 
 use std::sync::{Arc, OnceLock};
@@ -18,6 +18,7 @@ use sa_sandbox::{Answer, Call};
 use sa_wire::{agent::Approval, prices::Item};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use strum::VariantArray as _;
 use tower::ServiceExt;
 
 use crate::{
@@ -31,7 +32,7 @@ const FOUND: usize = 8;
 pub(crate) const ANSWER: usize = 1 << 20;
 
 /// The tools every agent has, whatever the catalog holds: an operation's own tool may not take their names.
-pub(crate) const BUILT_IN: [&str; 6] = ["search", "call", "open", "run", "execute", "poll"];
+pub(crate) const BUILT_IN: [&str; 10] = ["search", "read", "write", "spend", "delete", "send", "open", "run", "execute", "poll"];
 
 #[derive(Clone)]
 pub struct Tools {
@@ -71,13 +72,27 @@ impl Tools {
 			.find(|(_, _, op)| op.operation_id.as_deref() == Some(call.operation.as_str()))
 			.map(|(_, method, op)| hints(&method, &op))
 			.ok_or_else(|| format!("no operation {:?}: search for one", call.operation))?;
-		Ok(if hints.held_by(approval) {
+		Ok(if hints.tool.held_by(approval) {
 			Gate::Held
-		} else if hints.held_by(Approval::Ask) {
+		} else if hints.tool.held_by(Approval::Ask) {
 			Gate::OnItsOwn
 		} else {
 			Gate::Runs
 		})
+	}
+
+	/// That `call` is of `tool`'s class, else what the agent is told: the tool that runs it.
+	pub(crate) fn of_class(&self, tool: Class, call: &Call) -> Result<(), String> {
+		let class = self
+			.operations()
+			.into_iter()
+			.find(|(_, _, op)| op.operation_id.as_deref() == Some(call.operation.as_str()))
+			.map(|(_, method, op)| hints(&method, &op).tool)
+			.ok_or_else(|| format!("no operation {:?}: search for one", call.operation))?;
+		match class == tool {
+			true => Ok(()),
+			false => Err(format!("{} is run with `{}`, not `{}`", call.operation, <&str>::from(class), <&str>::from(tool))),
+		}
 	}
 
 	/// The operations matching `query` best, and the schemas they name; `may` says which the
@@ -269,6 +284,7 @@ impl Tools {
 				}
 				Own {
 					name: tool_name(&id),
+					title: title(&id),
 					description: [op.summary.as_deref(), op.description.as_deref()].into_iter().flatten().collect::<Vec<_>>().join("\n\n"),
 					input: serde_json::json!({ "type": "object", "properties": properties, "required": required, "additionalProperties": false }),
 					hints: hints(method, op),
@@ -279,36 +295,32 @@ impl Tools {
 			.collect()
 	}
 
-	/// Every tool `may`'s caller is given: `search` and `call`, each operation that is its own; with
-	/// `page`, the in-page assistant's `open` and `run` too.
+	/// Every tool `may`'s caller is given: `search`, a tool per [`Class`], each operation that is its
+	/// own; with `page`, the in-page assistant's `open` and `run` too.
 	pub fn definitions(&self, may: impl Fn(Option<&str>) -> bool + Copy, page: bool, approval: Approval) -> Vec<Def> {
 		let held = held(approval);
 		let schema = |s: ev_lib::api::schemars::Schema| serde_json::to_value(s).expect("a schema serializes");
-		let reads = Hints {
-			read_only: true,
-			idempotent: true,
-			destructive: false,
-			spends: Vec::new(),
-		};
-		let mut defs = vec![
-			Def {
-				name: "search".into(),
-				description: "Finds the panel's operations matching what you need: their ids, parameters, body schemas and hints (read_only, idempotent, destructive, spends). An empty query lists every operation you may call.".into(),
-				input: schema(ev_lib::api::schemars::schema_for!(Search)),
-				hints: reads.clone(),
-			},
-			Def {
-				name: "call".into(),
-				description: format!("Runs one operation by its id from `search`, as the person asking; answers its status and body. {held}"),
-				input: schema(ev_lib::api::schemars::generate::SchemaSettings::draft07().into_generator().into_root_schema_for::<Call>()),
-				hints: Hints {
-					read_only: false,
-					idempotent: false,
-					destructive: true,
-					spends: Vec::new(),
-				},
-			},
-		];
+		let mut defs = vec![Def {
+			name: "search".into(),
+			title: "Find an operation".into(),
+			description: "Finds the Service-Arb API's operations matching what you need: their ids, parameters, body schemas, the tool that runs each (`tool`: read, write, spend, delete or send), whether running it twice is as once (`idempotent`) and what it may buy (`spends`). An empty query lists every operation you may call.".into(),
+			input: schema(ev_lib::api::schemars::schema_for!(Search)),
+			annotations: Annotations::READ,
+			held: false,
+		}];
+		let call = schema(ev_lib::api::schemars::generate::SchemaSettings::draft07().into_generator().into_root_schema_for::<Call>());
+		defs.extend(Class::VARIANTS.iter().map(|&class| Def {
+			name: <&str>::from(class).into(),
+			title: class.title().into(),
+			description: format!(
+				"Runs one operation of the Service-Arb API that {}, by its id from `search` (whose `tool` names this one), its path parameters, query and JSON body as `search` describes them, as the person asking; answers its status and body. {}",
+				class.what(),
+				class.held(approval)
+			),
+			input: call.clone(),
+			annotations: class.annotations(matches!(class, Class::Read)),
+			held: class.held_by(approval),
+		}));
 		if page {
 			let views = serde_json::to_value(&*self.catalog.views()).expect("a table serializes");
 			let listed: Vec<String> = views["views"]
@@ -331,19 +343,24 @@ impl Tools {
 				.collect();
 			defs.push(Def {
 				name: "open".into(),
+				title: "Offer a view".into(),
 				description: format!("Offers a view as a link, by its name and params. The views:\n{}", listed.join("\n")),
 				input: schema(ev_lib::api::schemars::schema_for!(Open)),
-				hints: reads.clone(),
+				annotations: Annotations::READ,
+				held: false,
 			});
 			defs.push(Def {
 				name: "run".into(),
+				title: "Offer a key binding".into(),
 				description: "Offers a binding of the page's keymap, by its id, as a button: the <page> block lists those bound now.".into(),
 				input: schema(ev_lib::api::schemars::schema_for!(Run)),
-				hints: reads.clone(),
+				annotations: Annotations::READ,
+				held: false,
 			});
 		}
 		defs.push(Def {
 			name: "execute".into(),
+			title: "Run code over the operations".into(),
 			description: format!(
 				"Runs Starlark (Python's syntax, a smaller language) over the panel's operations as the person asking, apart from the panel: for work that takes several calls, or that would hand you more than you need. \
 `call(operation, path = {{...}}, query = {{...}}, body = ...)` runs one by its id, as `search` names it, and returns `{{\"status\": ..., \"body\": ...}}`, whatever the status: check it. The panel's own refusal (no such operation, past {} calls, not agreed to) is status 403, its body `{{\"code\": \"refused\", \"error\": ...}}`. \
@@ -359,27 +376,32 @@ A cell is answered after {} s at most: one still running is told by its number, 
 				sa_sandbox::HEAP >> 20
 			),
 			input: schema(ev_lib::api::schemars::schema_for!(Execute)),
-			hints: Hints {
+			annotations: Annotations {
 				read_only: false,
+				destructive: true,
 				idempotent: false,
-				destructive: false,
-				spends: Vec::new(),
+				open_world: true,
 			},
+			held: false,
 		});
 		defs.push(Def {
 			name: "poll".into(),
+			title: "Follow running code".into(),
 			description: format!(
 				"Follows a cell `execute` answered while it still ran: what it printed since you were last told, once it says more, ends, or waits for the person on a call, or after {} s.",
 				sa_sandbox::WAIT.as_secs()
 			),
 			input: schema(ev_lib::api::schemars::schema_for!(PollCell)),
-			hints: reads.clone(),
+			annotations: Annotations::READ,
+			held: false,
 		});
 		defs.extend(self.own(may).into_iter().map(|t| Def {
 			name: t.name,
+			title: t.title,
 			description: t.description,
 			input: t.input,
-			hints: t.hints,
+			annotations: t.hints.tool.annotations(t.hints.idempotent),
+			held: t.hints.tool.held_by(approval),
 		}));
 		defs
 	}
@@ -405,10 +427,33 @@ A cell is answered after {} s at most: one still running is told by its number, 
 /// A tool as every transport gives it.
 pub struct Def {
 	pub name: String,
+	/// What a person reads it as.
+	pub title: String,
 	pub description: String,
 	/// A JSON Schema with nothing to resolve.
 	pub input: Value,
-	pub hints: Hints,
+	pub annotations: Annotations,
+	/// The level it was listed for holds it: it runs once the person agreed.
+	pub held: bool,
+}
+
+/// What a tool does to the world, as MCP's annotations say it.
+#[derive(Clone, Copy, Debug)]
+pub struct Annotations {
+	pub read_only: bool,
+	/// It may change or remove what is there, or do what is not taken back.
+	pub destructive: bool,
+	pub idempotent: bool,
+	/// It reaches past the person's records: a vendor bought from, someone sent to.
+	pub open_world: bool,
+}
+impl Annotations {
+	const READ: Self = Self {
+		read_only: true,
+		destructive: false,
+		idempotent: true,
+		open_world: false,
+	};
 }
 
 /// Offers a view as a link: one of the views' table, its params by name.
@@ -451,6 +496,7 @@ pub struct Run {
 /// An operation that is its own tool.
 pub struct Own {
 	pub name: String,
+	pub title: String,
 	pub description: String,
 	/// Its parameters by name, and its JSON body as `body`: a JSON Schema with nothing to resolve.
 	pub input: Value,
@@ -498,17 +544,86 @@ pub struct Found {
 /// What an operation does to the world, from its method and what its author said of it.
 #[derive(Clone, Debug, Serialize)]
 pub struct Hints {
-	pub read_only: bool,
+	/// The tool that runs it.
+	pub tool: Class,
 	pub idempotent: bool,
-	/// It removes something, or speaks to someone outside.
-	pub destructive: bool,
 	/// The priced items it may buy: a Places request, a cloud phone's minutes.
 	pub spends: Vec<Item>,
 }
-impl Hints {
-	/// Whether `approval` waits for the person before this runs.
-	pub fn held_by(&self, approval: Approval) -> bool {
-		(self.destructive && approval < Approval::Act) || (!self.spends.is_empty() && approval < Approval::Spend)
+
+/// What an operation does, as the one tool that runs it: none runs another's, so a tool's
+/// annotations hold for every call of it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, strum::EnumString, strum::IntoStaticStr, strum::VariantArray)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum Class {
+	/// Reads, and buys nothing.
+	Read,
+	/// Changes the person's records, and neither deletes, sends nor buys.
+	Write,
+	/// Buys with the person's tokens.
+	Spend,
+	/// Removes something.
+	Delete,
+	/// Sends something to someone outside (`x-outward`): not taken back.
+	Send,
+}
+impl Class {
+	fn of(method: &str, op: &Operation, spends: bool) -> Self {
+		match () {
+			() if op.extensions.get("x-outward") == Some(&Value::Bool(true)) => Self::Send,
+			() if method == "delete" => Self::Delete,
+			() if spends => Self::Spend,
+			() if method == "get" => Self::Read,
+			() => Self::Write,
+		}
+	}
+
+	/// Whether `approval` waits for the person before one of these runs.
+	pub fn held_by(self, approval: Approval) -> bool {
+		match self {
+			Self::Read | Self::Write => false,
+			Self::Spend => approval < Approval::Spend,
+			Self::Delete | Self::Send => approval < Approval::Act,
+		}
+	}
+
+	fn title(self) -> &'static str {
+		match self {
+			Self::Read => "Read",
+			Self::Write => "Change a record",
+			Self::Spend => "Buy with tokens",
+			Self::Delete => "Delete",
+			Self::Send => "Send outside",
+		}
+	}
+
+	fn what(self) -> &'static str {
+		match self {
+			Self::Read => "only reads, and buys nothing",
+			Self::Write => "changes the person's records, and neither deletes, sends nor buys",
+			Self::Spend => "buys something with the person's tokens (Google Places requests, a model's answer, a browser's or a phone's minutes, a study's searches)",
+			Self::Delete => "removes something",
+			Self::Send => "sends something to someone outside the panel (mail to Google's support, a message to a chat or a webhook), which is not taken back",
+		}
+	}
+
+	fn held(self, approval: Approval) -> &'static str {
+		match (self, self.held_by(approval)) {
+			(Self::Read | Self::Write, _) => "",
+			(_, true) => "It is not run on its own: it is proposed, and runs once the person agreed to it.",
+			(Self::Spend, false) => "It runs on its own: the person lets you spend without asking.",
+			(_, false) => "It runs on its own: the person lets you act without asking.",
+		}
+	}
+
+	fn annotations(self, idempotent: bool) -> Annotations {
+		Annotations {
+			read_only: self == Self::Read,
+			destructive: self != Self::Read,
+			idempotent,
+			open_world: matches!(self, Self::Spend | Self::Send),
+		}
 	}
 }
 
@@ -524,10 +639,17 @@ pub(crate) enum Gate {
 /// What `approval` holds for the person, as a tool's description says it.
 pub(crate) fn held(approval: Approval) -> &'static str {
 	match approval {
-		Approval::Ask => "One whose hints say destructive or spends is not run: it is proposed, for the person to agree to.",
-		Approval::Spend => "One whose hints say spends runs; one that says destructive is not run: it is proposed, for the person to agree to.",
-		Approval::Act => "Every operation runs, what destroys or spends included: the person lets you act on your own.",
+		Approval::Ask => "A call of an operation whose tool is spend, delete or send is not run on its own: it is proposed, for the person to agree to.",
+		Approval::Spend => "A call of an operation whose tool is spend runs; one whose tool is delete or send is proposed, for the person to agree to.",
+		Approval::Act => "Every operation runs, what spends, deletes or sends included: the person lets you act on your own.",
 	}
+}
+
+/// What a person reads an operation's own tool as: `playbook.search` is "Playbook search".
+fn title(operation: &str) -> String {
+	let words = operation.replacen('.', " ", 1).replace('_', " ");
+	let mut chars = words.chars();
+	chars.next().map(|c| c.to_uppercase().chain(chars).collect()).expect("an operation id is not empty")
 }
 
 /// What an agent is named an operation by when it is its own tool: `playbook.search` is `playbook_search`.
@@ -562,14 +684,14 @@ fn inline(schema: &Value, components: &Value, within: &mut Vec<String>) -> Value
 }
 
 pub(crate) fn hints(method: &str, op: &Operation) -> Hints {
+	let spends: Vec<Item> = op
+		.extensions
+		.get("x-spends")
+		.map_or_else(Vec::new, |v| serde_json::from_value(v.clone()).expect("x-spends names priced items"));
 	Hints {
-		read_only: method == "get",
+		tool: Class::of(method, op, !spends.is_empty()),
 		idempotent: matches!(method, "get" | "put" | "delete"),
-		destructive: method == "delete" || op.extensions.get("x-outward") == Some(&Value::Bool(true)),
-		spends: op
-			.extensions
-			.get("x-spends")
-			.map_or_else(Vec::new, |v| serde_json::from_value(v.clone()).expect("x-spends names priced items")),
+		spends,
 	}
 }
 

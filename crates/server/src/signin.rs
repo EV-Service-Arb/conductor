@@ -12,8 +12,9 @@
 //!                      state not redeemed before, else 400 and the code is never presented;
 //!                      ExchangeCode(code, verifier); the browser's previous session closed
 //!                      → server-side session, cookies → 303 return_to, else /
-//! /api/v1/*            each row's gate (`Vouch for ApiState`): an MCP client's bearer
-//!                      ([`crate::oauth`]), else CSRF on anything but GET and the cookie; the
+//! /api/v1/*            each row's gate (`Vouch for ApiState`): an MCP client's access token
+//!                      ([`crate::oauth`]: its grant, its user's standing from concierge's scope
+//!                      streams, no session), else CSRF on anything but GET and the cookie; the
 //!                      session (access token rotated when it is about to expire); GetMe
 //!                      (≤ 60 s cache; fresh where the row says) → the caller's permissions,
 //!                      else 401/503; then the row's permission, else 403
@@ -49,7 +50,6 @@ use jiff::Timestamp;
 use sa_auth::{Members, PermissionSet, Principal, Vouch};
 use sa_panel::{
 	Panel,
-	oauth::Grant,
 	session::{PRELOGIN_TTL, Returned, SessionError, SessionKey},
 };
 use serde::{Deserialize, Serialize};
@@ -228,7 +228,7 @@ pub async fn login(State(s): State<SignIn>, Query(q): Query<Login>) -> Response 
 			.into_response(),
 		);
 	}
-	to_concierge(&s, q.return_to.as_deref(), q.dev_as.as_deref(), None, q.prompt, q.login_hint)
+	to_concierge(&s, q.return_to.as_deref(), q.dev_as.as_deref(), q.prompt, q.login_hint)
 }
 
 #[derive(Deserialize)]
@@ -380,9 +380,6 @@ pub async fn callback(State(s): State<SignIn>, headers: HeaderMap, Query(q): Que
 			);
 		}
 	};
-	if let Some(grant) = pre.grant {
-		return with_clear(crate::oauth::granted(&s, &grant, issued).await);
-	}
 	// Signing in again from a browser with a session: the old one is closed, not orphaned.
 	if let Some(old) = s.cookies.get(&headers, cookies::SESSION).and_then(SessionKey::of_cookie) {
 		s.forget_me(&old);
@@ -461,10 +458,9 @@ pub async fn logout(State(s): State<SignIn>, headers: HeaderMap) -> Response {
 	signed_out(&s, StatusCode::NO_CONTENT.into_response())
 }
 
-/// Sends the browser to concierge with a fresh pre-login: the callback then signs it in, or opens
-/// the session `grant` gives an MCP client.
-pub(crate) fn to_concierge(s: &SignIn, return_to: Option<&str>, dev_as: Option<&str>, grant: Option<&Grant>, prompt: Option<Prompt>, login_hint: Option<Uuid>) -> Response {
-	let begun = match s.panel.begin_sign_in(return_to, dev_as, grant, Timestamp::now()) {
+/// Sends the browser to concierge with a fresh pre-login: the callback then signs it in.
+fn to_concierge(s: &SignIn, return_to: Option<&str>, dev_as: Option<&str>, prompt: Option<Prompt>, login_hint: Option<Uuid>) -> Response {
+	let begun = match s.panel.begin_sign_in(return_to, dev_as, Timestamp::now()) {
 		Ok(b) => b,
 		Err(e) => {
 			crate::report(&e, "starting a sign-in");
@@ -607,7 +603,7 @@ pub(crate) enum Freshness {
 }
 
 /// The gate of an `/api/v1` row: on Grafana's loopback, the viewer a token stands for; else a
-/// grant's bearer, or the session's cookie with CSRF for anything that is not a read. The caller
+/// grant's access token, or the session's cookie with CSRF for anything that is not a read. The caller
 /// goes into the request's extensions as a [`Caller`]; the row's permission is the gate's.
 impl Vouch<Flags> for ApiState {
 	type Refusal = Code;
@@ -637,7 +633,7 @@ impl Vouch<Flags> for ApiState {
 pub(crate) async fn caller_of(s: &SignIn, method: &Method, headers: &HeaderMap, freshness: Freshness) -> Result<Caller, Refusal<Code>> {
 	if headers.contains_key(header::AUTHORIZATION) {
 		// No cookie is read: nothing a cross-site request rides on.
-		return bearer(s, headers, freshness).await;
+		return bearer(s, headers).await;
 	}
 	if !matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) && !s.cookies.csrf_ok(headers) {
 		return Err(Refusal::new(Code::Csrf, "the page is out of date: reload it"));
@@ -668,23 +664,43 @@ pub(crate) fn refused(s: &SignIn, refused: Refusal<Code>) -> Response {
 /// [`gate`] lets through, and what a live socket asks again while it is open.
 pub(crate) async fn check(s: &SignIn, headers: &HeaderMap, freshness: Freshness) -> Result<Caller, Refusal<Code>> {
 	let cookie = s.cookies.get(headers, cookies::SESSION).ok_or_else(|| Refusal::new(Code::Unauthenticated, "sign in"))?;
-	caller(s, cookie, false, freshness).await
+	caller(s, cookie, freshness).await
 }
 
-/// [`check`] for the session granted an MCP client, named by `Authorization: Bearer`.
-pub(crate) async fn bearer(s: &SignIn, headers: &HeaderMap, freshness: Freshness) -> Result<Caller, Refusal<Code>> {
+/// The grant an MCP client's access token (`Authorization: Bearer`) stands for, as its user: what
+/// concierge's scope streams say of them, no session of theirs asked.
+pub(crate) async fn bearer(s: &SignIn, headers: &HeaderMap) -> Result<Caller, Refusal<Code>> {
 	let token = headers
 		.get(header::AUTHORIZATION)
 		.and_then(|v| v.to_str().ok())
 		.and_then(|v| v.strip_prefix("Bearer "))
 		.ok_or_else(|| Refusal::new(Code::Unauthenticated, "sign in"))?;
-	caller(s, token, true, freshness).await
+	let Some(granted) = s.panel.bearer(token, Timestamp::now()).await? else {
+		return Err(Refusal::new(Code::Unauthenticated, "sign in"));
+	};
+	let standing = s.panel.standing(granted.user_id).await?.ok_or_else(|| eyre::eyre!("a grant seeds its user's standing"))?;
+	if standing.suspended {
+		return Err(Refusal::new(Code::Forbidden, "the account is suspended"));
+	}
+	let user = s
+		.panel
+		.user(granted.user_id)
+		.await?
+		.ok_or_else(|| eyre::eyre!("a grant's user consented signed in, so is in users"))?;
+	Ok(Caller {
+		user_id: user.user_id,
+		email: user.email,
+		email_verified: standing.email_verified,
+		preferred_name: user.name,
+		permissions: standing.permissions,
+		dev_sign_in: s.concierge.is_dev(),
+		actor: None,
+		granted: Some(granted.approval),
+	})
 }
 
-async fn caller(s: &SignIn, id: &str, bearer: bool, freshness: Freshness) -> Result<Caller, Refusal<Code>> {
+async fn caller(s: &SignIn, id: &str, freshness: Freshness) -> Result<Caller, Refusal<Code>> {
 	let session = match s.panel.session(id, Timestamp::now(), &s.concierge).await {
-		// A browser's id is no bearer, nor a client's a cookie.
-		Ok(session) if session.client.is_some() != bearer => return Err(Refusal::new(Code::Unauthenticated, "sign in")),
 		Ok(session) => session,
 		Err(SessionError::Missing | SessionError::Rejected) => return Err(Refusal::new(Code::Unauthenticated, "sign in")),
 		Err(SessionError::Unavailable) => return Err(Refusal::new(Code::Unavailable, "sign-in is unavailable, try again")),
@@ -752,10 +768,9 @@ async fn caller(s: &SignIn, id: &str, bearer: bool, freshness: Freshness) -> Res
 		permissions: me.permissions,
 		dev_sign_in: s.concierge.is_dev(),
 		actor: None,
-		granted: session.client.as_ref().map(|c| c.approval),
+		granted: None,
 	};
 	let Some(subject) = session.acting_as else { return Ok(own) };
-	assert!(!bearer, "PUT /me/acting refuses a bearer");
 	if !own.permissions.may(Members::ActAs) {
 		tracing::info!(actor = %own.user_id, %subject, "act_as revoked; acting stopped");
 		s.panel.act(&session.key, None).await.map_err(|e| e.wrap_err("stopping acting"))?;

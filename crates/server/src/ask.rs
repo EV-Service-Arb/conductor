@@ -33,7 +33,7 @@ use crate::{
 	http::ApiState,
 	model::{Chain, billed, counts, tried},
 	signin::Caller,
-	tools::{self, Gate, Search},
+	tools::{self, Class, Gate, Search},
 };
 
 /// An answer that took this long may end with its asker elsewhere.
@@ -52,8 +52,8 @@ fn system(approval: Approval) -> String {
 code) for trade businesses: the managing gmails, each GBP's state (draft, verifying, verified, suspended), its site and \
 leads, its reviews, tokens that pay for Google requests. You act for the person asking, with exactly their permissions.\n\
 \n\
-Tools: `search` finds the panel's operations by what they do (use it before `call`; an empty query lists them all); \
-`call` runs one by its id; `execute` runs Starlark over them for what takes several, in a session \
+Tools: `search` finds the panel's operations by what they do (use it first; an empty query lists them all) and names \
+the tool that runs each: `read`, `write`, `spend`, `delete` or `send`, by its id; `execute` runs Starlark over them for what takes several, in a session \
 that keeps what its cells bound, and `poll` follows a cell still running. {} A proposal is confirmed by the person from the answer, so say what it will do. `open` offers a view as a link; `run` offers a binding of the page's keymap. The <page> block \
 says what is open and the bindings bound now.\n\
 \n\
@@ -410,8 +410,11 @@ impl Asking<'_> {
 				}
 				Err(e) => (json!({ "error": e.to_string() }), "Searched".to_owned()),
 			},
-			"call" => match serde_json::from_value::<Call>(input.clone()) {
-				Ok(c) => self.call(c, answer).await,
+			class if class.parse::<Class>().is_ok() => match serde_json::from_value::<Call>(input.clone()) {
+				Ok(c) => match state.tools.of_class(class.parse().expect("matched as a class"), &c) {
+					Ok(()) => self.call(c, answer).await,
+					Err(e) => (json!({ "error": e }), format!("Called {}", c.operation)),
+				},
 				Err(e) => (json!({ "error": e.to_string() }), "Called".to_owned()),
 			},
 			"execute" => match serde_json::from_value::<tools::Execute>(input.clone()) {

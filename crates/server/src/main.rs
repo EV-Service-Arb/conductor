@@ -63,6 +63,14 @@ enum Cmd {
 		#[command(subcommand)]
 		cmd: PlacementCmd,
 	},
+	/// Seeds the account `--email` (signed in once, holding nothing yet) for the directory's reviewer:
+	/// a gmail, two draft GBPs, a category, and `--tokens` added to its balance.
+	SeedReview {
+		#[arg(long)]
+		email: String,
+		#[arg(long)]
+		tokens: i64,
+	},
 	/// The HTTP API.
 	Serve {
 		/// The dev shell sets PANEL_BIND to this machine's port.
@@ -233,6 +241,13 @@ async fn run(cli: Cli, settings: Settings, dev_sign_in: Option<settings::DevSign
 			let evidence = placement.harvest(store.clone(), areas).await?;
 			store.close().await;
 			fit(cmd, evidence)
+		}
+		Cmd::SeedReview { email, tokens } => {
+			let panel = connect().await?;
+			let owner = panel.user_by_email(&email).await??;
+			sa_server::reviewer::seed(&panel, owner, tokens, jiff::Timestamp::now()).await?;
+			panel.store().close().await;
+			Ok(())
 		}
 		Cmd::Serve { bind } => {
 			let identity = match dev_sign_in {
@@ -453,6 +468,7 @@ async fn serve(
 	let origin = config.panel_origin.clone();
 	let hub_panel = panel.clone();
 	let hub_concierge = concierge.clone();
+	let scope = sa_server::concierge::follow(panel.clone(), concierge.clone(), stopped.clone());
 	let engine = panel.clone();
 	let metered = panel.clone();
 	let purger = panel.clone();
@@ -586,7 +602,7 @@ async fn serve(
 		// a dev's holds would overwrite what the guard holds prod's accounts to
 		let meters = sa_server::meters::run(metered, readers, production, stopped.clone());
 		let workers = sandbox.run(stopped.clone());
-		tokio::join!(alerting, feed, usage, inboxes, connections, mail, tokens, grafana, purge, meters, catalog, workers);
+		tokio::join!(alerting, feed, usage, inboxes, connections, mail, tokens, grafana, purge, meters, catalog, workers, scope);
 	};
 	let (served, ()) = tokio::join!(server, hubs);
 	served
