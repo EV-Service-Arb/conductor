@@ -347,7 +347,7 @@ impl Settings {
 		match (set(&self.dataforseo_login), set(&self.dataforseo_password), set(&self.dataforseo_origin)) {
 			(None, None, None) => Ok(Err("this conductor holds no DataForSEO account: DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD and DATAFORSEO_ORIGIN are unset".to_owned())),
 			(Some(login), Some(password), Some(origin)) => {
-				let origin = bare_http_origin(Var { name: "DATAFORSEO_ORIGIN", raw: &origin })?.to_string();
+				bare_https_origin(Var { name: "DATAFORSEO_ORIGIN", raw: &origin })?;
 				Ok(Ok(sa_panel::serp::DataForSeo::try_new(&origin, &login, &password)?))
 			}
 			(login, password, origin) => eyre::bail!(

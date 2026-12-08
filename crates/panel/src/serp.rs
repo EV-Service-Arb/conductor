@@ -155,6 +155,10 @@ async fn asked(dfs: &DataForSeo, url: &str, body: &str) -> Result<Value, SerpErr
 	if !status.is_success() || answer["status_code"] != 20000 {
 		return Err(SerpError::Failed(eyre::eyre!("DataForSEO refused the request: {status} {}", said(&answer))));
 	}
+	// seen live: 20000, tasks_count 1, `tasks: []`, nothing billed; that cell is asked again on a resume
+	if answer["tasks"].as_array().is_none_or(Vec::is_empty) {
+		return Err(SerpError::Refused(format!("DataForSEO answered with no task ({} asked), billing nothing", answer["tasks_count"])));
+	}
 	let task = &answer["tasks"][0];
 	if task["status_code"] != 20000 {
 		return Err(SerpError::Refused(said(task)));

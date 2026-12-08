@@ -98,6 +98,8 @@ impl Scanning {
 			assert_eq!(headers["authorization"], "Basic bG9naW46cGFzc3dvcmQ=", "login:password");
 			let item = |kind: &str, rank: u64, id: &str| json!({"type": kind, "rank_group": rank, "place_id": id, "title": id, "latitude": AT.lat, "longitude": AT.lng, "rating": {"value": 4.8, "votes_count": 312}, "category": "Plumber"});
 			let task = match body[0]["keyword"].as_str() {
+				// seen live: a request answered with no task, billed nothing
+				Some("empty") => return Json(json!({"status_code": 20000, "status_message": "Ok.", "tasks_count": 1, "tasks": []})),
 				Some("refused") => json!({"status_code": 40501, "status_message": "Invalid Field: 'keyword'."}),
 				_ => json!({"status_code": 20000, "result": [{"items": [item("maps_paid_item", 1, "ChIJanAdLyonPlombier00001"), item("maps_search", 1, RIVAL), item("maps_search", 2, ME)]}]}),
 			};
@@ -343,7 +345,7 @@ fn maps(terms: &[&str]) -> Setup {
 
 /// A Maps pack scan buys one SERP per point and term, of DataForSEO, and nothing of Places: the SERP
 /// names and describes the pack, ads left out. Each is charged at a SERP's price, what the quote said;
-/// a SERP refused is its cell's refusal, uncharged.
+/// a SERP refused, or answered with no task, is its cell's refusal, uncharged, asked again on a resume.
 #[tokio::test]
 async fn a_maps_pack_scan_buys_one_serp_per_cell_and_reads_the_pack() {
 	let mut s = Scanning::new(true).await;
@@ -352,15 +354,22 @@ async fn a_maps_pack_scan_buys_one_serp_per_cell_and_reads_the_pack() {
 	let (_, quote) = s.call(Method::POST, "/api/v1/scans/quote", json!(maps(&["plombier"]))).await;
 	assert_eq!((quote["searches"]["at_most"].as_u64(), quote["search"].as_i64(), &quote["rival"]), (Some(8), Some(2), &Value::Null), "{quote}");
 	let before = s.balance().await;
-	let read = s.scanned(&maps(&["plombier", "refused"])).await;
+	let read = s.scanned(&maps(&["plombier", "refused", "empty"])).await;
 	assert_eq!(read["scan"]["state"], "partial", "{read}");
+	let why = |t: u64| read["refused"].as_array().unwrap().iter().filter(|r| r["term"] == t).map(|r| r["why"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+	assert!(why(2).len() == 8 && why(2).iter().all(|w| w.contains("no task")), "{:?}", why(2));
 	assert_eq!(read["read"]["cells"][0].as_array().unwrap().iter().filter(|c| c["ids"] == json!([RIVAL, ME])).count(), 8);
-	assert!(read["refused"].as_array().unwrap().iter().all(|r| r["term"] == 1 && r["why"].as_str().unwrap().contains("40501")), "{}", read["refused"]);
+	assert!(why(1).len() == 8 && why(1).iter().all(|w| w.contains("40501")), "{:?}", why(1));
 	let names: Vec<&str> = read["read"]["places"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
 	assert_eq!(names.len(), 2, "{names:?}");
-	assert_eq!((s.serped.load(Ordering::SeqCst), s.searched.load(Ordering::SeqCst)), (16, 0));
+	assert_eq!((s.serped.load(Ordering::SeqCst), s.searched.load(Ordering::SeqCst)), (24, 0));
 	assert_eq!((read["scan"]["searches"].as_i64(), read["scan"]["spent"].as_i64()), (Some(8), Some(16)));
 	assert_eq!(before - s.balance().await, 16);
+	let id = read["scan"]["id"].as_i64().unwrap();
+	let (status, _) = s.call(Method::POST, &format!("/api/v1/scans/{id}/resume"), Value::Null).await;
+	assert_eq!(status, StatusCode::NO_CONTENT);
+	s.run(id).await;
+	assert_eq!(s.serped.load(Ordering::SeqCst), 40, "a resume asks the refused and the empty again, nothing it holds");
 }
 
 /// Without a DataForSEO account the Maps pack is not scanned, and says why; Places still is.
