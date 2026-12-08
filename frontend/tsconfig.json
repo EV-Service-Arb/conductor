@@ -45,7 +45,9 @@
     ".next/port-52807/types/**/*.ts",
     ".next/port-52807/dev/types/**/*.ts",
     ".next/port-52880/types/**/*.ts",
-    ".next/port-52880/dev/types/**/*.ts"
+    ".next/port-52880/dev/types/**/*.ts",
+    ".next-doc/types/**/*.ts",
+    ".next-doc/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

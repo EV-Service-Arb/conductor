@@ -2827,6 +2827,10 @@
     "en": "Overdue",
     "t": "Просрочено"
   },
+  "gmbs.issue.rank_drop": {
+    "en": "Rank ↓",
+    "t": "Ранг ↓"
+  },
   "gmbs.issue.suspended": {
     "en": "Reviews suspended",
     "t": "Сняты отзывы"
@@ -2922,6 +2926,10 @@
   "gmbs.selected.empty": {
     "en": "Drag locations here: every app shows only these.",
     "t": "Перетащите сюда точки: все приложения покажут только их."
+  },
+  "gmbs.selected.scan": {
+    "en": "Rank scan · {n}",
+    "t": "Сканирование ранга · {n}"
   },
   "gmbs.state.draft": {
     "en": "Draft",
@@ -3027,6 +3035,14 @@
     "en": "No Google account in the conductor's config has a browser key. Your GMBs are in the list beside.",
     "t": "Ни в одной конфигурации кондуктора для аккаунта Google не указан ключ браузера. Ваши GMB находятся в списке рядом."
   },
+  "home.offMap.fine": {
+    "en": "Nothing needs you",
+    "t": "Ничего не нужно"
+  },
+  "home.offMap.noCountry": {
+    "en": "No country",
+    "t": "Нет страны"
+  },
   "home.peek.close": {
     "en": "Close",
     "t": "Закрыть"
@@ -3110,6 +3126,10 @@
   "hotbar.reset": {
     "en": "Reset to default",
     "t": "По умолчанию"
+  },
+  "hotbar.scanArea": {
+    "en": "Scan this area",
+    "t": "Сканировать эту область"
   },
   "hotbar.title": {
     "en": "Customize hotbar",
@@ -5583,6 +5603,10 @@
     "en": "Opacity {pct}%",
     "t": "Непрозрачность {pct}%"
   },
+  "placement.overScope": {
+    "en": "your pick, not the scope's",
+    "t": "ваш выбор, а не область видимости"
+  },
   "placement.overlays": {
     "en": "Overlays",
     "t": "Слои"
@@ -5835,6 +5859,610 @@
     "en": "Cost: what it costs us, in tokens ({rate}). ×: what a person is charged over it, 1 at cost, 0 for free. Cached answers and a person's own Maps keys cost nothing.",
     "t": "Стоимость: сколько это стоит нам, в токенах ({rate}). ×: сколько с человека берут сверх этого; 1 — по себестоимости, 0 — бесплатно. Ответы из кэша и собственные ключи Maps пользователя ничего не стоят."
   },
+  "rankScan.action.many": {
+    "en": "Scan {n} terms · {grid} · {searches} searches · {tokens} tokens",
+    "t": "Сканировать {n} терминов · {grid} · {searches} запросов · {tokens} токенов"
+  },
+  "rankScan.action.one": {
+    "en": "Scan ‘{term}’ · {grid} · {points} pts · {tokens} tokens",
+    "t": "Сканировать «{term}» · {grid} · {points} очков · {tokens} токенов"
+  },
+  "rankScan.action.serps": {
+    "en": "Scan {n} terms · {grid} · {searches} Maps packs · {tokens} tokens",
+    "t": "Сканировать {n} терминов · {grid} · {searches} пакетов карт · {tokens} токенов"
+  },
+  "rankScan.agreement.few": {
+    "en": "{pair}: too few points vary to measure ({n}).",
+    "t": "{pair}: слишком мало точек для измерения ({n})."
+  },
+  "rankScan.agreement.none": {
+    "en": "The other source's scan of this grid did not ask ‘{term}’.",
+    "t": "Сканирование этой сетки другим источником не запрашивало «{term}»."
+  },
+  "rankScan.alerts.drop": {
+    "en": "alert at ATRP {n} places worse",
+    "t": "Предупреждение в {n} местах с худшим рейтингом"
+  },
+  "rankScan.alerts.off": {
+    "en": "no alerts",
+    "t": "Нет предупреждений"
+  },
+  "rankScan.alerts.offPick": {
+    "en": "No alerts",
+    "t": "Нет предупреждений"
+  },
+  "rankScan.alerts.places": {
+    "en": "places",
+    "t": "мест"
+  },
+  "rankScan.area.add": {
+    "en": "Add a GBP here",
+    "t": "Добавить GBP здесь"
+  },
+  "rankScan.area.answered": {
+    "en": "{n} of {of} answered",
+    "t": "{n} из {of} отвечено"
+  },
+  "rankScan.area.noMap": {
+    "en": "Open it over the map: its middle is the grid's.",
+    "t": "Открыть его поверх карты: его центр - это сетка."
+  },
+  "rankScan.area.start": {
+    "en": "Scan this area",
+    "t": "Сканировать эту область"
+  },
+  "rankScan.area.term": {
+    "en": "The term, as a customer types it",
+    "t": "Термин, как его вводит клиент"
+  },
+  "rankScan.area.title": {
+    "en": "‘{term}’ around {at}",
+    "t": "«{term}» вокруг {at}"
+  },
+  "rankScan.area.what": {
+    "en": "A grid over the map's middle, following no GBP of yours: who ranks there, before you open there.",
+    "t": "Сетка поверх центра карты, не следуя вашим GBP: кто там ранжируется, прежде чем вы откроете его."
+  },
+  "rankScan.arp.what": {
+    "en": "Average rank over the points it is found at, to {depth}",
+    "t": "Средний рейтинг на точках, где он найден, до {depth}"
+  },
+  "rankScan.atrp.what": {
+    "en": "Average rank over every point answered, a miss counted as {past}",
+    "t": "Средний рейтинг на всех ответах, пропущенные считаются {past}"
+  },
+  "rankScan.batch.allTerms": {
+    "en": "· the category's, all of them, so its GBPs compare",
+    "t": "· все термины категории, чтобы сравнить их GBP"
+  },
+  "rankScan.batch.balance": {
+    "en": "You hold {n} tokens; each rival not seen before costs its details once.",
+    "t": "У вас {n} токенов; каждый новый соперник требует его деталей один раз."
+  },
+  "rankScan.batch.catchUp": {
+    "en": "Catch up: scan its GBPs on its terms now",
+    "t": "Обновить: сканируйте его GBP на его терминах сейчас"
+  },
+  "rankScan.batch.category": {
+    "en": "Scan every GBP of {category}",
+    "t": "Сканировать все GBP категории {category}"
+  },
+  "rankScan.batch.cutBalance": {
+    "en": "past your balance",
+    "t": "превышение баланса"
+  },
+  "rankScan.batch.demand": {
+    "en": "× demand under its pin, by the study shown",
+    "t": "× спрос под его меткой, согласно представленным исследованиям"
+  },
+  "rankScan.batch.later": {
+    "en": "‘{term}’ not yet scanned · added {at}",
+    "t": "«{term}» еще не сканировано · добавлено {at}"
+  },
+  "rankScan.batch.leads": {
+    "en": "{n} leads",
+    "t": "{n} лидов"
+  },
+  "rankScan.batch.median": {
+    "en": "median {name}",
+    "t": "медиана {name}"
+  },
+  "rankScan.batch.noCategory": {
+    "en": "This category is not set up: it has no terms to scan its GBPs on.",
+    "t": "Эта категория не настроена: у нее нет терминов для сканирования их GBP."
+  },
+  "rankScan.find.run": {
+    "en": "Run",
+    "t": "Запустить"
+  },
+  "rankScan.find.running": {
+    "en": "Rank scans under way",
+    "t": "Проводятся сканирования"
+  },
+  "rankScan.found": {
+    "en": "found in {n}/{of}",
+    "t": "найдено в {n}/{of}"
+  },
+  "rankScan.grid": {
+    "en": "Grid",
+    "t": "Сетка"
+  },
+  "rankScan.heat": {
+    "en": "Heat",
+    "t": "Теплота"
+  },
+  "rankScan.heat.what": {
+    "en": "The ranks between the points, as their neighbours read",
+    "t": "Ранки между точками, как их соседи читают"
+  },
+  "rankScan.keep": {
+    "en": "Add to {category}'s keywords…",
+    "t": "Добавить в ключевые слова {category}…"
+  },
+  "rankScan.legend": {
+    "en": "Where it ranks",
+    "t": "Где оно ранжируется"
+  },
+  "rankScan.legend.refused": {
+    "en": "Google refused",
+    "t": "Google отказался"
+  },
+  "rankScan.new": {
+    "en": "A new scan",
+    "t": "Новое сканирование"
+  },
+  "rankScan.new.short": {
+    "en": "New scan",
+    "t": "Новое сканирование"
+  },
+  "rankScan.newer": {
+    "en": "The scan after",
+    "t": "Сканирование после"
+  },
+  "rankScan.next": {
+    "en": "next {at}",
+    "t": "следующее {at}"
+  },
+  "rankScan.noPin": {
+    "en": "It has no point on the map: place it first.",
+    "t": "У него нет точки на карте: поместите его сначала."
+  },
+  "rankScan.notOnGoogle": {
+    "en": "Not in the pack until Google verifies it: nothing to scan yet.",
+    "t": "Не в списке до подтверждения Google: еще ничего не сканируется."
+  },
+  "rankScan.nowhere": {
+    "en": "Found at no point, for any term.",
+    "t": "Найден в нигде, для любого термина."
+  },
+  "rankScan.nowhere.category": {
+    "en": "Its primary category on Google is not known: a Sync reads it.",
+    "t": "Его основная категория в Google неизвестна: Sync читает ее."
+  },
+  "rankScan.nowhere.check": {
+    "en": "Check it is still on Maps · at most {n} tokens",
+    "t": "Проверьте, что оно все еще в Maps · не более {n} токенов"
+  },
+  "rankScan.nowhere.name": {
+    "en": "None of the terms is in its name, which is what Google matches first.",
+    "t": "Ни один из терминов не находится в его названии, что Google ищет первым."
+  },
+  "rankScan.nowhere.place": {
+    "en": "Check it is still open on Maps under this place id.",
+    "t": "Проверьте, что оно все еще открыто в Maps под этим ID места."
+  },
+  "rankScan.nowhere.suspended": {
+    "en": "It is suspended: Google shows it nowhere until it is reinstated.",
+    "t": "Оно приостановлено: Google показывает его нигде, пока оно не будет восстановлено."
+  },
+  "rankScan.nowhere.synced": {
+    "en": "{name} is on Maps under this place id: Sync read it again",
+    "t": "{name} находится в Maps под этим ID места: Sync снова прочитал"
+  },
+  "rankScan.numbers": {
+    "en": "Numbers",
+    "t": "Числа"
+  },
+  "rankScan.off": {
+    "en": "{n} off, neither asked nor charged",
+    "t": "{n} выключено, ни запрошено, ни списано"
+  },
+  "rankScan.older": {
+    "en": "The scan before",
+    "t": "Сканирование до"
+  },
+  "rankScan.one": {
+    "en": "Scan of {at}",
+    "t": "Сканирование {at}"
+  },
+  "rankScan.paced": {
+    "en": "{week} tokens a week · {month} a month",
+    "t": "{week} токенов в неделю · {month} в месяц"
+  },
+  "rankScan.paced.run": {
+    "en": "{run} tokens a run: {week} a week, {month} a month",
+    "t": "{run} токенов за сессию: {week} в неделю, {month} в месяц"
+  },
+  "rankScan.pin.label": {
+    "en": "Scan {terms} · {name}",
+    "t": "Сканировать {terms} · {name}"
+  },
+  "rankScan.pin.off": {
+    "en": "Unpin from the hotbar",
+    "t": "Удалить из панели инструментов"
+  },
+  "rankScan.pin.on": {
+    "en": "Pin to the hotbar",
+    "t": "Закрепить в панели быстрого доступа"
+  },
+  "rankScan.point": {
+    "en": "At point {n}",
+    "t": "В точке {n}"
+  },
+  "rankScan.point.lacking": {
+    "en": "Not answered yet.",
+    "t": "Ответ еще не дан."
+  },
+  "rankScan.point.ours": {
+    "en": "You're #{n} here",
+    "t": "Вы #{n} здесь"
+  },
+  "rankScan.point.past": {
+    "en": "You're not in its first {depth}",
+    "t": "Вы не в его первой {depth}"
+  },
+  "rankScan.point.refused": {
+    "en": "Google refused it: {why}",
+    "t": "Google отклонил: {why}"
+  },
+  "rankScan.point.walk": {
+    "en": "Point {n} · the arrow keys walk the points, Escape leaves them",
+    "t": "Точка {n} · клавиши со стрелками перемещают точки, Escape оставляет их"
+  },
+  "rankScan.progress": {
+    "en": "{n} of {of} answered · {spent} tokens",
+    "t": "{n} из {of} отвечено · {spent} токенов"
+  },
+  "rankScan.quadrants": {
+    "en": "Quadrants",
+    "t": "Четверти"
+  },
+  "rankScan.quadrants.noStudy": {
+    "en": "no study",
+    "t": "нет исследования"
+  },
+  "rankScan.quadrants.pressure": {
+    "en": "pressure {p}",
+    "t": "давление {p}"
+  },
+  "rankScan.quadrants.what": {
+    "en": "Held at an ATRP of 3 or better; weak past 10, the cheapest gain where rivals press little (a study's pressure, under its 50th percentile)",
+    "t": "Удерживается при ATRP 3 или выше; слабо в течение последних 10, наименьшая прибыль, когда конкуренты оказывают мало давления (давление исследования, ниже 50-го процентиля)"
+  },
+  "rankScan.repeat": {
+    "en": "Repeat this scan's setup: its runs compare point by point.",
+    "t": "Повторить настройки этого скана: сравнение точек попарно."
+  },
+  "rankScan.rerun": {
+    "en": "Re-run",
+    "t": "Перезапустить"
+  },
+  "rankScan.rerun.what": {
+    "en": "The same setup asked again, compared with this one; the launcher's quote holds for it",
+    "t": "Те же настройки, запрошенные снова, по сравнению с этой; цитата запуска актуальна для нее"
+  },
+  "rankScan.resume": {
+    "en": "Resume: ask what it lacks",
+    "t": "Продолжить: спросить, чего не хватает"
+  },
+  "rankScan.rings": {
+    "en": "Rings about the centre",
+    "t": "Кольца вокруг центра"
+  },
+  "rankScan.rings.n": {
+    "en": "{n} rings",
+    "t": "{n} колец"
+  },
+  "rankScan.rival.back": {
+    "en": "Back to yours",
+    "t": "Вернуться к своим"
+  },
+  "rankScan.rival.shown": {
+    "en": "The map reads {name}'s ranks",
+    "t": "Карта отображает ранги {name}"
+  },
+  "rankScan.rivals": {
+    "en": "Rivals",
+    "t": "Конкуренты"
+  },
+  "rankScan.rivals.count": {
+    "en": "{active} in a top 3 of {total} seen",
+    "t": "{active} в топ-3 из {total} обнаруженных"
+  },
+  "rankScan.rivals.found": {
+    "en": "Found",
+    "t": "Обнаружено"
+  },
+  "rankScan.rivals.gap": {
+    "en": "the best's SoLV {gap} points over yours",
+    "t": "Лучший SoLV {gap} точек по сравнению с вашими"
+  },
+  "rankScan.rivals.name": {
+    "en": "Place",
+    "t": "Место"
+  },
+  "rankScan.schedule": {
+    "en": "Schedule it: first run now",
+    "t": "Запланировать: первая попытка сейчас"
+  },
+  "rankScan.schedules": {
+    "en": "Recurring",
+    "t": "Повторяющиеся"
+  },
+  "rankScan.solv.what": {
+    "en": "Share of the points answered where it is in the top 3",
+    "t": "Доля отвеченных точек, когда оно находится в топ-3"
+  },
+  "rankScan.source": {
+    "en": "Where the orderings come from",
+    "t": "Откуда берутся сортировки"
+  },
+  "rankScan.source.desktop": {
+    "en": "Desktop",
+    "t": "Десктоп"
+  },
+  "rankScan.source.maps": {
+    "en": "The Maps pack as Maps shows it from each point, ads left out.",
+    "t": "Пак карт, отображаемый как карты, с удаленными рекламами."
+  },
+  "rankScan.source.mapsName": {
+    "en": "Maps pack",
+    "t": "Пак карт"
+  },
+  "rankScan.source.mapsRead": {
+    "en": "The Maps pack at zoom {zoom} on a {device}, as Maps shows it from each point; ads left out.",
+    "t": "Пак карт при масштабе {zoom} на {device}, отображаемый как карты, с удаленными рекламами."
+  },
+  "rankScan.source.mapsUnavailable": {
+    "en": "Maps pack unavailable: {why}",
+    "t": "Пак карт недоступен: {why}"
+  },
+  "rankScan.source.mobile": {
+    "en": "Phone",
+    "t": "Телефон"
+  },
+  "rankScan.source.noCountry": {
+    "en": "Maps pack: it has no country, so the language Maps is asked in is unknown.",
+    "t": "Пак карт: у него нет страны, поэтому язык, в котором запрашивается карта, неизвестен."
+  },
+  "rankScan.source.places": {
+    "en": "Places API ordering from each point: it follows the Maps pack, and is not it.",
+    "t": "Сортировка API мест по каждой точке: она следует за паком карт и не является им."
+  },
+  "rankScan.source.placesName": {
+    "en": "Places API",
+    "t": "API мест"
+  },
+  "rankScan.source.zoom": {
+    "en": "Zoom",
+    "t": "Масштаб"
+  },
+  "rankScan.spacing": {
+    "en": "Between points",
+    "t": "Между точками"
+  },
+  "rankScan.square": {
+    "en": "A square of points",
+    "t": "Квадрат точек"
+  },
+  "rankScan.state.cancelled": {
+    "en": "cancelled",
+    "t": "отменено"
+  },
+  "rankScan.state.done": {
+    "en": "done",
+    "t": "завершено"
+  },
+  "rankScan.state.failed": {
+    "en": "failed",
+    "t": "не удалось"
+  },
+  "rankScan.state.partial": {
+    "en": "partial",
+    "t": "частично"
+  },
+  "rankScan.state.queued": {
+    "en": "queued",
+    "t": "ожидается"
+  },
+  "rankScan.state.running": {
+    "en": "running",
+    "t": "запускается"
+  },
+  "rankScan.stats": {
+    "en": "Ranking",
+    "t": "Рейтинг"
+  },
+  "rankScan.stats.edited": {
+    "en": "profile edited",
+    "t": "профиль отредактирован"
+  },
+  "rankScan.stats.moved": {
+    "en": "{from} → {to}",
+    "t": "{from} → {to}"
+  },
+  "rankScan.stats.none": {
+    "en": "No rank scan in this period: the Ranking tab runs one.",
+    "t": "Рейтинговый поиск не выполняется в этот период: вкладка Рейтинг активна."
+  },
+  "rankScan.stats.ranks": {
+    "en": "ATRP and ARP, rank 1 on top: up is better",
+    "t": "ATRP и ARP, 1-е место: чем выше, тем лучше"
+  },
+  "rankScan.stats.setup": {
+    "en": "{terms} · {grid} · read to {depth}",
+    "t": "{terms} · {grid} · прочитайте до {depth}"
+  },
+  "rankScan.stats.solv": {
+    "en": "SoLV, the share of points in the top 3",
+    "t": "SoLV, доля точек в топ-3"
+  },
+  "rankScan.status": {
+    "en": "Rank scan · {gmb} {n}/{of} · {spent} of {quoted} tokens",
+    "t": "Рейтинговый поиск · {gmb} {n}/{of} · {spent} токенов из {quoted}"
+  },
+  "rankScan.status.batch": {
+    "en": "Rank scans · {title} · {n} under way · {spent} of {quoted} tokens",
+    "t": "Рейтинговые поиски · {title} · {n} выполняется · {spent} токенов из {quoted}"
+  },
+  "rankScan.status.short": {
+    "en": "Rank scan · {gmb} {n}/{of}",
+    "t": "Рейтинговый поиск · {gmb} {n}/{of}"
+  },
+  "rankScan.stop": {
+    "en": "Stop",
+    "t": "Остановить"
+  },
+  "rankScan.stopSchedule": {
+    "en": "Stop",
+    "t": "Остановить"
+  },
+  "rankScan.stopped": {
+    "en": "stopped {at}: {why}",
+    "t": "остановлено {at}: {why}"
+  },
+  "rankScan.study": {
+    "en": "Show its area's study: rivals' pressure on the map, and under each quadrant",
+    "t": "Показать его область: давление конкурентов на карте, и для каждого квадранта"
+  },
+  "rankScan.suggest": {
+    "en": "Suggested keywords",
+    "t": "Предлагаемые ключевые слова"
+  },
+  "rankScan.suggest.ask": {
+    "en": "Ask Google Ads · {n} tokens",
+    "t": "Задать вопрос Google Ads · {n} токенов"
+  },
+  "rankScan.suggest.keep": {
+    "en": "Add…",
+    "t": "Добавить…"
+  },
+  "rankScan.suggest.nowhere": {
+    "en": "It has no pin or no country: Google Ads is read where it stands.",
+    "t": "У него нет метки или нет страны: Google Ads отображается там, где он находится."
+  },
+  "rankScan.suggest.rivals": {
+    "en": "The category of {n} rivals in a top 3 of its latest scan",
+    "t": "Категория {n} конкурентов в топ-3 его последнего сканирования"
+  },
+  "rankScan.suggest.rivalsShort": {
+    "en": "{n} rivals' category",
+    "t": "Категория {n} конкурентов"
+  },
+  "rankScan.suggest.volume": {
+    "en": "{n}/mo",
+    "t": "{n}/мес"
+  },
+  "rankScan.suspended": {
+    "en": "Suspended: Google may show it nowhere, and the scan would say so.",
+    "t": "Приостановлено: Google может не отображать его, и сканирование сообщит об этом."
+  },
+  "rankScan.term": {
+    "en": "The term the map reads",
+    "t": "Термин, который отображает карта"
+  },
+  "rankScan.terms": {
+    "en": "Terms",
+    "t": "Термины"
+  },
+  "rankScan.terms.add": {
+    "en": "Add",
+    "t": "Добавить"
+  },
+  "rankScan.terms.none": {
+    "en": "Its category tracks no keywords: type one.",
+    "t": "Его категория не отслеживает ключевые слова: введите одно."
+  },
+  "rankScan.terms.own": {
+    "en": "typed",
+    "t": "введенное"
+  },
+  "rankScan.terms.typed": {
+    "en": "Another term",
+    "t": "Другой термин"
+  },
+  "rankScan.timelapse": {
+    "en": "Over time",
+    "t": "Со временем"
+  },
+  "rankScan.timelapse.export": {
+    "en": "Export as video",
+    "t": "Экспортировать как видео"
+  },
+  "rankScan.timelapse.recording": {
+    "en": "Recording…",
+    "t": "Запись…"
+  },
+  "rankScan.unknown": {
+    "en": "Its details are not held",
+    "t": "Его детали не хранятся"
+  },
+  "rankScan.unscanned": {
+    "en": "not scanned",
+    "t": "не сканировано"
+  },
+  "rankScan.verdict.cheapest": {
+    "en": "cheapest gain",
+    "t": "наиболее выгодный вариант"
+  },
+  "rankScan.verdict.contested": {
+    "en": "contested",
+    "t": "спорный"
+  },
+  "rankScan.verdict.held": {
+    "en": "held",
+    "t": "приостановлено"
+  },
+  "rankScan.verdict.reach": {
+    "en": "within reach",
+    "t": "в пределах досягаемости"
+  },
+  "rankScan.verdict.weak": {
+    "en": "weak",
+    "t": "слабый"
+  },
+  "rankScan.volumes": {
+    "en": "Searches a month · {n} tokens",
+    "t": "Поиск в месяц · {n} токенов"
+  },
+  "rankScan.vs": {
+    "en": "Compared with",
+    "t": "Сравнение с"
+  },
+  "rankScan.vs.metrics": {
+    "en": "Figures alone: {why}.",
+    "t": "Числа: {why}."
+  },
+  "rankScan.vs.none": {
+    "en": "Compared with nothing",
+    "t": "Сравнение с ничем"
+  },
+  "rankScan.vs.one": {
+    "en": "vs {at}",
+    "t": "vs {at}"
+  },
+  "rankScan.vs.other": {
+    "en": "another setup",
+    "t": "другая настройка"
+  },
+  "rankScan.vs.rerun": {
+    "en": "Re-run with that setup",
+    "t": "Повторить с этой настройкой"
+  },
+  "rankScan.window": {
+    "en": "Rank scans",
+    "t": "Сканирование рейтингов"
+  },
   "reviewArchive.loading": {
     "en": "Loading the review archive…",
     "t": "Загружаем архив отзывов…"
@@ -5867,9 +6495,29 @@
     "en": "scope applies in every app",
     "t": "область действует во всех приложениях"
   },
+  "scope.gmail.browser": {
+    "en": "browser",
+    "t": "браузер"
+  },
+  "scope.gmail.browser.unset": {
+    "en": "its browser not set up, or its last check failed",
+    "t": "браузер не настроен или последняя проверка не удалась"
+  },
   "scope.gmail.count": {
     "en": "Its GBPs in the categories picked",
     "t": "Его GBP в выбранных категориях"
+  },
+  "scope.gmail.imap.unset": {
+    "en": "no IMAP: its mail is not read",
+    "t": "нет IMAP: почта не прочитана"
+  },
+  "scope.gmail.mapsKey": {
+    "en": "key",
+    "t": "ключ"
+  },
+  "scope.gmail.mapsKey.unset": {
+    "en": "no Maps key",
+    "t": "нет ключа Maps"
   },
   "scope.gmails": {
     "en": "Managing gmails",
@@ -6130,6 +6778,10 @@
   "tokens.admin.spending": {
     "en": "Spending",
     "t": "Расходы"
+  },
+  "tokens.admin.spent": {
+    "en": "Spent",
+    "t": "Потрачено"
   },
   "tokens.admin.title": {
     "en": "Tokens of everyone",
@@ -7303,6 +7955,14 @@
     "en": "Restore",
     "t": "Восстановить"
   },
+  "trash.restored": {
+    "en": "{name} is back",
+    "t": "Файл {name} восстановлен"
+  },
+  "trash.restored.under": {
+    "en": "{name} is back under {gmail}",
+    "t": "Файл {name} восстановлен под {gmail}"
+  },
   "trash.title": {
     "en": "Trash",
     "t": "Корзина"
@@ -7739,6 +8399,30 @@
     "en": "{n} of {of} ready",
     "t": "{n} из {of} готово"
   },
+  "window.find.brands": {
+    "en": "Brands",
+    "t": "Бренды"
+  },
+  "window.find.gbpCount": {
+    "en": "{n} GBPs",
+    "t": "{n} ГБП"
+  },
+  "window.find.gbps": {
+    "en": "GBPs",
+    "t": "ГБП"
+  },
+  "window.find.gmails": {
+    "en": "Gmails",
+    "t": "Gmails"
+  },
+  "window.find.open": {
+    "en": "Open",
+    "t": "Открыть"
+  },
+  "window.find.windows": {
+    "en": "Windows",
+    "t": "Windows"
+  },
   "window.header.email": {
     "en": "Google: {said} · {ago}",
     "t": "Google: {said} · {ago}"
@@ -8147,17 +8831,9 @@
     "en": "Scans",
     "t": "Сканирования"
   },
-  "window.ranking.history.what": {
-    "en": "Every scan of this location, newest first, with its ARP and what is running",
-    "t": "Все сканирования этой локации, сначала новые, с их ARP и тем, что сейчас выполняется"
-  },
   "window.ranking.keywords": {
     "en": "Keywords",
     "t": "Ключевые слова"
-  },
-  "window.ranking.metrics.what": {
-    "en": "What the latest scan says: average rank, average top rank, share of local voice, each against the compared scan",
-    "t": "Что показывает последнее сканирование: средняя позиция, средняя топ-позиция, доля локального голоса, каждый показатель в сравнении с выбранным сканированием"
   },
   "window.ranking.noCountry": {
     "en": "No country: {trade}'s keywords are per country.",
@@ -8175,21 +8851,9 @@
     "en": "{category} is not set up: it has no keywords.",
     "t": "{category} не настроена: у неё нет ключевых слов."
   },
-  "window.ranking.scan.what": {
-    "en": "Geo-grid scans (#94): the grid and scan to read, a scan to compare, what a scan costs",
-    "t": "Сканирования геосетки (#94): сетка и сканирование для просмотра, сканирование для сравнения, стоимость сканирования"
-  },
   "window.ranking.setUp": {
     "en": "Set it up",
     "t": "Настроить"
-  },
-  "window.ranking.suggested": {
-    "en": "Suggested keywords",
-    "t": "Предлагаемые ключевые слова"
-  },
-  "window.ranking.suggested.what": {
-    "en": "Keywords worth tracking, from the category's searches and its competitors",
-    "t": "Ключевые слова, которые стоит отслеживать, из поисковых запросов категории и её конкурентов"
   },
   "window.ranking.tracked": {
     "en": "{n} tracked",
@@ -8290,6 +8954,10 @@
   "window.reviews.perDay": {
     "en": "New reviews per day",
     "t": "Новые отзывы в день"
+  },
+  "window.reviews.perDay.dated": {
+    "en": "as Google dates them",
+    "t": "как даты Google"
   },
   "window.reviews.reinstating": {
     "en": "Reinstating",
@@ -8459,10 +9127,6 @@
     "en": "{n} reviews on Google",
     "t": "Отзывов на Google: {n}"
   },
-  "window.stats.arp": {
-    "en": "avg rank, my quadrant",
-    "t": "средняя позиция, мой квадрант"
-  },
   "window.stats.asked": {
     "en": "Asked of Google",
     "t": "Запросы к Google"
@@ -8486,10 +9150,6 @@
   "window.stats.askedWithout": {
     "en": "verified without",
     "t": "подтверждено без этого"
-  },
-  "window.stats.atrp": {
-    "en": "avg rank, all points",
-    "t": "средняя позиция, все точки"
   },
   "window.stats.changes": {
     "en": "Changes",
@@ -8543,10 +9203,6 @@
     "en": "with ownership",
     "t": "с правами владельца"
   },
-  "window.stats.rankingWhat": {
-    "en": "Ranking: ARP, ATRP and SoLV over the period, with the profile edits and suspensions on it",
-    "t": "Ранжирование: ARP, ATRP и SoLV за период, с правками профиля и блокировками на графике"
-  },
   "window.stats.reinstatementsCleared": {
     "en": "{n} reinstatements withdrawn",
     "t": "Отозвано запросов на восстановление: {n}"
@@ -8570,10 +9226,6 @@
   "window.stats.scansFailed": {
     "en": "{n} scans of its reviews failed",
     "t": "Неудачных проверок отзывов: {n}"
-  },
-  "window.stats.solv": {
-    "en": "grid points in top 3",
-    "t": "точек сетки в топ-3"
   },
   "window.stats.suspended": {
     "en": "{n} 5-star reviews suspended",
