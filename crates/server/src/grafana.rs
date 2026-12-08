@@ -50,6 +50,9 @@ use crate::{
 /// Carries a viewer's token on Grafana's fetches.
 pub const VIEWER_HEADER: &str = "x-sa-viewer";
 
+/// Grafana's pages' policy, `$NONCE` its own per page: its scripts and what they load, framed only here.
+const GRAFANA_CSP: &str = "script-src 'self' 'strict-dynamic' $NONCE; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'";
+
 /// The conductor's own API as a datasource: its uid, and its dashboards' directory.
 pub(crate) const CONDUCTOR: &str = "conductor";
 
@@ -221,6 +224,9 @@ impl Grafana {
 			.env("GF_AUTH_DISABLE_LOGIN_FORM", "true")
 			.env("GF_AUTH_DISABLE_LOGIN", "true")
 			.env("GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION", "true")
+			// its pages are this origin's too (docs/spec/wallet.md), framed by the panel's
+			.env("GF_SECURITY_CONTENT_SECURITY_POLICY", "true")
+			.env("GF_SECURITY_CONTENT_SECURITY_POLICY_TEMPLATE", GRAFANA_CSP)
 			.process_group(0)
 			.spawn()
 			.wrap_err_with(|| format!("starting {}", server.display()))

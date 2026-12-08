@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { containRemoteStyles } from "./contain-remote-styles";
+import { scriptSrc } from "./script-src";
 
 /** `loading` until the bundle answers; `failed` is final for this mount (the caller keeps its fallback). */
 type BundleState = "loading" | "ready" | "failed";
@@ -64,7 +65,7 @@ function loadOnce(tag: string, scriptUrl: string, { minApiVersion, integrity, ti
     const script = document.createElement("script");
     script.type = "module";
     if (integrity !== null) script.integrity = integrity;
-    script.src = scriptUrl;
+    script.src = scriptSrc(scriptUrl);
     failure = new Promise<void>((resolve) => {
       script.addEventListener(
         "error",

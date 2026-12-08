@@ -132,7 +132,7 @@ function GmbMap({ config }: { config: MapConfig }) {
     for (const l of locatedRef.current) {
       const dot = document.createElement("span");
       dot.title = l.gmb.name;
-      dot.innerHTML = TEARDROP;
+      dot.append(teardrop());
       dot.addEventListener("mouseenter", () => setOnMap({ hovered: l.gmb.id }));
       dot.addEventListener("mouseleave", () => setOnMap({ hovered: null }));
       dot.addEventListener("click", () => clickGmb(l.gmb));
@@ -267,7 +267,7 @@ function GmbMap({ config }: { config: MapConfig }) {
       {drafting !== null && windows && editing === null && view?.area !== "" && map.status === "ok" && (
         <OnPin map={map.map} at={drafting}>
           <StudyAt at={drafting}>{(said) => <DraftHere at={drafting} {...said} onClose={() => setOnMap({ drafting: null })} />}</StudyAt>
-          <span aria-hidden className="absolute bottom-0 left-1/2 -translate-x-1/2 [&_[data-badge]]:hidden [&_[data-core]]:fill-positive [&_path]:fill-white [&_path]:stroke-ink" dangerouslySetInnerHTML={{ __html: TEARDROP }} />
+          <span aria-hidden className="absolute bottom-0 left-1/2 -translate-x-1/2 [&_[data-badge]]:hidden [&_[data-core]]:fill-positive [&_path]:fill-white [&_path]:stroke-ink" ref={(s) => void (s && !s.firstChild && s.append(teardrop()))} />
         </OnPin>
       )}
       {map.status === "ok" && windows && editing !== null && <KitEdit map={map.map} slug={editing} />}
@@ -342,7 +342,21 @@ function reveal(map: google.maps.Map, at: LatLng, box: HTMLElement) {
 const CLOSE_ZOOM = 15;
 
 // ours are white teardrops standing on their point, apart from the competitors' dots the placement overlay draws
-const TEARDROP = `<svg viewBox="0 0 28 34" class="block h-8 w-7 overflow-visible drop-shadow-md" aria-hidden="true"><path d="M14 33s-10-11.6-10-19a10 10 0 0 1 20 0c0 7.4-10 19-10 19z" stroke-width="1.5"/><circle data-core cx="14" cy="14" r="4"/><circle data-badge cx="22" cy="5" r="4" stroke-width="1.5"/></svg>`;
+/** The pin's teardrop, built rather than parsed: the pages take no markup from a string (docs/spec/wallet.md). */
+function teardrop(): SVGSVGElement {
+  const svg = (tag: string, attrs: Record<string, string>) => {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    return el;
+  };
+  const root = svg("svg", { viewBox: "0 0 28 34", class: "block h-8 w-7 overflow-visible drop-shadow-md", "aria-hidden": "true" }) as SVGSVGElement;
+  root.append(
+    svg("path", { d: "M14 33s-10-11.6-10-19a10 10 0 0 1 20 0c0 7.4-10 19-10 19z", "stroke-width": "1.5" }),
+    svg("circle", { "data-core": "", cx: "14", cy: "14", r: "4" }),
+    svg("circle", { "data-badge": "", cx: "22", cy: "5", r: "4", "stroke-width": "1.5" }),
+  );
+  return root;
+}
 
 const CORE: Record<State, string> = {
   draft: "[&_[data-core]]:fill-positive",

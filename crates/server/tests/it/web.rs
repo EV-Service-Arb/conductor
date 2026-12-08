@@ -16,6 +16,12 @@ use uuid::Uuid;
 /// Pages shaped like Next's export: its bootstrap and payload inline, its chunks by `src`.
 const INDEX: &str = r#"<html><script src="/_next/static/chunks/app-3f2a.js" async=""></script><script>self.__next_f=[]</script></html>"#;
 
+// r[verify wallet.scripts]
+/// The policy a page carries: its inline script by hash, never `'unsafe-inline'`, Trusted Types reported.
+const CSP: &str = "script-src 'self' 'sha256-MtNathcL7FFo76nJ83KzxKslrQM9BY73dB09RyHWaLo=' 'wasm-unsafe-eval' https://evinvest.ltd/mfe/concierge/ \
+	https://evinvest.ltd/mfe/banking/ https://challenges.cloudflare.com https://maps.googleapis.com; worker-src 'self' blob:; \
+	object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; report-uri /api/csp";
+
 /// A scratch directory holding `web/` (a stand-in export) and, beside it, a file the server
 /// must never hand out.
 struct Export {
@@ -80,7 +86,8 @@ async fn get_(app: &Router, uri: &str) -> (StatusCode, HeaderMap, String) {
 fn is_page(h: &HeaderMap) -> bool {
 	h[header::CONTENT_TYPE].to_str().unwrap().starts_with("text/html")
 		&& h[header::CACHE_CONTROL] == "no-cache"
-		&& h[header::CONTENT_SECURITY_POLICY] == "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+		&& h[header::CONTENT_SECURITY_POLICY] == CSP
+		&& h[header::CONTENT_SECURITY_POLICY_REPORT_ONLY] == "require-trusted-types-for 'script'; report-uri /api/csp"
 		&& h[header::X_CONTENT_TYPE_OPTIONS] == "nosniff"
 		&& h[header::REFERRER_POLICY] == "strict-origin-when-cross-origin"
 }
@@ -237,13 +244,6 @@ fn a_directory_without_the_export_is_refused_at_boot() {
 	assert!(Files::try_new(&export.root.join("missing")).is_err());
 }
 
-#[tokio::test]
-async fn a_kits_paths_are_the_page() {
-	let export = Export::new();
-	let app = app(&export.web());
-	for path in [
-		"/reviews/kit",
-		"/reviews/kit/lyon-east",
 /// The archive's pages from before Profile History held them still open, at their new place.
 #[tokio::test]
 async fn the_archives_old_paths_go_to_profile_history() {
@@ -261,6 +261,13 @@ async fn the_archives_old_paths_go_to_profile_history() {
 	assert_eq!(status, StatusCode::NOT_FOUND, "a whole segment only");
 }
 
+#[tokio::test]
+async fn a_kits_paths_are_the_page() {
+	let export = Export::new();
+	let app = app(&export.web());
+	for path in [
+		"/reviews/kit",
+		"/reviews/kit/lyon-east",
 		"/reviews/kit/lyon-east/3",
 		"/reviews/kit/lyon-east/3/qr",
 		"/reviews/kit/lyon-east/pool/2/FR",

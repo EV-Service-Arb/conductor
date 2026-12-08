@@ -51,7 +51,7 @@ in
       # per client IP at the edge; the conductor bounds concurrency, not who calls. /api/hooks/booking:
       # the booking providers' webhooks, forwarded to sites (public, signature-checked there).
       # /mcp/register: open to everyone, so this is its only guard.
-      rateLimitPathPrefixes = [ "/auth" "/api/alerts" "/api/hooks/booking" "/mcp/register" "/mcp/authorize" "/mcp/token" ];
+      rateLimitPathPrefixes = [ "/auth" "/api/alerts" "/api/csp" "/api/hooks/booking" "/mcp/register" "/mcp/authorize" "/mcp/token" ];
     };
     egress = {
       # concierge's gRPC, at the address it names

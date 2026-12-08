@@ -176,6 +176,7 @@ pub fn app(
 		.merge(auth)
 		.merge(agents)
 		.merge(alerts::open_routes(sign_in.panel.clone(), &limits))
+		.merge(crate::web::report_routes(&limits))
 		.nest("/api/v1", v1);
 	let app = match forward {
 		Some(forward) => app
@@ -301,8 +302,17 @@ pub(crate) fn bounded<S: Clone + Send + Sync + 'static>(routes: Router<S>, concu
 	)
 }
 
-/// Every answer is what its `Content-Type` says, never sniffed into something else.
+/// Every answer is what its `Content-Type` says, never sniffed into something else; a document
+/// without a policy of its own runs no script (docs/spec/wallet.md: the whole origin).
 async fn nosniff(mut res: Response) -> Response {
-	res.headers_mut().insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+	let h = res.headers_mut();
+	h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+	let html = h.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|v| v.starts_with("text/html"));
+	if html && !h.contains_key(header::CONTENT_SECURITY_POLICY) {
+		h.insert(
+			header::CONTENT_SECURITY_POLICY,
+			HeaderValue::from_static("default-src 'none'; frame-ancestors 'none'; base-uri 'none'"),
+		);
+	}
 	res
 }

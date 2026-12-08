@@ -94,7 +94,7 @@ const ROUTES: [Route; 6] = [
 ];
 
 /// The conductor's own prefixes: never a page's, nor a kit area's.
-const OWN: [Path; 14] = [
+const OWN: [Path; 15] = [
 	Path {
 		prefix: "/api",
 		rate_limited: false,
@@ -108,6 +108,12 @@ const OWN: [Path; 14] = [
 	// mail's one-click unsubscribe
 	Path {
 		prefix: "/api/alerts",
+		rate_limited: true,
+		published: true,
+	},
+	// the pages' policy violations, open
+	Path {
+		prefix: "/api/csp",
 		rate_limited: true,
 		published: true,
 	},

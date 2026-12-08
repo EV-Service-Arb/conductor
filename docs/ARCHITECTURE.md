@@ -266,6 +266,7 @@ second block below to it.
 /api                      public                  the conductor's own, and nothing else's
 /api/v1                   public
 /api/alerts               public, rate-limited    mail's one-click unsubscribe, open
+/api/csp                  public, rate-limited    the pages' policy violations, open
 /api/ingest               in-cluster
 /api/kit                  in-cluster
 /auth                     public, rate-limited
@@ -347,8 +348,9 @@ second block below to it.
   `ev:undo`, as the conductor's own GMB writes do (a point placed, a switch, a trade); an entry
   writes back only while the state is still what it left, else the history is dropped.
 - **The platform's elements are not forwarded.** The account chip, the sign-in element and the
-  wallet load straight from `https://evinvest.ltd`. `/cabinet` stays reserved: a JSON 404, never
-  the front end's page.
+  wallet load straight from `https://evinvest.ltd`, admitted by their directories in the pages'
+  `script-src`; banking's money forms run in the page (docs/spec/wallet.md). `/cabinet` stays
+  reserved: a JSON 404, never the front end's page.
 - **A click on a GBP shows it in what is looked at** (`clickGmb`: its pin, its outline row, a link to where it
   lands): a map mode holding the clicks takes it (a kit's editor ticks it); the shown kit opens it when it holds it;
   the shown GBP window moves to it; Profile History shows its history; the map its card, and clicked again goes to
@@ -1591,6 +1593,8 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   `POST /map/street_view` bought, and none is bought past its meter's free ones on that key's
   account.
 - **A Google key bills only on an account whose export we read** (docs/spec/google.md).
+- **No script runs on the origin but its own, by hash, or below its policy's directories, and
+  `wallet.js` only at its pinned bytes**: banking's money forms run in the page (docs/spec/wallet.md).
 - **A meter is counted per billing account: its vendor's count plus ours on its keys since; a
   stop never opens on an account without its reading.**
 - **Alerts are the conductor's.** A service publishes notes and never reaches a person itself;
@@ -1642,8 +1646,11 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   and sets `PANEL_WEB_DIR` to it; `serve` answers `/api`, `/auth`, `/mcp` (and its `/.well-known/oauth-*/mcp`) and `/health` first, then the
   forward's prefixes, then the files (a directory by its `index.html`, anything else `404.html`
   with a 404). `/cabinet` is held, and `/grafana` without Grafana: JSON 404s. `/_next/static/*` is `immutable`
-  for a year, everything else `no-cache`; every page carries a CSP of `frame-ancestors 'none';
-  base-uri 'none'; form-action 'self'`, and every answer `Referrer-Policy:
+  for a year, everything else `no-cache`; every page carries a CSP whose `script-src` admits
+  this origin, the export's inline scripts by the hashes `serve` takes at boot, the platform's
+  element directories, Turnstile and Maps JS (`web.rs`), Trusted Types report-only, violations
+  to `POST /api/csp`; a document of the origin without a policy of its own runs no script, Grafana
+  sets its own (docs/spec/wallet.md); every answer `Referrer-Policy:
   strict-origin-when-cross-origin` (Maps JS checks its referrer-restricted key by the origin).
 - **Grafana's memory.** ~340 MB at its peak, ~185 of it its binary's pages, and its Infinity plugin
   server ~80 MB at a board's load, ~110 under a sustained one: the pod's limit has room for both

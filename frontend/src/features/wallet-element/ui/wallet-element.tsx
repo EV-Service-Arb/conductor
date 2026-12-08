@@ -13,9 +13,9 @@ import { WALLET_API_VERSION, WALLET_SCOPE, WALLET_SCRIPT, WALLET_SCRIPT_INTEGRIT
 const BUNDLE = { minApiVersion: WALLET_API_VERSION, integrity: WALLET_SCRIPT_INTEGRITY, timeoutMs: 8000 } as const;
 
 /**
- * banking's `<mfe-banking-wallet scope="sa">`: balances and recent history of the SA
- * compartment. The element moves no money itself; an action it offers that nobody here
- * intercepts navigates to the wallet's own page (see the PR notes on `ev:wallet-action`).
+ * banking's `<mfe-banking-wallet scope="sa" actions="inline">`: balances and recent history of the
+ * SA compartment. A move or a withdrawal runs in this page when banking lists its kind for this
+ * origin (docs/spec/wallet.md); one it does not list navigates to the wallet's own page.
  *
  * Imperative mount, as the account chip's: the attribute must be set before the element
  * connects. `locale` remounts it, because the element reads `<html lang>` once when it renders.
@@ -31,6 +31,7 @@ export function WalletElement() {
     if (bundle !== "ready" || !host) return;
     const element = document.createElement(WALLET_TAG);
     element.setAttribute("scope", WALLET_SCOPE);
+    element.setAttribute("actions", "inline");
     host.appendChild(element);
     return () => element.remove();
   }, [bundle, locale]);

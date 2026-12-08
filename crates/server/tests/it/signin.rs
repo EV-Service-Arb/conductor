@@ -602,6 +602,24 @@ async fn a_callback_is_redeemed_once() {
 }
 
 #[tokio::test]
+async fn a_pages_policy_reports_come_back_without_a_session() {
+	let db = TestDb::create().await;
+	let (app, _, _) = setup(&db).await;
+	let report = |body: &'static str| {
+		let req = axum::http::Request::post("/api/csp")
+			.header(header::CONTENT_TYPE, "application/csp-report")
+			.body(axum::body::Body::from(body))
+			.unwrap();
+		app.clone().oneshot(req)
+	};
+	let seen = r#"{"csp-report":{"document-uri":"https://sa.test/?gmb=3","effective-directive":"script-src-elem","blocked-uri":"https://evil.test/x.js","disposition":"enforce"}}"#;
+	assert_eq!(report(seen).await.unwrap().status(), StatusCode::NO_CONTENT);
+	for bad in ["{}", "nope"] {
+		assert_eq!(report(bad).await.unwrap().status(), StatusCode::BAD_REQUEST, "{bad}");
+	}
+}
+
+#[tokio::test]
 async fn auth_and_api_shed_and_time_out() {
 	let db = TestDb::create().await;
 	let limits = http::Limits {
