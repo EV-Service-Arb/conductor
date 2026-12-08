@@ -86,7 +86,7 @@
               generated = {
                 enable = true;
                 name = "regenerate derived files";
-                entry = "bash -c '${gen}/bin/gen && git add -A frontend/src/shared/api/openapi.json frontend/src/shared/api/schema.ts frontend/src/shared/api/browser-out.validate.ts'";
+                entry = "bash -c '${gen}/bin/gen && git add -A frontend/src/shared/api/openapi.json frontend/src/shared/api/schema.ts frontend/src/shared/api/validators.ts frontend/src/shared/api/services/*.validators.ts'";
                 pass_filenames = false;
                 require_serial = true;
                 files = "^(crates/.*\\.(rs|toml)|Cargo\\.(toml|lock)|contracts/.*)$"; # what the document is built from: a front-end-only commit skips the build

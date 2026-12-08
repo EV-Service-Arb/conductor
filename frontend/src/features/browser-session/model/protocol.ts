@@ -1,5 +1,4 @@
-import Ajv2020 from "ajv/dist/2020";
-
+import { validateBrowserOut } from "@/shared/api/validators";
 import openapi from "@/shared/api/openapi.json";
 import type { BrowserClose, BrowserIn, BrowserOut } from "@/shared/api/schema";
 
@@ -15,18 +14,10 @@ function closed(name: string): BrowserClose {
 /** The server's close codes for the viewer's socket. */
 export const CLOSE = { signedOut: closed("SignedOut"), notRunning: closed("NotRunning"), replaced: closed("Replaced"), stopped: closed("Stopped"), goingAway: closed("GoingAway") };
 
-const ajv = new Ajv2020({ strict: false, validateFormats: false, validateSchema: false });
-ajv.addSchema(openapi, "api");
-const OUT = (() => {
-  const validate = ajv.getSchema<BrowserOut>("api#/components/schemas/BrowserOut");
-  if (validate === undefined) throw new Error("the document's BrowserOut does not compile");
-  return validate;
-})();
-
 /** A viewer frame, checked against the document's `BrowserOut`. */
 export function parseOut(text: string): BrowserOut {
   const v: unknown = JSON.parse(text);
-  if (!OUT(v)) throw new Error(`browser socket: ${ajv.errorsText(OUT.errors)}`);
+  if (!validateBrowserOut(v)) throw new Error(`browser socket: ${JSON.stringify(validateBrowserOut.errors)}`);
   return v as BrowserOut;
 }
 

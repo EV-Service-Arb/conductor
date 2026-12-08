@@ -7,7 +7,10 @@ import reviewArchiveDocument from "./services/review_archive.json";
 import sitesDocument from "./services/sites.json";
 import type { paths as SitesPaths } from "./services/sites";
 import type { paths as ReviewArchivePaths } from "./services/review_archive";
+import { validators as reviewArchiveValidators } from "./services/review_archive.validators";
+import { validators as sitesValidators } from "./services/sites.validators";
 import { goToSignIn } from "./signin-overlay";
+import { validators } from "./validators";
 
 /** The double-submit token on every write; a signed-in page always has its cookie. */
 function csrf(method: string): Record<string, string> {
@@ -17,12 +20,12 @@ function csrf(method: string): Record<string, string> {
   return { "x-sa-csrf": token };
 }
 
-export const api = createApi<paths>({ document: openapi, baseUrl: "/api/v1", headers: csrf, onUnauthenticated: goToSignIn });
+export const api = createApi<paths>({ document: openapi, validators, baseUrl: "/api/v1", headers: csrf, onUnauthenticated: goToSignIn });
 
 // A forwarded service's 401 is not the panel's session ending: the panel's own reads see to that.
 const theirs = () => {};
-export const reviewArchive = createApi<ReviewArchivePaths>({ document: reviewArchiveDocument, baseUrl: "/api/review_archive", headers: csrf, onUnauthenticated: theirs });
-export const sites = createApi<SitesPaths>({ document: sitesDocument, baseUrl: "/api/sites", headers: csrf, onUnauthenticated: theirs });
+export const reviewArchive = createApi<ReviewArchivePaths>({ document: reviewArchiveDocument, validators: reviewArchiveValidators, baseUrl: "/api/review_archive", headers: csrf, onUnauthenticated: theirs });
+export const sites = createApi<SitesPaths>({ document: sitesDocument, validators: sitesValidators, baseUrl: "/api/sites", headers: csrf, onUnauthenticated: theirs });
 
 /** A refusal or no answer, as every service words one: `code` from the operation's `x-errors`, or `network`. */
 export type Failure = { code: string; error: string } | Network;
