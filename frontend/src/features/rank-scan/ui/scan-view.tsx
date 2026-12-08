@@ -117,7 +117,7 @@ export function ScanView({ id, gmb, list }: { id: number; gmb: Gmb; list: readon
 
   return (
     <div className="flex flex-col gap-3 outline-none" tabIndex={-1} onKeyDown={walk}>
-      <State scan={scan} button={button} />
+      <State scan={scan} button={button} rerun={() => startScan(gmb.id, scan.setup).then((n) => setScanParams({ scan: n.id, vs: scan.id, pt: null }), (e: unknown) => notifyFailure(e, t))} />
       <div className="flex flex-wrap items-center gap-2">
         {s.terms.length > 1 && (
           <ToggleGroup type="single" variant="outline" size="sm" value={String(term)} onValueChange={(v) => v !== "" && setScanParams({ term: Number(v) })} aria-label={t(scanKeys.term, "The term the map reads")}>
@@ -182,7 +182,7 @@ export function ScanView({ id, gmb, list }: { id: number; gmb: Gmb; list: readon
       {params.pt !== null && <AtPoint loaded={loaded} pt={params.pt} term={term} byId={byId} target={target} />}
       {fig !== null && fig.answered > 0 && fig.found === 0 && <Nowhere gmb={gmb} terms={s.terms} />}
       {target !== null && <Quadrants quads={loaded.code.quadrants(target, terms, null) as Quadrant[]} />}
-      <Rivals rivals={rivals} byId={byId} sort={sort} setSort={setSort} shown={params.rival} total={rivals.length} best={rivals[0]?.[1].solv ?? null} ours={fig?.solv ?? null} />
+      <Rivals rivals={rivals} was={then === null || incomparable !== null ? null : (id) => then.code.figures(id, terms, null) as Figures} byId={byId} sort={sort} setSort={setSort} shown={params.rival} total={rivals.length} best={rivals[0]?.[1].solv ?? null} ours={fig?.solv ?? null} />
       <p className="text-xs text-ink-soft">{t(scanKeys.source.places, "Places API ordering from each point: it follows the Maps pack, and is not it.")}</p>
     </div>
   );
@@ -212,7 +212,7 @@ function chip(q: Quadrant, t: ReturnType<typeof useT>): string {
   return `ATRP ${q.figures.atrp.toFixed(1)} · ${VERDICT[q.verdict](t)}`;
 }
 
-function State({ scan, button }: { scan: RankScan; button: ReturnType<typeof useButtonSize> }) {
+function State({ scan, button, rerun }: { scan: RankScan; button: ReturnType<typeof useButtonSize>; rerun: () => void }) {
   const t = useT();
   const running = scan.state === "queued" || scan.state === "running";
   const short = scan.state === "partial" || scan.state === "cancelled" || scan.state === "failed";
@@ -229,6 +229,11 @@ function State({ scan, button }: { scan: RankScan; button: ReturnType<typeof use
       {short && (
         <Button variant="outline" size={button("xs")} onClick={() => void resumeScan(scan.id).catch((e: unknown) => notifyFailure(e, t))}>
           {t(scanKeys.resume, "Resume: ask what it lacks")}
+        </Button>
+      )}
+      {!running && (
+        <Button variant="outline" size={button("xs")} onClick={rerun} title={t(scanKeys.rerun.what, "The same setup asked again, compared with this one; the launcher's quote holds for it")}>
+          {t(scanKeys.rerun, "Re-run")}
         </Button>
       )}
     </div>
@@ -373,6 +378,7 @@ function Quadrants({ quads }: { quads: readonly Quadrant[] }) {
 
 function Rivals({
   rivals,
+  was,
   byId,
   sort,
   setSort,
@@ -382,6 +388,7 @@ function Rivals({
   ours,
 }: {
   rivals: readonly [string, Figures][];
+  was: ((id: string) => Figures) | null;
   byId: Map<string, Place>;
   sort: "solv" | "atrp" | "found";
   setSort: (s: "solv" | "atrp" | "found") => void;
@@ -424,7 +431,9 @@ function Rivals({
                   {p?.name ?? id}
                   {p?.rating !== null && p?.rating !== undefined && <span className="text-ink-soft">{` · ${p.rating.toFixed(1)}★ ${p.reviews}`}</span>}
                 </td>
-                <td className="tabular-nums">{f.solv === null ? "–" : `${Math.round(f.solv)}%`}</td>
+                <td className="tabular-nums">
+                  {f.solv === null ? "–" : `${Math.round(f.solv)}%`} {was !== null && <Delta now={f.solv} was={was(id).solv} higherBetter />}
+                </td>
                 <td className="tabular-nums">{one(f.atrp)}</td>
                 <td className="tabular-nums">{`${f.found}/${f.answered}`}</td>
               </tr>
