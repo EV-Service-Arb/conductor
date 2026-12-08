@@ -5,8 +5,8 @@ description: Answer a service-arbitrage question out of the playbook — Google 
 
 # service-arb
 
-A knowledge base on running Google Business Profiles into subcontracted trade work, reached through the
-`playbook` server's three tools: `playbook_search`, `playbook_read` and `playbook_guide`. Every claim in it links the second someone said
+A knowledge base on running Google Business Profiles into subcontracted trade work, reached through three
+tools: `playbook_search`, `playbook_read` and `playbook_guide`. Every claim in it links the second someone said
 it, and the date. Answer from what they return, never from general knowledge: a gap filled from elsewhere
 reads as the playbook's word. Without the tools, the server is not connected or not signed in: say that,
 and stop.
