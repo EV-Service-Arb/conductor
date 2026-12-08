@@ -159,6 +159,9 @@ crates/gen/              `nix run .#gen`: the `/api/v1` document into frontend/s
 contracts/proto/concierge/v1/  concierge's auth and directory protos, vendored at the commit in
                                REV (`sync.sh` refreshes them)
 skills/                  what the model is told of a task, a skill each: edited without touching code
+plugin/                  the Claude plugin members install: /mcp and the skills on running the operation; with
+                         playbook's skill added (scripts/plugin.sh), branch `plugin` (workflows/plugin.yml), which
+                         the plugin directory follows
 ```
 
 ## Signing in

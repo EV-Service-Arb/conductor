@@ -1,0 +1,47 @@
+# Hand-written; v_flakes leaves it alone. The branch `plugin` is what the plugin directory follows: scripts/plugin.sh's
+# output at its root, apart from main, whose .gitattributes' LFS filters stop the directory's validation.
+name: plugin
+on:
+  push:
+    branches: [main]
+    paths:
+      - plugin/**
+      - scripts/plugin.sh
+      - frontend/public/icon-512.png
+      - .github/workflows/plugin.yml
+  schedule:
+    - cron: "17 4 * * *" # playbook's skill changes in its own repo
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency:
+  group: plugin
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: EV-Service-Arb/playbook
+          path: .playbook
+          sparse-checkout: plugin/skills
+      - name: Commit the plugin to branch plugin
+        shell: bash
+        run: |
+          set -euo pipefail
+          scripts/plugin.sh .playbook "$RUNNER_TEMP/plugin"
+          branch="$RUNNER_TEMP/branch"
+          if git fetch --depth=1 origin plugin; then
+            git worktree add -B plugin "$branch" FETCH_HEAD
+          else
+            git worktree add --orphan -b plugin "$branch"
+          fi
+          cd "$branch"
+          git rm -rq --ignore-unmatch .
+          cp -rT "$RUNNER_TEMP/plugin" .
+          git add -A
+          if git diff --cached --quiet; then echo "plugin unchanged"; exit 0; fi
+          git -c user.name=github-actions -c user.email=github-actions@github.com commit -qm "plugin: main ${GITHUB_SHA::7}, playbook $(git -C "$GITHUB_WORKSPACE/.playbook" rev-parse --short HEAD)"
+          git push origin HEAD:plugin
