@@ -14,6 +14,7 @@ import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize } from "@/shared/ui/touch";
 
 import { type Pin, isPinned, togglePin, usePins } from "../model/pins";
+import { timelapse } from "./timelapse";
 import { type Mark, drawScan, metresBetween, pointsOf, readOf, resumeScan, scanKeys, setScanParams, startScan, stopScan, useScanParams, useScanRead } from "../model/scan";
 
 type Loaded = { data: RankScanRead; code: ScanRead; points: LatLng[] };
@@ -62,6 +63,7 @@ export function ScanView({ id, gmb, list, study }: { id: number; gmb: Gmb; list:
   const [numbers, setNumbers] = useState(true);
   const [heat, setHeat] = useState(false);
   const [sort, setSort] = useState<"solv" | "atrp" | "found">("solv");
+  const [recording, setRecording] = useState(false);
   const [pressure, setPressure] = useState<{ of: unknown; at: Float64Array } | null>(null);
   useEffect(() => {
     if (loaded === null || study === null) return;
@@ -175,6 +177,29 @@ export function ScanView({ id, gmb, list, study }: { id: number; gmb: Gmb; list:
           {t(scanKeys.timelapse, "Over time")}
           <Slider min={0} max={same.length - 1} step={1} value={same.findIndex((x) => x.id === scan.id)} onValueChange={(i) => setScanParams({ scan: same[i]!.id, pt: params.pt })} className="flex-1" />
           <span className="tabular-nums">{new Date(scan.started_at).toLocaleDateString()}</span>
+          {target !== null && (
+            <Button
+              variant="ghost"
+              size={button("xs")}
+              disabled={recording}
+              onClick={() => {
+                setRecording(true);
+                timelapse(same, target, term).then(
+                  (blob) => {
+                    const a = document.createElement("a");
+                    a.href = URL.createObjectURL(blob);
+                    a.download = `${gmb.name} · ${s.terms[term]}.webm`;
+                    a.click();
+                    URL.revokeObjectURL(a.href);
+                    setRecording(false);
+                  },
+                  (e: unknown) => (setRecording(false), notifyFailure(e, t)),
+                );
+              }}
+            >
+              {recording ? t(scanKeys.timelapse.recording, "Recording…") : t(scanKeys.timelapse.export, "Export as video")}
+            </Button>
+          )}
         </label>
       )}
       {incomparable !== null && then !== null && (

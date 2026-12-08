@@ -1,14 +1,14 @@
 "use client";
 
-import { Button, Planned, cn } from "@evinvest/uikit";
-import { ChevronLeft, ChevronRight, Plus, Sparkles } from "lucide-react";
+import { Button, cn } from "@evinvest/uikit";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import type { RankScan } from "@/shared/api/schema";
 
 import { type Listed, categoryName, categoryOf, googleName, openWindow, useGmbTags, useTrade, windowKeys } from "@/entities/gmb";
 import { pressureAt, setMapView, usePlacement } from "@/features/placement-overlay";
-import { Launcher, ScanView, Schedules, scanKeys, setScanParams, useScanParams, useScans } from "@/features/rank-scan";
+import { Launcher, Suggestions, useVolumes, ScanView, Schedules, scanKeys, setScanParams, useScanParams, useScans } from "@/features/rank-scan";
 import { useLocale, useT } from "@/shared/i18n";
 import { useButtonSize } from "@/shared/ui/touch";
 
@@ -36,6 +36,9 @@ export function RankingTab({ listed }: { listed: Listed }) {
   const at = typeof shown === "number" ? list.findIndex((s) => s.id === shown) : -1;
   const offered = placed?.status === "set_up" ? placed.category.head.keywords.map((k) => k.text) : [];
   const last = list[0]?.setup ?? null;
+  const tracked = placed?.status === "set_up" ? placed.category.head.keywords.map((k) => k.text) : [];
+  const vol = useVolumes(gmb, tracked);
+  const keep = placed?.status === "set_up" ? () => openWindow({ kind: "trade", trade: placed.category.trade.id, country: placed.category.country }) : null;
   return (
     <div className="flex flex-col gap-5 p-5">
       <section className="flex flex-col gap-3">
@@ -125,6 +128,7 @@ export function RankingTab({ listed }: { listed: Listed }) {
               {placed.category.head.keywords.map((k) => (
                 <li key={k.text} className="flex items-baseline gap-2 px-3 py-2 text-sm text-ink">
                   <span className="min-w-0 flex-1">{k.text}</span>
+                  {vol.volumes !== null && <span className="text-xs tabular-nums text-ink-soft">{t(scanKeys.suggest.volume, "{n}/mo", { n: vol.volumes.get(k.text.toLowerCase()) ?? "–" })}</span>}
                   <TermFigures term={k.text} list={list} />
                 </li>
               ))}
@@ -143,12 +147,13 @@ export function RankingTab({ listed }: { listed: Listed }) {
             ))}
           </ul>
         )}
-        <Planned what={t(windowKeys.ranking.suggested.what, "Keywords worth tracking, from the category's searches and its competitors")}>
-          <p className="flex items-center gap-2 text-sm font-medium text-ink">
-            <Sparkles aria-hidden className="size-4" />
-            {t(windowKeys.ranking.suggested, "Suggested keywords")}
-          </p>
-        </Planned>
+        {vol.ask !== null && (
+          <Button variant="ghost" size={button("xs")} className="self-start" disabled={vol.price === undefined} onClick={vol.ask}>
+            {t(scanKeys.volumes, "Searches a month · {n} tokens", { n: vol.price ?? "…" })}
+          </Button>
+        )}
+        {vol.dialog}
+        <Suggestions gmb={gmb} seeds={tracked} tracked={[...tracked, ...(placed?.status === "set_up" ? typed(list, placed.category.head.keywords) : [])]} scan={list[0]?.id ?? null} keep={keep} />
       </section>
     </div>
   );

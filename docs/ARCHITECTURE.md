@@ -472,6 +472,10 @@ on its pin), a category's (its terms all, so they compare), or one grid over an 
 theirs (`gmb_id` none), ranking rivals alone. The launcher orders by W = 90 days' leads × (1 − SoLV on
 the terms) and cuts to the balance, keeping what it cut and why with the batch.
 
+Keyword ideas (`keywords_for_keywords`) and monthly volumes (`search_volume`) are DataForSEO's Google
+Ads tasks at a GBP's pin (its country's figures), bought through the same account and queries cache as a
+Maps SERP, each charged at its item once: a task held is not bought again.
+
 A schedule scans one setup of a GBP every 1, 7, 14 or 30 days from its person's decision, its setup
 locked so its runs compare, its alerts said at its creation (off, or a drop in ATRP places): a run worse
 than the one before by that much marks itself `dropped` (the GBP's Rank ↓ while it is the latest) and
@@ -824,6 +828,8 @@ GET    /scans/batches
 POST   /scans/batches
 GET    /scans/batches/{id}
 GET    /gmbs/{id}/schedules
+POST   /keywords/ideas
+POST   /keywords/volumes
 POST   /gmbs/{id}/schedules
 POST   /schedules/{id}/stop
 GET    /scans

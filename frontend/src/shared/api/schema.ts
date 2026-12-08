@@ -1966,6 +1966,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/keywords/ideas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keywords searched like the seeds (a category's terms, say) where `at` is, most searched first, each with why; one task of DataForSEO's, charged unless held.
+         * @description 400 no seed, or more than 20, or a language not a two-letter code; 503 no DataForSEO account.
+         */
+        post: operations["keyword_ideas"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/keywords/volumes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * How often each keyword is searched a month in the country `at` is in; one task, charged unless held.
+         * @description 400 no keyword, or more than 1000, or a language not a two-letter code; 503 no DataForSEO account.
+         */
+        post: operations["keyword_volumes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/kit/cities": {
         parameters: {
             query?: never;
@@ -4766,6 +4806,27 @@ export interface components {
              */
             weight: number | null;
         };
+        /** @description A keyword and how often it is searched a month in the GBP's country; none where Google Ads gives none. */
+        KeywordIdea: {
+            /**
+             * Format: uint8
+             * @description Advertisers' competition for it, 0–100.
+             */
+            competition: number | null;
+            keyword: string;
+            /** Format: uint64 */
+            volume: number | null;
+            /** @description Why it is offered, as a person reads it. */
+            why: string;
+        };
+        KeywordIdeas: {
+            /**
+             * Format: int64
+             * @description Tokens charged for them now; none when held already.
+             */
+            charged: number | null;
+            ideas: components["schemas"]["KeywordIdea"][];
+        };
         KeywordInput: {
             text: string;
             /**
@@ -4773,6 +4834,29 @@ export interface components {
              * @description What ranking for it is worth against the trade's name; None: scanned, not scored.
              */
             weight?: number | null;
+        };
+        /** @description A keyword and how often it is searched a month in the GBP's country; none where Google Ads gives none. */
+        KeywordVolume: {
+            /**
+             * Format: uint8
+             * @description Advertisers' competition for it, 0–100.
+             */
+            competition: number | null;
+            keyword: string;
+            /** Format: uint64 */
+            volume: number | null;
+        };
+        KeywordVolumes: {
+            /** Format: int64 */
+            charged: number | null;
+            volumes: components["schemas"]["KeywordVolume"][];
+        };
+        KeywordsIn: {
+            /** @description Where they are searched: DataForSEO answers for its country. */
+            at: components["schemas"]["LatLng"];
+            keywords: string[];
+            /** @description ISO 639-1, as they are written. */
+            language: string;
         };
         /**
          * @description What the caller is owed until they claim it: a charge kicked back (`service`, `key`,
@@ -8067,7 +8151,12 @@ export type InternalReads = components['schemas']['InternalReads'];
 export type Invite = components['schemas']['Invite'];
 export type KeyedSourceKind = components['schemas']['KeyedSourceKind'];
 export type Keyword = components['schemas']['Keyword'];
+export type KeywordIdea = components['schemas']['KeywordIdea'];
+export type KeywordIdeas = components['schemas']['KeywordIdeas'];
 export type KeywordInput = components['schemas']['KeywordInput'];
+export type KeywordVolume = components['schemas']['KeywordVolume'];
+export type KeywordVolumes = components['schemas']['KeywordVolumes'];
+export type KeywordsIn = components['schemas']['KeywordsIn'];
 export type Kickback = components['schemas']['Kickback'];
 export type Kind = components['schemas']['Kind'];
 export type Kit = components['schemas']['Kit'];
@@ -25963,6 +26052,268 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GoogleCategories"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    keyword_ideas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeywordsIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeywordIdeas"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    keyword_volumes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeywordsIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeywordVolumes"];
                 };
             };
             /** @description `bad_request` */

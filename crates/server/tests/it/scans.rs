@@ -107,7 +107,18 @@ impl Scanning {
 			Router::new()
 				.route("/v1/places:searchText", post(search))
 				.route("/v1/places/{id}", get(details))
-				.route("/v3/serp/google/maps/live/advanced", post(serp)),
+				.route("/v3/serp/google/maps/live/advanced", post(serp))
+				.route(
+					"/v3/keywords_data/google_ads/keywords_for_keywords/live",
+					post(|| async {
+						let kw = |k: &str, v: u64| json!({"keyword": k, "search_volume": v, "competition_index": 40});
+						Json(json!({"status_code": 20000, "tasks": [{"status_code": 20000, "result": [kw("plombier", 9900), kw("plombier urgence", 1300), kw("fuite d'eau", 2400)]}]}))
+					}),
+				)
+				.route(
+					"/v3/keywords_data/google_ads/search_volume/live",
+					post(|| async { Json(json!({"status_code": 20000, "tasks": [{"status_code": 20000, "result": [{"keyword": "plombier", "search_volume": 9900, "competition_index": null}]}]})) }),
+				),
 		)
 		.await;
 		let google = Google::try_new(Keys::new(vec![("house".to_owned(), "k".to_owned())]), Arc::new(sa_places::InOrder), Arc::new(db.store().await))
@@ -138,6 +149,8 @@ impl Scanning {
 				(Item::Places(PlacesRequest::Ids), 1),
 				(Item::Places(PlacesRequest::Rival), 3),
 				(Item::DataForSeo(DataForSeoTask::MapsSerp), 2),
+				(Item::DataForSeo(DataForSeoTask::KeywordsForKeywords), 5),
+				(Item::DataForSeo(DataForSeoTask::SearchVolume), 5),
 			],
 		)
 		.await;
@@ -431,4 +444,23 @@ async fn a_batch_runs_its_scans_and_an_area_ranks_rivals_alone() {
 	let (status, body) = s.call(Method::POST, "/api/v1/scans/batches", many).await;
 	assert_eq!(status, StatusCode::CONFLICT, "{body}");
 	assert!(body["error"].as_str().unwrap().contains("cost 8 tokens and you hold 3"), "{body}");
+}
+
+/// Keyword ideas grow from seeds, the seeds left out, most searched first, each with why; a task held is
+/// not bought again.
+#[tokio::test]
+async fn keyword_ideas_are_bought_once_and_say_why() {
+	let mut s = Scanning::new(true).await;
+	let ask = json!({"keywords": ["plombier"], "at": {"lat": AT.lat, "lng": AT.lng}, "language": "fr"});
+	let before = s.balance().await;
+	let (status, ideas) = s.call(Method::POST, "/api/v1/keywords/ideas", ask.clone()).await;
+	assert_eq!(status, StatusCode::OK, "{ideas}");
+	let words: Vec<&str> = ideas["ideas"].as_array().unwrap().iter().map(|i| i["keyword"].as_str().unwrap()).collect();
+	assert_eq!(words, ["fuite d'eau", "plombier urgence"], "the seed left out, most searched first");
+	assert_eq!((ideas["charged"].as_i64(), ideas["ideas"][0]["why"].as_str()), (Some(5), Some("Google Ads relates it to plombier")));
+	let (_, again) = s.call(Method::POST, "/api/v1/keywords/ideas", ask.clone()).await;
+	assert_eq!(again["charged"], Value::Null, "held: not bought again");
+	let (_, volumes) = s.call(Method::POST, "/api/v1/keywords/volumes", ask).await;
+	assert_eq!((volumes["volumes"][0]["volume"].as_u64(), volumes["charged"].as_i64()), (Some(9900), Some(5)));
+	assert_eq!(before - s.balance().await, 10);
 }

@@ -1036,6 +1036,8 @@ async fn no_permission_opens_no_section() {
 			"/scans/drops",
 			"/scans/batches",
 			"/scans/batches/{id}",
+			"/keywords/ideas",
+			"/keywords/volumes",
 			"/scans/quote",
 			"/scans/sources",
 			"/scans/{id}",
