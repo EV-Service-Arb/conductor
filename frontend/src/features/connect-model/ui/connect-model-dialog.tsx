@@ -233,16 +233,25 @@ function ConnectOpenAi({ onDone }: { onDone: () => void }) {
   };
   return (
     <form
-      className="flex gap-2"
+      className="flex flex-col gap-2"
       onSubmit={(e) => {
         e.preventDefault();
         void send();
       }}
     >
-      <Input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" aria-label={t(keys.openai, "OpenAI key")} placeholder="sk-…" />
-      <Button type="submit" size={button()} disabled={busy || key.trim() === ""}>
-        {t(keys.connect, "Connect")}
-      </Button>
+      <div className="flex gap-2">
+        <Input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" aria-label={t(keys.openai, "OpenAI key")} placeholder="sk-…" />
+        <Button type="submit" size={button()} disabled={busy || key.trim() === ""}>
+          {t(keys.connect, "Connect")}
+        </Button>
+      </div>
+      <p className="text-body-s text-ink-soft">
+        {t(keys.restricted, "Any key works. One restricted to model requests, in a project with a monthly budget, limits what it could cost if it ever leaked.")}{" "}
+        <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-ink underline">
+          {t(keys.keys, "OpenAI's keys")}
+          <ExternalLink aria-hidden className="size-3.5" />
+        </a>
+      </p>
     </form>
   );
 }

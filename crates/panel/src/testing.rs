@@ -138,11 +138,11 @@ pub fn panel_with(store: Store, key: DataKey) -> Panel {
 
 /// A panel on `store` asking `google` on `accounts`, tokens as [`panel_with`], sending no mail.
 pub fn panel_on(store: Store, key: DataKey, google: sa_places::Google, accounts: sa_places::Accounts) -> Panel {
-	panel_sending(store, key, google, accounts, Arc::new(Outbox::default()))
+	panel_sending(store, key, google, accounts, Arc::new(Outbox::default()), None)
 }
 
 /// [`panel_on`], its mail handed to `smtp`.
-pub fn panel_sending(store: Store, key: DataKey, google: sa_places::Google, accounts: sa_places::Accounts, smtp: Arc<dyn Smtp>) -> Panel {
+pub fn panel_sending(store: Store, key: DataKey, google: sa_places::Google, accounts: sa_places::Accounts, smtp: Arc<dyn Smtp>, custody: Option<crate::custody::Custody>) -> Panel {
 	let renewal = sa_core::tokens::Renewal {
 		daily: 15,
 		cap: 500,
@@ -150,7 +150,14 @@ pub fn panel_sending(store: Store, key: DataKey, google: sa_places::Google, acco
 	}
 	.validate()
 	.expect("a valid renewal");
-	Panel::new(store, key, renewal, google, Arc::new(accounts), smtp, true)
+	Panel::new(store, key, renewal, google, Arc::new(accounts), smtp, true, custody)
+}
+
+/// [`panel`] under `key`, its people's own models opened through `custody`.
+pub async fn panel_in_custody(db: &TestDb, key: DataKey, custody: crate::custody::Custody) -> Panel {
+	let store = db.store().await;
+	let keyless = sa_places::Google::try_new(sa_places::Keys::new(vec![]), Arc::new(sa_places::InOrder), Arc::new(store.clone())).expect("a Places client");
+	panel_sending(store, key, keyless, sa_places::Accounts::new(vec![], vec![]), Arc::new(Outbox::default()), Some(custody))
 }
 
 /// An SMTP server that keeps what it is handed, answering each with the next of `answers`, then taking it.

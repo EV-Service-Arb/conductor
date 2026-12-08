@@ -1,0 +1,31 @@
+# Hand-written; v_flakes leaves it alone. A release tag deploys custody (crates/custody) from it, as custody's deployer,
+# by the way `nix run .#custody-setup` made. The same tag's conductor serves only once custody answers it.
+name: custody
+on:
+  push:
+    tags:
+      - v[0-9]+.*
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: custody
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04 # Cloud Run runs amd64 images
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: true
+      - uses: DeterminateSystems/nix-installer-action@main
+        with:
+          extra-conf: |
+            lazy-trees = true
+            extra-substituters = https://valeratrades.cachix.org
+            extra-trusted-public-keys = valeratrades.cachix.org-1:gXVwhzO5YB+BaiEJYT48qZgzdaErGQew6xtZcz4Fo1Q=
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/457304112528/locations/global/workloadIdentityPools/github/providers/site-conductor
+          service_account: sa-custody-deploy@gen-lang-client-0759123990.iam.gserviceaccount.com
+      - run: nix run .#custody-deploy

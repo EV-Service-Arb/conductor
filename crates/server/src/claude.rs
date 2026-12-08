@@ -198,13 +198,13 @@ async fn connect(State(state): State<ApiState>, Extension(caller): Extension<Cal
 /// Connects the caller's own Claude from the code its page showed, kept only once Claude answers
 /// on it.
 ///
-/// 400 the code is not their last Connect's, it expired, or Claude refused it or its token.
+/// 400 the code is not their last Connect's, it expired, or Claude refused it or its token; 503 custody is not configured.
 async fn set_claude(State(state): State<ApiState>, Extension(caller): Extension<Caller>, Body(b): Body<Pasted>) -> ApiResult<Json<ClaudeDto>> {
 	let model = model(&state)?;
 	let now = Timestamp::now();
 	let (token, expires_at) = model.connects.exchange(caller.user_id, &b.code, now).await?;
 	model.probe(Provider::Claude, &token).await?;
-	let set = state.sign_in.panel.set_claude(caller.user_id, &token, expires_at, now).await?;
+	let set = state.sign_in.panel.set_claude(caller.user_id, &token, expires_at, now).await??;
 	tracing::info!(user_id = %caller.user_id, "a person's Claude connected");
 	Ok(Json(set.into()))
 }

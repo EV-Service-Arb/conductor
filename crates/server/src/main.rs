@@ -213,6 +213,12 @@ async fn run(cli: Cli, settings: Settings, dev_sign_in: Option<settings::DevSign
 		};
 		let google = sa_places::Google::try_new(keys, Arc::new(rank), Arc::new(store.clone()))?.spend(spend);
 		let smtp = Arc::new(sa_panel::mail::Gmail);
+		let custody = settings.custody()?;
+		match &custody {
+			// prod never serves without it: the pod restarts until custody answers
+			Some(c) => c.check().await.wrap_err("custody does not answer: serve waits for it")?,
+			None => tracing::warn!("PANEL_CUSTODY_URL unset: nobody's own models connect or open"),
+		}
 		eyre::Ok(Panel::new(
 			store,
 			settings.data_key()?,
@@ -221,6 +227,7 @@ async fn run(cli: Cli, settings: Settings, dev_sign_in: Option<settings::DevSign
 			accounts,
 			smtp,
 			settings.app_env == "production",
+			custody,
 		))
 	};
 	match cli.cmd {
@@ -472,6 +479,7 @@ async fn serve(
 	let engine = panel.clone();
 	let metered = panel.clone();
 	let purger = panel.clone();
+	let wrapper = panel.clone();
 	let grafana_root = format!("{}/grafana/", config.panel_origin.trim_end_matches('/'));
 	let mail = mail::Worker {
 		panel: panel.clone(),
@@ -594,6 +602,7 @@ async fn serve(
 			}
 		};
 		let purge = trash::run(purger, keep_by_default, stopped.clone());
+		let wrap = sa_server::model::wrap_own(wrapper, stopped.clone());
 		let catalog = async {
 			if let (Some(catalog), Some(services)) = (&catalog, &services) {
 				catalog.follow(services.clone(), stopped.clone()).await;
@@ -602,7 +611,7 @@ async fn serve(
 		// a dev's holds would overwrite what the guard holds prod's accounts to
 		let meters = sa_server::meters::run(metered, readers, production, stopped.clone());
 		let workers = sandbox.run(stopped.clone());
-		tokio::join!(alerting, feed, usage, inboxes, connections, mail, tokens, grafana, purge, meters, catalog, workers, scope);
+		tokio::join!(alerting, feed, usage, inboxes, connections, mail, tokens, grafana, purge, wrap, meters, catalog, workers, scope);
 	};
 	let (served, ()) = tokio::join!(server, hubs);
 	served

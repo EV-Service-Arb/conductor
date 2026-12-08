@@ -88,7 +88,7 @@ seconds.
 What it does (`scripts/local-stack.sh`, which the flake app runs as is):
 
 1. Keeps its state in `.local/` (ignored by its own `.gitignore`): `panel.db` and
-   `sites_panel.db`, the `data-key` both share, the sources' secrets in `secrets/`, each
+   `sites_panel.db`, the `data-key` both share, the `custody-key` its custody (`CUSTODY_BIND`) holds in KMS's place, the sources' secrets in `secrets/`, each
    landing's `<site>-leads.db`, review_archive's data dir in `review_archive/`, and the logs in
    `logs/`. It persists between runs; `--reset` wipes it. A fresh `panel.db` imports an empty
    document from review_archive, which opens tokens and GMBs.
@@ -212,7 +212,8 @@ configures them (`../gitops`, fetched), with the R2 keys from `../devops`'s sops
 replicated, off its volume over ssh (`PROD_SSH` in the script). Everyone's data comes along; dev
 sign-in is prod's `admin@evinvest.ltd`. The state's `data-key` is prod's `PANEL_DATA_KEY`
 (`panel_data_key` in `../devops`'s sops), so what prod sealed opens here: its leads' PII, its
-sources' secrets, its sessions; a kept copy under another key is refused (`--reset`).
+sources' secrets, its sessions; a kept copy under another key is refused (`--reset`). People's own Claude and
+OpenAI key do not open: their keys are KMS's (docs/ARCHITECTURE.md, Custody).
 The landings sign with the stack's own `<brand>-local` keys. Nothing walks Maps, nothing is told to Telegram. Prod's
 GMBs come without the cache that located them: a verified one's **Sync** (its ⋮ in the outline) asks
 for its point and profile.

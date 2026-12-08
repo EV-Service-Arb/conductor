@@ -17,7 +17,8 @@ use sa_panel::{
 	categories::{Body as Settings, Key},
 	gmbs::Existing,
 	import::Export,
-	testing::{TestDb, operator, panel, priced},
+	seal::DataKey,
+	testing::{TestDb, operator, panel_in_custody, priced},
 	tokens::User,
 };
 use sa_server::{
@@ -71,7 +72,7 @@ impl World {
 	/// `ours`: the panel has a Claude.
 	async fn new(script: Vec<Value>, ours: bool, trade: Option<&str>) -> Self {
 		let db = TestDb::create().await;
-		let p = panel(&db).await;
+		let p = panel_in_custody(&db, DataKey::from_hex(&DataKey::generate_hex().unwrap()).unwrap(), sa_server::testing::custody().await.0).await;
 		p.import_review_archive(Export {
 			people: vec![],
 			gmails: vec![],

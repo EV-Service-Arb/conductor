@@ -248,7 +248,7 @@ impl Asking<'_> {
 	async fn answer(&self, by: Spender<ModelTokens>, turns: Vec<Turn>, from: usize, base: i64, history: Conversation) -> ApiResult<ChatDto> {
 		let state = self.state;
 		let model = state.model.as_ref().ok_or_else(|| Refusal::new(Code::Unavailable, "the assistant is not connected"))?;
-		let chain = model.chain(&state.sign_in.panel, self.caller.user_id).await?;
+		let chain = model.chain(&state.sign_in.panel, self.caller.user_id, self.caller.asker()).await?;
 		let started = Timestamp::now();
 		let mut answer = Answer {
 			id: Uuid::now_v7().to_string(),
@@ -257,7 +257,7 @@ impl Asking<'_> {
 			text: String::new(),
 			actions: Vec::new(),
 			cost: Cost {
-				bill: chain.bill,
+				bill: chain.as_ref().map_or(Bill::Theirs, |c| c.bill), // theirs, that do not open now
 				model: None,
 				tokens: Used::default(),
 				usd_micros: Some(0),
@@ -271,6 +271,13 @@ impl Asking<'_> {
 			chat: self.chat,
 			base,
 			from,
+		};
+		let chain = match chain {
+			Ok(chain) => chain,
+			Err(why) => {
+				answer.stop(&why);
+				return written.write(&turns, &answer, AnswerState::Stopped, Some(started)).await;
+			}
 		};
 		if chain.is_empty() {
 			answer.stop("The panel has no model to answer on: connect your own Claude or OpenAI.");

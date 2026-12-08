@@ -60,14 +60,14 @@ async fn openai(State(state): State<ApiState>, Extension(caller): Extension<Call
 
 /// Connects the caller's own OpenAI key, kept only once OpenAI answers on it: their account pays it.
 ///
-/// 400 OpenAI refuses it, it is out of credit, or it has no access to the model; 503 it does not answer now.
+/// 400 OpenAI refuses it, it is out of credit, or it has no access to the model; 503 it does not answer now, or custody is not configured.
 async fn set_openai(State(state): State<ApiState>, Extension(caller): Extension<Caller>, Body(b): Body<Key>) -> ApiResult<Json<OpenAiDto>> {
 	let key = Zeroizing::new(b.key.trim().to_owned());
 	if key.len() < 8 || !key.chars().all(|c| c.is_ascii_graphic()) {
 		return Err(Refusal::new(Code::BadRequest, "an OpenAI key is one word, sk-…"));
 	}
 	model(&state)?.probe(Provider::OpenAi, &key).await?;
-	let set = state.sign_in.panel.set_openai(caller.user_id, &key, Timestamp::now()).await?;
+	let set = state.sign_in.panel.set_openai(caller.user_id, &key, Timestamp::now()).await??;
 	tracing::info!(user_id = %caller.user_id, "a person's OpenAI key connected");
 	Ok(Json(set.into()))
 }

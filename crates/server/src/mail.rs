@@ -1,6 +1,6 @@
 //! Google's mail (`sa_panel::mail`): the caller's cases, their readings and drafts; and in `serve` each
 //! person's mail read, answered, sent when held and told of ([`run`]). It runs on the person's own models,
-//! else the panel's, charged to them.
+//! opened through custody for each call, else the panel's, charged to them.
 
 use std::time::Duration;
 
@@ -17,7 +17,6 @@ use jiff::Timestamp;
 use sa_core::{
 	mail::{self as rules, DraftState, Goal, Kind, Method as Tried, Outcome, Reading, Standing, State as Standings, Topic, Why},
 	notify::{Locale, one_line},
-	usage::Bill,
 };
 use sa_panel::{
 	Panel, Refused,
@@ -40,11 +39,13 @@ use crate::{
 	forward::Services,
 	gmbs::present,
 	http::{ApiRoute, ApiState, FRESH, Flags, SLOW, USER},
-	model::{Asked, Model, Unanswered, answered, data},
+	model::{Asked, Asker, Model, Unanswered, answered, data},
 	signin::{Caller, Freshness},
 };
 
 const EVERY: Duration = Duration::from_secs(60);
+/// What the mail runs on unasked: its owner's own models, opened for their mail.
+const MAIL: Asker = Asker::Own(sa_panel::own_models::Purpose::Mail);
 /// A reply's files in base64, and its text.
 const SEND_MAX: usize = 26 << 20;
 /// A missing review's text, as the writer is given it, and its author.
@@ -325,17 +326,17 @@ pub struct CostDto {
 	pub spent: i64,
 }
 impl CostDto {
-	async fn of(state: &ApiState, owner: Uuid, b: &Brief, gone: Option<&GoneDto>) -> eyre::Result<Self> {
-		let chain = match &state.model {
-			Some(model) => Some(model.chain(&state.sign_in.panel, owner).await?),
-			None => None,
+	async fn of(state: &ApiState, owner: Uuid, on: Asker, b: &Brief, gone: Option<&GoneDto>) -> eyre::Result<Self> {
+		let panel = &state.sign_in.panel;
+		let own = match &state.model {
+			Some(model) => model.own(panel, owner, on).await?,
+			None => false,
 		};
-		let own = chain.as_ref().is_some_and(|c| c.bill == Bill::Theirs);
-		let reply = match (asking(b, gone, None), chain) {
+		let reply = match (asking(b, gone, None), &state.model) {
 			_ if recipient(&b.case).is_none() => None,
 			(Err(Written::Nothing(_)), _) => Some(0),
 			(Err(_), _) | (_, None) => None,
-			(Ok((system, mail)), Some(chain)) => chain.charges(&[&system, &mail]).await?.ok(), // why none is awake is the case's `stuck`
+			(Ok((system, mail)), Some(model)) => model.quote(panel, owner, on, &[&system, &mail]).await?.ok(), // why none is awake is the case's `stuck`
 		};
 		Ok(Self { own, reply, spent: b.spent })
 	}
@@ -549,7 +550,7 @@ impl Worker {
 					continue;
 				}
 			};
-			let written = match write(panel, model, Spender::new(owner), &brief, gone.as_ref(), None).await {
+			let written = match write(panel, model, (Spender::new(owner), MAIL), &brief, gone.as_ref(), None).await {
 				Ok(w) => w,
 				Err(Unanswered::Unread(why)) => Written::Failed(why),
 				Err(e) => return Err(e),
@@ -664,8 +665,8 @@ fn recipient(c: &Case) -> Option<&str> {
 	rules::recipient(m.authentic, m.from.as_deref(), m.reply_to.as_deref()).ok() // why not is told where it is sent
 }
 
-async fn detail(state: &ApiState, owner: Uuid, id: i64) -> ApiResult<Json<CaseDetailDto>> {
-	let panel = &state.sign_in.panel;
+async fn detail(state: &ApiState, caller: &Caller, id: i64) -> ApiResult<Json<CaseDetailDto>> {
+	let (panel, owner) = (&state.sign_in.panel, caller.user_id);
 	let now = Timestamp::now();
 	let brief = panel.mail_case(owner, id, now).await??;
 	let Brief { case, texts, .. } = &brief;
@@ -679,7 +680,7 @@ async fn detail(state: &ApiState, owner: Uuid, id: i64) -> ApiResult<Json<CaseDe
 		})
 	});
 	Ok(Json(CaseDetailDto {
-		cost: CostDto::of(state, owner, &brief, gone.as_ref()).await?,
+		cost: CostDto::of(state, owner, caller.asker(), &brief, gone.as_ref()).await?,
 		gone,
 		messages: case.messages.iter().zip(texts).map(|(m, text)| MessageDto::of(m, text)).collect(),
 		case: CaseDto::of(case, now),
@@ -743,7 +744,7 @@ async fn mail_cases(State(panel): State<Panel>, Extension(caller): Extension<Cal
 
 /// A case of the caller's: its messages, its draft, the tries to verify its GBP, its missing reviews.
 async fn mail_case(State(state): State<ApiState>, Extension(caller): Extension<Caller>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<Json<CaseDetailDto>> {
-	detail(&state, caller.user_id, id).await
+	detail(&state, &caller, id).await
 }
 
 /// Absent fields stay.
@@ -784,7 +785,7 @@ async fn edit_mail_case(
 	};
 	state.sign_in.panel.edit_mail_case(caller.user_id, caller.person(), id, edit, Timestamp::now()).await??;
 	tracing::info!(user_id = %caller.user_id, case = id, "a case edited");
-	detail(&state, caller.user_id, id).await
+	detail(&state, &caller, id).await
 }
 
 /// Absent fields stay.
@@ -822,7 +823,7 @@ async fn correct_mail(
 	};
 	let case = state.sign_in.panel.correct_mail(caller.user_id, id, edit, Timestamp::now()).await??;
 	tracing::info!(user_id = %caller.user_id, mail = id, "a reading corrected");
-	detail(&state, caller.user_id, case).await
+	detail(&state, &caller, case).await
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -852,7 +853,7 @@ async fn draft_mail(State(state): State<ApiState>, Spends(caller, by): Spends<Mo
 			let gone = gone(state.sites.as_ref(), &brief.case)
 				.await
 				.map_err(|e| Refusal::new(Code::Unavailable, format!("the review archive did not answer: {e:#}")))?;
-			match write(panel, model, by, &brief, gone.as_ref(), instruction.as_deref()).await {
+			match write(panel, model, (by, caller.asker()), &brief, gone.as_ref(), instruction.as_deref()).await {
 				Ok(w) => w,
 				Err(Unanswered::Stuck(why)) => return Err(Refusal::new(Code::Unavailable, why)),
 				Err(Unanswered::Unread(why)) => Written::Failed(why),
@@ -863,7 +864,7 @@ async fn draft_mail(State(state): State<ApiState>, Spends(caller, by): Spends<Mo
 	if panel.draft_mail(caller.user_id, &brief.case, written, true, Timestamp::now()).await?.is_none() {
 		return Err(Refused::Conflict("its last message is answered, or the case changed while it was written".to_owned()).into());
 	}
-	detail(&state, caller.user_id, id).await
+	detail(&state, &caller, id).await
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -924,7 +925,7 @@ async fn give_mail(State(state): State<ApiState>, Extension(caller): Extension<C
 		.panel
 		.give_mail(caller.user_id, caller.person(), id, &b.item, b.given, b.document, Timestamp::now())
 		.await??;
-	detail(&state, caller.user_id, id).await
+	detail(&state, &caller, id).await
 }
 
 async fn documents_of(panel: &Panel, owner: Uuid, gmb: i64) -> ApiResult<Json<DocumentsDto>> {
@@ -1010,7 +1011,7 @@ async fn send_mail_draft(
 	};
 	let case = state.sign_in.panel.send_mail_draft(caller.user_id, caller.person(), id, sent, Timestamp::now()).await??;
 	tracing::info!(user_id = %caller.user_id, draft = id, case, "a reply sent to Google");
-	detail(&state, caller.user_id, case).await
+	detail(&state, &caller, case).await
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -1029,7 +1030,7 @@ async fn edit_mail_draft(
 	Body(b): Body<EditDraft>,
 ) -> ApiResult<Json<CaseDetailDto>> {
 	let case = state.sign_in.panel.edit_mail_draft(caller.user_id, caller.person(), id, &b.body).await??;
-	detail(&state, caller.user_id, case).await
+	detail(&state, &caller, case).await
 }
 
 /// Lets a draft go: none is written to the same message by itself again. 409 it was sent or let go.
@@ -1043,7 +1044,7 @@ async fn dismiss_mail_draft(State(panel): State<Panel>, Extension(caller): Exten
 async fn restore_mail_draft(_: Outward, State(state): State<ApiState>, Extension(caller): Extension<Caller>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<Json<CaseDetailDto>> {
 	let case = state.sign_in.panel.restore_mail_draft(caller.user_id, caller.person(), id, Timestamp::now()).await??;
 	tracing::info!(user_id = %caller.user_id, draft = id, case, "a draft brought back");
-	detail(&state, caller.user_id, case).await
+	detail(&state, &caller, case).await
 }
 
 /// The GBPs and topics whose replies go by themselves, and how.
@@ -1197,6 +1198,7 @@ answer_within_hours: only when it says within how long Google answers, the longe
 		("answer_within_hours", json!({ "type": ["integer", "null"] })),
 	];
 	let asked = Asked {
+		on: MAIL,
 		key: Charged::Read(m.mail).to_string(),
 		label: "Google's mail read",
 		effort: ThinkingLevel::Low,
@@ -1378,7 +1380,7 @@ Answer with body and needs, nothing null; or, when no reply serves the goal, bod
 }
 
 /// A reply to the case of `b`, whose missing reviews are `gone`, as the operator's `instruction` says.
-async fn write(panel: &Panel, model: &Model, by: Spender<ModelTokens>, b: &Brief, gone: Option<&GoneDto>, instruction: Option<&str>) -> Result<Written, Unanswered> {
+async fn write(panel: &Panel, model: &Model, (by, on): (Spender<ModelTokens>, Asker), b: &Brief, gone: Option<&GoneDto>, instruction: Option<&str>) -> Result<Written, Unanswered> {
 	#[derive(Deserialize)]
 	#[serde(deny_unknown_fields)]
 	struct Answer {
@@ -1397,6 +1399,7 @@ async fn write(panel: &Panel, model: &Model, by: Spender<ModelTokens>, b: &Brief
 		("nothing", json!({ "type": ["string", "null"] })),
 	];
 	let asked = Asked {
+		on,
 		key: Charged::Reply(b.case.id).to_string(),
 		label: "A reply to Google written",
 		effort: ThinkingLevel::Medium,

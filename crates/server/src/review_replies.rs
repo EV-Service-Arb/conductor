@@ -10,7 +10,6 @@ use axum::{
 };
 use ev_lib::api::{Body, Ids, JsonSchema, Refusal};
 use sa_auth::{Principal, Service};
-use sa_core::usage::Bill;
 use sa_panel::{
 	Panel, Refused,
 	review_replies::{Replies, ReviewReply},
@@ -125,15 +124,14 @@ fn profile(work: &Replies) -> Result<String, String> {
 async fn review_replies(State(state): State<ApiState>, Extension(caller): Extension<Caller>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<Json<RepliesDto>> {
 	let panel = &state.sign_in.panel;
 	let work = panel.review_replies(caller.user_id, id).await??;
-	let chain = match &state.model {
-		Some(model) => Some(model.chain(panel, caller.user_id).await?),
-		None => None,
+	let own = match &state.model {
+		Some(model) => model.own(panel, caller.user_id, caller.asker()).await?,
+		None => false,
 	};
-	let own = chain.as_ref().is_some_and(|c| c.bill == Bill::Theirs);
-	let reply = match (profile(&work), chain) {
+	let reply = match (profile(&work), &state.model) {
 		(Err(why), _) => Err(why),
 		(Ok(_), None) => Err(UNCONNECTED.to_owned()),
-		(Ok(profile), Some(chain)) => chain.charges(&[&system(), &profile]).await?,
+		(Ok(profile), Some(model)) => model.quote(panel, caller.user_id, caller.asker(), &[&system(), &profile]).await?,
 	};
 	let (reply, stuck) = match reply {
 		Ok(tokens) => (Some(tokens), None),
@@ -185,6 +183,7 @@ async fn draft_review_reply(
 		return Ok(Json(work.drafts.swap_remove(at).into()));
 	}
 	let profile = profile(&work).map_err(|why| Refusal::new(Code::Conflict, why))?;
+	let asker = caller.asker();
 	let model = state.model.as_ref().ok_or_else(|| Refusal::new(Code::Unavailable, UNCONNECTED))?;
 	let archive = |why: eyre::Report| Refusal::new(Code::Unavailable, format!("the review archive did not answer: {why:#}"));
 	let services = state.sites.as_ref().ok_or_else(|| Refusal::new(Code::Unavailable, "the review archive is not connected"))?;
@@ -204,6 +203,7 @@ async fn draft_review_reply(
 	}
 	let stars = on.rating.map_or("not known".to_owned(), |n| n.to_string()); // a review may be read without one
 	let asked = Asked {
+		on: asker,
 		key: format!("review-reply:{id}/{review}"),
 		label: "A reply to a review written",
 		effort: ThinkingLevel::Low,

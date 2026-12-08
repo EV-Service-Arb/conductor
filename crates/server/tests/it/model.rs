@@ -3,13 +3,17 @@
 
 use std::{
 	collections::VecDeque,
-	sync::{Arc, Mutex},
+	sync::{
+		Arc, Mutex,
+		atomic::{AtomicBool, Ordering},
+	},
 };
 
 use axum::{
 	Json, Router,
 	extract::State,
 	http::{HeaderMap, HeaderName, Method, StatusCode},
+	middleware::{self, Next},
 	response::IntoResponse,
 	routing::post,
 };
@@ -17,15 +21,17 @@ use jiff::Timestamp;
 use sa_core::prices::Provider;
 use sa_panel::{
 	Panel,
+	custody::Custody,
 	import::Export,
-	testing::{TestDb, operator, panel, priced},
+	seal::{DataKey, user_openai_aad},
+	testing::{TestDb, admin, operator, panel_in_custody, priced},
 };
 use sa_server::{
 	concierge::{Concierge, DevIdentity},
 	http,
 	model::Model,
 	signin::{SignIn, SignInConfig},
-	testing::{Browser, ORIGIN, origins},
+	testing::{Browser, Log, ORIGIN, origins, upstream},
 };
 use sa_wire::prices::{Item, OpenAiTokens};
 use serde_json::{Value, json};
@@ -116,6 +122,21 @@ fn at_limit() -> Reply {
 	)
 }
 
+fn rand_key() -> [u8; 32] {
+	let mut k = [0u8; 32];
+	getrandom::fill(&mut k).unwrap();
+	k
+}
+
+/// What custody was asked, by path, each with its body, oldest first; taken.
+fn asked_of(log: &Log) -> Vec<(String, Value)> {
+	log.lock()
+		.unwrap()
+		.drain(..)
+		.map(|s| (s.path_and_query, serde_json::from_slice(&s.body).unwrap_or(Value::Null)))
+		.collect() // a health check has no body
+}
+
 /// Our events and `ask_llm`'s while the guard lives, on this thread.
 pub(crate) fn events() -> (Events, tracing::subscriber::DefaultGuard) {
 	struct Kept(Events);
@@ -141,13 +162,38 @@ struct World {
 	app: Router,
 	b: Browser,
 	p: Providers,
+	/// The panel's PANEL_DATA_KEY.
+	key: String,
+	/// What custody was asked.
+	custody: Log,
+	/// Custody answers 503 while it holds.
+	custody_down: Arc<AtomicBool>,
 	_db: TestDb,
 }
 impl World {
 	/// The panel's credentials: `ours`, each its provider's name.
 	async fn new(ours: &[Provider]) -> Self {
+		Self::holding(ours, operator()).await
+	}
+
+	/// [`Self::new`], everyone signed in holding `permissions`.
+	async fn holding(ours: &[Provider], permissions: sa_auth::PermissionSet) -> Self {
 		let db = TestDb::create().await;
-		let panel = panel(&db).await;
+		let custody_down = Arc::new(AtomicBool::new(false));
+		let down = custody_down.clone();
+		let kek = sa_custody::Kek::Local(zeroize::Zeroizing::new(rand_key()));
+		let custody = sa_custody::router(sa_custody::Custody::new(kek, None)).layer(middleware::from_fn(move |req: axum::extract::Request, next: Next| {
+			let down = down.load(Ordering::SeqCst);
+			async move {
+				match down {
+					true => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+					false => next.run(req).await,
+				}
+			}
+		}));
+		let (custody_url, custody_seen) = upstream(custody).await;
+		let key = DataKey::generate_hex().unwrap();
+		let panel = panel_in_custody(&db, DataKey::from_hex(&key).unwrap(), Custody::new(custody_url, None)).await;
 		let empty = Export {
 			people: vec![],
 			gmails: vec![],
@@ -163,7 +209,7 @@ impl World {
 		tokio::spawn(async move { axum::serve(listener, api).await.unwrap() });
 		let who = DevIdentity {
 			user_id: DevIdentity::named(EMAIL),
-			permissions: operator(),
+			permissions,
 			email: EMAIL.to_owned(),
 		};
 		let config = SignInConfig {
@@ -184,7 +230,16 @@ impl World {
 		);
 		let mut b = Browser::default();
 		b.sign_in(&app).await;
-		let mut w = Self { panel, app, b, p, _db: db };
+		let mut w = Self {
+			panel,
+			app,
+			b,
+			p,
+			key,
+			custody: custody_seen,
+			custody_down,
+			_db: db,
+		};
 		w.call(Method::GET, "/me", None).await; // the gate's GetMe records the user a balance is kept for
 		w
 	}
@@ -352,4 +407,90 @@ async fn with_no_model_at_all_the_answer_offers_to_connect_one() {
 	let said = w.ask().await;
 	assert_eq!((&said["state"], &said["connect"]), (&json!("stopped"), &json!(true)), "{said}");
 	assert!(said["text"].as_str().unwrap().contains("connect your own Claude or OpenAI"), "{said}");
+}
+
+#[tokio::test]
+async fn a_person_s_own_key_is_stored_where_the_data_key_alone_does_not_open_it() {
+	let mut w = World::new(&[]).await;
+	w.openai([openai_text()]);
+	assert_eq!(w.call(Method::PUT, "/me/openai", Some(json!({ "key": "sk-proj-mine-4242" }))).await.0, StatusCode::OK);
+	w.p.bearers();
+	let user = DevIdentity::named(EMAIL);
+	let asked = asked_of(&w.custody);
+	assert_eq!(asked.iter().map(|(path, _)| path.as_str()).collect::<Vec<_>>(), ["/wrap"]);
+	assert_eq!(asked[0].1["of"], json!({ "user": user, "credential": "open_ai" }));
+
+	let blob: Vec<u8> = sqlx::query_scalar("SELECT key_sealed FROM user_openai").fetch_one(w.panel.store().pool()).await.unwrap();
+	let key = DataKey::from_hex(&w.key).unwrap();
+	let inner = key.open(&user_openai_aad(user), &blob).expect("sealed under the data key, as every row");
+	assert!(!String::from_utf8_lossy(&inner).contains("sk-proj"), "under its own key inside");
+	assert!(key.open(&user_openai_aad(user), &inner).is_err(), "which the data key is not");
+
+	w.openai([openai_text()]);
+	w.ask().await;
+	assert_eq!(w.p.bearers(), [("openai", "sk-proj-mine-4242".to_owned())]);
+	let asked = asked_of(&w.custody);
+	assert_eq!(asked.iter().map(|(path, _)| path.as_str()).collect::<Vec<_>>(), ["/unwrap"], "once for the answer");
+	assert_eq!((&asked[0].1["purpose"], &asked[0].1["of"]["user"]), (&json!("answer"), &json!(user)));
+}
+
+#[tokio::test]
+async fn one_stored_under_the_data_key_alone_is_wrapped_and_still_answers() {
+	let mut w = World::new(&[]).await;
+	let user = DevIdentity::named(EMAIL);
+	let key = DataKey::from_hex(&w.key).unwrap();
+	let sealed = key.seal(&user_openai_aad(user), b"sk-proj-older-1111").unwrap();
+	sqlx::query("INSERT INTO user_openai (user_id, key_sealed, data_key_fp, last4, set_at, checked_at) VALUES ($1, $2, $3, '1111', 0, 0)")
+		.bind(user)
+		.bind(&sealed)
+		.bind(key.fingerprint().as_slice())
+		.execute(w.panel.store().pool())
+		.await
+		.unwrap();
+
+	assert_eq!(w.panel.wrap_own_models().await.unwrap(), 1);
+	let wrapped: Option<Vec<u8>> = sqlx::query_scalar("SELECT dek_wrapped FROM user_openai").fetch_one(w.panel.store().pool()).await.unwrap();
+	assert!(wrapped.is_some());
+	assert_eq!(w.panel.wrap_own_models().await.unwrap(), 0, "nothing left");
+
+	w.openai([openai_text()]);
+	w.ask().await;
+	assert_eq!(w.p.bearers(), [("openai", "sk-proj-older-1111".to_owned())], "nobody connects it again");
+}
+
+#[tokio::test]
+async fn custody_not_answering_holds_the_answer_and_never_puts_the_panel_s_in_its_place() {
+	let mut w = World::new(&[Provider::Claude]).await;
+	let start = w.panel.tokens(DevIdentity::named(EMAIL), Timestamp::now()).await.unwrap().unwrap().0;
+	w.openai([openai_text()]);
+	assert_eq!(w.call(Method::PUT, "/me/openai", Some(json!({ "key": "sk-proj-mine-4242" }))).await.0, StatusCode::OK);
+	w.p.bearers();
+
+	w.custody_down.store(true, Ordering::SeqCst);
+	let said = w.ask().await;
+	assert_eq!(said["state"], json!("stopped"), "{said}");
+	assert!(said["text"].as_str().unwrap().contains("cannot be reached now"), "{said}");
+	assert_eq!(w.p.bearers(), [], "nobody asked");
+	assert_eq!(w.panel.tokens(DevIdentity::named(EMAIL), Timestamp::now()).await.unwrap().unwrap().0, start);
+}
+
+#[tokio::test]
+async fn acting_as_another_never_runs_on_their_models() {
+	let mut w = World::holding(&[Provider::Claude], admin()).await;
+	let subject = "subject@x.com";
+	let mut theirs = Browser::default();
+	theirs.sign_in_as(&w.app, subject).await;
+	w.openai([openai_text()]);
+	let (status, set) = theirs.call(&w.app, Method::PUT, "/api/v1/me/openai", Some(json!({ "key": "sk-proj-theirs-4242" }))).await;
+	assert_eq!(status, StatusCode::OK, "{set}");
+	w.p.bearers();
+	asked_of(&w.custody);
+
+	let (status, acting) = w.call(Method::PUT, "/me/acting", Some(json!({ "user_id": DevIdentity::named(subject) }))).await;
+	assert_eq!(status, StatusCode::NO_CONTENT, "{acting}");
+	w.claude([claude_text()]);
+	let said = w.ask().await;
+	assert_eq!(said["cost"]["bill"], json!("ours"), "{said}");
+	assert!(w.p.bearers().iter().all(|(_, bearer)| !bearer.contains("sk-proj")));
+	assert_eq!(asked_of(&w.custody), [], "nothing of theirs opened");
 }

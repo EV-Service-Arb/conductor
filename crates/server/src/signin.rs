@@ -170,6 +170,14 @@ pub struct Caller {
 }
 
 impl Caller {
+	/// Whose own models what this caller asks may run on: theirs on their own session, never the subject's while acting.
+	pub(crate) fn asker(&self) -> crate::model::Asker {
+		match self.actor {
+			Some(_) => crate::model::Asker::Acting,
+			None => crate::model::Asker::Own(sa_panel::own_models::Purpose::Answer),
+		}
+	}
+
 	/// Who is at the session: the actor while acting, whosever account it is.
 	pub(crate) fn person(&self) -> Uuid {
 		match &self.actor {

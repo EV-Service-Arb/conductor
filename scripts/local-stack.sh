@@ -35,6 +35,8 @@ PANEL_PORT="${PANEL_PORT##*:}"
 WEB_DEV_PORT="${PANEL_WEB_PORT:?$need}"
 BROWSERS_PORT="${BROWSERS_BIND:?$need}"
 BROWSERS_PORT="${BROWSERS_PORT##*:}"
+CUSTODY_PORT="${CUSTODY_BIND:?$need}"
+CUSTODY_PORT="${CUSTODY_PORT##*:}"
 offset=0
 # whom dev sign-in is, whatever --role: with --from-prod, prod's own account
 DEV_EMAIL="admin@evinvest.ltd"
@@ -345,6 +347,7 @@ opens=""
 [ "$open" = 0 ] || opens=" (opened in the browser once up)"
 printf '%s\033[1;34m▶ %s%s\033[0m\n' "$clr" "$url" "$opens" >&2
 BROWSERS_PORT=$((BROWSERS_PORT + offset)) # a sibling's, as the others are
+CUSTODY_PORT=$((CUSTODY_PORT + offset))
 SITES_PORT="$(shell_port "$SITES_DIR" PANEL_BIND)"
 REVIEW_ARCHIVE_PORT="$(shell_port "$REVIEW_ARCHIVE_DIR" REVIEW_ARCHIVE_SERVER_BIND)"
 PLAYBOOK_PORT="$(shell_port "$PLAYBOOK_DIR" PORT)"
@@ -649,7 +652,7 @@ if [ "$run_panel" = 1 ] && { [ "$watch" = 1 ] || [ "$fixed" = 1 ]; }; then
 fi
 # The conductor's and its runners' binaries in one build, each watched rebuild too: another -p set unifies features
 # otherwise, a second variant of shared deps built cold under the build dir's lock.
-conductor_packages="-p sa_server"
+conductor_packages="-p sa_server -p sa_custody"
 [ -z "${GOLOGIN_TOKEN:-}${MULTILOGIN_TOKEN:-}" ] || conductor_packages+=" -p sa_browsers"
 build_sites() {
 	retried in_shell "$SITES_DIR" cargo b -q -p panel_server &&
@@ -681,6 +684,7 @@ if [ "$watch" = 1 ] || [ "$fixed" = 1 ]; then
 	fi
 	wait "$conductor_build" || die "the conductor did not build"
 	PANEL_BIN="$state/target/debug/panel"
+	CUSTODY_BIN="$state/target/debug/custody"
 	if [ -n "$sites_build" ]; then
 		if wait "$sites_build"; then
 			SITES_BIN="$SITES_DIR/target/debug/sites_panel"
@@ -704,6 +708,10 @@ if [ -z "${PANEL_BIN:-}" ]; then
 	say "building the conductor (nix build .#bin)"
 	nix build "$root#bin" --out-link "$state/build/bin"
 	PANEL_BIN="$state/build/bin/bin/panel"
+fi
+if [ -z "${CUSTODY_BIN:-}" ]; then
+	nix build "$root#custody" --out-link "$state/build/custody"
+	CUSTODY_BIN="$state/build/custody/bin/custody"
 fi
 if [ "$watch" = 1 ]; then
 	PANEL_WEB_DIR=""
@@ -766,6 +774,9 @@ fi
 
 [ -z "$prod_data_build" ] || wait "$prod_data_build" || die "prod's data did not restore (see the lines above)"
 [ -s "$state/data-key" ] || "$PANEL_BIN" gen-data-key >"$state/data-key"
+# custody's key, in place of KMS's: a state's own, as its database is (docs/ARCHITECTURE.md, Custody)
+[ -s "$state/custody-key" ] || "$PANEL_BIN" gen-data-key >"$state/custody-key"
+custody_origin="http://127.0.0.1:$CUSTODY_PORT"
 origin="http://127.0.0.1:$PANEL_PORT"
 # The browser's origin: the sign-in sends it back there, and the live socket must come from it.
 public_origin="http://localhost:$PANEL_PORT" # localhost as under --watch: one host for the Maps key's referrers
@@ -813,7 +824,7 @@ bot_token=""
 [ "$side" = 1 ] || [ "$no_peers" = 1 ] || bot_token="${TELEGRAM_TEST_BOT_TOKEN:-}"
 panel() {
 	env -u CONCIERGE_PUBLIC_ORIGIN -u CONCIERGE_GRPC_ADDR -u RP_CLIENT_SECRET_SA \
-		-u SENTRY_DSN \
+		-u SENTRY_DSN -u PANEL_CUSTODY_TOKEN_FILE -u PANEL_CUSTODY_PROVIDER -u PANEL_CUSTODY_CALLER \
 		TELEGRAM_BOT_TOKEN="$bot_token" TELEGRAM_LOCALE=en \
 		APP_ENV=development \
 		PANEL_DB_PATH="$state/panel.db" \
@@ -828,6 +839,7 @@ panel() {
 		PANEL_REVIEW_ARCHIVE_URL="$review_archive_origin" \
 		PANEL_PLACEMENT_DIR="$placement_dir" \
 		PANEL_BROWSERS_URL="$browsers_origin" \
+		PANEL_CUSTODY_URL="$custody_origin" \
 		GOLOGIN_TOKEN="${browsers_origin:+${GOLOGIN_TOKEN:-}}" \
 		CLAUDE_CODE_OAUTH_TOKEN="$(claude_token)" \
 		PANEL_GRAFANA_SERVER="$PANEL_GRAFANA_SERVER" \
@@ -1017,8 +1029,15 @@ browsers() {
 		PANEL_ASSERTION_KEYS="$assertion_public" \
 		"$state/target/debug/sa_browsers" "$@"
 }
-export -f claude_token panel sites_panel review_archive browsers playbook
-export state conductor_config spend_flag public_origin role DEV_EMAIL PANEL_WEB_DIR assertion_key assertion_public sites_origin review_archive_origin placement_dir browsers_origin no_peers \
+# custody on loopback, its key the state's: it answers anyone here, and refuses to anywhere else
+custody() {
+	env -u CUSTODY_KMS_KEY -u CUSTODY_CALLER APP_ENV=development \
+		CUSTODY_BIND="127.0.0.1:$CUSTODY_PORT" \
+		CUSTODY_LOCAL_KEY="$(cat "$state/custody-key")" \
+		"$CUSTODY_BIN" "$@"
+}
+export -f claude_token panel sites_panel review_archive browsers playbook custody
+export CUSTODY_BIN CUSTODY_PORT custody_origin state conductor_config spend_flag public_origin role DEV_EMAIL PANEL_WEB_DIR assertion_key assertion_public sites_origin review_archive_origin placement_dir browsers_origin no_peers \
 	PANEL_GRAFANA_SERVER PANEL_BIN SITES_BIN SITES_MFE_DIR REVIEW_ARCHIVE_BIN REVIEW_ARCHIVE_MFE_DIR REVIEW_ARCHIVE_DATA_DIR REVIEW_ARCHIVE_PORT \
 	PANEL_PORT SITES_PORT BROWSERS_PORT root src PLAYBOOK_BIN PLAYBOOK_PORT playbook_origin
 watched() {
@@ -1106,6 +1125,11 @@ elif [ -z "${GOLOGIN_TOKEN:-}${MULTILOGIN_TOKEN:-}" ]; then
 fi
 
 if [ "$run_panel" = 1 ]; then
+	busy "$CUSTODY_PORT" && die "port $CUSTODY_PORT is taken: custody's"
+	say "starting custody on $custody_origin"
+	prefixed custody custody &
+	essential+=("$!")
+	wait_for custody "$custody_origin/health" 60 "$!" || die "custody did not start"
 	say "starting the conductor on $origin (dev sign-in: $role)"
 	# panel.built's mtime: the start of the build serving now, so no source older than it is missing (e2e's stack.ts)
 	serving panel "$root" "touch '$state/panel.building' && $own_cargo b -q $conductor_packages && mv '$state/panel.building' '$state/panel.built' || { mv '$state/panel.building' '$state/panel.failed'; false; }" "panel serve --bind 127.0.0.1:$PANEL_PORT" -i 'crates/gen/**' -e rs,toml,sql,lock &

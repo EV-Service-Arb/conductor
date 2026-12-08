@@ -108,6 +108,21 @@ ev_lib::settings! {
 		panel_openai_base_url: String = "https://api.openai.com",
 		/// Where a person's Claude sign-in code is exchanged for its token.
 		claude_oauth_base: String = "https://platform.claude.com",
+		/// Custody (docs/ARCHITECTURE.md, Custody), what a person's own models open through: Cloud Run's
+		/// `https://custody-….run.app`, or in development a loopback `http://127.0.0.1:<port>`, which asks no one who
+		/// calls. Unset outside production: nobody's own models connect or open. The image sets it, and the three below.
+		#[required_in("production")]
+		panel_custody_url: Option<String>,
+		/// The pod's projected service-account token, whose audience is the provider below (a path, not a secret).
+		#[required_in("production")]
+		panel_custody_token_file: Option<String>,
+		/// The workload identity provider that token is exchanged through:
+		/// `projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`.
+		#[required_in("production")]
+		panel_custody_provider: Option<String>,
+		/// The service account custody's one invoker is, whose ID token the conductor calls with.
+		#[required_in("production")]
+		panel_custody_caller: Option<String>,
 		/// GoLogin's API token (app.gologin.com → Settings → API; a paid plan): its browsers'
 		/// profiles; needs PANEL_BROWSERS_URL. Multilogin is each person's own.
 		#[secret]
@@ -164,6 +179,26 @@ impl Settings {
 	}
 
 	/// The assistant's models.
+	/// Custody, and who the conductor is to it; `None` unset, outside production.
+	pub fn custody(&self) -> eyre::Result<Option<sa_panel::custody::Custody>> {
+		use sa_panel::custody::{Custody, Identity};
+		let Some(url) = self.panel_custody_url.clone() else { return Ok(None) };
+		let identity = match (&self.panel_custody_token_file, &self.panel_custody_provider, &self.panel_custody_caller) {
+			(Some(file), Some(provider), Some(caller)) => Some(Identity::new(file.into(), provider.clone(), caller.clone())),
+			(None, None, None) => None,
+			_ => eyre::bail!("PANEL_CUSTODY_TOKEN_FILE, PANEL_CUSTODY_PROVIDER and PANEL_CUSTODY_CALLER: all three or none"),
+		};
+		if identity.is_none() {
+			let parsed = url::Url::parse(&url).map_err(|e| eyre::eyre!("PANEL_CUSTODY_URL is not a URL: {e}"))?;
+			let loopback = parsed.host_str().is_some_and(|h| matches!(h, "localhost" | "127.0.0.1" | "[::1]"));
+			eyre::ensure!(
+				self.app_env != "production" && parsed.scheme() == "http" && loopback,
+				"PANEL_CUSTODY_URL with no identity is development's loopback custody alone"
+			);
+		}
+		Ok(Some(Custody::new(url, identity)))
+	}
+
 	pub fn model(&self) -> sa_server::model::Model {
 		let ours = [(Provider::Claude, &self.claude_code_oauth_token), (Provider::OpenAi, &self.panel_openai_key)]
 			.into_iter()
@@ -503,6 +538,14 @@ mod tests {
 
 	/// The env surface is the deploy contract (the image env and the cluster Secret use these
 	/// names); a rename here must be deliberate.
+	/// What production's image sets of custody.
+	const CUSTODY: [(&str, &str); 4] = [
+		("PANEL_CUSTODY_URL", "https://custody-1.europe-west1.run.app"),
+		("PANEL_CUSTODY_TOKEN_FILE", "/var/run/secrets/custody/token"),
+		("PANEL_CUSTODY_PROVIDER", "projects/1/locations/global/workloadIdentityPools/cluster/providers/rpi5"),
+		("PANEL_CUSTODY_CALLER", "sa-custody-caller@p.iam.gserviceaccount.com"),
+	];
+
 	#[test]
 	fn env_surface_matches_the_deploy_contract() {
 		assert_eq!(
@@ -538,6 +581,10 @@ mod tests {
 				"PANEL_OPENAI_KEY",
 				"PANEL_OPENAI_BASE_URL",
 				"CLAUDE_OAUTH_BASE",
+				"PANEL_CUSTODY_URL",
+				"PANEL_CUSTODY_TOKEN_FILE",
+				"PANEL_CUSTODY_PROVIDER",
+				"PANEL_CUSTODY_CALLER",
 				"GOLOGIN_TOKEN",
 				"PANEL_BROWSERS_URL",
 				"PANEL_GRAFANA_SERVER",
@@ -563,6 +610,10 @@ mod tests {
 				"PANEL_PLAYBOOK_URL",
 				"PANEL_SITES_URL",
 				"TOKENS_START_CAP_MULTIPLE",
+				"PANEL_CUSTODY_URL",
+				"PANEL_CUSTODY_TOKEN_FILE",
+				"PANEL_CUSTODY_PROVIDER",
+				"PANEL_CUSTODY_CALLER",
 			]
 		);
 		assert!(Settings::required_var_names("development").is_empty());
@@ -651,6 +702,10 @@ mod tests {
 				("PANEL_PLAYBOOK_URL", "http://playbook-web.personal:59082"),
 				("PANEL_SITES_URL", "http://sites-panel:59121"),
 				("TOKENS_START_CAP_MULTIPLE", "1"),
+				CUSTODY[0],
+				CUSTODY[1],
+				CUSTODY[2],
+				CUSTODY[3],
 			])
 			.unwrap()
 			.sign_in()
@@ -786,6 +841,10 @@ mod tests {
 				("PANEL_PLAYBOOK_URL", "http://playbook-web.personal:59082"),
 				("PANEL_SITES_URL", "http://sites-panel:59121"),
 				("TOKENS_START_CAP_MULTIPLE", "1"),
+				CUSTODY[0],
+				CUSTODY[1],
+				CUSTODY[2],
+				CUSTODY[3],
 				("PANEL_DEV_SIGN_IN", "sa:admin"),
 			])
 			.unwrap()

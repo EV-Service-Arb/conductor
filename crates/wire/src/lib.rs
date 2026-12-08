@@ -4,6 +4,7 @@
 //! - [`gbp`]: a GBP as the services are told of it, and the snapshot they are pushed;
 //! - [`feeds`]: what the conductor's hubs read of a service and push to it, path and page;
 //! - [`ids`]: what a source key may name (brands), how its key id looks, and a site key's origin;
+//! - [`custody`]: what the conductor asks custody of a person's credential's key;
 //! - [`agent`]: how far an agent acts on its own; (feature `api`) an operation that is its own agent tool;
 //! - [`dashboards`] (feature `api`): a service's Grafana dashboards, over its document;
 //! - [`prices`]: what costs, tool by tool, and what an operation buys or spends;
@@ -11,6 +12,7 @@
 //! - [`usage`]: what was spent on vendors, as a service's feed tells it.
 
 pub mod agent;
+pub mod custody;
 #[cfg(feature = "api")]
 pub mod dashboards;
 pub mod feeds;

@@ -7,7 +7,10 @@ use std::sync::{Arc, Mutex};
 use axum::{Json, Router, body::Body, http::Method, routing::post};
 use jiff::Timestamp;
 use sa_core::prices::Provider;
-use sa_panel::testing::{TestDb, operator, panel};
+use sa_panel::{
+	seal::DataKey,
+	testing::{TestDb, operator, panel_in_custody},
+};
 use sa_server::{
 	concierge::{Concierge, DevIdentity},
 	http,
@@ -49,7 +52,7 @@ fn tool_use(id: &str, name: &str, input: Value) -> Value {
 #[tokio::test]
 async fn the_assistant_calls_as_the_asker_and_proposes_what_destroys() {
 	let db = TestDb::create().await;
-	let p = panel(&db).await;
+	let p = panel_in_custody(&db, DataKey::from_hex(&DataKey::generate_hex().unwrap()).unwrap(), sa_server::testing::custody().await.0).await;
 	let (base, sent) = claude(vec![
 		json!({ "stop_reason": "tool_use", "content": [tool_use("t1", "search", json!({ "query": "delete a category" }))] }),
 		json!({ "stop_reason": "tool_use", "content": [
@@ -161,7 +164,7 @@ async fn the_assistant_calls_as_the_asker_and_proposes_what_destroys() {
 #[tokio::test]
 async fn the_approval_level_holds_only_what_it_does_not_cover() {
 	let db = TestDb::create().await;
-	let p = panel(&db).await;
+	let p = panel_in_custody(&db, DataKey::from_hex(&DataKey::generate_hex().unwrap()).unwrap(), sa_server::testing::custody().await.0).await;
 	let round = || {
 		json!({ "stop_reason": "tool_use", "content": [
 			tool_use("spend", "spend", json!({ "operation": "buy_map", "body": { "account": "nope" } })),

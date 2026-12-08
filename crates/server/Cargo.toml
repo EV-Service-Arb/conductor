@@ -18,7 +18,7 @@ path = "src/main.rs"
 
 [features]
 # What the HTTP tests share: a stand-in service, the conductor signed in, a browser.
-testing = ["sa_panel/testing", "tower/util"]
+testing = ["sa_panel/testing", "tower/util", "dep:sa_custody"]
 
 [dependencies]
 ask_llm.workspace = true
@@ -46,6 +46,7 @@ sa_auth = { workspace = true, features = ["axum", "catalog"] }
 sa_browsers.workspace = true
 sa_contracts.workspace = true
 sa_core.workspace = true
+sa_custody = { workspace = true, optional = true }
 sa_panel.workspace = true
 sa_places = { workspace = true, features = ["settings"] }
 sa_sandbox.workspace = true
@@ -79,6 +80,7 @@ axum = { workspace = true, features = ["multipart"] }
 gmaps_optimal_placement = { workspace = true, features = ["testing"] }
 hmac.workspace = true
 image.workspace = true
+sa_custody.workspace = true
 sa_panel = { workspace = true, features = ["testing"] }
 sa_server = { workspace = true, features = ["testing"] }
 sqlx.workspace = true

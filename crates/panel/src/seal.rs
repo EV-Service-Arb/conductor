@@ -1,6 +1,7 @@
 //! Encryption at rest for what the database must not hold in the clear: a source's HMAC secret,
 //! a session's tokens, an alert's note, a destination's address, a gmail's IMAP password, Maps key, proxy and
-//! Business Profile client and grant, its mail with Google and the replies to it.
+//! Business Profile client and grant, its mail with Google and the replies to it. A person's model credentials
+//! are under a key of their own too, which custody holds (`own_models`).
 //!
 //! XChaCha20-Poly1305 with a random 24-byte nonce per seal, so there is no nonce
 //! bookkeeping to get wrong (the same construction as banking's signer `key_vault`). What a
@@ -54,6 +55,18 @@ impl DataKey {
 		let raw = Zeroizing::new(hex::decode(hex_key.trim()).map_err(|_| SealError::KeyFormat)?);
 		let key: [u8; 32] = raw.as_slice().try_into().map_err(|_| SealError::KeyFormat)?;
 		Ok(Self { key: Zeroizing::new(key) })
+	}
+
+	/// A credential's own key, unwrapped by custody for one call (`own_models`).
+	pub(crate) fn of_bytes(key: Zeroizing<[u8; 32]>) -> Self {
+		Self { key }
+	}
+
+	/// A fresh random key's bytes: a credential's own.
+	pub(crate) fn random() -> Result<Zeroizing<[u8; 32]>, SealError> {
+		let mut key = Zeroizing::new([0u8; 32]);
+		getrandom::fill(key.as_mut_slice()).map_err(|_| SealError::Random)?;
+		Ok(key)
 	}
 
 	/// A fresh random key, as `panel gen-data-key` prints it.

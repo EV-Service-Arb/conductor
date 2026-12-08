@@ -4832,6 +4832,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "sa_custody"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.23.1",
+ "chacha20poly1305",
+ "eyre",
+ "getrandom 0.4.3",
+ "hex",
+ "jiff 0.2.46",
+ "reqwest",
+ "rustls",
+ "sa_wire",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "sa_gen"
 version = "0.1.0"
 dependencies = [
@@ -4980,6 +5003,7 @@ dependencies = [
  "sa_browsers",
  "sa_contracts",
  "sa_core",
+ "sa_custody",
  "sa_panel",
  "sa_places",
  "sa_sandbox",

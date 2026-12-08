@@ -28,6 +28,7 @@ conductor ─── pushes (Conductor) ─▶ review_archive /api/conductor/gmbs
 conductor ── GET <origin>/.well-known/sa-site, public :443 ──────▶ each site key's landing
 landings ──────────────────────── direct, in-cluster ────────────▶ sites /api/internal
 conductor ─── (Conductor) launch, stop, devtools ─────────────────▶ sa_browsers /profiles/{gmail}/…
+conductor ── its pod's ID token, wrap / unwrap a DEK ──────────────▶ custody (Cloud Run, out of the cluster)
 ```
 
 A cargo workspace; dependencies point inwards only.
@@ -56,7 +57,7 @@ crates/panel/            the engine: `Panel` (sources and their authentication, 
                          `connections` (a gmail's inbox, Maps key and Business Profile client and grant; who pays a Places request), `inbox` (its mail
                          with Google followed into its GBPs' logs; the Mailbox port), `mail` (that mail as
                          cases, their readings and drafts; the Smtp port), `review_replies` (the replies written to a GBP's
-                         reviews), `own_models` (a person's own Claude and OpenAI key),
+                         reviews), `own_models` (a person's own Claude and OpenAI key), `custody` (custody's client),
                          `browsers` (a gmail's browser: its proxy checked and sealed, Multilogin and
                          GoLogin, a launch),
                          `tokens` (the ledger, review_archive's charges, the snapshot), `street_view`
@@ -77,6 +78,8 @@ crates/browsers/         sa_browsers: the devices a browser poses as, a launch's
                          frames (lib); the runner (`sa_browsers serve`): Orbita headless, Mimic through
                          the Multilogin app's launcher, a browser's devtools passed to the conductor
                          alone, a film made the camera; a cloud phone's life and its viewer over adb
+crates/custody/          sa_custody: custody (Custody), a Cloud Run service: KMS's key, a DEK wrapped and
+                         unwrapped for the conductor's workload alone, capped, each in the audit log
 crates/sandbox/          sa_sandbox: the worker (Starlark, sealed by rlimits and seccomp before it reads a
                          cell), the wire between it and the conductor, the limits; the conductor's binary
                          is the worker when started as one
@@ -214,7 +217,7 @@ POST /auth/logout    CSRF; every session of the user is closed
   `sa_auth` derives `bound` (`sa:own:*`, held through `sa:everyone` only). `/me`'s `acting` and
   the assertion's `actor` name the actor; every service, Grafana viewer and live socket follows
   the subject, who pays for what is done in their account; a note on a GBP alone is the actor's own
-  (Tokens and GBPs). `GetMe` stays the actor's; one without
+  (Tokens and GBPs), and an answer runs on the panel's models, never the subject's own (Custody). `GetMe` stays the actor's; one without
   `act_as` ends acting.
 - **`return_to`** is a path on this origin: it starts with `/`, the next character is not `/`,
   it has no `\`, only visible ASCII, ≤ 512 bytes. Anything else is the 400 sign-in page.
@@ -238,6 +241,35 @@ POST /auth/logout    CSRF; every session of the user is closed
   session and the gate run unchanged. Refused at boot (exit 78) in any profile but development,
   beside any concierge variable, and unless `PANEL_PUBLIC_ORIGIN` is loopback http.
 - `serve` needs a sign-in: concierge's four variables (all or none), or dev sign-in.
+
+## Custody
+
+A person's Claude token and OpenAI key open only through custody (crates/custody), a Cloud Run service in the
+guard's project: neither the database, `PANEL_DATA_KEY` nor anything in the conductor's environment opens one.
+Nothing is asked of the person. Whoever signs in with Google brings nothing secret of theirs, so a credential that
+works on every device and in their mail while they are away is one our live system can open: custody makes that
+live-only, capped, and logged where the cluster cannot reach.
+
+```text
+conductor (the cluster)                                       Google (the guard's project)
+ user_claude, user_openai: DATA_KEY( DEK(secret) ), dek_wrapped
+ a call on a person's model ── unwrap {of, purpose, request} ─▶ custody: Cloud Run, one instance
+   ◀── the DEK ── the secret, in memory for that call ─▶ provider   Cloud Run: an ID token of sa-custody-caller
+ the pod's projected token ─ STS ─▶ sa-custody-caller's ID token    custody: that caller alone; caps; a line each
+                                                                     KMS: the key, bound to user and credential
+```
+
+- **Why it opens**: `answer`, a request of the person's own session (an MCP client's among them), or `mail`, their
+  gmail's mail read and answered unasked. Acting as another opens nothing: the panel's models, charged to the subject.
+- **Who can open one**: the database, the data key and the environment together, no; Google's project alone, no
+  (no ciphertext); a live root of the cluster, through custody only: at most `PER_PERSON` a minute each and
+  `ALL` in all, every unwrap in the locked bucket `custody-audit`, an ERROR line mailing the owner.
+- **Custody not answering** stops that call and says so; the panel's models never stand in for a person's.
+- **A row without `dek_wrapped`** is an older build's, under the data key alone: `serve` wraps it hourly, and an
+  open wraps it first. Backups taken before open with the data key.
+- `nix run .#custody-setup` (the project's owner, ssh to prod) makes the key, the accounts, the cluster's provider
+  (its token keys uploaded: k3s' issuer is not public; rerun when they change), the first deploy and a release
+  tag's, the audit bucket and the alert.
 
 ## Forward
 
@@ -772,7 +804,7 @@ POST   /assistant/chats/{id}/act
 An id in a path that is not the caller's is a 404.
 **The assistant** answers on the conductor (`ask.rs`) through `ask_llm`, on the asker's own models if they
 connected any (`claude.rs`: `claude setup-token`'s OAuth PKCE, the code pasted back from Anthropic's
-page; `openai.rs`: a key pasted; each proved, then sealed), else on the panel's
+page; `openai.rs`: a key pasted; each proved, then wrapped through custody), else on the panel's
 (`CLAUDE_CODE_OAUTH_TOKEN`, `PANEL_OPENAI_KEY`): an offer, and never one for the other.
 
 ```text
@@ -1305,8 +1337,8 @@ needs_you (unwritten: its topic off) ─ a person's press ─ the model ─▶ p
 - **Named**: by its name now or one it had (the longest first) or its place id, else its address's first line; in a
   message's own words, then its quote. A name whose words go on in capitals is another's, here or not: "Dupont - Lyon"
   begins "Dupont - Lyon, Est". Matched again as the owner's GBPs are added or renamed.
-- **The model** runs on the gmail's owner's own models, else the panel's, charged to them; without
-  any that answers or a balance, mail waits and its case says why. A reply is written unasked only where its GBP's topic is on. The writer's facts are the case, Google's other
+- **The model** runs on the gmail's owner's own models (opened through custody for its mail), else the panel's,
+  charged to them; without any that answers or a balance, or custody's answer, mail waits and its case says why. A reply is written unasked only where its GBP's topic is on. The writer's facts are the case, Google's other
   readings of the GBP, the GBP, and, of a case about reviews, those review_archive sees gone (a full page
   of them is no count); what it lacks is a need, and a draft with one never goes by itself. Where the
   archive does not track the GBP the list is a need; while it does not answer, the reply waits. A draft lacking
@@ -1591,9 +1623,12 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   listener, on GETs, for that query's life. The public listener never takes a token.
 - **A source is only ever revoked.** `sources` refuses DELETE and any UPDATE but of `revoked_at`
   and a site's `origin` set once from NULL (only a `site` has one); a key id is never reused.
-- **Secrets never sit in the clear.** Sources' HMAC secrets, sessions' tokens, a spent refresh token's successor, alerts' notes and destinations' addresses, a gmail's IMAP password, Maps key, proxy and Business Profile client secret and grant, the bodies of its mail with Google and of the replies to it (what they were read as is in the clear), a GBP's documents, and a person's Claude token, OpenAI key and Multilogin token are sealed (XChaCha20-Poly1305, what they belong
+- **Secrets never sit in the clear.** Sources' HMAC secrets, sessions' tokens, a spent refresh token's successor, alerts' notes and destinations' addresses, a gmail's IMAP password, Maps key, proxy and Business Profile client secret and grant, the bodies of its mail with Google and of the replies to it (what they were read as is in the clear), a GBP's documents, and a person's Claude token, OpenAI key (each under a DEK of its own first) and Multilogin token are sealed (XChaCha20-Poly1305, what they belong
   to as associated data) under `PANEL_DATA_KEY`, whose fingerprint is stored beside each. A
   person's are never read back out: the browser sees a key's last four.
+- **A person's model credentials open only through custody**, out of the cluster: their DEK is unwrapped for
+  one call of the conductor's workload naming the person and why (their own request, their mail), capped and
+  logged where the cluster cannot reach it; never while another acts in their account, and never logged here.
 - **No price beside its use.** What a person is charged is an item of `sa_wire::prices` at its
   cost times its multiplier, both the admin's, and a study sharing no lattice at the one premium
   declared beside them (`UNSHARED_PREMIUM`); no price is written where it is spent. What a model's tokens
@@ -1655,7 +1690,7 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   `ev_lib::settings`, and the Google accounts' keys and readers, which the config file names
   (`{ env = "…" }`); a person's (a gmail's IMAP password, its Maps key, its proxy, its Business Profile client and grant, their Claude token, OpenAI key and Multilogin token) through the API, sealed at
   once; with `APP_ENV=production` the database, the data key, the four sign-in
-  variables, the forward's four and `TOKENS_START_CAP_MULTIPLE` are required at boot
+  variables, the forward's four, custody's four (the image's) and `TOKENS_START_CAP_MULTIPLE` are required at boot
   (`panel --print-required-vars` lists them), and `serve` a Google account in the config file.
 
 ## Deploy requirements
@@ -1693,6 +1728,10 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
 - **sites_panel within reach, and only through here.** The conductor calls `PANEL_SITES_URL` for
   everything it forwards and for its hubs; sites has no public route of its own (the landings
   reach its `/api/internal` in-cluster).
+- **Custody first.** `nix run .#custody-setup` runs before the first release that needs it; then each release
+  tag deploys custody (.github/workflows/custody.yml) ahead of the image's rollout. A pod serves only once custody
+  answers it (`serve` checks at boot, the pod restarting until it does). It needs `contract.deploy.identity`: its
+  service account and the projected token custody knows it by.
 - **concierge within reach.** The pods call concierge's gRPC (`CONCIERGE_GRPC_ADDR`) for every
   sign-in, rotation and `GetMe`. concierge must register client `sa` with redirect URI
   `<PANEL_PUBLIC_ORIGIN>/auth/callback` exactly and hold the hash of `RP_CLIENT_SECRET_SA`.

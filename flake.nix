@@ -38,6 +38,7 @@
           PANEL_WEB_PORT = local 1; # the front end's `npm run dev`
           FIGMA_STACK_PORT = local 9; # `nix run .#figma`'s (`dev --port --fixed`), the next one its own too
           E2E_STACK_PORT = local 7; # `nix run .#e2e`'s (`dev --port`), its next dev on the next
+          CUSTODY_BIND = "127.0.0.1:${local 2}"; # custody's, a local key in place of KMS's
           BROWSERS_BIND = "127.0.0.1:${local 5}"; # sa_browsers' runner
           PROD_SSH = prodSsh;
           PROD_RESTORE = lib.getExe prodRestore;
@@ -219,6 +220,50 @@
         # The checkout's nix/google.nix, so an edit counts on save.
         googleNix = ''"$(git rev-parse --show-toplevel)/nix/google.nix"'';
 
+        # Custody (crates/custody, docs/ARCHITECTURE.md Custody): a Cloud Run service in the guard's project, out of
+        # the cluster. KMS's key people's model credentials are wrapped under never leaves Google; the conductor's pod
+        # calls as itself (contract.deploy.identity), through the workload identity provider of the cluster's tokens.
+        googleProjectNumber = "457304112528";
+        custodySa = "sa-custody@${guardProject}.iam.gserviceaccount.com"; # what custody runs as: the key's one user
+        custodyCaller = "sa-custody-caller@${guardProject}.iam.gserviceaccount.com"; # the conductor, federated: custody's one caller
+        custodyDeployer = "sa-custody-deploy@${guardProject}.iam.gserviceaccount.com"; # a release tag's workflow
+        custodyKey = "projects/${guardProject}/locations/${guardRegion}/keyRings/custody/cryptoKeys/credentials";
+        custodyUrl = "https://custody-${googleProjectNumber}.${guardRegion}.run.app";
+        custodyProvider = lib.removePrefix "https://iam.googleapis.com/" contract.deploy.identity.audience;
+        custodySubject = "system:serviceaccount:service-arb:${contract.deploy.identity.serviceAccount}"; # the namespace devops renders the conductor into
+        custody = rustPlatform.buildRustPackage {
+          pname = "custody";
+          inherit cargoLock;
+          version = manifest.version;
+          src = pureSrc;
+          cargoBuildFlags = [ "-p" "sa_custody" ];
+          doCheck = false;
+          auditable = false; # cargo-auditable doesn't support edition 2024
+          meta.description = "custody";
+        };
+        custodyDeploy = pkgs.writeShellApplication {
+          name = "custody-deploy";
+          runtimeInputs = [ pkgs.google-cloud-sdk pkgs.skopeo ];
+          text = ''
+            P=${guardProject} R=${guardRegion}
+            image="$R-docker.pkg.dev/$P/custody/custody:$(basename ${custodyImage} | cut -c1-32)"
+            skopeo copy --insecure-policy --dest-creds "oauth2accesstoken:$(gcloud auth print-access-token)" docker-archive:${custodyImage} "docker://$image"
+            # one instance: its caps are in its memory
+            gcloud run deploy custody --project "$P" --region "$R" --image "$image" --service-account ${custodySa} \
+              --no-allow-unauthenticated --ingress all --min-instances 0 --max-instances 1 --cpu 1 --memory 256Mi --quiet
+          '';
+        };
+        custodyImage = pkgs.dockerTools.buildLayeredImage {
+          name = "custody";
+          config.Entrypoint = [ "${custody}/bin/custody" ];
+          config.Env = [
+            "APP_ENV=production"
+            "CUSTODY_KMS_KEY=${custodyKey}"
+            "CUSTODY_CALLER=${custodyCaller}"
+            "SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
+          ];
+        };
+
         # The CLI must be the lock's `wasm-bindgen`: a skew is a hard error at bindgen time.
         wasmBindgen = (lib.findFirst (p: p.name == "wasm-bindgen") (throw "Cargo.lock holds no wasm-bindgen") (lib.importTOML ./Cargo.lock).package).version;
         wasm-bindgen-cli =
@@ -398,6 +443,10 @@
               PANEL_HISTORY_DB_PATH = historyDbPath;
               PANEL_GRAFANA_DIR = "/data/grafana";
               # alerts by mail: the mailbox concierge mails from; devops maps its app password to SMTP_PASSWORD
+              PANEL_CUSTODY_URL = custodyUrl;
+              PANEL_CUSTODY_TOKEN_FILE = contract.deploy.identity.path;
+              PANEL_CUSTODY_PROVIDER = custodyProvider;
+              PANEL_CUSTODY_CALLER = custodyCaller;
               SMTP_HOST = "smtp.gmail.com";
               SMTP_USERNAME = "admin@evinvest.ltd";
               MAIL_FROM = "Service-Arb <admin@evinvest.ltd>"; # Gmail refuses a From that is not the mailbox
@@ -623,13 +672,103 @@
             });
             meta.description = "the guard to Cloud Run from this commit, then a tick of it";
           };
+          # What a release tag's workflow runs first (.github/workflows/custody.yml), as custody's deployer; the
+          # conductor's pods refuse to serve until custody answers them, so a rollout waits on it.
+          custody-deploy = { type = "app"; program = lib.getExe custodyDeploy; meta.description = "custody to Cloud Run from this commit"; };
+          # Idempotent; as the guard's project's owner, with ssh to prod (PROD_SSH) for the cluster's token keys. Rerun
+          # after the cluster's service-account signing key changes: the provider holds its keys, not a URL to them.
+          custody-setup = {
+            type = "app";
+            program = lib.getExe (pkgs.writeShellApplication {
+              name = "custody-setup";
+              runtimeInputs = [ pkgs.google-cloud-sdk pkgs.jq pkgs.openssh ];
+              text = ''
+                P=${guardProject} R=${guardRegion} N=${googleProjectNumber}
+                gcloud services enable --project "$P" cloudkms.googleapis.com run.googleapis.com artifactregistry.googleapis.com \
+                  iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com logging.googleapis.com monitoring.googleapis.com
+                account() { gcloud iam service-accounts describe "$1@$P.iam.gserviceaccount.com" --project "$P" >/dev/null 2>&1 ||
+                  gcloud iam service-accounts create "$1" --project "$P" --display-name "$2"; }
+                account sa-custody "custody: the one user of the key people's credentials are wrapped under"
+                account sa-custody-caller "the conductor's pod, federated: custody's one caller"
+                account sa-custody-deploy "a release tag's workflow: deploys custody"
+
+                # The key: software, rotated; custody's alone to use, and never exported
+                gcloud kms keyrings describe custody --project "$P" --location "$R" >/dev/null 2>&1 ||
+                  gcloud kms keyrings create custody --project "$P" --location "$R"
+                gcloud kms keys describe credentials --keyring custody --project "$P" --location "$R" >/dev/null 2>&1 ||
+                  gcloud kms keys create credentials --keyring custody --project "$P" --location "$R" --purpose encryption \
+                    --rotation-period 90d --next-rotation-time "$(date -u -d '+90 days' +%Y-%m-%dT%H:%M:%SZ)"
+                gcloud kms keys add-iam-policy-binding credentials --keyring custody --project "$P" --location "$R" \
+                  --member "serviceAccount:${custodySa}" --role roles/cloudkms.cryptoKeyEncrypterDecrypter >/dev/null
+
+                # The cluster's tokens: the provider holds the keys they are signed with (k3s' issuer is not public)
+                jwks=$(mktemp)
+                ssh -o BatchMode=yes "${prodSsh}" 'sudo -n k3s kubectl get --raw /openid/v1/jwks' >"$jwks"
+                issuer=$(ssh -o BatchMode=yes "${prodSsh}" 'sudo -n k3s kubectl get --raw /.well-known/openid-configuration' | jq -er .issuer)
+                gcloud iam workload-identity-pools describe cluster --project "$P" --location global >/dev/null 2>&1 ||
+                  gcloud iam workload-identity-pools create cluster --project "$P" --location global --display-name "prod's k3s"
+                flags=(--issuer-uri "$issuer" --jwk-json-path "$jwks" --allowed-audiences "${contract.deploy.identity.audience}"
+                  --attribute-mapping "google.subject=assertion.sub" --attribute-condition "assertion.sub == '${custodySubject}'")
+                if gcloud iam workload-identity-pools providers describe rpi5 --project "$P" --location global --workload-identity-pool cluster >/dev/null 2>&1; then
+                  gcloud iam workload-identity-pools providers update-oidc rpi5 --project "$P" --location global --workload-identity-pool cluster "''${flags[@]}"
+                else
+                  gcloud iam workload-identity-pools providers create-oidc rpi5 --project "$P" --location global --workload-identity-pool cluster "''${flags[@]}"
+                fi
+                rm "$jwks"
+                gcloud iam service-accounts add-iam-policy-binding ${custodyCaller} --project "$P" --role roles/iam.workloadIdentityUser \
+                  --member "principal://iam.googleapis.com/projects/$N/locations/global/workloadIdentityPools/cluster/subject/${custodySubject}" >/dev/null
+
+                # A release tag deploys it, as its deployer: through the guard's GitHub pool, its run.developer on custody alone
+                gcloud iam service-accounts add-iam-policy-binding ${custodyDeployer} --project "$P" --role roles/iam.workloadIdentityUser \
+                  --member "principalSet://iam.googleapis.com/projects/$N/locations/global/workloadIdentityPools/github/attribute.repository_id/${guardRepoId}" >/dev/null
+                gcloud iam service-accounts add-iam-policy-binding ${custodySa} --project "$P" --member "serviceAccount:${custodyDeployer}" --role roles/iam.serviceAccountUser >/dev/null
+                gcloud artifacts repositories describe custody --project "$P" --location "$R" >/dev/null 2>&1 ||
+                  gcloud artifacts repositories create custody --project "$P" --location "$R" --repository-format docker
+                gcloud artifacts repositories add-iam-policy-binding custody --project "$P" --location "$R" \
+                  --member "serviceAccount:${custodyDeployer}" --role roles/artifactregistry.writer >/dev/null
+                gcloud run services describe custody --project "$P" --region "$R" >/dev/null 2>&1 || ${lib.getExe custodyDeploy}
+                gcloud run services add-iam-policy-binding custody --project "$P" --region "$R" --member "serviceAccount:${custodyDeployer}" --role roles/run.developer >/dev/null
+                gcloud run services add-iam-policy-binding custody --project "$P" --region "$R" --member "serviceAccount:${custodyCaller}" --role roles/run.invoker >/dev/null
+
+                # The audit: custody's lines kept a year past anyone's reach (a locked bucket's retention never shortens)
+                gcloud logging buckets describe custody-audit --project "$P" --location global >/dev/null 2>&1 ||
+                  gcloud logging buckets create custody-audit --project "$P" --location global --retention-days 400
+                gcloud logging buckets update custody-audit --project "$P" --location global --locked --quiet
+                filter='resource.type="cloud_run_revision" AND resource.labels.service_name="custody" AND jsonPayload.audit:*'
+                if gcloud logging sinks describe custody-audit --project "$P" >/dev/null 2>&1; then verb=update; else verb=create; fi
+                gcloud logging sinks "$verb" custody-audit "logging.googleapis.com/projects/$P/locations/global/buckets/custody-audit" --project "$P" --log-filter "$filter"
+                # Every refusal and failure of custody's (severity ERROR) mails whoever runs this
+                me=$(gcloud config get account)
+                channel=$(gcloud beta monitoring channels list --project "$P" --filter "type=email AND labels.email_address=$me" --format 'value(name)' | head -n1)
+                [ -n "$channel" ] || channel=$(gcloud beta monitoring channels create --project "$P" --type email --display-name "custody: $me" \
+                  --channel-labels "email_address=$me" --format 'value(name)')
+                policy=$(mktemp)
+                jq -n --arg channel "$channel" '{
+                  displayName: "custody refused or failed",
+                  combiner: "OR",
+                  conditions: [{ displayName: "an ERROR line of custody's", conditionMatchedLog: {
+                    filter: "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"custody\" AND severity>=ERROR" } }],
+                  alertStrategy: { notificationRateLimit: { period: "300s" } },
+                  notificationChannels: [$channel]
+                }' >"$policy"
+                existing=$(gcloud alpha monitoring policies list --project "$P" --filter 'displayName="custody refused or failed"' --format 'value(name)' | head -n1)
+                if [ -n "$existing" ]; then
+                  gcloud alpha monitoring policies update "$existing" --project "$P" --policy-from-file "$policy"
+                else
+                  gcloud alpha monitoring policies create --project "$P" --policy-from-file "$policy"
+                fi
+                rm "$policy"
+              '';
+            });
+            meta.description = "custody's key, its service accounts, the cluster's way in, its first deploy and a release tag's, its locked audit and alert: once, and after the cluster's signing key changes";
+          };
           local-stack = { type = "app"; program = lib.getExe localStack; meta.description = "the conductor, its Grafana, sites_panel, review_archive and the landings, wired together on this machine (docs/LOCAL.md)"; };
         };
 
         packages = {
           default = bin;
-          inherit bin frontend placementOverlay guard;
-        } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (containerStd.packages // { guard-image = guardImage; grafana-server = grafanaServer; inherit orbita; mlx = multilogin.mlx; phone-tools = multilogin.phoneTools; });
+          inherit bin frontend placementOverlay guard custody;
+        } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (containerStd.packages // { guard-image = guardImage; custody-image = custodyImage; grafana-server = grafanaServer; inherit orbita; mlx = multilogin.mlx; phone-tools = multilogin.phoneTools; });
 
         containers = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux containers;
 

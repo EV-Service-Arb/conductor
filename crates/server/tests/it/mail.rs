@@ -127,7 +127,14 @@ impl World {
 		let outbox = Arc::new(Outbox::default());
 		let store = db.store().await;
 		let keyless = sa_places::Google::try_new(sa_places::Keys::new(vec![]), Arc::new(sa_places::InOrder), Arc::new(store.clone())).unwrap();
-		let p = panel_sending(store, DataKey::from_hex(&hex).unwrap(), keyless, sa_places::Accounts::new(vec![], vec![]), outbox.clone());
+		let p = panel_sending(
+			store,
+			DataKey::from_hex(&hex).unwrap(),
+			keyless,
+			sa_places::Accounts::new(vec![], vec![]),
+			outbox.clone(),
+			Some(sa_server::testing::custody().await.0),
+		);
 		p.import_review_archive(Export {
 			people: vec![],
 			gmails: vec![],

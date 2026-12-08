@@ -1,6 +1,6 @@
-//! Whom an answer is asked of, through `ask_llm`: its asker's own models if they connected one, else
-//! the panel's, never one for the other; what each answer used; and what a person is told when none
-//! answers.
+//! Whom an answer is asked of, through `ask_llm`: its asker's own models if they connected one, opened through
+//! custody for that call, else the panel's, never one for the other; never the subject's while another acts in
+//! their account; what each answer used; and what a person is told when none answers.
 
 use std::{
 	collections::HashMap,
@@ -13,7 +13,11 @@ use ask_llm::{
 use ev_lib::api::Refusal;
 use jiff::{SignedDuration, Timestamp};
 use sa_core::{prices::Provider, usage::Bill};
-use sa_panel::{Panel, own_models::Own, usage::Tab};
+use sa_panel::{
+	Panel,
+	own_models::{Own, Owned, Purpose},
+	usage::Tab,
+};
 use sa_wire::prices::{ModelTokens, Spender};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -34,6 +38,28 @@ const ANSWER_TOKENS: i64 = 2000;
 
 /// Whose account failed, ours (`None`) or a person's, until it answers.
 type Resting = HashMap<(Option<Uuid>, Provider), Rest>;
+
+/// Every credential an older build stored under the data key alone, wrapped by custody, hourly until `shutdown`;
+/// one opened before is wrapped then.
+pub async fn wrap_own(panel: Panel, shutdown: tokio::sync::watch::Receiver<bool>) {
+	crate::every(std::time::Duration::from_secs(3600), shutdown, "wrapping people's credentials", || async {
+		let n = panel.wrap_own_models().await?;
+		if n > 0 {
+			tracing::info!(credentials = n, "people's credentials wrapped by custody");
+		}
+		Ok(())
+	})
+	.await;
+}
+
+/// Whose own models an answer may run on, and why they are opened.
+#[derive(Clone, Copy, Debug)]
+pub enum Asker {
+	/// The person's own: a request of their session (`Answer`), or their mail (`Mail`).
+	Own(Purpose),
+	/// Another acting in their account: never on their models, the panel's charged to them.
+	Acting,
+}
 
 /// Where [`Model`] reaches the providers.
 pub struct Origins {
@@ -70,30 +96,71 @@ impl Model {
 		!self.ours.is_empty()
 	}
 
-	/// `user`'s own models, else the panel's.
-	pub(crate) async fn chain<'a>(&'a self, panel: &'a Panel, user: Uuid) -> eyre::Result<Chain<'a>> {
-		let own = panel.own_models(user).await?;
-		let (bill, asked) = match own.is_empty() {
-			false => (Bill::Theirs, own),
-			true => (
-				Bill::Ours,
-				self.ours
-					.iter()
-					.map(|(provider, secret)| Own {
-						provider: *provider,
-						secret: secret.clone(),
-						refused: false,
-					})
-					.collect(),
-			),
+	/// `user`'s own models, opened for this call, else the panel's; `Err`, why theirs do not open now.
+	pub(crate) async fn chain<'a>(&'a self, panel: &'a Panel, user: Uuid, asker: Asker) -> eyre::Result<Result<Chain<'a>, String>> {
+		let own = match asker {
+			Asker::Own(purpose) => panel.own_models(user, purpose).await?,
+			Asker::Acting => Owned::None,
 		};
-		Ok(Chain {
+		let (bill, asked) = match own {
+			Owned::Theirs(own) => (Bill::Theirs, own),
+			Owned::None => (Bill::Ours, self.ours()),
+			Owned::NotNow(why) => return Ok(Err(why)),
+		};
+		Ok(Ok(Chain {
 			model: self,
 			panel,
 			user,
 			bill,
 			asked,
-		})
+		}))
+	}
+
+	fn ours(&self) -> Vec<Own> {
+		self.ours
+			.iter()
+			.map(|(provider, secret)| Own {
+				provider: *provider,
+				secret: secret.clone(),
+				refused: false,
+			})
+			.collect()
+	}
+
+	/// Whether `user`'s answers run on their own models: nothing opened.
+	pub(crate) async fn own(&self, panel: &Panel, user: Uuid, asker: Asker) -> eyre::Result<bool> {
+		Ok(matches!(asker, Asker::Own(_)) && !panel.own_listed(user).await?.is_empty())
+	}
+
+	/// What an answer to `prompt` is charged, asked now, about, nothing opened; `Err`, why none would answer.
+	pub(crate) async fn quote(&self, panel: &Panel, user: Uuid, asker: Asker, prompt: &[&str]) -> eyre::Result<Result<i64, String>> {
+		if matches!(asker, Asker::Own(_)) {
+			let listed = panel.own_listed(user).await?;
+			if listed.iter().any(|(_, refused)| !refused) {
+				return Ok(Ok(0));
+			}
+			if !listed.is_empty() {
+				return Ok(Err(listed.iter().map(|(p, _)| said(*p, Bill::Theirs, &Why::Refused)).collect::<Vec<_>>().join(" ")));
+			}
+		}
+		let chain = Chain {
+			model: self,
+			panel,
+			user,
+			bill: Bill::Ours,
+			asked: self.ours(),
+		};
+		let awake = match chain.awake() {
+			Ok(awake) => awake,
+			Err(why) => return Ok(Err(why)),
+		};
+		let (prices, _) = panel.spending(user).await?;
+		let read = prompt.iter().map(|p| p.chars().count()).sum::<usize>().div_euclid(CHARS_PER_TOKEN);
+		let read = i64::try_from(read).expect("a prompt fits an address space");
+		let used = awake.asked[0].provider.used([read, 0, 0, ANSWER_TOKENS]);
+		let owed: i64 = used.iter().map(|(item, units)| prices[item] * units).sum();
+		let per = used[0].0.per();
+		Ok(Ok((owed + per - 1).div_euclid(per)))
 	}
 
 	/// Whether `provider` answers on a person's `secret`; 400 it does not take it, 503 it does not answer now.
@@ -182,24 +249,6 @@ impl Chain<'_> {
 		Client::new(AppConfig::default())
 			.unlogged()
 			.fallback_chain(self.asked.iter().map(|own| self.model.source(own.provider, &own.secret, self.bill)))
-	}
-
-	/// What an answer to `prompt` is charged, asked now, about; `Err`, why none would answer.
-	pub(crate) async fn charges(self, prompt: &[&str]) -> eyre::Result<Result<i64, String>> {
-		if self.bill == Bill::Theirs && self.asked.iter().any(|own| !own.refused) {
-			return Ok(Ok(0));
-		}
-		let awake = match self.awake() {
-			Ok(awake) => awake,
-			Err(why) => return Ok(Err(why)),
-		};
-		let (prices, _) = awake.panel.spending(awake.user).await?;
-		let read = prompt.iter().map(|p| p.chars().count()).sum::<usize>().div_euclid(CHARS_PER_TOKEN);
-		let read = i64::try_from(read).expect("a prompt fits an address space");
-		let used = awake.asked[0].provider.used([read, 0, 0, ANSWER_TOKENS]);
-		let owed: i64 = used.iter().map(|(item, units)| prices[item] * units).sum();
-		let per = used[0].0.per();
-		Ok(Ok((owed + per - 1).div_euclid(per)))
 	}
 
 	/// Who gave an answer's first `step`.
@@ -390,6 +439,8 @@ impl From<eyre::Report> for Unanswered {
 
 /// What to ask of the model.
 pub(crate) struct Asked<'a> {
+	/// Whose own models it may run on.
+	pub(crate) on: Asker,
 	/// Its charges' key and label in the ledger.
 	pub(crate) key: String,
 	pub(crate) label: &'static str,
@@ -404,7 +455,7 @@ pub(crate) struct Asked<'a> {
 /// The model's answer, of `a.shape`, on `by`'s own models, else the panel's, charged to them.
 // structured outputs: the model refuses a forced tool
 pub(crate) async fn answered<T: serde::de::DeserializeOwned>(panel: &Panel, model: &Model, by: Spender<ModelTokens>, a: Asked<'_>) -> Result<T, Unanswered> {
-	let chain = model.chain(panel, by.user()).await?.awake().map_err(Unanswered::Stuck)?;
+	let chain = model.chain(panel, by.user(), a.on).await?.map_err(Unanswered::Stuck)?.awake().map_err(Unanswered::Stuck)?;
 	let mut tab = match chain.bill {
 		Bill::Theirs => None,
 		Bill::Ours => Some(panel.model_tab(by, &a.key, a.label, Timestamp::now()).await?.map_err(Unanswered::Stuck)?),

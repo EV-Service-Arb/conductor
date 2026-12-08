@@ -28,7 +28,7 @@ in
   deploy = {
     # With secretEnv's "required" from the binary's settings, Settings::required_var_names("production"): the pod
     # exits 78 without any of them. PANEL_DB_PATH and PANEL_HISTORY_DB_PATH are the container's own env (the flake's).
-    requiredEnv = [ "PANEL_DB_PATH" "PANEL_HISTORY_DB_PATH" "PANEL_PUBLIC_ORIGIN" "CONCIERGE_PUBLIC_ORIGIN" "CONCIERGE_GRPC_ADDR" "PANEL_REVIEW_ARCHIVE_URL" "PANEL_PLAYBOOK_URL" "PANEL_SITES_URL" "TOKENS_START_CAP_MULTIPLE" ];
+    requiredEnv = [ "PANEL_DB_PATH" "PANEL_HISTORY_DB_PATH" "PANEL_CUSTODY_URL" "PANEL_CUSTODY_TOKEN_FILE" "PANEL_CUSTODY_PROVIDER" "PANEL_CUSTODY_CALLER" "PANEL_PUBLIC_ORIGIN" "CONCIERGE_PUBLIC_ORIGIN" "CONCIERGE_GRPC_ADDR" "PANEL_REVIEW_ARCHIVE_URL" "PANEL_PLAYBOOK_URL" "PANEL_SITES_URL" "TOKENS_START_CAP_MULTIPLE" ];
     optionalEnv = [
       "TELEGRAM_BOT_USERNAME"
       "TELEGRAM_LOCALE"
@@ -44,6 +44,14 @@ in
       # unset, their routes answer 503
       "PANEL_BROWSERS_URL"
     ];
+    # Custody (docs/ARCHITECTURE.md, Custody) knows the pod by a token the kubelet projects into it, of this
+    # audience, under this service account: no secret of the conductor's opens a person's credential. The
+    # custody variables above are the image's own.
+    identity = {
+      serviceAccount = "conductor";
+      audience = "https://iam.googleapis.com/projects/457304112528/locations/global/workloadIdentityPools/cluster/providers/rpi5";
+      path = "/var/run/secrets/custody/token";
+    };
     ingress = {
       # in-cluster only, by service DNS: the landings' and bots' ingest, the landings' review kit
       # (docs/ARCHITECTURE.md, Deploy requirements)
@@ -61,10 +69,11 @@ in
       # OpenAI's (PANEL_OPENAI_KEY, and people's own keys)
       # alerts: the mail relay, Discord, Slack; a push service or a person's own webhook, any https host
       # the meters' baseline: each account's billing export, its service account's token
+      # custody, and Google's STS and IAM credentials the pod's token is exchanged at for its ID token
       # a gmail's inbox, at whatever public host its owner set (crates/panel/src/imap.rs); its replies
       # to Google, over smtp.gmail.com (crates/panel/src/smtp.rs)
       ports = [ 993 465 ];
-      hosts = [ "api.telegram.org:443" "places.googleapis.com:443" "geocode.googleapis.com:443" "api.gologin.com:443" "api.multilogin.com:443" "bigquery.googleapis.com:443" "oauth2.googleapis.com:443" "api.anthropic.com:443" "platform.claude.com:443" "api.openai.com:443" "discord.com:443" "hooks.slack.com:443" "smtp.gmail.com:587" ];
+      hosts = [ "api.telegram.org:443" "places.googleapis.com:443" "geocode.googleapis.com:443" "api.gologin.com:443" "api.multilogin.com:443" "bigquery.googleapis.com:443" "oauth2.googleapis.com:443" "api.anthropic.com:443" "platform.claude.com:443" "api.openai.com:443" "discord.com:443" "hooks.slack.com:443" "smtp.gmail.com:587" "custody-457304112528.europe-west1.run.app:443" "sts.googleapis.com:443" "iamcredentials.googleapis.com:443" ];
     };
   };
 

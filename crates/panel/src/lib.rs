@@ -8,7 +8,7 @@
 //! with Google followed into its GBPs' logs; [`mail`] that mail as cases, read and answered;
 //! [`review_replies`] the replies written to a GBP's reviews; [`browsers`]
 //! a gmail's antidetect browser; [`own_models`] a person's own Claude
-//! and OpenAI key, which their assistant runs on;
+//! and OpenAI key, which their assistant runs on, opened through [`custody`];
 //! [`tokens`] their balances and review_archive's charges, and [`import`] both from there;
 //! [`alerts`] the hub: what is told, to whom, when; [`deliver`] what it owes their destinations sent;
 //! [`telegram`] the bot; [`live`] the bus that tells the server's sockets what changed;
@@ -26,6 +26,7 @@ pub mod browsers;
 mod business;
 pub mod categories;
 pub mod connections;
+pub mod custody;
 pub mod deliver;
 pub mod documents;
 pub mod gmbs;
@@ -156,9 +157,21 @@ pub struct Panel {
 	mail_named: inbox::NamedAs,
 	/// Told of every change review_archive's snapshot carries.
 	snapshot_due: Arc<tokio::sync::Notify>,
+	/// What a person's own models open through; `None`: development without one, where none opens.
+	custody: Option<Arc<custody::Custody>>,
 }
 impl Panel {
-	pub fn new(store: Store, key: DataKey, renewal: Renewal, google: sa_places::Google, accounts: Arc<sa_places::Accounts>, smtp: Arc<dyn mail::Smtp>, mail_by_itself: bool) -> Self {
+	#[expect(clippy::too_many_arguments, reason = "each part of the engine, named at its one call and the tests'")]
+	pub fn new(
+		store: Store,
+		key: DataKey,
+		renewal: Renewal,
+		google: sa_places::Google,
+		accounts: Arc<sa_places::Accounts>,
+		smtp: Arc<dyn mail::Smtp>,
+		mail_by_itself: bool,
+		custody: Option<custody::Custody>,
+	) -> Self {
 		Self {
 			store,
 			key: Arc::new(key),
@@ -172,6 +185,7 @@ impl Panel {
 			inboxes_read: Arc::default(),
 			mail_named: Arc::default(),
 			snapshot_due: Arc::default(),
+			custody: custody.map(Arc::new),
 		}
 	}
 
