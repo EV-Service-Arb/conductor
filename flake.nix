@@ -86,7 +86,7 @@
               generated = {
                 enable = true;
                 name = "regenerate derived files";
-                entry = "bash -c '${gen}/bin/gen && git add -A frontend/src/shared/api/openapi.json frontend/src/shared/api/schema.ts'";
+                entry = "bash -c '${gen}/bin/gen && git add -A frontend/src/shared/api/openapi.json frontend/src/shared/api/schema.ts frontend/src/shared/api/browser-out.validate.ts'";
                 pass_filenames = false;
                 require_serial = true;
                 files = "^(crates/.*\\.(rs|toml)|Cargo\\.(toml|lock)|contracts/.*)$"; # what the document is built from: a front-end-only commit skips the build
@@ -746,7 +746,7 @@
                 jq -n --arg channel "$channel" '{
                   displayName: "custody refused or failed",
                   combiner: "OR",
-                  conditions: [{ displayName: "an ERROR line of custody's", conditionMatchedLog: {
+                  conditions: [{ displayName: "an ERROR line of custody", conditionMatchedLog: {
                     filter: "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"custody\" AND severity>=ERROR" } }],
                   alertStrategy: { notificationRateLimit: { period: "300s" } },
                   notificationChannels: [$channel]
