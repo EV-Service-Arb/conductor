@@ -21,7 +21,7 @@ export function PrivacyView() {
       </DocSection>
 
       <DocSection title="How we use and store it">
-        <p>Only to run your operation: show it, act on it as you or Claude ask, and charge tokens for what costs money. It is stored in the Service-Arb databases on our servers; secrets you add are sealed and read back only when an action needs them. Your own Claude token and OpenAI key are sealed once more under a key of their own, which only our custody service can unwrap, with a key held in Google Cloud KMS: one at a time, for a request of yours or your Gmail's mail, each time logged where our servers cannot alter it. We do not sell your data and do not use it to advertise.</p>
+        <p>Only to run your operation: show it, act on it as you or Claude ask, and charge tokens for what costs money. It is stored in the Service-Arb databases on our servers; secrets you add are sealed and read back only when an action needs them. Your own Claude token and OpenAI key are sealed once more under a key of their own, which only our custody service can unwrap, with a key held in Google Cloud KMS: one at a time, for a request of yours or your Gmail&apos;s mail, each time logged where our servers cannot alter it. We do not sell your data and do not use it to advertise.</p>
       </DocSection>
 
       <DocSection title="Who it is shared with">

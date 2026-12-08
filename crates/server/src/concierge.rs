@@ -297,7 +297,7 @@ impl DevIdentity {
 	}
 }
 
-/// Follows the scope's streams into the panel until `stop`, [`catch_up`] every [`FOLLOW_EVERY`].
+/// Follows the scope's streams into the panel until `stop`, [`catch_up`] every `FOLLOW_EVERY`.
 /// Nothing under dev sign-in, which has no concierge.
 pub async fn follow(panel: Panel, concierge: Concierge, stop: tokio::sync::watch::Receiver<bool>) {
 	if let Backend::Dev(_) = concierge.backend {

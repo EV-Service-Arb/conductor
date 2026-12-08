@@ -42,9 +42,10 @@ export function StreetView({ map, account, spend }: { map: google.maps.Map; acco
   const { box, coverage, pixels } = controls(map);
   const [shown, setShown] = useState(coverage.getMap() != null);
   const [held, setHeld] = useState<{ x: number; y: number } | null>(null);
+  const holding = held !== null;
   useEffect(() => {
-    coverage.setMap(shown || held !== null ? map : null);
-  }, [coverage, map, shown, held !== null]);
+    coverage.setMap(shown || holding ? map : null);
+  }, [coverage, map, shown, holding]);
 
   const drop = async (x: number, y: number) => {
     const box = map.getDiv().getBoundingClientRect();

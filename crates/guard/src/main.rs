@@ -3,9 +3,11 @@
 //! month's. What an account is held to is the definition the conductor last published beside its export.
 //! docs/ARCHITECTURE.md, The guard; docs/spec/google.md.
 //!
-//!     guard tick [--dry-run]   read every account, set its levers, record what it saw in `<export dataset>.guard`
-//!     guard read               print what a tick reads, as JSON
-//!     guard plan <read.json>   what a tick on that reading would set
+//! ```text
+//! guard tick [--dry-run]   read every account, set its levers, record what it saw in `<export dataset>.guard`
+//! guard read               print what a tick reads, as JSON
+//! guard plan <read.json>   what a tick on that reading would set
+//! ```
 //!
 //! An account failing is reported, and the others held all the same.
 //!
