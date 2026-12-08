@@ -227,6 +227,38 @@
     "en": "Connect",
     "t": "Подключить"
   },
+  "account.connections": {
+    "en": "Connected apps",
+    "t": "Подключённые приложения"
+  },
+  "account.connections.act": {
+    "en": "Act on its own",
+    "t": "Действует само"
+  },
+  "account.connections.ask": {
+    "en": "Ask me first",
+    "t": "Сначала спрашивать меня"
+  },
+  "account.connections.none": {
+    "en": "No app is connected.",
+    "t": "Нет подключённых приложений."
+  },
+  "account.connections.revoke": {
+    "en": "Revoke",
+    "t": "Отключить"
+  },
+  "account.connections.spend": {
+    "en": "Spend on its own",
+    "t": "Тратит само"
+  },
+  "account.connections.unnamed": {
+    "en": "An app",
+    "t": "Приложение"
+  },
+  "account.connections.when": {
+    "en": "Connected {at}, last used {used}",
+    "t": "Подключено {at}, последний раз {used}"
+  },
   "account.gbps": {
     "en": "{n} GBP",
     "t": "{n} GBP"
@@ -2963,6 +2995,30 @@
     "en": "Drag a location here to leave it out of every app.",
     "t": "Перетащите сюда точку, чтобы убрать её из всех приложений."
   },
+  "history.changes": {
+    "en": "Changes",
+    "t": "Изменения"
+  },
+  "history.changes.description": {
+    "en": "Everything that happened to the GBPs, newest first",
+    "t": "Всё, что происходило с профилями, сначала новое"
+  },
+  "history.reviews": {
+    "en": "Reviews",
+    "t": "Отзывы"
+  },
+  "history.reviews.description": {
+    "en": "Each GBP's reviews and their state",
+    "t": "Отзывы каждого профиля и их состояние"
+  },
+  "history.settings": {
+    "en": "Settings",
+    "t": "Настройки"
+  },
+  "history.settings.description": {
+    "en": "How the reviews are scanned and kept",
+    "t": "Как отзывы сканируются и хранятся"
+  },
   "home.noMap": {
     "en": "No map here",
     "t": "Карты нет"
@@ -3046,10 +3102,6 @@
   "hotbar.hide": {
     "en": "Hide from hotbar",
     "t": "Убрать с панели"
-  },
-  "hotbar.kits": {
-    "en": "Review kits",
-    "t": "Наборы для проверки"
   },
   "hotbar.places": {
     "en": "Google's places",
@@ -3402,10 +3454,6 @@
   "kit.phone.order": {
     "en": "In the kit's order",
     "t": "В порядке набора"
-  },
-  "kit.pickOne": {
-    "en": "Pick a kit, or make one with New.",
-    "t": "Выберите набор или создайте кнопкой «Новый»."
   },
   "kit.pool.about": {
     "en": "About",
@@ -5247,6 +5295,18 @@
     "en": "GBPs",
     "t": "GBP"
   },
+  "nav.history": {
+    "en": "Profile History",
+    "t": "История профилей"
+  },
+  "nav.history.description": {
+    "en": "Every change to the GBPs through time: reviews, verification, emails, edits",
+    "t": "Все изменения профилей во времени: отзывы, верификация, письма, правки"
+  },
+  "nav.historyReviews": {
+    "en": "Profile History · Reviews",
+    "t": "История профилей · Отзывы"
+  },
   "nav.home": {
     "en": "Home",
     "t": "Главная"
@@ -5258,6 +5318,14 @@
   "nav.kits": {
     "en": "Review kits",
     "t": "Наборы для проверки"
+  },
+  "nav.kits.description": {
+    "en": "Each kit's GBPs, their QRs, drafts and photos",
+    "t": "Профили каждого набора, их QR-коды, черновики и фото"
+  },
+  "nav.kits.new": {
+    "en": "Draw an area on the map, tick its GBPs",
+    "t": "Нарисуйте область на карте и отметьте её профили"
   },
   "nav.language": {
     "en": "Language",
@@ -5286,10 +5354,6 @@
   "nav.reviewArchive": {
     "en": "Review Archive",
     "t": "Архив отзывов"
-  },
-  "nav.reviewArchive.description": {
-    "en": "Every place's reviews and their state",
-    "t": "Отзывы каждого места и их состояние"
   },
   "nav.signOut": {
     "en": "Sign out",
@@ -5351,6 +5415,10 @@
     "en": "Refused",
     "t": "Отклонено"
   },
+  "own.keys": {
+    "en": "OpenAI's keys",
+    "t": "Ключи OpenAI"
+  },
   "own.open": {
     "en": "Open Claude's page",
     "t": "Открыть страницу Claude"
@@ -5366,6 +5434,10 @@
   "own.reconnect": {
     "en": "Reconnect",
     "t": "Подключить заново"
+  },
+  "own.restricted": {
+    "en": "Any key works. One restricted to model requests, in a project with a monthly budget, limits what it could cost if it ever leaked.",
+    "t": "Подойдёт любой ключ. Ключ, ограниченный запросами к моделям, в проекте с месячным бюджетом ограничивает ущерб, если он когда-нибудь утечёт."
   },
   "own.send": {
     "en": "Connect with this code",
@@ -5679,6 +5751,46 @@
     "en": "Scanned, not scored: no weight",
     "t": "Просканировано, не оценено: без веса"
   },
+  "premises.asSpot": {
+    "en": "Premises",
+    "t": "Помещение"
+  },
+  "premises.card": {
+    "en": "Premises",
+    "t": "Помещение"
+  },
+  "premises.copied": {
+    "en": "Copied",
+    "t": "Скопировано"
+  },
+  "premises.copy": {
+    "en": "Maps link",
+    "t": "Ссылка на Карты"
+  },
+  "premises.delete": {
+    "en": "Delete",
+    "t": "Удалить"
+  },
+  "premises.drag": {
+    "en": "drag its square to move it",
+    "t": "перетащите квадрат, чтобы переместить"
+  },
+  "premises.name": {
+    "en": "Name",
+    "t": "Название"
+  },
+  "premises.note": {
+    "en": "A note: what it is good for",
+    "t": "Заметка: для чего оно подходит"
+  },
+  "premises.save": {
+    "en": "Save as premises",
+    "t": "Сохранить как помещение"
+  },
+  "premises.save.what": {
+    "en": "A unit a GBP of any trade could sit at",
+    "t": "Место, где может разместиться профиль любой отрасли"
+  },
   "prices.cost.label": {
     "en": "{item}: cost in tokens {per}",
     "t": "{item}: стоимость в токенах {per}"
@@ -5742,22 +5854,6 @@
   "reviewArchive.loading": {
     "en": "Loading the review archive…",
     "t": "Загружаем архив отзывов…"
-  },
-  "reviewArchive.places": {
-    "en": "Places",
-    "t": "Места"
-  },
-  "reviewArchive.places.description": {
-    "en": "Each place's reviews, newest first",
-    "t": "Отзывы каждого места, сначала новые"
-  },
-  "reviewArchive.settings": {
-    "en": "Settings",
-    "t": "Настройки"
-  },
-  "reviewArchive.settings.description": {
-    "en": "How the archive scans and keeps reviews",
-    "t": "Как архив собирает и хранит отзывы"
   },
   "scope.categories": {
     "en": "Categories",
@@ -6343,6 +6439,18 @@
     "en": "what searching its name finds",
     "t": "что находится по поиску его названия"
   },
+  "trades.competitors.area": {
+    "en": "Counted in",
+    "t": "Считается в"
+  },
+  "trades.competitors.held": {
+    "en": "{n} competitors",
+    "t": "{n} конкурентов"
+  },
+  "trades.competitors.noArea": {
+    "en": "no area holds its GBPs or your premises: its counts need one",
+    "t": "ни одна область не содержит его профилей или ваших помещений: для подсчёта нужна область"
+  },
   "trades.competitors.order": {
     "en": "First match wins, in this order. A Google category added on the left is a tier here.",
     "t": "Побеждает первое совпадение, в таком порядке. Категория Google, добавленная слева, становится здесь уровнем."
@@ -6358,6 +6466,10 @@
   "trades.competitors.reference": {
     "en": "the reference",
     "t": "эталон"
+  },
+  "trades.competitors.unpulled": {
+    "en": "not pulled: nothing to count",
+    "t": "не загружено: нечего считать"
   },
   "trades.competitors.unweighed": {
     "en": "not weighed yet: give it a weight",
@@ -6382,6 +6494,10 @@
   "trades.definition.applies.added": {
     "en": "a Google category added: the next pull buys its sweep",
     "t": "добавлена категория Google: следующая загрузка купит её обход"
+  },
+  "trades.definition.applies.extra": {
+    "en": "the next pull of {area} buys ≈ {n} more searches",
+    "t": "следующая загрузка {area} купит ещё ≈ {n} поисков"
   },
   "trades.definition.apply": {
     "en": "Apply",
@@ -6843,6 +6959,14 @@
     "en": "Withdraw",
     "t": "Отозвать"
   },
+  "trades.moved.joined": {
+    "en": "{n} join {area}'s {tier}: {names}",
+    "t": "{n} присоединяются к {tier} в {area}: {names}"
+  },
+  "trades.moved.left": {
+    "en": "{n} of {area}'s {tier} leave: {names}",
+    "t": "{n} из {tier} в {area} уходят: {names}"
+  },
   "trades.none": {
     "en": "No trade",
     "t": "Без ниши"
@@ -6859,13 +6983,25 @@
     "en": "{n} GBPs",
     "t": "GBP: {n}"
   },
+  "trades.overview.areas.held": {
+    "en": "{n} competitors · {age} old",
+    "t": "{n} конкурентов · {age} назад"
+  },
   "trades.overview.areas.map": {
     "en": "Map",
     "t": "Карта"
   },
   "trades.overview.areas.none": {
-    "en": "None of its GBPs stands in an area yet: draw one on the map.",
-    "t": "Ни одна его GBP пока не лежит в области: нарисуйте её на карте."
+    "en": "None of its GBPs or your premises stands in an area yet: draw one on the map.",
+    "t": "Ни один его профиль и ни одно ваше помещение пока не входит в область: нарисуйте её на карте."
+  },
+  "trades.overview.areas.premises": {
+    "en": "{n} premises",
+    "t": "{n} помещений"
+  },
+  "trades.overview.areas.unpulled": {
+    "en": "not pulled · {n} searches lack",
+    "t": "не загружено · не хватает {n} поисков"
   },
   "trades.overview.areas.what": {
     "en": "where its GBPs are · the map opens on its study",
