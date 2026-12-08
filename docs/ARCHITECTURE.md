@@ -72,7 +72,7 @@ crates/panel/            the engine: `Panel` (sources and their authentication, 
                          `premises` (a person's units a GBP of any trade could sit at; an area's are those in its circle)
 crates/alerts/           no I/O: the alert rules, and the notes a service publishes to the
                          conductor and their check; how the hub routes a rule is sa_panel's (`alerts::Routed`)
-crates/auth/             the `sa` permissions (concierge_iam derives), the aliases `sa:operator` /
+crates/auth/             the `sa` permissions (concierge_iam derives), the aliases `sa:operator` / `sa:contractor` /
                          `sa:admin`, and the assertion: a User, a Source or the Conductor, for one
                          request of one service
 crates/browsers/         sa_browsers: the devices a browser poses as, a launch's wire and the viewer's

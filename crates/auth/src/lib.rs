@@ -145,6 +145,14 @@ pub enum Library {
 	Curate,
 }
 
+/// A subcontracted worker's appointments: `Own` reads and closes those assigned to them, their customers' contact included.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Permission)]
+#[permission("sa:sites:jobs")]
+pub enum Jobs {
+	Own,
+}
+
+alias!(pub SA_CONTRACTOR = "sa:contractor", [Jobs::Own]);
 alias!(pub SA_OPERATOR = "sa:operator", [Work::Read, Leads::Edit, Pii::See, Analysis::Read, Study::Read]);
 // Held by every member of the `sa` scope, without a grant (concierge's `<namespace>:everyone`).
 alias!(pub SA_EVERYONE = "sa:everyone", [Mcp::Use, Own::Payments, Own::Credentials]);
@@ -168,8 +176,9 @@ alias!(
 		Study::Read,
 		Study::Spend,
 		Library::Curate,
+		Jobs::Own,
 	],
-	delegates [SA_OPERATOR]
+	delegates [SA_OPERATOR, SA_CONTRACTOR]
 );
 
 /// A service behind the panel: the assertion's audience, and the permission slice it gets.
@@ -630,7 +639,7 @@ mod tests {
 	}
 
 	#[test]
-	fn admin_holds_every_permission_and_delegates_operator() {
+	fn admin_holds_every_permission_and_delegates_operator_and_contractor() {
 		let catalog = concierge_iam::Catalog::collect("sa", 1);
 		let bound: BTreeSet<String> = [Own::Payments, Own::Credentials].map(|p| p.as_str().to_owned()).into();
 		assert_eq!(
@@ -638,6 +647,6 @@ mod tests {
 			&catalog.permissions - &bound,
 			"sa:admin holds every sa permission but the bound ones"
 		);
-		assert_eq!(catalog.delegations["sa:admin"], ["sa:operator".to_owned()].into());
+		assert_eq!(catalog.delegations["sa:admin"], ["sa:contractor".to_owned(), "sa:operator".to_owned()].into());
 	}
 }
