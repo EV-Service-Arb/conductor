@@ -796,6 +796,7 @@
               rust
               testTimeline
               figma # `nix run .#figma` without its ~8s of evaluation
+              google-cloud-sdk # the logins guard-setup and custody-setup act as
             ] ++ pre-commit-check.enabledPackages ++ combined.enabledPackages;
 
             env = localEnv // {
