@@ -220,7 +220,11 @@ fn dressed(mut res: Response, hashed: bool, csp: &HeaderValue) -> Response {
 	// the origin, never the path, to other origins: Maps JS checks its referrer-restricted key by it
 	h.insert(header::REFERRER_POLICY, HeaderValue::from_static("strict-origin-when-cross-origin"));
 	let html = h.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|v| v.starts_with("text/html"));
-	let cache = if hashed && ok && !html { "public, max-age=31536000, immutable" } else { "no-cache" };
+	let cache = match (html, hashed && ok) {
+		(true, _) => "no-cache, no-transform", // Cloudflare injects no script of its own into a page it may not transform (r[wallet.scripts])
+		(false, true) => "public, max-age=31536000, immutable",
+		(false, false) => "no-cache",
+	};
 	h.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
 	if html {
 		h.insert(header::CONTENT_SECURITY_POLICY, csp.clone());

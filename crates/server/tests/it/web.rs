@@ -85,7 +85,7 @@ async fn get_(app: &Router, uri: &str) -> (StatusCode, HeaderMap, String) {
 
 fn is_page(h: &HeaderMap) -> bool {
 	h[header::CONTENT_TYPE].to_str().unwrap().starts_with("text/html")
-		&& h[header::CACHE_CONTROL] == "no-cache"
+		&& h[header::CACHE_CONTROL] == "no-cache, no-transform"
 		&& h[header::CONTENT_SECURITY_POLICY] == CSP
 		&& h[header::CONTENT_SECURITY_POLICY_REPORT_ONLY] == "require-trusted-types-for 'script'; report-uri /api/csp"
 		&& h[header::X_CONTENT_TYPE_OPTIONS] == "nosniff"
@@ -141,7 +141,7 @@ async fn hashed_assets_are_immutable_and_nothing_revalidates_by_date() {
 
 	let (status, h, _) = get_(&app, "/_next/static/chunks/gone-0000.js").await;
 	assert_eq!(status, StatusCode::NOT_FOUND);
-	assert_eq!(h[header::CACHE_CONTROL], "no-cache", "a miss is not cached for a year");
+	assert_eq!(h[header::CACHE_CONTROL], "no-cache, no-transform", "a miss is the 404 page, not cached for a year");
 
 	// Every release's files carry the same mtime, so a date says nothing about which one the
 	// browser holds: the page is sent whole.
