@@ -51,7 +51,8 @@ use crate::{
 pub const VIEWER_HEADER: &str = "x-sa-viewer";
 
 /// Grafana's pages' policy, `$NONCE` its own per page: its scripts and what they load, framed only here.
-const GRAFANA_CSP: &str = "script-src 'self' 'strict-dynamic' $NONCE; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'";
+/// `'unsafe-eval'`: its plugins load, and the text panels' templates compile, by eval.
+const GRAFANA_CSP: &str = "script-src 'self' 'strict-dynamic' $NONCE 'unsafe-eval'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'";
 
 /// The conductor's own API as a datasource: its uid, and its dashboards' directory.
 pub(crate) const CONDUCTOR: &str = "conductor";
