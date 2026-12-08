@@ -4569,7 +4569,7 @@
                 "$ref": "#/components/schemas/LatLng"
               }
             ],
-            "description": "Where they are searched: DataForSEO answers for its country."
+            "description": "Where they are searched: answered for its country."
           },
           "keywords": {
             "items": {
@@ -9616,9 +9616,9 @@
           "ads.location",
           "ads.keyword_ideas",
           "ads.historical_metrics",
-          "dataforseo.keywords_for_keywords",
-          "dataforseo.search_volume",
-          "dataforseo.maps_serp",
+          "seo.maps_pack",
+          "seo.keyword_ideas",
+          "seo.keyword_volumes",
           "browser.gologin",
           "browser.mimic",
           "claude.input",
@@ -11208,7 +11208,7 @@
           },
           {
             "additionalProperties": false,
-            "description": "DataForSEO's Google Maps SERP centred on the point: Maps' own ordering at `zoom` on `device`,\nads left out.",
+            "description": "Maps' own listing centred on the point at `zoom` on `device`, ads left out\n([`crate::seo::Ask::MapsPack`]), of whoever the host attached.",
             "properties": {
               "device": {
                 "$ref": "#/components/schemas/ScanDevice"
@@ -11593,18 +11593,6 @@
                 "format": "double",
                 "type": "number"
               },
-              "dataforseo.keywords_for_keywords": {
-                "format": "double",
-                "type": "number"
-              },
-              "dataforseo.maps_serp": {
-                "format": "double",
-                "type": "number"
-              },
-              "dataforseo.search_volume": {
-                "format": "double",
-                "type": "number"
-              },
               "map.map": {
                 "format": "double",
                 "type": "number"
@@ -11662,6 +11650,18 @@
                 "type": "number"
               },
               "places.search": {
+                "format": "double",
+                "type": "number"
+              },
+              "seo.keyword_ideas": {
+                "format": "double",
+                "type": "number"
+              },
+              "seo.keyword_volumes": {
+                "format": "double",
+                "type": "number"
+              },
+              "seo.maps_pack": {
                 "format": "double",
                 "type": "number"
               },
@@ -11731,18 +11731,6 @@
                 "format": "double",
                 "type": "number"
               },
-              "dataforseo.keywords_for_keywords": {
-                "format": "double",
-                "type": "number"
-              },
-              "dataforseo.maps_serp": {
-                "format": "double",
-                "type": "number"
-              },
-              "dataforseo.search_volume": {
-                "format": "double",
-                "type": "number"
-              },
               "map.map": {
                 "format": "double",
                 "type": "number"
@@ -11800,6 +11788,18 @@
                 "type": "number"
               },
               "places.search": {
+                "format": "double",
+                "type": "number"
+              },
+              "seo.keyword_ideas": {
+                "format": "double",
+                "type": "number"
+              },
+              "seo.keyword_volumes": {
+                "format": "double",
+                "type": "number"
+              },
+              "seo.maps_pack": {
                 "format": "double",
                 "type": "number"
               },
@@ -12846,6 +12846,11 @@
           "name": {
             "type": "string"
           },
+          "spent": {
+            "description": "Every token they were charged.",
+            "format": "int64",
+            "type": "integer"
+          },
           "user_id": {
             "format": "uuid",
             "type": "string"
@@ -12856,6 +12861,7 @@
           "email",
           "name",
           "balance",
+          "spent",
           "first_seen"
         ],
         "type": "object"
@@ -12942,18 +12948,6 @@
                 "format": "int64",
                 "type": "integer"
               },
-              "dataforseo.keywords_for_keywords": {
-                "format": "int64",
-                "type": "integer"
-              },
-              "dataforseo.maps_serp": {
-                "format": "int64",
-                "type": "integer"
-              },
-              "dataforseo.search_volume": {
-                "format": "int64",
-                "type": "integer"
-              },
               "map.map": {
                 "format": "int64",
                 "type": "integer"
@@ -13011,6 +13005,18 @@
                 "type": "integer"
               },
               "places.search": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "seo.keyword_ideas": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "seo.keyword_volumes": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "seo.maps_pack": {
                 "format": "int64",
                 "type": "integer"
               },
@@ -36432,9 +36438,9 @@
           "places.photo",
           "places.ids",
           "places.rival",
-          "dataforseo.keywords_for_keywords",
-          "dataforseo.search_volume",
-          "dataforseo.maps_serp"
+          "seo.maps_pack",
+          "seo.keyword_ideas",
+          "seo.keyword_volumes"
         ]
       }
     },
@@ -36796,9 +36802,9 @@
           "places.photo",
           "places.ids",
           "places.rival",
-          "dataforseo.keywords_for_keywords",
-          "dataforseo.search_volume",
-          "dataforseo.maps_serp"
+          "seo.maps_pack",
+          "seo.keyword_ideas",
+          "seo.keyword_volumes"
         ]
       }
     },
@@ -37528,7 +37534,7 @@
     },
     "/keywords/ideas": {
       "post": {
-        "description": "400 no seed, or more than 20, or a language not a two-letter code; 503 no DataForSEO account.",
+        "description": "400 no seed, or more than 20, or a language not a two-letter code; 503 none answers keyword data here.",
         "operationId": "keyword_ideas",
         "requestBody": {
           "content": {
@@ -37672,7 +37678,7 @@
             "description": "`unavailable`, `browsers_not_connected`"
           }
         },
-        "summary": "Keywords searched like the seeds (a category's terms, say) where `at` is, most searched first, each with why; one task of DataForSEO's, charged unless held.",
+        "summary": "Keywords searched like the seeds (a category's terms, say) where `at` is, most searched first, each with why; one ask, charged unless held.",
         "tags": [
           "keywords"
         ],
@@ -37695,15 +37701,15 @@
           "unstudied": 422
         },
         "x-spends": [
-          "dataforseo.keywords_for_keywords",
-          "dataforseo.search_volume",
-          "dataforseo.maps_serp"
+          "seo.maps_pack",
+          "seo.keyword_ideas",
+          "seo.keyword_volumes"
         ]
       }
     },
     "/keywords/volumes": {
       "post": {
-        "description": "400 no keyword, or more than 1000, or a language not a two-letter code; 503 no DataForSEO account.",
+        "description": "400 no keyword, or more than 1000, or a language not a two-letter code; 503 none answers keyword data here.",
         "operationId": "keyword_volumes",
         "requestBody": {
           "content": {
@@ -37847,7 +37853,7 @@
             "description": "`unavailable`, `browsers_not_connected`"
           }
         },
-        "summary": "How often each keyword is searched a month in the country `at` is in; one task, charged unless held.",
+        "summary": "How often each keyword is searched a month in the country `at` is in; one ask, charged unless held.",
         "tags": [
           "keywords"
         ],
@@ -37870,9 +37876,9 @@
           "unstudied": 422
         },
         "x-spends": [
-          "dataforseo.keywords_for_keywords",
-          "dataforseo.search_volume",
-          "dataforseo.maps_serp"
+          "seo.maps_pack",
+          "seo.keyword_ideas",
+          "seo.keyword_volumes"
         ]
       }
     },
@@ -49687,9 +49693,9 @@
           "places.photo",
           "places.ids",
           "places.rival",
-          "dataforseo.keywords_for_keywords",
-          "dataforseo.search_volume",
-          "dataforseo.maps_serp"
+          "seo.maps_pack",
+          "seo.keyword_ideas",
+          "seo.keyword_volumes"
         ]
       }
     },
@@ -50695,9 +50701,9 @@
           "places.photo",
           "places.ids",
           "places.rival",
-          "dataforseo.keywords_for_keywords",
-          "dataforseo.search_volume",
-          "dataforseo.maps_serp"
+          "seo.maps_pack",
+          "seo.keyword_ideas",
+          "seo.keyword_volumes"
         ]
       }
     },

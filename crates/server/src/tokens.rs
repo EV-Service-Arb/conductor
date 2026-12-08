@@ -151,6 +151,8 @@ pub struct TokenHolderDto {
 	pub email: String,
 	pub name: String,
 	pub balance: i64,
+	/// Every token they were charged.
+	pub spent: i64,
 	/// RFC 3339.
 	pub first_seen: String,
 }
@@ -481,12 +483,13 @@ pub(crate) async fn token_holders(State(panel): State<Panel>) -> ApiResult<Json<
 	Ok(Json(TokenHoldersDto {
 		users: holders
 			.into_iter()
-			.map(|(u, first_seen, balance)| TokenHolderDto {
-				user_id: u.user_id,
-				email: u.email,
-				name: u.name,
-				balance,
-				first_seen: first_seen.to_string(),
+			.map(|h| TokenHolderDto {
+				user_id: h.user.user_id,
+				email: h.user.email,
+				name: h.user.name,
+				balance: h.balance,
+				spent: h.spent,
+				first_seen: h.first_seen.to_string(),
 			})
 			.collect(),
 	}))

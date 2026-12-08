@@ -60,6 +60,15 @@ impl Priced {
 	}
 }
 
+/// A user's balance, renewed, beside every token they were charged.
+#[derive(Clone, Debug)]
+pub struct Holder {
+	pub user: User,
+	pub first_seen: Timestamp,
+	pub balance: i64,
+	pub spent: i64,
+}
+
 /// An admin's change to a balance.
 #[derive(Clone, Debug)]
 pub enum Change {
@@ -186,7 +195,7 @@ impl Panel {
 	}
 
 	/// Everyone's balance, renewed, beside when they were first seen.
-	pub async fn holders(&self, now: Timestamp) -> eyre::Result<Result<Vec<(User, Timestamp, i64)>, Refused>> {
+	pub async fn holders(&self, now: Timestamp) -> eyre::Result<Result<Vec<Holder>, Refused>> {
 		let mut tx = self.store.begin_write().await?;
 		if !is_open(&mut tx).await? {
 			return Ok(Err(Refused::Closed));
@@ -194,7 +203,13 @@ impl Panel {
 		let mut out = Vec::new();
 		for (u, first_seen) in users::all(&mut tx).await? {
 			let balance = db::renewed(&mut tx, u.user_id, now, &self.renewal).await?;
-			out.push((u, first_seen, balance));
+			let spent = db::spent(&mut tx, u.user_id).await?;
+			out.push(Holder {
+				user: u,
+				first_seen,
+				balance,
+				spent,
+			});
 		}
 		tx.commit().await.wrap_err("committing renewals")?;
 		Ok(Ok(out))

@@ -260,6 +260,15 @@ pub async fn charges_by_day(conn: &mut SqliteConnection, user: Uuid, since: Time
 	.wrap_err("summing charges by day")
 }
 
+/// Every token the user was ever charged.
+pub async fn spent(conn: &mut SqliteConnection, user: Uuid) -> eyre::Result<i64> {
+	sqlx::query_scalar("SELECT COALESCE(-SUM(delta), 0) FROM token_ledger WHERE user_id = $1 AND kind = 'charge'")
+		.bind(user)
+		.fetch_one(&mut *conn)
+		.await
+		.wrap_err("summing a user's charges")
+}
+
 /// The last of review_archive's charges in the ledger; `None` before the import.
 pub async fn cursor(conn: &mut SqliteConnection) -> eyre::Result<Option<i64>> {
 	sqlx::query_scalar("SELECT after FROM charge_cursors WHERE service = $1")

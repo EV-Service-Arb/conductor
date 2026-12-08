@@ -1976,8 +1976,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Keywords searched like the seeds (a category's terms, say) where `at` is, most searched first, each with why; one task of DataForSEO's, charged unless held.
-         * @description 400 no seed, or more than 20, or a language not a two-letter code; 503 no DataForSEO account.
+         * Keywords searched like the seeds (a category's terms, say) where `at` is, most searched first, each with why; one ask, charged unless held.
+         * @description 400 no seed, or more than 20, or a language not a two-letter code; 503 none answers keyword data here.
          */
         post: operations["keyword_ideas"];
         delete?: never;
@@ -1996,8 +1996,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * How often each keyword is searched a month in the country `at` is in; one task, charged unless held.
-         * @description 400 no keyword, or more than 1000, or a language not a two-letter code; 503 no DataForSEO account.
+         * How often each keyword is searched a month in the country `at` is in; one ask, charged unless held.
+         * @description 400 no keyword, or more than 1000, or a language not a two-letter code; 503 none answers keyword data here.
          */
         post: operations["keyword_volumes"];
         delete?: never;
@@ -4852,7 +4852,7 @@ export interface components {
             volumes: components["schemas"]["KeywordVolume"][];
         };
         KeywordsIn: {
-            /** @description Where they are searched: DataForSEO answers for its country. */
+            /** @description Where they are searched: answered for its country. */
             at: components["schemas"]["LatLng"];
             keywords: string[];
             /** @description ISO 639-1, as they are written. */
@@ -6529,7 +6529,7 @@ export interface components {
             unit: string;
         };
         /** @enum {string} */
-        PricedItem: "places.details" | "places.search" | "places.autocomplete" | "places.geocode" | "places.profile" | "places.photo" | "places.ids" | "places.rival" | "street_view.panorama" | "map.map" | "walk.open" | "walk.reviews" | "walk.sort" | "walk.sort_retry" | "walk.step" | "phone.running" | "placement.search" | "ads.location" | "ads.keyword_ideas" | "ads.historical_metrics" | "dataforseo.keywords_for_keywords" | "dataforseo.search_volume" | "dataforseo.maps_serp" | "browser.gologin" | "browser.mimic" | "claude.input" | "claude.cache_write" | "claude.cache_read" | "claude.output" | "openai.input" | "openai.cache_write" | "openai.cache_read" | "openai.output";
+        PricedItem: "places.details" | "places.search" | "places.autocomplete" | "places.geocode" | "places.profile" | "places.photo" | "places.ids" | "places.rival" | "street_view.panorama" | "map.map" | "walk.open" | "walk.reviews" | "walk.sort" | "walk.sort_retry" | "walk.step" | "phone.running" | "placement.search" | "ads.location" | "ads.keyword_ideas" | "ads.historical_metrics" | "seo.maps_pack" | "seo.keyword_ideas" | "seo.keyword_volumes" | "browser.gologin" | "browser.mimic" | "claude.input" | "claude.cache_write" | "claude.cache_read" | "claude.output" | "openai.input" | "openai.cache_write" | "openai.cache_read" | "openai.output";
         /** @description Every item, in the catalog's order. */
         Prices: {
             prices: components["schemas"]["Price"][];
@@ -7198,12 +7198,6 @@ export interface components {
                 /** Format: double */
                 "claude.output"?: number;
                 /** Format: double */
-                "dataforseo.keywords_for_keywords"?: number;
-                /** Format: double */
-                "dataforseo.maps_serp"?: number;
-                /** Format: double */
-                "dataforseo.search_volume"?: number;
-                /** Format: double */
                 "map.map"?: number;
                 /** Format: double */
                 "openai.cache_read"?: number;
@@ -7233,6 +7227,12 @@ export interface components {
                 "places.rival"?: number;
                 /** Format: double */
                 "places.search"?: number;
+                /** Format: double */
+                "seo.keyword_ideas"?: number;
+                /** Format: double */
+                "seo.keyword_volumes"?: number;
+                /** Format: double */
+                "seo.maps_pack"?: number;
                 /** Format: double */
                 "street_view.panorama"?: number;
                 /** Format: double */
@@ -7266,12 +7266,6 @@ export interface components {
                 /** Format: double */
                 "claude.output"?: number;
                 /** Format: double */
-                "dataforseo.keywords_for_keywords"?: number;
-                /** Format: double */
-                "dataforseo.maps_serp"?: number;
-                /** Format: double */
-                "dataforseo.search_volume"?: number;
-                /** Format: double */
                 "map.map"?: number;
                 /** Format: double */
                 "openai.cache_read"?: number;
@@ -7301,6 +7295,12 @@ export interface components {
                 "places.rival"?: number;
                 /** Format: double */
                 "places.search"?: number;
+                /** Format: double */
+                "seo.keyword_ideas"?: number;
+                /** Format: double */
+                "seo.keyword_volumes"?: number;
+                /** Format: double */
+                "seo.maps_pack"?: number;
                 /** Format: double */
                 "street_view.panorama"?: number;
                 /** Format: double */
@@ -7654,6 +7654,11 @@ export interface components {
             /** @description RFC 3339. */
             first_seen: string;
             name: string;
+            /**
+             * Format: int64
+             * @description Every token they were charged.
+             */
+            spent: number;
             /** Format: uuid */
             user_id: string;
         };
@@ -7699,12 +7704,6 @@ export interface components {
                 /** Format: int64 */
                 "claude.output"?: number;
                 /** Format: int64 */
-                "dataforseo.keywords_for_keywords"?: number;
-                /** Format: int64 */
-                "dataforseo.maps_serp"?: number;
-                /** Format: int64 */
-                "dataforseo.search_volume"?: number;
-                /** Format: int64 */
                 "map.map"?: number;
                 /** Format: int64 */
                 "openai.cache_read"?: number;
@@ -7734,6 +7733,12 @@ export interface components {
                 "places.rival"?: number;
                 /** Format: int64 */
                 "places.search"?: number;
+                /** Format: int64 */
+                "seo.keyword_ideas"?: number;
+                /** Format: int64 */
+                "seo.keyword_volumes"?: number;
+                /** Format: int64 */
+                "seo.maps_pack"?: number;
                 /** Format: int64 */
                 "street_view.panorama"?: number;
                 /** Format: int64 */
@@ -38476,7 +38481,7 @@ export const mustHaveValues: ReadonlyArray<FlattenedDeepRequired<components>["sc
 export const needValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Need"]> = ["sa:admin:sources:manage", "sa:admin:tokens:grant", "sa:admin:trash:keep", "sa:members:act_as", "sa:own:credentials", "sa:own:payments", "sa:placement:library:curate", "sa:placement:study:read", "sa:placement:study:spend", "sa:playbook:mcp:use", "sa:review_archive:archive:operate", "sa:sites:analysis:experiments:edit", "sa:sites:analysis:read", "sa:sites:jobs:own", "sa:sites:work:invoices:create", "sa:sites:work:leads:edit", "sa:sites:work:pii:see", "sa:sites:work:places:edit", "sa:sites:work:pricing:edit", "sa:sites:work:read", "sa:admin", "sa:contractor", "sa:everyone", "sa:operator"];
 export const onGoogleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OnGoogle"]> = ["verifying", "verified", "suspended"];
 export const permissionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Permission"]> = ["sa:admin:sources:manage", "sa:admin:tokens:grant", "sa:admin:trash:keep", "sa:members:act_as", "sa:own:credentials", "sa:own:payments", "sa:placement:library:curate", "sa:placement:study:read", "sa:placement:study:spend", "sa:playbook:mcp:use", "sa:review_archive:archive:operate", "sa:sites:analysis:experiments:edit", "sa:sites:analysis:read", "sa:sites:jobs:own", "sa:sites:work:invoices:create", "sa:sites:work:leads:edit", "sa:sites:work:pii:see", "sa:sites:work:places:edit", "sa:sites:work:pricing:edit", "sa:sites:work:read"];
-export const pricedItemValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PricedItem"]> = ["places.details", "places.search", "places.autocomplete", "places.geocode", "places.profile", "places.photo", "places.ids", "places.rival", "street_view.panorama", "map.map", "walk.open", "walk.reviews", "walk.sort", "walk.sort_retry", "walk.step", "phone.running", "placement.search", "ads.location", "ads.keyword_ideas", "ads.historical_metrics", "dataforseo.keywords_for_keywords", "dataforseo.search_volume", "dataforseo.maps_serp", "browser.gologin", "browser.mimic", "claude.input", "claude.cache_write", "claude.cache_read", "claude.output", "openai.input", "openai.cache_write", "openai.cache_read", "openai.output"];
+export const pricedItemValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PricedItem"]> = ["places.details", "places.search", "places.autocomplete", "places.geocode", "places.profile", "places.photo", "places.ids", "places.rival", "street_view.panorama", "map.map", "walk.open", "walk.reviews", "walk.sort", "walk.sort_retry", "walk.step", "phone.running", "placement.search", "ads.location", "ads.keyword_ideas", "ads.historical_metrics", "seo.maps_pack", "seo.keyword_ideas", "seo.keyword_volumes", "browser.gologin", "browser.mimic", "claude.input", "claude.cache_write", "claude.cache_read", "claude.output", "openai.input", "openai.cache_write", "openai.cache_read", "openai.output"];
 export const providerValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Provider"]> = ["multilogin", "multilogin_browser", "gologin"];
 export const rankScanBatchKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankScanBatchKind"]> = ["pins", "area", "category"];
 export const rankScanStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankScanState"]> = ["queued", "running", "cancelled", "failed", "done", "partial"];

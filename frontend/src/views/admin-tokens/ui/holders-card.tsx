@@ -13,13 +13,14 @@ import { useButtonSize } from "@/shared/ui/touch";
 
 const HEAD = cn(TABLE_HEAD, EDGE_CELL);
 
-type Key = "person" | "balance" | "age";
+type Key = "person" | "balance" | "spent" | "age";
 type Sort = { key: Key; desc: boolean };
 
 const label = (h: TokenHolder) => h.name || h.email;
 const COMPARE: Record<Key, (a: TokenHolder, b: TokenHolder) => number> = {
   person: (a, b) => label(a).localeCompare(label(b)),
   balance: (a, b) => a.balance - b.balance,
+  spent: (a, b) => a.spent - b.spent,
   age: (a, b) => Date.parse(b.first_seen) - Date.parse(a.first_seen), // ascending: the newest first
 };
 
@@ -39,7 +40,7 @@ export function HoldersCard({ holders, onChange }: { holders: TokenHolder[]; onC
     const Icon = !on ? ArrowUpDown : sort.desc ? ArrowDown : ArrowUp;
     return (
       <TableHead className={cn(HEAD, right && "text-right")} aria-sort={on ? (sort.desc ? "descending" : "ascending") : "none"}>
-        <button type="button" className={cn("inline-flex items-center gap-1 uppercase hover:text-ink", on && "text-ink")} onClick={() => setSort({ key, desc: on ? !sort.desc : key === "balance" })}>
+        <button type="button" className={cn("inline-flex items-center gap-1 uppercase hover:text-ink", on && "text-ink")} onClick={() => setSort({ key, desc: on ? !sort.desc : key === "balance" || key === "spent" })}>
           {children}
           <Icon aria-hidden className={cn("size-3", !on && "opacity-40")} />
         </button>
@@ -64,6 +65,7 @@ export function HoldersCard({ holders, onChange }: { holders: TokenHolder[]; onC
             <TableRow className="hover:bg-transparent">
               {head("person", t(tokens.admin.user, "Person"))}
               {head("balance", t(tokens.admin.balance, "Tokens"), true)}
+              {head("spent", t(tokens.admin.spent, "Spent"), true)}
               {head("age", t(tokens.admin.age, "Age"), true)}
               <TableHead className={HEAD}>
                 <span className="sr-only">{t(tokens.admin.change, "Change")}</span>
@@ -78,6 +80,7 @@ export function HoldersCard({ holders, onChange }: { holders: TokenHolder[]; onC
                   {h.name && <span className="ml-2 text-ink-soft">{h.email}</span>}
                 </TableCell>
                 <TableCell className={cn(EDGE_CELL, "text-right tabular-nums")}>{h.balance}</TableCell>
+                <TableCell className={cn(EDGE_CELL, "text-right tabular-nums")}>{h.spent}</TableCell>
                 <TableCell className={cn(EDGE_CELL, "text-right tabular-nums text-ink-soft")} title={h.first_seen}>
                   {age(h.first_seen, locale)}
                 </TableCell>
@@ -90,7 +93,7 @@ export function HoldersCard({ holders, onChange }: { holders: TokenHolder[]; onC
             ))}
             {rows.length === 0 && (
               <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={4} className={cn(EDGE_CELL, "text-center text-ink-soft")}>
+                <TableCell colSpan={5} className={cn(EDGE_CELL, "text-center text-ink-soft")}>
                   {t(tokens.admin.noMatch, "Nobody matches.")}
                 </TableCell>
               </TableRow>
