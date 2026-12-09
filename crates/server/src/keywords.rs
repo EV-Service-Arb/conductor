@@ -1,5 +1,5 @@
 //! Keywords worth a GBP's tracking, and how often each is searched: Google Ads' data, of whatever this
-//! conductor attached (gmaps_scan_seo), each ask charged to the caller as it is bought (none held is
+//! conductor attached (gmaps_scan_keywords), each ask charged to the caller as it is bought (none held is
 //! asked again).
 //!
 //! ```text
@@ -10,11 +10,10 @@
 
 use axum::{Json, extract::State, http::Method};
 use ev_lib::api::{Body, JsonSchema, Refusal};
-use gmaps_scan_core::seo;
-use sa_wire::prices::{SeoAsk, Spends};
+use gmaps_scan_core::keywords;
+use sa_panel::bought::BuyError;
+use sa_wire::prices::{KeywordsAsk, Spends};
 use serde::{Deserialize, Serialize};
-
-use sa_panel::seo::SeoError;
 
 use crate::{
 	api::{ApiResult, Code},
@@ -87,11 +86,11 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 /// with why; one ask, charged unless held.
 ///
 /// 400 no seed, or more than 20, or a language not a two-letter code; 503 none answers keyword data here.
-async fn keyword_ideas(Spends(caller, _): Spends<SeoAsk, Caller>, State(s): State<ApiState>, Body(b): Body<KeywordsIn>) -> ApiResult<Json<IdeasDto>> {
+async fn keyword_ideas(Spends(caller, _): Spends<KeywordsAsk, Caller>, State(s): State<ApiState>, Body(b): Body<KeywordsIn>) -> ApiResult<Json<IdeasDto>> {
 	if b.keywords.is_empty() || b.keywords.len() > MAX_SEEDS {
 		return Err(Refusal::new(Code::BadRequest, format!("{} seeds: ideas grow from 1 to {MAX_SEEDS}", b.keywords.len())));
 	}
-	let ask = seo::Ask::KeywordIdeas(keywords(&b)?);
+	let ask = keywords::Ask::Ideas(terms(&b)?);
 	let seeds = b.keywords;
 	let (answer, charged) = buy(&s, caller.user_id, &ask, "Keyword ideas").await?;
 	let mut ideas: Vec<VolumeDto> = answer.into_iter().filter(|v| !seeds.iter().any(|x| x.eq_ignore_ascii_case(&v.keyword))).collect();
@@ -107,30 +106,31 @@ async fn keyword_ideas(Spends(caller, _): Spends<SeoAsk, Caller>, State(s): Stat
 /// How often each keyword is searched a month in the country `at` is in; one ask, charged unless held.
 ///
 /// 400 no keyword, or more than 1000, or a language not a two-letter code; 503 none answers keyword data here.
-async fn keyword_volumes(Spends(caller, _): Spends<SeoAsk, Caller>, State(s): State<ApiState>, Body(b): Body<KeywordsIn>) -> ApiResult<Json<VolumesDto>> {
+async fn keyword_volumes(Spends(caller, _): Spends<KeywordsAsk, Caller>, State(s): State<ApiState>, Body(b): Body<KeywordsIn>) -> ApiResult<Json<VolumesDto>> {
 	if b.keywords.is_empty() || b.keywords.len() > MAX_TERMS {
 		return Err(Refusal::new(Code::BadRequest, format!("{} keywords: a volume is asked of 1 to {MAX_TERMS}", b.keywords.len())));
 	}
-	let ask = seo::Ask::KeywordVolumes(keywords(&b)?);
+	let ask = keywords::Ask::Volumes(terms(&b)?);
 	let (answer, charged) = buy(&s, caller.user_id, &ask, "Keyword volumes").await?;
 	Ok(Json(VolumesDto { volumes: answer, charged }))
 }
 
 /// `b`'s keywords as one ask, sorted and each once, so asking them again is the same ask.
-fn keywords(b: &KeywordsIn) -> ApiResult<seo::Keywords> {
+fn terms(b: &KeywordsIn) -> ApiResult<keywords::Terms> {
 	let at = gmaps_scan_core::LatLng { lat: b.at.lat, lng: b.at.lng };
-	seo::Keywords::try_new(&b.keywords, at, &b.language).map_err(|e| Refusal::new(Code::BadRequest, e.0))
+	keywords::Terms::try_new(&b.keywords, at, &b.language).map_err(|e| Refusal::new(Code::BadRequest, e.0))
 }
 
 /// `ask` bought for `owner`, or held already; with what was charged.
-async fn buy(s: &ApiState, owner: uuid::Uuid, ask: &seo::Ask, label: &str) -> ApiResult<(Vec<VolumeDto>, Option<i64>)> {
+async fn buy(s: &ApiState, owner: uuid::Uuid, ask: &keywords::Ask, label: &str) -> ApiResult<(Vec<VolumeDto>, Option<i64>)> {
 	let p = connected(s)?;
-	let (answer, charged) = s.sign_in.panel.seo(&p.seo, owner, ask, None, label).await.map_err(|e| match e {
-		SeoError::Unpaid(why) => Refusal::new(Code::Unaffordable, why),
-		SeoError::Refused(why) => Refusal::new(Code::Conflict, why),
-		SeoError::Failed(e) => Refusal::new(Code::Unavailable, format!("{e:#}")),
+	let source = p.keywords.as_ref().ok_or_else(|| Refusal::new(Code::Unavailable, "no keyword data source is configured on this server".to_owned()))?;
+	let (answer, charged) = s.sign_in.panel.keywords(source, owner, ask, label).await.map_err(|e| match e {
+		BuyError::Unpaid(why) => Refusal::new(Code::Unaffordable, why),
+		BuyError::Refused(why) => Refusal::new(Code::Conflict, why),
+		BuyError::Failed(e) => Refusal::new(Code::Unavailable, format!("{e:#}")),
 	})?;
-	let words: Vec<seo::Keyword> = serde_json::from_value(answer).map_err(|e| eyre::eyre!("a keyword answer held is not one: {e}"))?;
+	let words: Vec<keywords::Keyword> = serde_json::from_value(answer).map_err(|e| eyre::eyre!("a keyword answer held is not one: {e}"))?;
 	Ok((
 		words
 			.into_iter()

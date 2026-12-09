@@ -21,13 +21,13 @@ use gmaps_scan_core::scan::{Answer, Read, Setup, Source};
 use jiff::{SignedDuration, Timestamp};
 use sa_core::gbp::State as GbpState;
 use sa_places::{Bought, Hold, Pending, Purse};
-use sa_wire::prices::{PlacesRequest, SeoAsk, Spender};
+use sa_wire::prices::{MapsAsk, PlacesRequest, Spender};
 use uuid::Uuid;
 
 use crate::{
 	Panel, Refused,
+	bought::BuyError,
 	connections::Tokens,
-	seo::SeoError,
 	store::{
 		gmbs as gmb_db, rank_scans as db,
 		tokens::{self as ledger},
@@ -177,9 +177,9 @@ impl Run {
 
 	/// A Maps pack bought for the scan's person of whatever this conductor attached, unless the queries
 	/// cache holds one fetched since `since`; charged once it is kept.
-	pub async fn pack(&self, seo: &gmaps_scan_seo::Seo, ask: &gmaps_scan_core::seo::Ask, since: Timestamp) -> Result<(), SeoError> {
+	pub async fn pack(&self, packs: &gmaps_scan_pack::Packs, at: &gmaps_scan_core::pack::PackAt, since: Timestamp) -> Result<(), BuyError> {
 		let label = format!("Rank scan · Maps pack {}", self.scan);
-		let (_, price) = self.panel.seo(seo, self.by, ask, Some(since), &label).await?;
+		let (_, price) = self.panel.pack(packs, self.by, at, since, &label).await?;
 		let Some(price) = price else { return Ok(()) };
 		self.counts.searches.fetch_add(1, Ordering::SeqCst);
 		self.counts.spent.fetch_add(price, Ordering::SeqCst);
@@ -229,7 +229,10 @@ impl Run {
 	async fn ended_run(&self, tx: &mut sqlx::SqliteConnection, schedule: i64, state: State, why: Option<&str>) -> eyre::Result<()> {
 		let now = Timestamp::now();
 		let s = db::schedule(tx, schedule).await?.ok_or_else(|| eyre::eyre!("rank scan {} of a schedule gone", self.scan))?;
-		let name = gmb_db::gmb_of(tx, None, s.gmb_id).await?.map(|g| g.name).ok_or_else(|| eyre::eyre!("schedule {schedule} of a GBP gone"))?;
+		let name = gmb_db::gmb_of(tx, None, s.gmb_id)
+			.await?
+			.map(|g| g.name)
+			.ok_or_else(|| eyre::eyre!("schedule {schedule} of a GBP gone"))?;
 		match state {
 			State::Failed => {
 				let why = why.expect("a failed scan says why");
@@ -431,10 +434,13 @@ impl Panel {
 		let mut tx = self.store.begin_write().await?;
 		let due = db::schedules_due(&mut tx, now).await?;
 		for s in &due {
-			let name = gmb_db::gmb_of(&mut tx, None, s.gmb_id).await?.map(|g| g.name).ok_or_else(|| eyre::eyre!("schedule {} of a GBP gone", s.id))?;
+			let name = gmb_db::gmb_of(&mut tx, None, s.gmb_id)
+				.await?
+				.map(|g| g.name)
+				.ok_or_else(|| eyre::eyre!("schedule {} of a GBP gone", s.id))?;
 			let price = match s.setup.source {
 				Source::Places => ledger::rate(&mut tx, PlacesRequest::Ids.into()).await?.price(),
-				Source::MapsPack { .. } => ledger::rate(&mut tx, SeoAsk::MapsPack.into()).await?.price(),
+				Source::MapsPack { .. } => ledger::rate(&mut tx, MapsAsk::Pack.into()).await?.price(),
 			};
 			let cost = price * i64::try_from(s.setup.searches().first)?;
 			let balance = ledger::renewed(&mut tx, s.by, now, &self.renewal).await?;
@@ -450,7 +456,16 @@ impl Panel {
 			}
 			db::insert(&mut tx, Some(s.gmb_id), s.by, &s.setup, Some(s.id), None, now).await?;
 			let after = s.next_at + SignedDuration::from_hours(24 * i64::from(s.every_days));
-			db::set_next(&mut tx, s.id, if after > now { after } else { now + SignedDuration::from_hours(24 * i64::from(s.every_days)) }).await?;
+			db::set_next(
+				&mut tx,
+				s.id,
+				if after > now {
+					after
+				} else {
+					now + SignedDuration::from_hours(24 * i64::from(s.every_days))
+				},
+			)
+			.await?;
 		}
 		let next = db::next_due(&mut tx).await?;
 		tx.commit().await.wrap_err("committing the rank scan schedules run")?;
@@ -484,11 +499,10 @@ impl Panel {
 		let mut cost = 0;
 		for (gmb, setup) in &scans {
 			match (gmb, kind) {
-				(Some(g), BatchKind::Pins | BatchKind::Category) => {
+				(Some(g), BatchKind::Pins | BatchKind::Category) =>
 					if let Err(r) = startable(&mut tx, owner, *g, setup).await? {
 						return Ok(Err(r));
-					}
-				}
+					},
 				(None, BatchKind::Area) => {
 					if let Err(e) = setup.check() {
 						return Ok(Err(Refused::Invalid(e.to_string())));
@@ -497,17 +511,24 @@ impl Panel {
 						return Ok(Err(Refused::Invalid("an area's batch is one scan, following no one".to_owned())));
 					}
 				}
-				_ => return Ok(Err(Refused::Invalid(format!("a {} batch scans {}", <&str>::from(kind), if gmb.is_some() { "no GBP" } else { "GBPs alone" })))),
+				_ =>
+					return Ok(Err(Refused::Invalid(format!(
+						"a {} batch scans {}",
+						<&str>::from(kind),
+						if gmb.is_some() { "no GBP" } else { "GBPs alone" }
+					)))),
 			}
 			let price = match setup.source {
 				Source::Places => ledger::rate(&mut tx, PlacesRequest::Ids.into()).await?.price(),
-				Source::MapsPack { .. } => ledger::rate(&mut tx, SeoAsk::MapsPack.into()).await?.price(),
+				Source::MapsPack { .. } => ledger::rate(&mut tx, MapsAsk::Pack.into()).await?.price(),
 			};
 			cost += price * i64::try_from(setup.searches().first)?;
 		}
 		let balance = ledger::renewed(&mut tx, owner, now, &self.renewal).await?;
 		if balance < cost {
-			return Ok(Err(Refused::Conflict(format!("the batch's first searches cost {cost} tokens and you hold {balance}: cut it to fit"))));
+			return Ok(Err(Refused::Conflict(format!(
+				"the batch's first searches cost {cost} tokens and you hold {balance}: cut it to fit"
+			))));
 		}
 		let mut b = Batch {
 			id: 0,
@@ -550,7 +571,7 @@ impl Panel {
 		let mut tx = self.store.begin_write().await?;
 		let search = ledger::rate(&mut tx, PlacesRequest::Ids.into()).await?.price();
 		let rival = ledger::rate(&mut tx, PlacesRequest::Rival.into()).await?.price();
-		let pack = ledger::rate(&mut tx, SeoAsk::MapsPack.into()).await?.price();
+		let pack = ledger::rate(&mut tx, MapsAsk::Pack.into()).await?.price();
 		let balance = ledger::renewed(&mut tx, owner, Timestamp::now(), &self.renewal).await?;
 		tx.commit().await.wrap_err("committing a renewal")?;
 		Ok(Prices { search, rival, pack, balance })
@@ -574,7 +595,11 @@ impl Panel {
 		let rival = ledger::rate(&mut tx, PlacesRequest::Rival.into()).await?.price();
 		db::set_state(&mut tx, scan.id, State::Running, None, None).await?;
 		let gmail = match scan.gmb_id {
-			Some(g) => gmb_db::gmb_of(&mut tx, None, g).await?.ok_or_else(|| eyre::eyre!("rank scan {} of a GBP gone", scan.id))?.gmail_id,
+			Some(g) =>
+				gmb_db::gmb_of(&mut tx, None, g)
+					.await?
+					.ok_or_else(|| eyre::eyre!("rank scan {} of a GBP gone", scan.id))?
+					.gmail_id,
 			None => None,
 		};
 		tx.commit().await.wrap_err("committing a rank scan's run")?;
@@ -613,7 +638,10 @@ async fn startable(tx: &mut sqlx::SqliteConnection, owner: Uuid, gmb: i64, setup
 		GbpState::Verified | GbpState::Suspended => {}
 	}
 	if g.place_id.as_deref() != Some(target.place_id.as_str()) {
-		return Ok(Err(Refused::Invalid(format!("a scan of {} follows its place {:?}, not {:?}", g.name, g.place_id, target.place_id))));
+		return Ok(Err(Refused::Invalid(format!(
+			"a scan of {} follows its place {:?}, not {:?}",
+			g.name, g.place_id, target.place_id
+		))));
 	}
 	Ok(Ok(()))
 }

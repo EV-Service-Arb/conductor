@@ -38,7 +38,7 @@ use sa_server::{
 };
 use sa_wire::{
 	gbp::{Country, OnGoogle},
-	prices::{Item, PlacesRequest, SeoAsk, Spender},
+	prices::{Item, KeywordsAsk, MapsAsk, PlacesRequest, Spender},
 };
 use serde_json::{Value, json};
 
@@ -101,7 +101,8 @@ impl Scanning {
 				// seen live: a request answered with no task, billed nothing
 				Some("empty") => return Json(json!({"status_code": 20000, "status_message": "Ok.", "tasks_count": 1, "tasks": []})),
 				Some("refused") => json!({"status_code": 40501, "status_message": "Invalid Field: 'keyword'."}),
-				_ => json!({"status_code": 20000, "result": [{"items": [item("maps_paid_item", 1, "ChIJanAdLyonPlombier00001"), item("maps_search", 1, RIVAL), item("maps_search", 2, ME)]}]}),
+				_ =>
+					json!({"status_code": 20000, "result": [{"items": [item("maps_paid_item", 1, "ChIJanAdLyonPlombier00001"), item("maps_search", 1, RIVAL), item("maps_search", 2, ME)]}]}),
 			};
 			Json(json!({"status_code": 20000, "status_message": "Ok.", "tasks": [task]}))
 		};
@@ -119,7 +120,9 @@ impl Scanning {
 				)
 				.route(
 					"/v3/keywords_data/google_ads/search_volume/live",
-					post(|| async { Json(json!({"status_code": 20000, "tasks": [{"status_code": 20000, "result": [{"keyword": "plombier", "search_volume": 9900, "competition_index": null}]}]})) }),
+					post(|| async {
+						Json(json!({"status_code": 20000, "tasks": [{"status_code": 20000, "result": [{"keyword": "plombier", "search_volume": 9900, "competition_index": null}]}]}))
+					}),
 				),
 		)
 		.await;
@@ -150,31 +153,25 @@ impl Scanning {
 				(Item::Places(PlacesRequest::Details), 0),
 				(Item::Places(PlacesRequest::Ids), 1),
 				(Item::Places(PlacesRequest::Rival), 3),
-				(Item::Seo(SeoAsk::MapsPack), 2),
-				(Item::Seo(SeoAsk::KeywordIdeas), 5),
-				(Item::Seo(SeoAsk::KeywordVolumes), 5),
+				(Item::Maps(MapsAsk::Pack), 2),
+				(Item::Keywords(KeywordsAsk::Ideas), 5),
+				(Item::Keywords(KeywordsAsk::Volumes), 5),
 			],
 		)
 		.await;
 		let dir = tempfile::tempdir().unwrap();
-		let config = match maps_pack {
-			true => gmaps_scan_seo::Config {
-				maps_pack: Some(gmaps_scan_seo::Provider::DataForSeo),
-				dataforseo: Some(gmaps_scan_seo::DataForSeo {
-					login: "login".into(),
-					password: "password".into(),
-					origin: places.clone(),
-				}),
-				browser: None,
-			},
-			false => gmaps_scan_seo::Config {
-				maps_pack: None,
-				dataforseo: None,
-				browser: None,
-			},
+		let account = || ["login", "password"].map(str::to_owned);
+		let (packs, keywords) = match maps_pack {
+			true => {
+				let [login, password] = account();
+				let packs = gmaps_scan_pack::Packs::try_from(gmaps_scan_pack::Config::DataForSeo(gmaps_scan_pack::DataForSeo { login, password, origin: places.clone() })).unwrap();
+				let [login, password] = account();
+				let keywords = gmaps_scan_keywords::Keywords::try_from(gmaps_scan_keywords::Config::DataForSeo(gmaps_scan_keywords::DataForSeo { login, password, origin: places.clone() })).unwrap();
+				(Some(packs), Some(keywords))
+			}
+			false => (None, None),
 		};
-		let why = (!maps_pack).then(|| "no Maps pack source is configured on this server".to_owned());
-		let placement = Placement::new(dir.path().to_owned(), gmaps_scan_seo::Seo::try_from(config).unwrap(), why);
+		let placement = Placement::new(dir.path().to_owned(), packs, keywords);
 		let (sign_in, forward) = sa_server::testing::conductor(panel.clone(), admin(), EMAIL, &"http://127.0.0.1:9".parse().unwrap());
 		let app = sa_server::http::app(
 			sign_in,
@@ -365,11 +362,23 @@ async fn a_maps_pack_scan_buys_one_serp_per_cell_and_reads_the_pack() {
 	let (_, sources) = s.call(Method::GET, "/api/v1/scans/sources", Value::Null).await;
 	assert_eq!(sources, json!({"places": null, "maps_pack": null}));
 	let (_, quote) = s.call(Method::POST, "/api/v1/scans/quote", json!(maps(&["plombier"]))).await;
-	assert_eq!((quote["searches"]["at_most"].as_u64(), quote["search"].as_i64(), &quote["rival"]), (Some(8), Some(2), &Value::Null), "{quote}");
+	assert_eq!(
+		(quote["searches"]["at_most"].as_u64(), quote["search"].as_i64(), &quote["rival"]),
+		(Some(8), Some(2), &Value::Null),
+		"{quote}"
+	);
 	let before = s.balance().await;
 	let read = s.scanned(&maps(&["plombier", "refused", "empty"])).await;
 	assert_eq!(read["scan"]["state"], "partial", "{read}");
-	let why = |t: u64| read["refused"].as_array().unwrap().iter().filter(|r| r["term"] == t).map(|r| r["why"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+	let why = |t: u64| {
+		read["refused"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.filter(|r| r["term"] == t)
+			.map(|r| r["why"].as_str().unwrap().to_owned())
+			.collect::<Vec<_>>()
+	};
 	assert!(why(2).len() == 8, "{:?}", why(2));
 	assert!(why(2).iter().all(|w| w.contains("no task")), "{:?}", why(2));
 	assert_eq!(read["read"]["cells"][0].as_array().unwrap().iter().filter(|c| c["ids"] == json!([RIVAL, ME])).count(), 8);
@@ -413,16 +422,26 @@ async fn a_schedule_runs_tells_a_drop_and_stops_when_unaffordable() {
 		.await;
 	assert_eq!(status, StatusCode::CREATED, "{schedule}");
 	assert_eq!((schedule["run"].as_i64(), &schedule["alerts"]), (Some(8), &json!({"kind": "drop_by", "places": 1.0})));
-	let (status, missing) = s.call(Method::POST, &format!("/api/v1/gmbs/{}/schedules", s.gmb), json!({"setup": setup(&["plombier"]), "every_days": 7})).await;
+	let (status, missing) = s
+		.call(
+			Method::POST,
+			&format!("/api/v1/gmbs/{}/schedules", s.gmb),
+			json!({"setup": setup(&["plombier"]), "every_days": 7}),
+		)
+		.await;
 	assert_eq!(status, StatusCode::BAD_REQUEST, "alerts have no default: {missing}");
 	s.panel.run_schedules(Timestamp::now()).await.unwrap();
-	let first = s.call(Method::GET, &format!("/api/v1/gmbs/{}/scans", s.gmb), Value::Null).await.1["scans"][0]["id"].as_i64().unwrap();
+	let first = s.call(Method::GET, &format!("/api/v1/gmbs/{}/scans", s.gmb), Value::Null).await.1["scans"][0]["id"]
+		.as_i64()
+		.unwrap();
 	assert_eq!(s.run(first).await["scan"]["state"], "done");
 
 	s.worse.store(true, Ordering::SeqCst);
 	s.due_now().await;
 	s.panel.run_schedules(Timestamp::now()).await.unwrap();
-	let second = s.call(Method::GET, &format!("/api/v1/gmbs/{}/scans", s.gmb), Value::Null).await.1["scans"][0]["id"].as_i64().unwrap();
+	let second = s.call(Method::GET, &format!("/api/v1/gmbs/{}/scans", s.gmb), Value::Null).await.1["scans"][0]["id"]
+		.as_i64()
+		.unwrap();
 	assert_ne!(second, first);
 	let read = s.run(second).await;
 	assert_eq!(read["scan"]["dropped"].as_f64(), Some(3.), "ATRP 2 → 5: {read}");
@@ -432,7 +451,11 @@ async fn a_schedule_runs_tells_a_drop_and_stops_when_unaffordable() {
 	assert!(inbox["alerts"].as_array().unwrap().iter().any(|a| a["rule"] == "rank_drop"), "{inbox}");
 
 	let owner = DevIdentity::named(EMAIL);
-	s.panel.change_balance(owner, Change::Set { n: 0, note: None }, "admin@localhost", Timestamp::now()).await.unwrap().unwrap();
+	s.panel
+		.change_balance(owner, Change::Set { n: 0, note: None }, "admin@localhost", Timestamp::now())
+		.await
+		.unwrap()
+		.unwrap();
 	s.due_now().await;
 	s.panel.run_schedules(Timestamp::now()).await.unwrap();
 	let (_, all) = s.call(Method::GET, &format!("/api/v1/gmbs/{}/schedules", s.gmb), Value::Null).await;
@@ -446,14 +469,25 @@ async fn a_schedule_runs_tells_a_drop_and_stops_when_unaffordable() {
 #[tokio::test]
 async fn a_batch_runs_its_scans_and_an_area_ranks_rivals_alone() {
 	let mut s = Scanning::new(false).await;
-	let area = Setup { target: None, ..setup(&["plombier"]) };
+	let area = Setup {
+		target: None,
+		..setup(&["plombier"])
+	};
 	let (status, body) = s
-		.call(Method::POST, "/api/v1/scans/batches", json!({"kind": "area", "title": "Lyon 7", "trade": null, "country": null, "scans": [{"gmb": null, "setup": area}], "cut": []}))
+		.call(
+			Method::POST,
+			"/api/v1/scans/batches",
+			json!({"kind": "area", "title": "Lyon 7", "trade": null, "country": null, "scans": [{"gmb": null, "setup": area}], "cut": []}),
+		)
 		.await;
 	assert_eq!(status, StatusCode::CREATED, "{body}");
 	let id = body["scans"][0]["id"].as_i64().unwrap();
 	let read = s.run(id).await;
-	assert_eq!((read["scan"]["state"].as_str(), &read["scan"]["gmb_id"], &read["scan"]["figures"]), (Some("done"), &Value::Null, &Value::Null), "{read}");
+	assert_eq!(
+		(read["scan"]["state"].as_str(), &read["scan"]["gmb_id"], &read["scan"]["figures"]),
+		(Some("done"), &Value::Null, &Value::Null),
+		"{read}"
+	);
 	assert_eq!(read["read"]["places"].as_array().unwrap().len(), 2, "both ranked: rivals alone");
 
 	let many = json!({"kind": "pins", "title": "My pins", "trade": null, "country": null, "scans": [{"gmb": s.gmb, "setup": setup(&["plombier"])}], "cut": [{"gmb": 99, "name": "Elsewhere", "why": "not on Google yet"}]});
@@ -462,10 +496,18 @@ async fn a_batch_runs_its_scans_and_an_area_ranks_rivals_alone() {
 	let batch = body["id"].as_i64().unwrap();
 	s.run(body["scans"][0]["id"].as_i64().unwrap()).await;
 	let (_, read) = s.call(Method::GET, &format!("/api/v1/scans/batches/{batch}"), Value::Null).await;
-	assert_eq!((read["scans"][0]["figures"]["atrp"].as_f64(), &read["cut"][0]["why"]), (Some(2.), &json!("not on Google yet")), "{read}");
+	assert_eq!(
+		(read["scans"][0]["figures"]["atrp"].as_f64(), &read["cut"][0]["why"]),
+		(Some(2.), &json!("not on Google yet")),
+		"{read}"
+	);
 
 	let owner = DevIdentity::named(EMAIL);
-	s.panel.change_balance(owner, Change::Set { n: 3, note: None }, "admin@localhost", Timestamp::now()).await.unwrap().unwrap();
+	s.panel
+		.change_balance(owner, Change::Set { n: 3, note: None }, "admin@localhost", Timestamp::now())
+		.await
+		.unwrap()
+		.unwrap();
 	let (status, body) = s.call(Method::POST, "/api/v1/scans/batches", many).await;
 	assert_eq!(status, StatusCode::CONFLICT, "{body}");
 	assert!(body["error"].as_str().unwrap().contains("cost 8 tokens and you hold 3"), "{body}");
@@ -482,7 +524,10 @@ async fn keyword_ideas_are_bought_once_and_say_why() {
 	assert_eq!(status, StatusCode::OK, "{ideas}");
 	let words: Vec<&str> = ideas["ideas"].as_array().unwrap().iter().map(|i| i["keyword"].as_str().unwrap()).collect();
 	assert_eq!(words, ["fuite d'eau", "plombier urgence"], "the seed left out, most searched first");
-	assert_eq!((ideas["charged"].as_i64(), ideas["ideas"][0]["why"].as_str()), (Some(5), Some("Google Ads relates it to plombier")));
+	assert_eq!(
+		(ideas["charged"].as_i64(), ideas["ideas"][0]["why"].as_str()),
+		(Some(5), Some("Google Ads relates it to plombier"))
+	);
 	let (_, again) = s.call(Method::POST, "/api/v1/keywords/ideas", ask.clone()).await;
 	assert_eq!(again["charged"], Value::Null, "held: not bought again");
 	let (_, volumes) = s.call(Method::POST, "/api/v1/keywords/volumes", ask).await;

@@ -114,7 +114,7 @@ impl Store {
 			.await
 			.wrap_err_with(|| format!("applying the migrations of the queries cache's history at {}", history.display()))?;
 		let store = Self { pool, history: history_pool, bus };
-		store.rekey_seo().await.wrap_err_with(opening)?;
+		store.rekey().await.wrap_err_with(opening)?;
 		Ok(store)
 	}
 

@@ -21,9 +21,9 @@ use jiff::Timestamp;
 use sa_panel::{
 	Panel,
 	scans::{Batch, BatchKind, Cell, Cut, Scan, State as ScanState},
-	seo::SeoError,
+	bought::BuyError,
 };
-use sa_wire::prices::{PlacesRequest, SeoAsk, Spends};
+use sa_wire::prices::{MapsAsk, PlacesRequest, Spends};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -240,7 +240,9 @@ pub(crate) struct ScheduleDto {
 pub(crate) enum Alerts {
 	Off,
 	/// When a run's ATRP is this many places worse than the run before.
-	DropBy { places: f64 },
+	DropBy {
+		places: f64,
+	},
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
@@ -357,7 +359,7 @@ async fn rank_scans(State(panel): State<Panel>, Extension(caller): Extension<Cal
 /// 400 a setup no scan could be asked with, or one following another place; 404 no such GBP; 409
 /// a GBP not on Google yet (Draft, Verifying).
 async fn start_rank_scan(
-	Spends(caller, _): Spends<(PlacesRequest, SeoAsk), Caller>,
+	Spends(caller, _): Spends<(PlacesRequest, MapsAsk), Caller>,
 	State(s): State<ApiState>,
 	Ids(Id { id }): Ids<Id<i64>>,
 	Body(setup): Body<Setup>,
@@ -401,7 +403,7 @@ async fn rank_scan_schedules(State(panel): State<Panel>, Extension(caller): Exte
 /// As a scan is refused, and: 400 a cadence not 1, 7, 14 or 30 days, or a drop not a positive number;
 /// 503 a source this conductor cannot scan.
 async fn schedule_rank_scan(
-	Spends(caller, _): Spends<(PlacesRequest, SeoAsk), Caller>,
+	Spends(caller, _): Spends<(PlacesRequest, MapsAsk), Caller>,
 	State(s): State<ApiState>,
 	Ids(Id { id }): Ids<Id<i64>>,
 	Body(b): Body<ScheduleIn>,
@@ -432,7 +434,7 @@ async fn stop_rank_scan_schedule(State(panel): State<Panel>, Extension(caller): 
 /// As a scan is refused, and: 400 a batch with no scan, an area's with more than one or one following a
 /// GBP, a category's without its trade and country; 409 first searches costing more than the caller
 /// holds; 503 a source this conductor cannot scan.
-async fn start_rank_scan_batch(Spends(caller, _): Spends<(PlacesRequest, SeoAsk), Caller>, State(s): State<ApiState>, Body(b): Body<BatchIn>) -> ApiResult<Created<BatchDto>> {
+async fn start_rank_scan_batch(Spends(caller, _): Spends<(PlacesRequest, MapsAsk), Caller>, State(s): State<ApiState>, Body(b): Body<BatchIn>) -> ApiResult<Created<BatchDto>> {
 	if let Some(why) = b.scans.iter().find_map(|x| unavailable(&s, &x.setup.source)) {
 		return Err(Refusal::new(Code::Unavailable, why));
 	}
@@ -531,7 +533,7 @@ fn unavailable(s: &ApiState, source: &Source) -> Option<String> {
 	};
 	match source {
 		Source::Places => None,
-		Source::MapsPack { .. } => p.no_maps_pack.clone(),
+		Source::MapsPack { .. } => p.packs.is_none().then(|| "no Maps pack source is configured on this server".to_owned()),
 	}
 }
 
@@ -555,7 +557,12 @@ async fn rank_scans_under_way(State(panel): State<Panel>, Extension(caller): Ext
 				};
 				let quoted = price * i64::try_from(scan.setup.searches().first).expect("a scan asks under 2^63 searches");
 				let batch = scan.batch.map(|b| titles[&b].clone());
-				UnderWayDto { scan: scan.into(), gmb, quoted, batch }
+				UnderWayDto {
+					scan: scan.into(),
+					gmb,
+					quoted,
+					batch,
+				}
 			})
 			.collect(),
 	}))
@@ -611,7 +618,7 @@ async fn stop_rank_scan(State(panel): State<Panel>, Extension(caller): Extension
 }
 
 /// Queues the caller's rank scan that ended short again: it asks only what it lacks.
-async fn resume_rank_scan(Spends(caller, _): Spends<(PlacesRequest, SeoAsk), Caller>, State(panel): State<Panel>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<NoContent> {
+async fn resume_rank_scan(Spends(caller, _): Spends<(PlacesRequest, MapsAsk), Caller>, State(panel): State<Panel>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<NoContent> {
 	panel.resume_scan(caller.user_id, id).await??;
 	Ok(NoContent)
 }
@@ -635,12 +642,12 @@ impl From<sa_places::Error> for Short {
 		}
 	}
 }
-impl From<SeoError> for Short {
-	fn from(e: SeoError) -> Self {
+impl From<BuyError> for Short {
+	fn from(e: BuyError) -> Self {
 		match e {
-			SeoError::Unpaid(why) => Self::Unpaid(why),
-			SeoError::Refused(why) => Self::Refused(why),
-			SeoError::Failed(e) => Self::Failed(format!("{e:#}")),
+			BuyError::Unpaid(why) => Self::Unpaid(why),
+			BuyError::Refused(why) => Self::Refused(why),
+			BuyError::Failed(e) => Self::Failed(format!("{e:#}")),
 		}
 	}
 }
@@ -682,7 +689,11 @@ async fn ran(panel: &Panel, p: &Placement, scan: &Scan) -> eyre::Result<()> {
 			let (url, body) = (l.ask.url(), l.ask.body());
 			eyre::ensure!(bought.insert((url.clone(), body.clone())), "the scan asked again for {url} {body} once it was bought");
 			let outcome = match &l.ask {
-				Ask::Seo(a) => run.pack(&p.seo, a, since).await.map_err(Short::from),
+				Ask::Pack(at) => match &p.packs {
+					Some(packs) => run.pack(packs, at, since).await.map_err(Short::from),
+					None => Err(Short::Failed("no Maps pack source is configured on this server".to_owned())),
+				},
+				Ask::Keywords(_) => unreachable!("a scan asks no keyword data"),
 				Ask::Search { .. } | Ask::Details { .. } => {
 					let (method, sku, subject) = match &l.ask {
 						Ask::Details { .. } => ("GET", PlacesRequest::Rival, "a scan's rival"),

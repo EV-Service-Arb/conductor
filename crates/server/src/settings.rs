@@ -351,13 +351,13 @@ impl Settings {
 		let Some(dir) = self.panel_placement_dir.as_deref().map(str::trim).filter(|v| !v.is_empty()) else {
 			return Ok(None);
 		};
-		let (seo, no_maps_pack) = self.seo()?;
-		Ok(Some(sa_server::placement::Placement::new(dir.into(), seo, no_maps_pack)))
+		let (packs, keywords) = self.sources()?;
+		Ok(Some(sa_server::placement::Placement::new(dir.into(), packs, keywords)))
 	}
 
-	/// What answers what Places does not give, and why a Maps pack scan cannot be bought when it cannot; a
-	/// source half set, or MAPS_PACK naming one that is not, is a mistake, named.
-	fn seo(&self) -> eyre::Result<(gmaps_scan_seo::Seo, Option<String>)> {
+	/// What answers the Maps pack (none without MAPS_PACK) and keyword data (none without DataForSEO's
+	/// account); a source half set, or MAPS_PACK naming one that is not, is a mistake, named.
+	fn sources(&self) -> eyre::Result<(Option<gmaps_scan_pack::Packs>, Option<gmaps_scan_keywords::Keywords>)> {
 		let set = |v: &Option<String>| v.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned);
 		let all_or_none = |vars: [(&str, Option<String>); 3]| -> eyre::Result<Option<[String; 3]>> {
 			match vars.iter().filter(|(_, v)| v.is_some()).count() {
@@ -375,9 +375,9 @@ impl Settings {
 			("DATAFORSEO_PASSWORD", set(&self.dataforseo_password)),
 			("DATAFORSEO_ORIGIN", set(&self.dataforseo_origin)),
 		])?
-		.map(|[login, password, origin]| -> eyre::Result<gmaps_scan_seo::DataForSeo> {
-			bare_https_origin(Var { name: "DATAFORSEO_ORIGIN", raw: &origin })?;
-			Ok(gmaps_scan_seo::DataForSeo { login, password, origin })
+		.map(|account: [String; 3]| -> eyre::Result<[String; 3]> {
+			bare_https_origin(Var { name: "DATAFORSEO_ORIGIN", raw: &account[2] })?;
+			Ok(account)
 		})
 		.transpose()?;
 		let browser = all_or_none([
@@ -385,29 +385,35 @@ impl Settings {
 			("MAPS_PACK_PROFILE", set(&self.maps_pack_profile)),
 			("MAPS_PACK_PROXY", set(&self.maps_pack_proxy)),
 		])?
-		.map(|[chromium, profile, proxy]| gmaps_scan_seo::Browser {
+		.map(|[chromium, profile, proxy]| gmaps_scan_pack::Browser {
 			chromium: chromium.into(),
 			profile: profile.into(),
 			proxy: match proxy.as_str() {
-				"direct" => gmaps_scan_seo::Proxy::Direct,
-				_ => gmaps_scan_seo::Proxy::Via(proxy),
+				"direct" => gmaps_scan_pack::Proxy::Direct,
+				_ => gmaps_scan_pack::Proxy::Via(proxy),
 			},
 		});
-		let maps_pack = match set(&self.maps_pack).as_deref() {
+		let packs = match set(&self.maps_pack).as_deref() {
 			None => None,
 			Some("dataforseo") => {
-				eyre::ensure!(dataforseo.is_some(), "MAPS_PACK is dataforseo, and DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD and DATAFORSEO_ORIGIN are unset");
-				Some(gmaps_scan_seo::Provider::DataForSeo)
+				let [login, password, origin] = dataforseo
+					.clone()
+					.ok_or_else(|| eyre::eyre!("MAPS_PACK is dataforseo, and DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD and DATAFORSEO_ORIGIN are unset"))?;
+				Some(gmaps_scan_pack::Config::DataForSeo(gmaps_scan_pack::DataForSeo { login, password, origin }))
 			}
-			Some("browser") => {
-				eyre::ensure!(browser.is_some(), "MAPS_PACK is browser, and MAPS_PACK_CHROMIUM, MAPS_PACK_PROFILE and MAPS_PACK_PROXY are unset");
-				Some(gmaps_scan_seo::Provider::Browser)
-			}
+			Some("browser") => Some(gmaps_scan_pack::Config::Browser(
+				browser.ok_or_else(|| eyre::eyre!("MAPS_PACK is browser, and MAPS_PACK_CHROMIUM, MAPS_PACK_PROFILE and MAPS_PACK_PROXY are unset"))?,
+			)),
 			Some(other) => eyre::bail!("MAPS_PACK is {other:?}: dataforseo or browser"),
-		};
-		let no_maps_pack = maps_pack.is_none().then(|| "no Maps pack source is configured on this server".to_owned());
-		let seo = gmaps_scan_seo::Seo::try_from(gmaps_scan_seo::Config { maps_pack, dataforseo, browser }).wrap_err("what answers what Places does not give")?;
-		Ok((seo, no_maps_pack))
+		}
+		.map(gmaps_scan_pack::Packs::try_from)
+		.transpose()
+		.wrap_err("what answers the Maps pack")?;
+		let keywords = dataforseo
+			.map(|[login, password, origin]| gmaps_scan_keywords::Keywords::try_from(gmaps_scan_keywords::Config::DataForSeo(gmaps_scan_keywords::DataForSeo { login, password, origin })))
+			.transpose()
+			.wrap_err("what answers keyword data")?;
+		Ok((packs, keywords))
 	}
 
 	/// The gmails' browsers: `None` without the runner; GOLOGIN_TOKEN without it is a mistake, named.
@@ -661,6 +667,7 @@ mod tests {
 				"PANEL_CUSTODY_PROVIDER",
 				"PANEL_CUSTODY_CALLER",
 				"GOLOGIN_TOKEN",
+				"MAPS_PACK",
 				"DATAFORSEO_LOGIN",
 				"DATAFORSEO_PASSWORD",
 				"DATAFORSEO_ORIGIN",

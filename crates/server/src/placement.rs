@@ -76,23 +76,23 @@ const PULL: Gate = sa_auth::Gate::USER.with(Flags {
 
 type Slot = Arc<tokio::sync::Mutex<Option<Bytes>>>;
 
-/// Placement's work dir, every payload built over it, and what answers what Places does not give.
+/// Placement's work dir, every payload built over it, and what answers the Maps pack and keyword data:
+/// none, they are not offered here.
 #[derive(Clone)]
 pub struct Placement {
 	dir: PathBuf,
-	pub(crate) seo: Arc<gmaps_scan_seo::Seo>,
-	/// Why a Maps pack scan cannot be bought, when it cannot.
-	pub(crate) no_maps_pack: Option<String>,
+	pub(crate) packs: Option<Arc<gmaps_scan_pack::Packs>>,
+	pub(crate) keywords: Option<Arc<gmaps_scan_keywords::Keywords>>,
 	// shortcut: unbounded, one payload per area × category any operator opened; an LRU when the process grows
 	built: Arc<Mutex<HashMap<String, Slot>>>,
 }
 impl Placement {
 	/// Over the work dir at `dir` (`PANEL_PLACEMENT_DIR`).
-	pub fn new(dir: PathBuf, seo: gmaps_scan_seo::Seo, no_maps_pack: Option<String>) -> Self {
+	pub fn new(dir: PathBuf, packs: Option<gmaps_scan_pack::Packs>, keywords: Option<gmaps_scan_keywords::Keywords>) -> Self {
 		Self {
 			dir,
-			seo: Arc::new(seo),
-			no_maps_pack,
+			packs: packs.map(Arc::new),
+			keywords: keywords.map(Arc::new),
 			built: Arc::default(),
 		}
 	}
@@ -416,7 +416,16 @@ async fn tiers(State(s): State<ApiState>, Extension(caller): Extension<Caller>, 
 	let p = connected(&s)?.clone();
 	let key = CategoryKey::try_new(caller.user_id, &at.trade, at.country)?;
 	let def = define(&s, &caller, &at.area, Some(Of::Staged(key, Settings::from(b)))).await?;
-	let filing = blocking(&s.sign_in.panel, &p, None, move |work| gmaps_scan::load(&def)?.filing(work, Reach { depth: gmaps_scan_core::MAX_DEPTH, precision: 0 })).await?;
+	let filing = blocking(&s.sign_in.panel, &p, None, move |work| {
+		gmaps_scan::load(&def)?.filing(
+			work,
+			Reach {
+				depth: gmaps_scan_core::MAX_DEPTH,
+				precision: 0,
+			},
+		)
+	})
+	.await?;
 	let oldest = filing
 		.competitors
 		.iter()

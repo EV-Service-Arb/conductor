@@ -95,7 +95,11 @@ impl Shelf {
 			None,
 			None,
 			sa_server::testing::sandbox(),
-			Some(Placement::new(dir.path().to_owned(), gmaps_scan_seo::Seo::try_from(gmaps_scan_seo::Config { maps_pack: None, dataforseo: None, browser: None }).unwrap(), Some("no Maps pack source in this test".to_owned()))),
+			Some(Placement::new(
+				dir.path().to_owned(),
+				None,
+				None,
+			)),
 		);
 		let mut people = HashMap::new();
 		let now = jiff::Timestamp::now();

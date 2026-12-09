@@ -9675,9 +9675,9 @@
           "ads.location",
           "ads.keyword_ideas",
           "ads.historical_metrics",
-          "seo.maps_pack",
-          "seo.keyword_ideas",
-          "seo.keyword_volumes",
+          "maps.pack",
+          "keywords.ideas",
+          "keywords.volumes",
           "browser.gologin",
           "browser.mimic",
           "claude.input",
@@ -11267,7 +11267,7 @@
           },
           {
             "additionalProperties": false,
-            "description": "Maps' own listing centred on the point at `zoom` on `device`, ads left out\n([`crate::seo::Ask::MapsPack`]), of whoever the host attached.",
+            "description": "Maps' own listing centred on the point at `zoom` on `device`, ads left out\n([`crate::pack::PackAt`]), of whoever the host attached.",
             "properties": {
               "device": {
                 "$ref": "#/components/schemas/ScanDevice"
@@ -11652,7 +11652,19 @@
                 "format": "double",
                 "type": "number"
               },
+              "keywords.ideas": {
+                "format": "double",
+                "type": "number"
+              },
+              "keywords.volumes": {
+                "format": "double",
+                "type": "number"
+              },
               "map.map": {
+                "format": "double",
+                "type": "number"
+              },
+              "maps.pack": {
                 "format": "double",
                 "type": "number"
               },
@@ -11709,18 +11721,6 @@
                 "type": "number"
               },
               "places.search": {
-                "format": "double",
-                "type": "number"
-              },
-              "seo.keyword_ideas": {
-                "format": "double",
-                "type": "number"
-              },
-              "seo.keyword_volumes": {
-                "format": "double",
-                "type": "number"
-              },
-              "seo.maps_pack": {
                 "format": "double",
                 "type": "number"
               },
@@ -11790,7 +11790,19 @@
                 "format": "double",
                 "type": "number"
               },
+              "keywords.ideas": {
+                "format": "double",
+                "type": "number"
+              },
+              "keywords.volumes": {
+                "format": "double",
+                "type": "number"
+              },
               "map.map": {
+                "format": "double",
+                "type": "number"
+              },
+              "maps.pack": {
                 "format": "double",
                 "type": "number"
               },
@@ -11847,18 +11859,6 @@
                 "type": "number"
               },
               "places.search": {
-                "format": "double",
-                "type": "number"
-              },
-              "seo.keyword_ideas": {
-                "format": "double",
-                "type": "number"
-              },
-              "seo.keyword_volumes": {
-                "format": "double",
-                "type": "number"
-              },
-              "seo.maps_pack": {
                 "format": "double",
                 "type": "number"
               },
@@ -13007,7 +13007,19 @@
                 "format": "int64",
                 "type": "integer"
               },
+              "keywords.ideas": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "keywords.volumes": {
+                "format": "int64",
+                "type": "integer"
+              },
               "map.map": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "maps.pack": {
                 "format": "int64",
                 "type": "integer"
               },
@@ -13064,18 +13076,6 @@
                 "type": "integer"
               },
               "places.search": {
-                "format": "int64",
-                "type": "integer"
-              },
-              "seo.keyword_ideas": {
-                "format": "int64",
-                "type": "integer"
-              },
-              "seo.keyword_volumes": {
-                "format": "int64",
-                "type": "integer"
-              },
-              "seo.maps_pack": {
                 "format": "int64",
                 "type": "integer"
               },
@@ -36497,9 +36497,7 @@
           "places.photo",
           "places.ids",
           "places.rival",
-          "seo.maps_pack",
-          "seo.keyword_ideas",
-          "seo.keyword_volumes"
+          "maps.pack"
         ]
       }
     },
@@ -36861,9 +36859,7 @@
           "places.photo",
           "places.ids",
           "places.rival",
-          "seo.maps_pack",
-          "seo.keyword_ideas",
-          "seo.keyword_volumes"
+          "maps.pack"
         ]
       }
     },
@@ -37760,9 +37756,8 @@
           "unstudied": 422
         },
         "x-spends": [
-          "seo.maps_pack",
-          "seo.keyword_ideas",
-          "seo.keyword_volumes"
+          "keywords.ideas",
+          "keywords.volumes"
         ]
       }
     },
@@ -37935,9 +37930,8 @@
           "unstudied": 422
         },
         "x-spends": [
-          "seo.maps_pack",
-          "seo.keyword_ideas",
-          "seo.keyword_volumes"
+          "keywords.ideas",
+          "keywords.volumes"
         ]
       }
     },
@@ -50263,9 +50257,7 @@
           "places.photo",
           "places.ids",
           "places.rival",
-          "seo.maps_pack",
-          "seo.keyword_ideas",
-          "seo.keyword_volumes"
+          "maps.pack"
         ]
       }
     },
@@ -51271,9 +51263,7 @@
           "places.photo",
           "places.ids",
           "places.rival",
-          "seo.maps_pack",
-          "seo.keyword_ideas",
-          "seo.keyword_volumes"
+          "maps.pack"
         ]
       }
     },

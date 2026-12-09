@@ -129,31 +129,42 @@ impl Store {
 		Ok(())
 	}
 
-	/// Once, as a migration asks it (`queries_cache_seo_rekey`): every gop answer that is no Places request —
-	/// what Places does not give, held under its source's own request — kept under the ask it answers in
-	/// its neutral form, its history's versions with it (the old ones stay, append-only, read by nothing).
-	pub(crate) async fn rekey_seo(&self) -> eyre::Result<()> {
-		let pending: bool = sqlx::query_scalar("SELECT count(*) > 0 FROM sqlite_schema WHERE name = 'queries_cache_seo_rekey'")
+	/// Once, as a migration asks it (`queries_cache_rekey`): every gop answer that is neither a Places request
+	/// nor kept under its ask already — a Maps pack or keyword data held under a key it once had — kept under
+	/// the ask it answers in its neutral form, its history's versions with it (the old ones stay, append-only,
+	/// read by nothing).
+	pub(crate) async fn rekey(&self) -> eyre::Result<()> {
+		let pending: bool = sqlx::query_scalar("SELECT count(*) > 0 FROM sqlite_schema WHERE name = 'queries_cache_rekey'")
 			.fetch_one(self.pool())
 			.await
 			.wrap_err("reading whether a rekey is pending")?;
 		if !pending {
 			return Ok(());
 		}
-		let places = (format!("{SEARCH_TEXT}\n"), PLACE.to_owned());
+		// a Places request, or one kept under its ask already (gmaps_scan_core's `Ask::url`)
+		let kept = [format!("{SEARCH_TEXT}\n"), PLACE.to_owned(), "pack\n".to_owned(), "keywords\n".to_owned()];
 		let rekey = |request: &str, answer: &str| -> eyre::Result<(Key, String, String)> {
 			let (url, body) = request.split_once('\n').ok_or_else(|| eyre::eyre!("a gop request with no body: {request}"))?;
-			let (ask, answer) = gmaps_scan_seo::rekeyed(url, body, &serde_json::from_str(answer)?)?;
-			let ask = gmaps_scan_core::Ask::Seo(ask);
+			let answer: serde_json::Value = serde_json::from_str(answer)?;
+			let (ask, answer) = match gmaps_scan_pack::rekeyed(url, body, &answer)? {
+				Some((at, a)) => (gmaps_scan_core::Ask::Pack(at), a),
+				None => match gmaps_scan_keywords::rekeyed(url, body, &answer)? {
+					Some((k, a)) => (gmaps_scan_core::Ask::Keywords(k), a),
+					None => eyre::bail!("gop {url} {body} is neither a Places request, a Maps pack nor keyword data"),
+				},
+			};
 			let request = gop(&ask.url(), &ask.body());
 			Ok((Key::of(&request), request, answer.to_string()))
 		};
-		let versions: Vec<(String, String, i64)> = sqlx::query_as("SELECT request, answer, fetched_at FROM queries_history WHERE scheme = 'gop' AND request NOT LIKE $1 || '%' AND request NOT LIKE $2 || '%'")
-			.bind(&places.0)
-			.bind(&places.1)
-			.fetch_all(&self.history)
-			.await
-			.wrap_err("reading the history's legacy answers")?;
+		let versions: Vec<(String, String, i64)> =
+			sqlx::query_as("SELECT request, answer, fetched_at FROM queries_history WHERE scheme = 'gop' AND request NOT LIKE $1 || '%' AND request NOT LIKE $2 || '%' AND request NOT LIKE $3 || '%' AND request NOT LIKE $4 || '%'")
+				.bind(&kept[0])
+				.bind(&kept[1])
+				.bind(&kept[2])
+				.bind(&kept[3])
+				.fetch_all(&self.history)
+				.await
+				.wrap_err("reading the history's legacy answers")?;
 		for (request, answer, at) in versions {
 			let (key, request, answer) = rekey(&request, &answer)?;
 			// a rekey a crash cut short is run again, and meets the versions it wrote
@@ -167,12 +178,15 @@ impl Store {
 				.wrap_err("keeping a rekeyed version")?;
 		}
 		let mut tx = self.begin_write().await?;
-		let latest: Vec<(Vec<u8>, String, String, i64)> = sqlx::query_as("SELECT key, request, answer, fetched_at FROM queries_cache WHERE scheme = 'gop' AND request NOT LIKE $1 || '%' AND request NOT LIKE $2 || '%'")
-			.bind(&places.0)
-			.bind(&places.1)
-			.fetch_all(&mut *tx)
-			.await
-			.wrap_err("reading the legacy answers")?;
+		let latest: Vec<(Vec<u8>, String, String, i64)> =
+			sqlx::query_as("SELECT key, request, answer, fetched_at FROM queries_cache WHERE scheme = 'gop' AND request NOT LIKE $1 || '%' AND request NOT LIKE $2 || '%' AND request NOT LIKE $3 || '%' AND request NOT LIKE $4 || '%'")
+				.bind(&kept[0])
+				.bind(&kept[1])
+				.bind(&kept[2])
+				.bind(&kept[3])
+				.fetch_all(&mut *tx)
+				.await
+				.wrap_err("reading the legacy answers")?;
 		for (old, request, answer, at) in latest {
 			let (key, request, answer) = rekey(&request, &answer)?;
 			sqlx::query("DELETE FROM queries_cache WHERE scheme = 'gop' AND key = $1").bind(&old).execute(&mut *tx).await?;
@@ -185,7 +199,7 @@ impl Store {
 				.await
 				.wrap_err("keeping a rekeyed answer")?;
 		}
-		sqlx::query("DROP TABLE queries_cache_seo_rekey").execute(&mut *tx).await?;
+		sqlx::query("DROP TABLE queries_cache_rekey").execute(&mut *tx).await?;
 		tx.commit().await.wrap_err("committing the rekey")
 	}
 

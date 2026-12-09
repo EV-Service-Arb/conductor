@@ -459,7 +459,7 @@ POST /gmbs/{id}/scans ─ setup checked, its target the GBP's place ─▶ queue
 serve's worker, a few at once ─ gmaps_scan says what it lacks since it began ─▶ each request bought:
     Places: the person's own Maps keys (the GBP's gmail's first), else the rotation, charged at the buy
             (places.ids a point's search, places.rival a rival's details, once)
-    Maps pack: whatever MAPS_PACK attached (gmaps_scan_seo), each pack charged at seo.maps_pack
+    Maps pack: whatever MAPS_PACK attached (gmaps_scan_pack), each pack charged at maps.pack
   ─▶ each cell kept as it answers (rank_scan_cells), one Google refused kept with why
   ─▶ done | partial (refused cells, the balance spent; a resume asks only what it lacks) | cancelled | failed
 GET /scans/{id} ─ the setup, the cells kept, the places they name whose details are held (placement's work dir)
@@ -473,19 +473,19 @@ on its pin), a category's (its terms all, so they compare), or one grid over an 
 theirs (`gmb_id` none), ranking rivals alone. The launcher orders by W = 90 days' leads × (1 − SoLV on
 the terms) and cuts to the balance, keeping what it cut and why with the batch.
 
-Keyword ideas and monthly volumes are Google Ads' figures at a GBP's pin (its country's), asked of the
-same `Seo` and queries cache as a Maps pack, each charged at its item once: an ask held is not bought
-again.
+Keyword ideas and monthly volumes are Google Ads' figures at a GBP's pin (its country's), keyword data
+asked of gmaps_scan_keywords through the same queries cache, each charged at its item once: an ask held is
+not bought again.
 
-What Places does not give is gmaps_scan_seo's to answer (gmaps_scan, Scans): the conductor builds its
-`Seo` from its settings, the only place a source is named — `MAPS_PACK` (`dataforseo` or `browser`)
-and each source's variables, a source half set or named unset a boot error — and nothing else here can
-tell which answered. MAPS_PACK unset is a conductor without the Maps pack: `GET /scans/sources` says so
-and a Maps pack scan is refused at its start; without DataForSEO's account keyword asks answer 503. An
-answer is a refusal of its ask alone (the cell refused, asked again on a resume) or of the run (the scan
-fails, saying why). A claim on an ask is renewed while it is answered, since a browser's read outlives a
-lease. The price of an item is the admin's whoever answers it: switching MAPS_PACK re-prices nothing, so
-an admin re-prices `seo.*` with it.
+The Maps pack is gmaps_scan_pack's to answer (gmaps_scan, Scans), keyword data gmaps_scan_keywords': the
+conductor builds each from its settings, the only place a source is named — `MAPS_PACK` (`dataforseo` or
+`browser`) and that source's variables for the pack, DataForSEO's account for keyword data, a source half
+set or named unset a boot error — and nothing else here can tell which answered. MAPS_PACK unset is a
+conductor without the Maps pack: `GET /scans/sources` says so and a Maps pack scan is refused at its start;
+without DataForSEO's account keyword asks answer 503. An answer is a refusal of its ask alone (the cell
+refused, asked again on a resume) or of the run (the scan fails, saying why). A claim on an ask is renewed
+while it is answered, since a browser's read outlives a lease. The price of an item is the admin's whoever
+answers it: switching MAPS_PACK re-prices nothing, so an admin re-prices `maps.pack` with it.
 
 A schedule scans one setup of a GBP every 1, 7, 14 or 30 days from its person's decision, its setup
 locked so its runs compare, its alerts said at its creation (off, or a drop in ATRP places): a run worse
@@ -634,8 +634,8 @@ studies. Never over HTTP: a service buying on a key handed it (Forward) keeps it
 - **A `gop` answer keeps the node placement asked it from**, and its field mask, noted the first
   time placement is served it (`queries_cache_nodes`), never in its key: a study finds what is held
   near its own nodes by them. One served for another mask than it was noted with is an error. A rank
-  scan's is asked from no node and noted nowhere: its URL and body decide its mask. What Places does not
-  give is keyed by the ask it answers (`seo:<kind>` and the ask), never by who answered it.
+  scan's is asked from no node and noted nowhere: its URL and body decide its mask. A Maps pack or keyword
+  data is keyed by the ask it answers (`pack` or `keywords`, and the ask), never by who answered it.
 - **Buying is claim, buy, keep.** A claim holds the key 30 s; whoever else asks waits on it and is
   served what was bought. A failed buy gives the claim up; a holder that dies lets it lapse.
 - **A keep says what it bought** (`bought`: the catalog item and whose key, null for an answer kept

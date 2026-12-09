@@ -160,19 +160,25 @@ pub enum AdsRequest {
 	HistoricalMetrics,
 }
 
-/// What Places does not give, whoever this conductor attached to answer it (gmaps_scan_seo).
+/// The Maps pack, whoever this conductor attached to answer it (gmaps_scan_pack).
 #[derive(Clone, Copy, Debug, EnumMessage, EnumProperty, Eq, Hash, Ord, PartialEq, PartialOrd, VariantArray, strum::IntoStaticStr)]
 #[strum(serialize_all = "snake_case")]
-pub enum SeoAsk {
+pub enum MapsAsk {
 	/// The Maps pack at a rank scan's point, to its depth.
 	#[strum(message = "Maps pack (scan)")]
-	MapsPack,
+	Pack,
+}
+
+/// Keyword data, whoever this conductor attached to answer it (gmaps_scan_keywords).
+#[derive(Clone, Copy, Debug, EnumMessage, EnumProperty, Eq, Hash, Ord, PartialEq, PartialOrd, VariantArray, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum KeywordsAsk {
 	/// Keywords Google Ads relates to some, with their volumes.
 	#[strum(message = "Keyword ideas")]
-	KeywordIdeas,
+	Ideas,
 	/// Keywords' monthly volumes.
 	#[strum(message = "Keyword volumes")]
-	KeywordVolumes,
+	Volumes,
 }
 
 macro_rules! model_tokens {
@@ -310,7 +316,8 @@ priced! {
 	Phone(PhoneTime) = "phone", Browsers, 1 "minute", "Multilogin's cloud phones";
 	Placement(PlacementRequest) = "placement", Placement, 1 "search", "A study's pull";
 	Ads(AdsRequest) = "ads", Placement, 1 "request", "Google Ads API";
-	Seo(SeoAsk) = "seo", Placement, 1 "ask", "What Places does not give";
+	Maps(MapsAsk) = "maps", Placement, 1 "pack", "The Maps pack";
+	Keywords(KeywordsAsk) = "keywords", Placement, 1 "ask", "Keyword data";
 	Browser(BrowserStart) = "browser", Browsers, 1 "start", "Antidetect browsers";
 	Claude(ClaudeTokens) = "claude", Conductor, 1_000_000 "token", "Claude Opus 5.5, the assistant's model";
 	OpenAi(OpenAiTokens) = "openai", Conductor, 1_000_000 "token", "OpenAI GPT-5.6 Terra, the assistant's model";
