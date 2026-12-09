@@ -2,14 +2,15 @@
 //! through a [`Run`], each cell kept as it answers.
 //!
 //! ```text
-//! start(owner, gmb, setup) ─ the GBP on Google (Verified, or Suspended), the setup following its place ─▶ queued
-//! Run ─ each request on the owner's keys, its GBP's gmail's first, else the rotation, charged at the buy
-//!       (places.ids, places.rival) ─▶ each cell kept as it answers, one Google refused with why
+//! start(owner, gmb, setup, via) ─ the GBP on Google (Verified, or Suspended), the setup following its place,
+//!                                a listing's Via named, a Maps pack's none ─▶ queued
+//! Run ─ each listing and place of its Via (bought.rs), a Maps pack of whoever answers it, charged at the buy
+//!       ─▶ each cell kept as it answers, one refused with why
 //!     ─▶ done | partial (a point refused, the balance spent) | cancelled | failed
 //! ```
 
 use std::{
-	collections::HashSet,
+	collections::{BTreeMap, HashSet},
 	sync::{
 		Arc, Mutex,
 		atomic::{AtomicI64, Ordering},
@@ -17,17 +18,20 @@ use std::{
 };
 
 use eyre::WrapErr;
-use gmaps_scan_core::scan::{Answer, Read, Setup, Source};
+use gmaps_scan_core::{
+	Ask, Fields, Via,
+	scan::{Answer, Read, Setup, Source},
+};
+use gmaps_scan_listing::Listings;
 use jiff::{SignedDuration, Timestamp};
 use sa_core::gbp::State as GbpState;
-use sa_places::{Bought, Hold, Pending, Purse};
-use sa_wire::prices::{MapsAsk, PlacesRequest, Spender};
+use sa_wire::prices::{Item, ListingAsk, MapsAsk, PlaceAsk};
+use strum::VariantArray;
 use uuid::Uuid;
 
 use crate::{
 	Panel, Refused,
-	bought::BuyError,
-	connections::Tokens,
+	bought::{BuyError, Purse, listing_item, place_item},
 	store::{
 		gmbs as gmb_db, rank_scans as db,
 		tokens::{self as ledger},
@@ -45,13 +49,15 @@ pub struct Scan {
 	pub gmb_id: Option<i64>,
 	pub by: Uuid,
 	pub setup: Setup,
+	/// Who answers its listings and places; none for a Maps pack's.
+	pub via: Option<Via>,
 	/// What it reads is answered since.
 	pub started_at: Timestamp,
 	pub ended_at: Option<Timestamp>,
 	pub state: State,
 	/// Why it ended short of done.
 	pub why: Option<String>,
-	/// Bought on the rotation.
+	/// Listings and places bought.
 	pub searches: i64,
 	pub rivals: i64,
 	/// Tokens charged for those.
@@ -110,6 +116,8 @@ pub struct Schedule {
 	pub gmb_id: i64,
 	pub by: Uuid,
 	pub setup: Setup,
+	/// As a scan's.
+	pub via: Option<Via>,
 	/// One of [`EVERY_DAYS`].
 	pub every_days: u8,
 	/// A run whose ATRP is this much worse than the one before raises rank_drop; none raises none.
@@ -135,14 +143,27 @@ pub enum State {
 	Failed,
 }
 
-/// In tokens.
-#[derive(Clone, Copy, Debug)]
+/// What a scan's items cost a person, in tokens, and what they hold.
+#[derive(Clone, Debug)]
 pub struct Prices {
-	pub search: i64,
-	pub rival: i64,
-	/// A Maps pack scan's point.
-	pub pack: i64,
+	of: BTreeMap<Item, i64>,
 	pub balance: i64,
+}
+impl Prices {
+	/// What `setup` of `via` pays at most for one point's ordering of one term, and for a place it names
+	/// (none for a Maps pack, whose ordering describes them); or why it cannot be scanned so.
+	pub fn of(&self, setup: &Setup, via: Option<Via>) -> Result<(i64, Option<i64>), String> {
+		match (&setup.source, via) {
+			(Source::Listing, Some(via)) => {
+				let most = gmaps_scan_listing::listing_most(setup.depth, via).map_err(|r| r.to_string())?;
+				let (listing, place) = (Item::from(listing_item(Fields::Ids, via)), Item::from(place_item(via)));
+				Ok((self.of[&listing] * i64::from(most), Some(self.of[&place])))
+			}
+			(Source::MapsPack { .. }, None) => Ok((self.of[&Item::from(MapsAsk::Pack)], None)),
+			(Source::Listing, None) => Err("a listing's scan names who answers it".to_owned()),
+			(Source::MapsPack { .. }, Some(_)) => Err("a Maps pack is answered by whoever this conductor attached, not a Via".to_owned()),
+		}
+	}
 }
 
 /// One point's answer for one term, or why Google gave none.
@@ -165,14 +186,26 @@ pub struct Run {
 	counts: Arc<Counts>,
 }
 impl Run {
-	/// `gop` bought for the scan's person, unless the queries cache holds an answer fetched since `since`.
-	pub async fn buy(&self, gop: sa_places::Gop<'_>, since: Timestamp) -> Result<(), sa_places::Error> {
-		let purse = Counted {
-			tokens: self.panel.purse(Spender::new(self.by)),
-			counts: self.counts.clone(),
+	/// A listing or a place the scan lacks, bought for its person of its Via, unless the queries cache holds
+	/// one fetched since `fresh_since`; charged at the buy.
+	pub async fn listed(&self, listings: &Listings, ask: &Ask, fresh_since: Timestamp) -> Result<(), BuyError> {
+		let via = self.of.via.expect("a scan of listings names its Via: checked at its start");
+		let label = format!("Rank scan {} · {}", self.scan, match ask {
+			Ask::Place { .. } => "a rival",
+			_ => "a point",
+		});
+		let Some(tokens) = self.panel.listed(listings, ask, via, fresh_since, self.gmail, Purse::Of(self.by), &label).await? else {
+			return Ok(());
 		};
-		let payer = self.panel.payer(self.by, self.gmail, Some(&purse)).await.map_err(|e| sa_places::Error::Purse(format!("{e:#}")))?;
-		self.panel.google.asked(gop, since, &payer).await
+		match ask {
+			Ask::Place { .. } => self.counts.rivals.fetch_add(1, Ordering::SeqCst),
+			_ => self.counts.searches.fetch_add(1, Ordering::SeqCst),
+		};
+		self.counts.spent.fetch_add(tokens, Ordering::SeqCst);
+		let mut tx = self.panel.store.begin_write().await?;
+		self.counted(&mut tx).await?;
+		tx.commit().await.wrap_err("committing a listing's count")?;
+		Ok(())
 	}
 
 	/// A Maps pack bought for the scan's person of whatever this conductor attached, unless the queries
@@ -282,13 +315,13 @@ pub(crate) struct Scans {
 }
 
 impl Panel {
-	/// `setup` of the owner's GBP `gmb`, queued for the host to run.
-	pub async fn start_scan(&self, owner: Uuid, gmb: i64, setup: Setup, now: Timestamp) -> eyre::Result<Result<Scan, Refused>> {
+	/// `setup` of the owner's GBP `gmb` over `via`, queued for the host to run.
+	pub async fn start_scan(&self, owner: Uuid, gmb: i64, setup: Setup, via: Option<Via>, now: Timestamp) -> eyre::Result<Result<Scan, Refused>> {
 		let mut tx = self.store.begin_write().await?;
-		if let Err(r) = startable(&mut tx, owner, gmb, &setup).await? {
+		if let Err(r) = startable(&mut tx, owner, gmb, &setup, via).await? {
 			return Ok(Err(r));
 		}
-		let id = db::insert(&mut tx, Some(gmb), owner, &setup, None, None, now).await?;
+		let id = db::insert(&mut tx, Some(gmb), owner, &setup, via, None, None, now).await?;
 		let scan = db::scan(&mut tx, id).await?.expect("written above");
 		tx.commit().await.wrap_err("committing a rank scan")?;
 		self.scans.due.notify_one();
@@ -365,9 +398,10 @@ impl Panel {
 		Ok(Ok(()))
 	}
 
-	/// `setup` of the owner's GBP `gmb` scanned every `every_days`, its first run now; `drop_by` the ATRP
-	/// worsening that raises rank_drop, none for no alert, as the person chose.
-	pub async fn schedule_scan(&self, owner: Uuid, gmb: i64, setup: Setup, every_days: u8, drop_by: Option<f64>, now: Timestamp) -> eyre::Result<Result<Schedule, Refused>> {
+	/// `setup` of the owner's GBP `gmb` over `via` scanned every `every_days`, its first run now; `drop_by` the
+	/// ATRP worsening that raises rank_drop, none for no alert, as the person chose.
+	#[expect(clippy::too_many_arguments, reason = "each is the schedule's")]
+	pub async fn schedule_scan(&self, owner: Uuid, gmb: i64, setup: Setup, via: Option<Via>, every_days: u8, drop_by: Option<f64>, now: Timestamp) -> eyre::Result<Result<Schedule, Refused>> {
 		if !EVERY_DAYS.contains(&every_days) {
 			return Ok(Err(Refused::Invalid(format!("every {every_days} days is not one of {EVERY_DAYS:?}"))));
 		}
@@ -375,7 +409,7 @@ impl Panel {
 			return Ok(Err(Refused::Invalid(format!("a drop of {drop_by:?} is not a positive number of places"))));
 		}
 		let mut tx = self.store.begin_write().await?;
-		if let Err(r) = startable(&mut tx, owner, gmb, &setup).await? {
+		if let Err(r) = startable(&mut tx, owner, gmb, &setup, via).await? {
 			return Ok(Err(r));
 		}
 		let mut s = Schedule {
@@ -383,6 +417,7 @@ impl Panel {
 			gmb_id: gmb,
 			by: owner,
 			setup,
+			via,
 			every_days,
 			drop_by,
 			created_at: now,
@@ -433,28 +468,25 @@ impl Panel {
 	pub async fn run_schedules(&self, now: Timestamp) -> eyre::Result<Option<Timestamp>> {
 		let mut tx = self.store.begin_write().await?;
 		let due = db::schedules_due(&mut tx, now).await?;
+		let prices = prices(&mut tx).await?;
 		for s in &due {
 			let name = gmb_db::gmb_of(&mut tx, None, s.gmb_id)
 				.await?
 				.map(|g| g.name)
 				.ok_or_else(|| eyre::eyre!("schedule {} of a GBP gone", s.id))?;
-			let price = match s.setup.source {
-				Source::Places => ledger::rate(&mut tx, PlacesRequest::Ids.into()).await?.price(),
-				Source::MapsPack { .. } => ledger::rate(&mut tx, MapsAsk::Pack.into()).await?.price(),
-			};
-			let cost = price * i64::try_from(s.setup.searches().first)?;
 			let balance = ledger::renewed(&mut tx, s.by, now, &self.renewal).await?;
-			let stopped = match startable(&mut tx, s.by, s.gmb_id, &s.setup).await? {
-				Err(r) => Some(r.to_string()),
-				Ok(()) if balance < cost => Some(format!("a run costs {cost} tokens and you hold {balance}")),
-				Ok(()) => None,
+			let stopped = match (startable(&mut tx, s.by, s.gmb_id, &s.setup, s.via).await?, first_cost(&prices, &s.setup, s.via)) {
+				(Err(r), _) => Some(r.to_string()),
+				(Ok(()), Err(why)) => Some(why),
+				(Ok(()), Ok(cost)) if balance < cost => Some(format!("a run costs up to {cost} tokens and you hold {balance}")),
+				(Ok(()), Ok(_)) => None,
 			};
 			if let Some(why) = stopped {
 				db::stop_schedule(&mut tx, s.id, &why, now).await?;
 				self.tell_rank_scan_failed(&mut tx, s.by, s.gmb_id, &name, &format!("schedule:{}", s.id), &why, now).await?;
 				continue;
 			}
-			db::insert(&mut tx, Some(s.gmb_id), s.by, &s.setup, Some(s.id), None, now).await?;
+			db::insert(&mut tx, Some(s.gmb_id), s.by, &s.setup, s.via, Some(s.id), None, now).await?;
 			let after = s.next_at + SignedDuration::from_hours(24 * i64::from(s.every_days));
 			db::set_next(
 				&mut tx,
@@ -475,9 +507,9 @@ impl Panel {
 		Ok(next)
 	}
 
-	/// `scans` of the owner's (each of a GBP of theirs, or of an area in an area batch) queued as one batch;
-	/// all or none: refused when one cannot be scanned, or when their first searches cost more than the
-	/// owner holds. `cut` is what their launcher left out, kept to say so.
+	/// `scans` of the owner's (each of a GBP of theirs, or of an area in an area batch) queued as one batch,
+	/// each over `via`; all or none: refused when one cannot be scanned, or when their first searches cost more
+	/// than the owner holds. `cut` is what their launcher left out, kept to say so.
 	#[expect(clippy::too_many_arguments, reason = "each is the batch's")]
 	pub async fn start_batch(
 		&self,
@@ -486,6 +518,7 @@ impl Panel {
 		title: String,
 		category: Option<(String, String)>,
 		scans: Vec<(Option<i64>, Setup)>,
+		via: Option<Via>,
 		cut: Vec<Cut>,
 		now: Timestamp,
 	) -> eyre::Result<Result<(Batch, Vec<Scan>), Refused>> {
@@ -496,11 +529,12 @@ impl Panel {
 			return Ok(Err(Refused::Invalid(format!("a {} batch's title {title:?} or category {category:?}", <&str>::from(kind)))));
 		}
 		let mut tx = self.store.begin_write().await?;
+		let prices = prices(&mut tx).await?;
 		let mut cost = 0;
 		for (gmb, setup) in &scans {
 			match (gmb, kind) {
 				(Some(g), BatchKind::Pins | BatchKind::Category) =>
-					if let Err(r) = startable(&mut tx, owner, *g, setup).await? {
+					if let Err(r) = startable(&mut tx, owner, *g, setup, via).await? {
 						return Ok(Err(r));
 					},
 				(None, BatchKind::Area) => {
@@ -518,11 +552,10 @@ impl Panel {
 						if gmb.is_some() { "no GBP" } else { "GBPs alone" }
 					)))),
 			}
-			let price = match setup.source {
-				Source::Places => ledger::rate(&mut tx, PlacesRequest::Ids.into()).await?.price(),
-				Source::MapsPack { .. } => ledger::rate(&mut tx, MapsAsk::Pack.into()).await?.price(),
+			cost += match first_cost(&prices, setup, via) {
+				Ok(c) => c,
+				Err(why) => return Ok(Err(Refused::Invalid(why))),
 			};
-			cost += price * i64::try_from(setup.searches().first)?;
 		}
 		let balance = ledger::renewed(&mut tx, owner, now, &self.renewal).await?;
 		if balance < cost {
@@ -542,7 +575,7 @@ impl Panel {
 		b.id = db::insert_batch(&mut tx, &b).await?;
 		let mut out = Vec::with_capacity(scans.len());
 		for (gmb, setup) in &scans {
-			let id = db::insert(&mut tx, *gmb, owner, setup, None, Some(b.id), now).await?;
+			let id = db::insert(&mut tx, *gmb, owner, setup, via, None, Some(b.id), now).await?;
 			out.push(db::scan(&mut tx, id).await?.expect("written above"));
 		}
 		tx.commit().await.wrap_err("committing a rank scan batch")?;
@@ -566,15 +599,13 @@ impl Panel {
 		db::batches(&mut conn, owner).await
 	}
 
-	/// What a scan's search and a rival's details cost §owner§ on the rotation, and what they hold.
+	/// What a scan's items cost §owner§ on our accounts, and what they hold.
 	pub async fn scan_prices(&self, owner: Uuid) -> eyre::Result<Prices> {
 		let mut tx = self.store.begin_write().await?;
-		let search = ledger::rate(&mut tx, PlacesRequest::Ids.into()).await?.price();
-		let rival = ledger::rate(&mut tx, PlacesRequest::Rival.into()).await?.price();
-		let pack = ledger::rate(&mut tx, MapsAsk::Pack.into()).await?.price();
-		let balance = ledger::renewed(&mut tx, owner, Timestamp::now(), &self.renewal).await?;
+		let mut prices = prices(&mut tx).await?;
+		prices.balance = ledger::renewed(&mut tx, owner, Timestamp::now(), &self.renewal).await?;
 		tx.commit().await.wrap_err("committing a renewal")?;
-		Ok(Prices { search, rival, pack, balance })
+		Ok(prices)
 	}
 
 	/// Every scan queued or running: the host's to run, oldest first.
@@ -591,8 +622,6 @@ impl Panel {
 	/// Scan `scan` running, its buys counted from what it bought before.
 	pub async fn run_scan(&self, scan: &Scan) -> eyre::Result<Run> {
 		let mut tx = self.store.begin_write().await?;
-		let ids = ledger::rate(&mut tx, PlacesRequest::Ids.into()).await?.price();
-		let rival = ledger::rate(&mut tx, PlacesRequest::Rival.into()).await?.price();
 		db::set_state(&mut tx, scan.id, State::Running, None, None).await?;
 		let gmail = match scan.gmb_id {
 			Some(g) =>
@@ -613,16 +642,35 @@ impl Panel {
 				searches: AtomicI64::new(scan.searches),
 				rivals: AtomicI64::new(scan.rivals),
 				spent: AtomicI64::new(scan.spent),
-				prices: (ids, rival),
 			}),
 		})
 	}
 }
 
-/// Why `owner` cannot scan `setup` of their GBP `gmb` now, if they cannot.
-async fn startable(tx: &mut sqlx::SqliteConnection, owner: Uuid, gmb: i64, setup: &Setup) -> eyre::Result<Result<(), Refused>> {
+/// What a run of `setup` over `via` costs at most for its first round, at `prices`; or why it cannot be scanned so.
+fn first_cost(prices: &Prices, setup: &Setup, via: Option<Via>) -> Result<i64, String> {
+	let (point, _) = prices.of(setup, via)?;
+	Ok(point * i64::try_from(setup.searches().first).expect("a scan asks under 2^63 searches"))
+}
+
+/// Every item a scan buys, priced; no balance read.
+async fn prices(tx: &mut sqlx::SqliteConnection) -> eyre::Result<Prices> {
+	let mut of = BTreeMap::new();
+	for item in ListingAsk::VARIANTS.iter().map(|l| Item::from(*l)).chain(PlaceAsk::VARIANTS.iter().map(|p| Item::from(*p))).chain([MapsAsk::Pack.into()]) {
+		of.insert(item, ledger::rate(tx, item).await?.price());
+	}
+	Ok(Prices { of, balance: 0 })
+}
+
+/// Why `owner` cannot scan `setup` of their GBP `gmb` over `via` now, if they cannot.
+async fn startable(tx: &mut sqlx::SqliteConnection, owner: Uuid, gmb: i64, setup: &Setup, via: Option<Via>) -> eyre::Result<Result<(), Refused>> {
 	if let Err(e) = setup.check() {
 		return Ok(Err(Refused::Invalid(e.to_string())));
+	}
+	match (&setup.source, via) {
+		(Source::Listing, Some(_)) | (Source::MapsPack { .. }, None) => {}
+		(Source::Listing, None) => return Ok(Err(Refused::Invalid("a listing's scan names who answers it: its via".to_owned()))),
+		(Source::MapsPack { .. }, Some(_)) => return Ok(Err(Refused::Invalid("a Maps pack's scan names no via".to_owned()))),
 	}
 	let Some(target) = &setup.target else {
 		return Ok(Err(Refused::Invalid("a GBP's scan follows it: its setup names it as its target".to_owned())));
@@ -655,54 +703,10 @@ async fn owned(conn: &mut sqlx::SqliteConnection, owner: Uuid, id: i64) -> eyre:
 	})
 }
 
-/// What a run bought on the rotation, and charged, at the prices as it began.
+/// What a run bought, and charged.
 #[derive(Debug)]
 struct Counts {
 	searches: AtomicI64,
 	rivals: AtomicI64,
 	spent: AtomicI64,
-	/// A search's and a rival's.
-	prices: (i64, i64),
-}
-
-/// The person's purse, each buy counted for the scan.
-struct Counted {
-	tokens: Tokens,
-	counts: Arc<Counts>,
-}
-impl Purse for Counted {
-	fn hold(&self, sku: PlacesRequest) -> Pending<'_, Box<dyn Hold>> {
-		Box::pin(async move {
-			let held = self.tokens.hold(sku).await?;
-			Ok(Box::new(Count {
-				held,
-				sku,
-				counts: self.counts.clone(),
-			}) as Box<dyn Hold>)
-		})
-	}
-}
-
-struct Count {
-	held: Box<dyn Hold>,
-	sku: PlacesRequest,
-	counts: Arc<Counts>,
-}
-impl Hold for Count {
-	fn paid(self: Box<Self>, bought: Bought) -> Pending<'static, ()> {
-		let c = &self.counts;
-		let price = match self.sku {
-			PlacesRequest::Ids => {
-				c.searches.fetch_add(1, Ordering::SeqCst);
-				c.prices.0
-			}
-			PlacesRequest::Rival => {
-				c.rivals.fetch_add(1, Ordering::SeqCst);
-				c.prices.1
-			}
-			sku => unreachable!("a scan buys its searches and its rivals alone, not {sku:?}"),
-		};
-		c.spent.fetch_add(price, Ordering::SeqCst);
-		self.held.paid(bought)
-	}
 }

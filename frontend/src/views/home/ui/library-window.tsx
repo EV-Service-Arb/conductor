@@ -9,7 +9,7 @@ import { PublishDialog, VersionDiff, categoryName, googleName, openWindow, trade
 import { useMe } from "@/entities/session";
 import { setMapView } from "@/features/placement-overlay";
 import { api, ok } from "@/shared/api";
-import { type Category, type CategoryVersion, type Country, type Kind, type Listing, type ListingVersion, type PublishedStudy, type Sort, countryValues } from "@/shared/api/schema";
+import { type Category, type CategoryVersion, type Country, type LibraryKind as Kind, type Listing, type ListingVersion, type PublishedStudy, type Sort, countryValues } from "@/shared/api/schema";
 import { type T, state, useLocale, useT } from "@/shared/i18n";
 import { formatDateTime } from "@/shared/lib/format";
 import { failureText } from "@/shared/ui/failure-text";

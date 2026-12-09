@@ -22,7 +22,7 @@ use sa_core::{
 	meters::{ALL, Meter, Stop, Vendor},
 };
 use sa_places::{Account, Accounts, Pending};
-use sa_wire::prices::{Item, MapLoad, PlacesRequest, StreetViewLoad};
+use sa_wire::prices::{Item, MapLoad, StreetViewLoad};
 use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
 
@@ -234,15 +234,15 @@ pub(crate) async fn standing(conn: &mut SqliteConnection, account: &Account, met
 }
 
 impl sa_places::Rank for ByStanding {
-	fn rank<'a>(&'a self, sku: PlacesRequest, accounts: &'a [String]) -> Pending<'a, Vec<Option<u8>>> {
+	fn rank<'a>(&'a self, item: Item, accounts: &'a [String]) -> Pending<'a, Vec<Option<u8>>> {
 		Box::pin(async move {
-			let meter = sa_core::meters::of(Item::from(sku)).expect("every Places SKU is on Google's meter");
+			let meters: Vec<_> = sa_core::meters::of(item).into_iter().collect(); // none: Google bills it nothing, so every account stands free
 			let ranks = async {
 				let mut conn = self.store.pool().acquire().await.wrap_err("a connection for the accounts' standing")?;
 				let mut ranks = Vec::with_capacity(accounts.len());
 				for name in accounts {
 					let account = self.accounts.get(name).expect("the rotation is built off the accounts");
-					ranks.push(standing(&mut conn, account, &[meter], jiff::Timestamp::now()).await?);
+					ranks.push(standing(&mut conn, account, &meters, jiff::Timestamp::now()).await?);
 				}
 				eyre::Ok(ranks)
 			};

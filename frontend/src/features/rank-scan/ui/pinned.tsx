@@ -17,6 +17,6 @@ export function usePinnedScans(): HotbarAction[] {
     id: `scan:${p.gmb}:${JSON.stringify(p.setup)}`,
     label: t(scanKeys.pin.label, "Scan {terms} · {name}", { terms: p.setup.terms.join(", "), name: p.name }),
     icon: Crosshair,
-    onSelect: () => void startScan(p.gmb, p.setup).catch((e: unknown) => notifyFailure(e, t)),
+    onSelect: () => void startScan(p.gmb, p.setup, p.via).catch((e: unknown) => notifyFailure(e, t)),
   }));
 }

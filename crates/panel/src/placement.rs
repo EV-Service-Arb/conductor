@@ -1,31 +1,29 @@
-//! A study's pull, sold per Places search at the admin's price of [`PlacementRequest::Search`], times
-//! [`UNSHARED_PREMIUM`] for a study whose lattice no other shares: a point's.
+//! A study's pull, sold per unit each listing spends of the Via it names, at the admin's price of its
+//! item ([`ListingAsk`]), times [`UNSHARED_PREMIUM`] for a study whose lattice no other shares: a point's.
 //!
 //! ```text
-//! pull(user, area): the person's turn held, the search priced — budget = balance ÷ its price
+//! pull(user, area, via): the person's turn held, the prices read, the balance its budget
 //!   ─ since(study): when its first pull since its last whole one began
-//!   ─ buy(ask, since) for each search placement says the study lacks, on the house's rotation,
-//!     refused past the budget ─ paid(study, end): the searches bought × the price in the ledger,
-//!   owed back whole when the pull failed, as a failed walk's is; one that stopped short keeps its
-//!   `since` for the next to resume, a whole one forgets it; the turn let go
-//! quoted(area, study): the price, and the `since` the next pull asks again before, nothing held
+//!   ─ each listing placement says the study lacks bought (bought.rs, Purse::Pull), on the person's own Maps
+//!     keys first, refused past the budget ─ paid(study, end): what it spent in the ledger, owed back whole
+//!     when the pull failed, as a failed walk's is; one that stopped short keeps its `since` for the next to
+//!     resume, a whole one forgets it; the turn let go
+//! quoted(area, study): each Via's unit price, and the `since` the next pull asks again before, nothing held
 //! ```
 
-use std::sync::{
-	Arc,
-	atomic::{AtomicU64, Ordering},
-};
+use std::{collections::BTreeMap, sync::Mutex};
 
 use eyre::WrapErr;
-use gmaps_scan_core::{Area, Ask};
+use gmaps_scan_core::{Area, Ask, Fields, Via};
 use jiff::Timestamp;
 use sa_core::prices::UNSHARED_PREMIUM;
-use sa_places::{Bought, Hold, Pending, Purse};
-use sa_wire::prices::{Item, PlacementRequest, PlacesRequest};
+use sa_wire::prices::{Item, ListingAsk};
+use strum::VariantArray;
 use uuid::Uuid;
 
 use crate::{
 	Panel, Refused,
+	bought::{Afforded, BuyError, listing_item},
 	store::{
 		self,
 		tokens::{self as ledger, Charged, Entry, Kind, Owed},
@@ -33,37 +31,56 @@ use crate::{
 	tokens::is_open,
 };
 
-/// A pull held for its person: no other buy of theirs on the shared keys passes on this balance
-/// until it is paid.
+/// A pull held for its person: no other buy of theirs on our accounts passes on this balance until it is
+/// paid.
 pub struct Pull {
 	panel: Panel,
 	user: Uuid,
-	/// A search's.
-	price: i64,
-	/// A search's cost to us, in millionths of a dollar.
-	cost: i64,
+	pub via: Via,
+	/// Each listing item's price a unit for this study, its premium in, and its cost to us a unit.
+	rates: BTreeMap<Item, (i64, i64)>,
 	balance: i64,
-	/// Searches bought on the rotation so far.
-	bought: Arc<AtomicU64>,
+	/// What it bought on our accounts so far: units of each item.
+	bought: Mutex<BTreeMap<Item, i64>>,
 	turn: tokio::sync::OwnedMutexGuard<()>,
 }
 impl Pull {
-	/// The searches the balance affords.
-	pub fn budget(&self) -> u64 {
-		match self.price {
-			0 => u64::MAX,
-			price => u64::try_from(self.balance.div_euclid(price)).unwrap_or(0), // a balance below zero affords none
+	pub(crate) fn user(&self) -> Uuid {
+		self.user
+	}
+
+	/// Whether the balance affords every one of `asks` at the most it spends, as if none were answered on
+	/// the person's own keys: a pull's first round, which is certain.
+	pub fn affords(&self, asks: &[Ask]) -> Result<(), BuyError> {
+		let mut need = 0;
+		for a in asks {
+			need += self.rates[&crate::bought::item(a, self.via)].0 * i64::from(gmaps_scan_listing::most(a, self.via)?);
+		}
+		match need > self.balance {
+			true => Err(BuyError::Unpaid(self.unaffordable(need))),
+			false => Ok(()),
 		}
 	}
 
-	/// What a person is told when the sweep needs more than [`Self::budget`].
-	pub fn unaffordable(&self, need: u64) -> String {
-		format!(
-			"this pull needs at least {} tokens ({need} searches at {}), and you hold {}",
-			need.saturating_mul(self.price.unsigned_abs()),
-			self.price,
-			self.balance
-		)
+	/// What a person is told when the pull needs more than they hold.
+	fn unaffordable(&self, need: i64) -> String {
+		format!("this pull needs up to {need} tokens of {}, and you hold {}", self.via, self.balance)
+	}
+
+	/// Room for `most` units of `item`, refused past the balance.
+	pub(crate) fn afford(&self, item: Item, most: u32) -> Result<Afforded, BuyError> {
+		let (price, cost) = self.rates[&item];
+		let spent: i64 = self.bought.lock().expect("never poisoned: no panic while held").iter().map(|(i, n)| self.rates[i].0 * n).sum();
+		if spent + price * i64::from(most) > self.balance {
+			return Err(BuyError::Unpaid(self.unaffordable(spent + price * i64::from(most))));
+		}
+		Ok(Afforded::counted(item, price, cost))
+	}
+
+	/// `units` of what `a` made room for, counted: the tokens.
+	pub(crate) fn count(&self, a: &Afforded, units: i64) -> i64 {
+		*self.bought.lock().expect("never poisoned: no panic while held").entry(a.item).or_default() += units;
+		a.price * units
 	}
 
 	/// When the first pull of `study` since its last whole one began: what is fetched before it is
@@ -75,32 +92,12 @@ impl Pull {
 		Ok(since)
 	}
 
-	/// `ask` bought on the caller's own Maps keys, then on the house's rotation, unless the queries
-	/// cache holds an answer fetched since `since`; refused [`sa_places::Error::Unpaid`] past
-	/// [`Self::budget`] of the rotation's.
-	pub async fn buy(&self, ask: &Ask, since: Timestamp) -> Result<(), sa_places::Error> {
-		let payer = self.panel.payer(self.user, None, Some(self)).await.map_err(|e| sa_places::Error::Purse(format!("{e:#}")))?;
-		let Ask::Search { mask, body, .. } = ask else { unreachable!("a study asks searches alone") };
-		let gop = sa_places::Gop {
-			method: "POST",
-			url: &ask.url(),
-			mask,
-			body,
-			sku: PlacesRequest::Search,
-			subject: "a study's sweep",
-		};
-		self.panel.google.asked(gop, since, &payer).await
-	}
-
 	/// What study `sha`'s pull bought, charged; one that failed is the house's, so all of it is owed back.
 	pub async fn paid(self, sha: &str, end: End) -> eyre::Result<()> {
-		let failed = end == End::Failed;
-		let bought = self.bought.load(Ordering::SeqCst);
-		let budget = self.budget();
-		let Self { panel, user, price, cost, turn, .. } = self;
-		assert!(bought <= budget, "the purse holds no search past the budget");
-		let bought = i64::try_from(bought).wrap_err("searches bought")?;
-		let tokens = price * bought;
+		let Self { panel, user, rates, bought, turn, via, .. } = self;
+		let bought = bought.into_inner().expect("never poisoned: no panic while held");
+		let tokens: i64 = bought.iter().map(|(i, n)| rates[i].0 * n).sum();
+		let cost: i64 = bought.iter().map(|(i, n)| rates[i].1 * n).sum();
 		let mut tx = panel.store.begin_write().await?;
 		if end == End::Whole {
 			store::placement::ended(&mut tx, sha).await?;
@@ -110,43 +107,30 @@ impl Pull {
 			drop(turn);
 			return Ok(());
 		}
-		let search = Item::from(PlacesRequest::Search);
+		let what = bought.iter().map(|(i, n)| format!("{n} {} × {}", i.unit(), i.title())).collect::<Vec<_>>().join(", ");
 		let entry = Entry {
 			at: Timestamp::now(),
 			delta: -tokens,
 			kind: Kind::Charge,
 			charged: Some(Charged {
-				service: Item::from(PlacementRequest::Search).tool().to_owned(),
+				service: Item::from(ListingAsk::Places).tool().to_owned(),
 				key: sha.to_owned(),
-				label: Some(format!("Study pull · {bought} × {}: {}", search.tool_title(), search.title())),
+				label: Some(format!("Study pull of {via} · {what}")),
 			}),
-			cost: Some(cost * bought),
+			cost: Some(cost),
 			by: None,
 			note: None,
 		};
 		ledger::append(&mut tx, user, &entry).await?;
-		if failed {
+		if end == End::Failed {
 			let charged = entry.charged.expect("built with its charge above");
 			ledger::owe(&mut tx, user, entry.at, tokens, &Owed::Charge(charged)).await?;
 		}
 		tx.commit().await.wrap_err("committing a pull's charge")?;
 		drop(turn);
-		tracing::info!(user_id = %user, tokens, bought, failed, "a study's pull charged");
+		tracing::info!(user_id = %user, tokens, failed = end == End::Failed, "a study's pull charged");
 		panel.snapshot_due.notify_one();
 		Ok(())
-	}
-}
-
-/// The pull already holds the person's turn, and charges once, when paid.
-impl Purse for Pull {
-	fn hold(&self, sku: PlacesRequest) -> Pending<'_, Box<dyn Hold>> {
-		assert_eq!(sku, PlacesRequest::Search, "a pull buys searches only");
-		let budget = self.budget();
-		let held: Result<Box<dyn Hold>, _> = match self.bought.load(Ordering::SeqCst) < budget {
-			true => Ok(Box::new(Counted(self.bought.clone()))),
-			false => Err(sa_places::Error::Unpaid(self.unaffordable(budget + 1))),
-		};
-		Box::pin(std::future::ready(held))
 	}
 }
 
@@ -160,16 +144,7 @@ pub enum End {
 	Failed,
 }
 
-struct Counted(Arc<AtomicU64>);
-
-impl Hold for Counted {
-	fn paid(self: Box<Self>, _: Bought) -> Pending<'static, ()> {
-		self.0.fetch_add(1, Ordering::SeqCst);
-		Box::pin(std::future::ready(Ok(())))
-	}
-}
-
-/// A search's price for a study of `area`, of the rate's.
+/// A unit's price for a study of `area`, of the rate's.
 fn priced(rate: i64, area: &Area) -> i64 {
 	match area {
 		Area::City { .. } => rate,
@@ -178,35 +153,46 @@ fn priced(rate: i64, area: &Area) -> i64 {
 }
 
 impl Panel {
-	/// What a pull of study `sha` over `area` pays a search, and what it asks again: whatever was fetched
-	/// before the `since` returned.
-	pub async fn quoted(&self, area: &Area, sha: &str) -> eyre::Result<(i64, Timestamp)> {
+	/// What a pull of study `sha` over `area` pays each Via's unit at most, and what it asks again:
+	/// whatever was fetched before the `since` returned.
+	pub async fn quoted(&self, area: &Area, sha: &str) -> eyre::Result<(Vec<(Via, i64)>, Timestamp)> {
 		let mut tx = self.store.begin_write().await?;
-		let rate = ledger::rate(&mut tx, PlacementRequest::Search.into()).await?;
+		let mut prices = Vec::new();
+		for via in Via::VARIANTS {
+			let mut most = 0;
+			for fields in [Fields::Ids, Fields::Described] {
+				most = most.max(ledger::rate(&mut tx, listing_item(fields, *via).into()).await?.price());
+			}
+			prices.push((*via, priced(most, area)));
+		}
 		let since = store::placement::since(&mut tx, sha).await?;
 		tx.commit().await.wrap_err("committing a quote's read")?;
-		Ok((priced(rate.price(), area), since.unwrap_or_else(Timestamp::now)))
+		Ok((prices, since.unwrap_or_else(Timestamp::now)))
 	}
 
-	/// A pull of a study of `area`, for `user`.
-	pub async fn pull(&self, user: Uuid, area: &Area) -> eyre::Result<Result<Pull, Refused>> {
+	/// A pull of a study of `area` over `via`, for `user`.
+	pub async fn pull(&self, user: Uuid, area: &Area, via: Via) -> eyre::Result<Result<Pull, Refused>> {
 		let turn = self.purses.lock().expect("never poisoned: no panic while held").entry(user).or_default().clone();
 		let turn = turn.lock_owned().await;
 		let mut tx = self.store.begin_write().await?;
 		if !is_open(&mut tx).await? {
 			return Ok(Err(Refused::Closed));
 		}
-		let rate = ledger::rate(&mut tx, PlacementRequest::Search.into()).await?;
+		let mut rates = BTreeMap::new();
+		for l in ListingAsk::VARIANTS {
+			let item = Item::from(*l);
+			let rate = ledger::rate(&mut tx, item).await?;
+			rates.insert(item, (priced(rate.price(), area), rate.cost_of(item, 1)));
+		}
 		let balance = ledger::renewed(&mut tx, user, Timestamp::now(), &self.renewal).await?;
 		tx.commit().await.wrap_err("committing a renewal")?;
-		let price = priced(rate.price(), area);
 		Ok(Ok(Pull {
 			panel: self.clone(),
 			user,
-			price,
-			cost: rate.cost,
+			via,
+			rates,
 			balance,
-			bought: Arc::default(),
+			bought: Mutex::default(),
 			turn,
 		}))
 	}

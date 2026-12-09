@@ -145,12 +145,7 @@ async fn an_area_has_the_country_its_place_or_its_centre_lies_in() {
 async fn a_city_area_is_framed_by_its_people() {
 	let dir = tempfile::tempdir().unwrap();
 	testing::fixture(dir.path()).unwrap();
-	let (_db, app, mut b) = drawn(Some(Placement::new(
-		dir.path().to_owned(),
-		None,
-				None,
-	)))
-	.await;
+	let (_db, app, mut b) = drawn(Some(Placement::new(dir.path().to_owned(), sa_server::testing::listings("http://127.0.0.1:9"), None, None))).await;
 	let mut frame = async |slug: &str, cover: &str| {
 		let (status, _, bytes) = b
 			.send_body(

@@ -18,6 +18,7 @@ settings = ["dep:v_utils", "v_utils/cli", "dep:schemars"]
 [dependencies]
 base64.workspace = true
 eyre.workspace = true
+gmaps_scan_listing.workspace = true
 jiff.workspace = true
 reqwest.workspace = true
 rustls.workspace = true

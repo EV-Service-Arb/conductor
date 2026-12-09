@@ -3,7 +3,7 @@
 import { Button, Input, NativeSelect, NativeSelectOption, cn } from "@evinvest/uikit";
 import { useEffect, useState } from "react";
 
-import type { RankScanAlerts, RankScanSchedule, Setup } from "@/shared/api/schema";
+import type { RankScanAlerts, RankScanSchedule, Setup, Via } from "@/shared/api/schema";
 import { useLocale, useT } from "@/shared/i18n";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize, useControlSize } from "@/shared/ui/touch";
@@ -12,14 +12,14 @@ import { quoteScan, scanKeys, scheduleScan, stopSchedule, useSchedules } from ".
 
 const EVERY = [1, 7, 14, 30] as const;
 
-/** Tokens a schedule's runs cost a week and a month, at a run's first searches. */
+/** Tokens a schedule's runs cost a week and a month, at a run's orderings. */
 const paced = (run: number, every: number) => ({ week: Math.ceil((run * 7) / every), month: Math.ceil((run * 30) / every) });
 
 /**
  * GBP `gmb`'s schedules, each with its cost a week and a month, its alerts and its next run; and `setup` (the scan
  * read) offered to repeat, its cadence and its alerts said by the person: nothing is picked for them.
  */
-export function Schedules({ gmb, setup }: { gmb: number; setup: Setup | null }) {
+export function Schedules({ gmb, setup, via }: { gmb: number; setup: Setup | null; via: Via | null }) {
   const t = useT();
   const locale = useLocale();
   const button = useButtonSize();
@@ -52,7 +52,7 @@ export function Schedules({ gmb, setup }: { gmb: number; setup: Setup | null }) 
           ))}
         </ul>
       )}
-      {setup !== null && <Repeat key={JSON.stringify(setup)} gmb={gmb} setup={setup} scheduled={all} onMade={read.reload} />}
+      {setup !== null && <Repeat key={JSON.stringify([setup, via])} gmb={gmb} setup={setup} via={via} scheduled={all} onMade={read.reload} />}
     </section>
   );
 }
@@ -62,7 +62,7 @@ function alertsName(a: RankScanAlerts, t: ReturnType<typeof useT>): string {
 }
 
 /** `setup` scanned again every few days: cadence and alerts both the person's to pick. */
-function Repeat({ gmb, setup, scheduled, onMade }: { gmb: number; setup: Setup; scheduled: readonly RankScanSchedule[]; onMade: () => void }) {
+function Repeat({ gmb, setup, via, scheduled, onMade }: { gmb: number; setup: Setup; via: Via | null; scheduled: readonly RankScanSchedule[]; onMade: () => void }) {
   const t = useT();
   const size = useControlSize();
   const button = useButtonSize();
@@ -73,7 +73,7 @@ function Repeat({ gmb, setup, scheduled, onMade }: { gmb: number; setup: Setup; 
   const [run, setRun] = useState<number | null>(null);
   useEffect(() => {
     let live = true;
-    quoteScan(setup).then(
+    quoteScan(setup, via).then(
       (q) => live && setRun(q.searches.first * q.search),
       (e: unknown) => live && notifyFailure(e, t),
     );
@@ -83,7 +83,7 @@ function Repeat({ gmb, setup, scheduled, onMade }: { gmb: number; setup: Setup; 
     // keyed by the setup: one quote for it
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const running = scheduled.some((s) => s.stopped_at === null && JSON.stringify(s.setup) === JSON.stringify(setup));
+  const running = scheduled.some((s) => s.stopped_at === null && s.via === via && JSON.stringify(s.setup) === JSON.stringify(setup));
   if (running) return null;
   const drop = Number(places);
   const said: RankScanAlerts | null = alerts === "off" ? { kind: "off" } : alerts === "drop" && drop > 0 ? { kind: "drop_by", places: drop } : null;
@@ -117,7 +117,7 @@ function Repeat({ gmb, setup, scheduled, onMade }: { gmb: number; setup: Setup; 
         disabled={every === null || said === null || making}
         onClick={() => {
           setMaking(true);
-          scheduleScan(gmb, { setup, every_days: every!, alerts: said! }).then(
+          scheduleScan(gmb, { setup, via, every_days: every!, alerts: said! }).then(
             () => (setMaking(false), onMade()),
             (e: unknown) => (setMaking(false), notifyFailure(e, t)),
           );

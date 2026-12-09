@@ -129,6 +129,19 @@ pub fn origins(base: &str) -> crate::model::Origins {
 
 /// The sandbox, driven for as long as the test's runtime lives; its workers are the package's `panel`, which
 /// cargo builds beside an integration test's binary and an example's.
+/// Who answers a listing: Google Places and DataForSEO (`login`:`password`), both stand-ins at `origin`.
+pub fn listings(origin: &str) -> gmaps_scan_listing::Listings {
+	gmaps_scan_listing::Listings::try_from(gmaps_scan_listing::Config {
+		places: Some(gmaps_scan_listing::Places { origin: origin.to_owned() }),
+		dataforseo: Some(gmaps_scan_listing::DataForSeo {
+			login: "login".to_owned(),
+			password: "password".to_owned(),
+			origin: origin.to_owned(),
+		}),
+	})
+	.expect("a stand-in's origin")
+}
+
 pub fn sandbox() -> Sandbox {
 	let exe = std::env::current_exe().expect("the test's own binary");
 	let panel = exe

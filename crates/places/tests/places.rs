@@ -17,10 +17,10 @@ use axum::{
 use jiff::Timestamp;
 use sa_core::queries_cache::{Claim, Key, Put, Scheme, Stored};
 use sa_places::{
-	Ask, Error, Google, InOrder, Keys, LatLng, Payer, Pending, QueriesCache, Rank, Spent,
+	Ask, Error, Google, InOrder, Keys, LatLng, Out, Payer, Pending, QueriesCache, Rank, Spent,
 	parse::{Parsed, parse},
 };
-use sa_wire::prices::PlacesRequest;
+use sa_wire::prices::Item;
 use serde_json::{Value, json};
 
 /// What an ended trial returns.
@@ -42,7 +42,7 @@ type Claims = HashSet<(Scheme, Key)>;
 fn refusal(start: u64) -> String {
 	json!({"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "details": [
 		{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "RATE_LIMIT_EXCEEDED", "metadata": {
-			"window_start_time": start.to_string(), "quota_limit_value": "100",
+			"consumer": "projects/1", "window_start_time": start.to_string(), "quota_limit_value": "100",
 			"quota_metric": "places.googleapis.com/SearchTextRequest",
 			"quota_limit": "SearchTextRequestPerDayPerProject"}}]}})
 	.to_string()
@@ -361,14 +361,14 @@ async fn a_spent_key_sits_out_until_its_window_ends() {
 	let spent = google.details(PROCOPE, Ask::Afresh, &Payer::house()).await.unwrap_err();
 	server.abort();
 	let Error::Exhausted(why) = spent else { panic!("{spent:#}") };
-	assert!(matches!(why[..], [Spent::Billing, Spent::Quota { .. }]), "{why:?}");
+	assert!(matches!(why[..], [Out::Spent(Spent::Billing), Out::Spent(Spent::Quota { .. })]), "{why:?}");
 }
 
 /// The same standing for every buy.
 #[derive(Debug)]
 struct Fixed(Vec<Option<u8>>);
 impl Rank for Fixed {
-	fn rank<'a>(&'a self, _: PlacesRequest, accounts: &'a [String]) -> Pending<'a, Vec<Option<u8>>> {
+	fn rank<'a>(&'a self, _: Item, accounts: &'a [String]) -> Pending<'a, Vec<Option<u8>>> {
 		assert_eq!(accounts.len(), self.0.len());
 		Box::pin(std::future::ready(Ok(self.0.clone())))
 	}
@@ -381,7 +381,7 @@ async fn the_rotation_asks_the_best_standing_account_and_none_ranked_out() {
 		let got = google.details(PROCOPE, Ask::Cached, &Payer::house()).await;
 		match asked {
 			Some(key) => assert_eq!((got.map(|_| ()).unwrap(), s.keys()), ((), vec![key.to_owned()]), "{rank:?}"),
-			None => assert!(matches!(got, Err(Error::Exhausted(ref why)) if why.iter().all(|w| *w == Spent::Allowance)), "{rank:?}: {got:?}"),
+			None => assert!(matches!(got, Err(Error::Exhausted(ref why)) if why.iter().all(|w| *w == Out::Allowance)), "{rank:?}: {got:?}"),
 		}
 	};
 	check(vec![Some(1), Some(0), Some(0)], Some("y")).await;

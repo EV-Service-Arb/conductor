@@ -10,7 +10,7 @@ use strum::VariantArray;
 /// What a token is worth, in millionths of a dollar: a token buys exactly that much of what we spend.
 pub const TOKEN_USD_MICROS: i64 = 1_000;
 
-/// Thousandths over [`sa_wire::prices::PlacementRequest::Search`]'s price, for a study on a lattice of its own (a point's, or
+/// Thousandths over a listing's price ([`sa_wire::prices::ListingAsk`]), for a study on a lattice of its own (a point's, or
 /// a city's at a step of its own), so nothing it buys is another study's.
 pub const UNSHARED_PREMIUM: i64 = 1200;
 const _: () = assert!(UNSHARED_PREMIUM >= 1000, "a study sharing nothing never pays less than one that shares");

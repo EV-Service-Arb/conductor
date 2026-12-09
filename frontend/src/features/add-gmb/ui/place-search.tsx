@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 
 import { gmbs } from "@/entities/gmb";
 import { api, ok } from "@/shared/api";
-import type { Place, Suggestion } from "@/shared/api/schema";
+import type { PastedPlace as Place, Suggestion } from "@/shared/api/schema";
 import { state as stateKeys, useT } from "@/shared/i18n";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize } from "@/shared/ui/touch";

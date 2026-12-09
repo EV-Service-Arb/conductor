@@ -1018,6 +1018,8 @@ async fn no_permission_opens_no_section() {
 		std::collections::BTreeSet::from([
 			"/me",
 			"/me/acting",
+			"/me/layouts/{dock}",
+			"/me/layouts/{dock}/{band}",
 			"/openapi.json",
 			"/gmbs/{id}/mail",
 			"/mail/auto",

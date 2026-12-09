@@ -427,7 +427,7 @@ impl Panel {
 		};
 		tx.commit().await.wrap_err("committing a read of whose GBP")?;
 		let payer = self.payer(user, gmail, None).await?;
-		let (key, account) = match self.google.hand(sku, &payer, tried).await {
+		let (key, account) = match self.google.hand(sku.into(), &payer, tried).await {
 			Ok(k) => k,
 			Err(sa_places::Error::Unbought) => return Ok(Ok(None)),
 			Err(sa_places::Error::Exhausted(out)) if out.is_empty() => return Ok(Ok(None)), // no key of theirs and no rotation

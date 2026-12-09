@@ -1861,9 +1861,9 @@ export interface paths {
         get: operations["rank_scans"];
         put?: never;
         /**
-         * Queues a rank scan of the caller's GBP, its setup following the GBP's place; run at once, each request bought on the caller's keys, else charged at the buy.
-         * @description 400 a setup no scan could be asked with, or one following another place; 404 no such GBP; 409
-         *     a GBP not on Google yet (Draft, Verifying).
+         * Queues a rank scan of the caller's GBP, its setup following the GBP's place, its listings of the Via named; run at once, each bought on the caller's keys, else charged at the buy.
+         * @description 400 a setup no scan could be asked with, one following another place, or a listing's naming no Via;
+         *     404 no such GBP; 409 a GBP not on Google yet (Draft, Verifying); 503 a source or Via not configured here.
          */
         post: operations["start_rank_scan"];
         delete?: never;
@@ -2765,7 +2765,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The countries placement holds a base for.
+         * The countries placement holds a base for, and who may answer a pull's listings here.
          * @description 503 placement not connected.
          */
         get: operations["catalog"];
@@ -2862,12 +2862,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Builds a study again, buying the Places searches it lacks at a reach at the caller's tokens.
-         * @description As the study is refused, and: 400 a reach past depth 1 or 2 or precision -2 to 2; 402
-         *     `unaffordable` when the first round needs more searches than the balance affords, nothing bought;
-         *     409 while a search is unpriced. Past the first round, a search past the balance ends the pull short
-         *     of the reach: built of what it bought, and `x-pull-short` the searches of that round it did not.
-         *     What it bought is charged, and owed back when the pull failed.
+         * Builds a study again, buying the listings it lacks at a reach, of the Via named, at the caller's tokens.
+         * @description As the study is refused, and: 400 a reach past depth 20 to 100 by 20 or precision -2 to 2; 402
+         *     `unaffordable` when the first round may cost more than the balance, nothing bought; 502 what the Via
+         *     refused, its sentence; 503 a Via not configured here. Past the first round, a listing past the balance
+         *     ends the pull short of the reach: built of what it bought, and `x-pull-short` the listings of that
+         *     round it did not. What it bought is charged, and owed back when the pull failed.
          */
         post: operations["pull"];
         delete?: never;
@@ -2884,8 +2884,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * What a pull of a study at a reach buys, and at what a search; never spends.
-         * @description As the study is refused, and: 400 a reach past depth 1 or 2 or precision -2 to 2.
+         * What a pull of a study at a reach buys, in listings and in each Via's units, at what a unit costs; never spends.
+         * @description As the study is refused, and: 400 a reach past depth 20 to 100 by 20 or precision -2 to 2.
          */
         get: operations["quote"];
         put?: never;
@@ -3035,7 +3035,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** What a setup asks, and at what the caller pays; buys nothing. */
+        /**
+         * What a setup of a Via asks, and at what the caller pays; buys nothing.
+         * @description 400 a setup no scan could be asked with, or a depth its Via cannot read.
+         */
         post: operations["quote_rank_scan"];
         delete?: never;
         options?: never;
@@ -3050,7 +3053,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Why each source cannot be scanned here, when it cannot: the launcher shows it beside the source. */
+        /** Who may answer a listing's scan here, and why the Maps pack cannot be scanned, when it cannot: the launcher shows it beside the source. */
         get: operations["rank_scan_sources"];
         put?: never;
         post?: never;
@@ -3662,10 +3665,10 @@ export interface components {
         Answer: {
             /**
              * Format: uint64
-             * @description Unix seconds its first page was fetched.
+             * @description Unix seconds it was fetched.
              */
             fetched_s: number;
-            /** @description Places' ids, in its order, to the depth. */
+            /** @description In its order, to the depth. */
             ids: string[];
         };
         /** @enum {string} */
@@ -4055,11 +4058,12 @@ export interface components {
         };
         /** @description `GET /gmbs/resolve`. */
         Candidates: {
-            candidates: components["schemas"]["Place"][];
+            candidates: components["schemas"]["PastedPlace"][];
         };
-        /** @description The countries placement holds a base for. */
+        /** @description The countries placement holds a base for, and who may answer a pull's listings here. */
         Catalog: {
             countries: components["schemas"]["BaseCountry"][];
+            vias: components["schemas"]["Via"][];
         };
         Categories: {
             categories: components["schemas"]["Category"][];
@@ -4406,7 +4410,9 @@ export interface components {
         ErrorCode: "another_country" | "bad_gateway" | "bad_request" | "browsers_not_connected" | "conflict" | "csrf" | "forbidden" | "internal" | "not_found" | "too_large" | "too_many" | "unaffordable" | "unauthenticated" | "unavailable" | "unreleased_category" | "unstudied";
         /** @description Places the sweep turns up that are never competitors, checked before any tier. */
         Excluded: {
-            /** @description Places types (`hardware_store`); a place whose primary type is one. */
+            /** @description Business Profile categories (`gcid:hardware_store`); a place a category describes, as one of them. */
+            categories?: string[];
+            /** @description Places types (`hardware_store`); a place a Places type describes, as one of them. */
             types: string[];
             /** @description Lowercase; a place whose name holds one. */
             words: string[];
@@ -4932,16 +4938,18 @@ export interface components {
             note: string | null;
             service: string | null;
         };
-        /**
-         * @description Which listings a browse is of.
-         *
-         *     - `standard`: Ranked by a curator.
-         *     - `community`: Everyone else's, unranked.
-         *     - `mine`: The reader's own.
-         *     - `used`: Those the reader adopted or loaded a study of.
-         * @enum {string}
-         */
-        Kind: "standard" | "community" | "mine" | "used";
+        /** @description What a place is, in the vocabulary of whoever described it. */
+        Kind: {
+            type: {
+                id: string;
+                label: string | null;
+            };
+        } | {
+            category: {
+                id: string | null;
+                label: string;
+            };
+        };
         /** @description A named selection of the caller's GBPs, over a period. */
         Kit: {
             area: string | null;
@@ -5208,6 +5216,16 @@ export interface components {
         Library: {
             listings: components["schemas"]["Listing"][];
         };
+        /**
+         * @description Which listings a browse is of.
+         *
+         *     - `standard`: Ranked by a curator.
+         *     - `community`: Everyone else's, unranked.
+         *     - `mine`: The reader's own.
+         *     - `used`: Those the reader adopted or loaded a study of.
+         * @enum {string}
+         */
+        LibraryKind: "standard" | "community" | "mine" | "used";
         Lineage: {
             /** @description Its head is not what it took. */
             edited: boolean;
@@ -6503,6 +6521,17 @@ export interface components {
             /** @description What Claude's page shows once authorized: `code#state`. */
             code: string;
         };
+        /** @description A place a pasted input may mean. */
+        PastedPlace: {
+            address: string | null;
+            /** @description `null`: none on Google, or no key. */
+            country: components["schemas"]["Country"] | null;
+            /** @description `null`: a service-area place, or no key. */
+            location: components["schemas"]["LatLng"] | null;
+            /** @description Named and addressed only with the conductor's Places API key. */
+            name: string | null;
+            place_id: string;
+        };
         /** @description `GET /assistant/people?q=`: whom the caller may invite. */
         People: {
             people: components["schemas"]["Person"][];
@@ -6516,16 +6545,23 @@ export interface components {
             id: string;
             name: string;
         };
-        /** @description A place a pasted input may mean. */
+        /** @description A place as whoever answered describes it. */
         Place: {
             address: string | null;
-            /** @description `null`: none on Google, or no key. */
-            country: components["schemas"]["Country"] | null;
-            /** @description `null`: a service-area place, or no key. */
-            location: components["schemas"]["LatLng"] | null;
-            /** @description Named and addressed only with the conductor's Places API key. */
-            name: string | null;
-            place_id: string;
+            /** @description [lat, lon]. */
+            at: number[];
+            /** @description Places' id, which Maps shares; else `cid:` and Google's CID, which merges with nothing. */
+            id: string;
+            kind: components["schemas"]["Kind"] | null;
+            name: string;
+            phone: string | null;
+            /** Format: double */
+            rating: number | null;
+            /** Format: uint32 */
+            reviews: number;
+            /** @description None where the answer says nothing of it. */
+            status: components["schemas"]["Status"] | null;
+            website: string | null;
         };
         Point: {
             /** Format: double */
@@ -6585,7 +6621,7 @@ export interface components {
             unit: string;
         };
         /** @enum {string} */
-        PricedItem: "places.details" | "places.search" | "places.autocomplete" | "places.geocode" | "places.profile" | "places.photo" | "places.ids" | "places.rival" | "street_view.panorama" | "map.map" | "walk.open" | "walk.reviews" | "walk.sort" | "walk.sort_retry" | "walk.step" | "phone.running" | "placement.search" | "ads.location" | "ads.keyword_ideas" | "ads.historical_metrics" | "maps.pack" | "keywords.ideas" | "keywords.volumes" | "browser.gologin" | "browser.mimic" | "claude.input" | "claude.cache_write" | "claude.cache_read" | "claude.output" | "openai.input" | "openai.cache_write" | "openai.cache_read" | "openai.output";
+        PricedItem: "places.details" | "places.search" | "places.autocomplete" | "places.geocode" | "places.profile" | "places.photo" | "street_view.panorama" | "map.map" | "walk.open" | "walk.reviews" | "walk.sort" | "walk.sort_retry" | "walk.step" | "phone.running" | "listing.places" | "listing.places_ids" | "listing.data_for_seo" | "place.places" | "place.data_for_seo" | "ads.location" | "ads.keyword_ideas" | "ads.historical_metrics" | "maps.pack" | "keywords.ideas" | "keywords.volumes" | "browser.gologin" | "browser.mimic" | "claude.input" | "claude.cache_write" | "claude.cache_read" | "claude.output" | "openai.input" | "openai.cache_write" | "openai.cache_read" | "openai.output";
         /** @description Every item, in the catalog's order. */
         Prices: {
             prices: components["schemas"]["Price"][];
@@ -6654,7 +6690,24 @@ export interface components {
             /** @description RFC 3339. */
             withdrawn_at: string | null;
         };
-        /** @description What a pull at a reach buys: a search at `price` tokens. */
+        /** @description What a pull's listings come to in one Via's units. */
+        PullPriced: {
+            /**
+             * Format: int64
+             * @description Tokens a unit, at most.
+             */
+            price: number;
+            refused: string | null;
+            /** @description What it bills by, plural: Places requests, DataForSEO tasks. */
+            unit: string;
+            /**
+             * @description Units, as `first`, `expected` and `at_most` are listings; none where `refused` says why it cannot read
+             *     the reach.
+             */
+            units: components["schemas"]["Searches"] | null;
+            via: components["schemas"]["Via"];
+        };
+        /** @description What a pull at a reach buys: listings, and each Via's units of them. */
         PullQuote: {
             /**
              * Format: uint
@@ -6669,15 +6722,12 @@ export interface components {
             expected: number | null;
             /**
              * Format: uint
-             * @description This round's searches, which are certain: whether a page or a quadrant is behind one is known
-             *     once it is answered.
+             * @description This round's listings, which are certain: whether a quadrant is behind one is known once it is
+             *     answered.
              */
             first: number;
-            /**
-             * Format: int64
-             * @description Tokens a search.
-             */
-            price: number;
+            /** @description Each Via configured here, in its own units. */
+            vias: components["schemas"]["PullPriced"][];
         };
         /** @description What a pull did. */
         Pulled: {
@@ -6782,7 +6832,7 @@ export interface components {
             schedule: number | null;
             /**
              * Format: int64
-             * @description Bought on the rotation, each charged at the buy.
+             * @description Listings and places bought, each charged at the buy.
              */
             searches: number;
             setup: components["schemas"]["Setup"];
@@ -6796,6 +6846,8 @@ export interface components {
             /** @description RFC 3339: what it reads is answered since. */
             started_at: string;
             state: components["schemas"]["RankScanState"];
+            /** @description Who answers its listings and places; none for a Maps pack's. */
+            via: components["schemas"]["Via"] | null;
             /** @description Why it ended short of done. */
             why: string | null;
         };
@@ -6832,6 +6884,8 @@ export interface components {
             scans: components["schemas"]["RankScanBatchScan"][];
             title: string;
             trade?: string | null;
+            /** @description Who answers every scan's listings; none for Maps pack scans. */
+            via?: components["schemas"]["Via"] | null;
         };
         /**
          * @description - `pins`: The person's GBPs picked, each on its pin.
@@ -6857,22 +6911,27 @@ export interface components {
             name: string;
             why: string;
         };
-        /** @description What a setup asks, at the caller's prices on the rotation: their own Maps keys cost nothing. */
+        /** @description A setup, and who answers its listings: one of `GET /scans/sources`' vias; none for a Maps pack's. */
+        RankScanIn: {
+            setup: components["schemas"]["SetupInput"];
+            via?: components["schemas"]["Via"] | null;
+        };
+        /** @description What a setup asks, at the caller's prices on our accounts: their own Maps keys cost nothing. */
         RankScanQuote: {
             /** Format: int64 */
             balance: number;
             /**
              * Format: int64
-             * @description A rival's details, bought once whatever scan names it first; none for the Maps pack, whose SERP
+             * @description A rival's description, bought once whatever scan names it first; none for the Maps pack, which
              *     describes them.
              */
             rival: number | null;
             /**
              * Format: int64
-             * @description Tokens, each: a Places search's, or a Maps SERP's.
+             * @description Tokens an ordering at most, in the units its Via reads it in.
              */
             search: number;
-            /** @description Places searches, or Maps SERPs. */
+            /** @description Orderings: listings, or Maps packs. */
             searches: components["schemas"]["Searches"];
         };
         /** @description A scan as read: what each point answered, and why Google refused those it did. */
@@ -6902,17 +6961,13 @@ export interface components {
             next_at: string;
             /**
              * Format: int64
-             * @description Tokens a run's first searches cost at today's prices…
+             * @description Tokens a run's orderings cost at most at today's prices, rivals aside.
              */
             run: number;
-            /**
-             * Format: int64
-             * @description …and at most, every search past its first page.
-             */
-            run_at_most: number;
             setup: components["schemas"]["Setup"];
             setup_id: string;
             stopped_at: string | null;
+            via: components["schemas"]["Via"] | null;
             why: string | null;
         };
         RankScanScheduleIn: {
@@ -6920,14 +6975,15 @@ export interface components {
             /** Format: uint8 */
             every_days: number;
             setup: components["schemas"]["SetupInput"];
+            via?: components["schemas"]["Via"] | null;
         };
         RankScanSchedules: {
             schedules: components["schemas"]["RankScanSchedule"][];
         };
-        /** @description Why each source cannot be scanned on this conductor, when it cannot. */
+        /** @description Who may answer a listing's scan on this conductor, and why the Maps pack cannot be scanned, when it cannot. */
         RankScanSources: {
             maps_pack: string | null;
-            places: string | null;
+            vias: components["schemas"]["Via"][];
         };
         /**
          * @description - `done`: Every cell answered.
@@ -6942,7 +6998,7 @@ export interface components {
             gmb: string;
             /**
              * Format: int64
-             * @description Tokens its first searches cost at today's prices: what it was quoted, rivals aside.
+             * @description Tokens its orderings cost at most at today's prices: what it was quoted, rivals aside.
              */
             quoted: number;
             scan: components["schemas"]["RankScan"];
@@ -6957,7 +7013,7 @@ export interface components {
         Read: {
             cells: (components["schemas"]["Answer"] | null)[][];
             /** @description Of the places the cells name, those whose details are held. */
-            places: components["schemas"]["ScanPlace"][];
+            places: components["schemas"]["Place"][];
             setup: components["schemas"]["Setup"];
         };
         ReadInternalReads: {
@@ -7089,34 +7145,17 @@ export interface components {
         Scale: "linear" | "percentile";
         /** @enum {string} */
         ScanDevice: "desktop" | "mobile";
-        /** @description A place as a rival's card reads it. */
-        ScanPlace: {
-            /** @description [lat, lon]. */
-            at: number[];
-            /** @description Places' primary type, as Google names it. */
-            category: string | null;
-            id: string;
-            name: string;
-            /** Format: double */
-            rating: number | null;
-            /** Format: uint32 */
-            reviews: number;
-            /** @description Places' `businessStatus`; none where it gives none. */
-            status: string | null;
-        };
         /**
          * @description Where the orderings come from. Every scan names its own, and no two of different sources are read
          *     as one: [`Read::agreement`] measures how far they agree.
          */
         ScanSource: {
             /** @constant */
-            kind: "places";
+            kind: "listing";
         } | {
             device: components["schemas"]["ScanDevice"];
             /** @constant */
             kind: "maps_pack";
-            /** @description ISO 639-1, as the terms are written. */
-            language: string;
             /** Format: uint8 */
             zoom: number;
         };
@@ -7137,7 +7176,7 @@ export interface components {
          * @enum {string}
          */
         Scope: "conductor" | "review_archive" | "browsers" | "placement";
-        /** @description The searches a pull at a [`Reach`] buys. */
+        /** @description The asks a pull at a [`Reach`] buys, each a listing to its depth. */
         Searches: {
             /**
              * Format: uint
@@ -7258,6 +7297,12 @@ export interface components {
                 /** Format: double */
                 "keywords.volumes"?: number;
                 /** Format: double */
+                "listing.data_for_seo"?: number;
+                /** Format: double */
+                "listing.places"?: number;
+                /** Format: double */
+                "listing.places_ids"?: number;
+                /** Format: double */
                 "map.map"?: number;
                 /** Format: double */
                 "maps.pack"?: number;
@@ -7272,7 +7317,9 @@ export interface components {
                 /** Format: double */
                 "phone.running"?: number;
                 /** Format: double */
-                "placement.search"?: number;
+                "place.data_for_seo"?: number;
+                /** Format: double */
+                "place.places"?: number;
                 /** Format: double */
                 "places.autocomplete"?: number;
                 /** Format: double */
@@ -7280,13 +7327,9 @@ export interface components {
                 /** Format: double */
                 "places.geocode"?: number;
                 /** Format: double */
-                "places.ids"?: number;
-                /** Format: double */
                 "places.photo"?: number;
                 /** Format: double */
                 "places.profile"?: number;
-                /** Format: double */
-                "places.rival"?: number;
                 /** Format: double */
                 "places.search"?: number;
                 /** Format: double */
@@ -7326,6 +7369,12 @@ export interface components {
                 /** Format: double */
                 "keywords.volumes"?: number;
                 /** Format: double */
+                "listing.data_for_seo"?: number;
+                /** Format: double */
+                "listing.places"?: number;
+                /** Format: double */
+                "listing.places_ids"?: number;
+                /** Format: double */
                 "map.map"?: number;
                 /** Format: double */
                 "maps.pack"?: number;
@@ -7340,7 +7389,9 @@ export interface components {
                 /** Format: double */
                 "phone.running"?: number;
                 /** Format: double */
-                "placement.search"?: number;
+                "place.data_for_seo"?: number;
+                /** Format: double */
+                "place.places"?: number;
                 /** Format: double */
                 "places.autocomplete"?: number;
                 /** Format: double */
@@ -7348,13 +7399,9 @@ export interface components {
                 /** Format: double */
                 "places.geocode"?: number;
                 /** Format: double */
-                "places.ids"?: number;
-                /** Format: double */
                 "places.photo"?: number;
                 /** Format: double */
                 "places.profile"?: number;
-                /** Format: double */
-                "places.rival"?: number;
                 /** Format: double */
                 "places.search"?: number;
                 /** Format: double */
@@ -7398,6 +7445,8 @@ export interface components {
              * @description How far down an ordering is read: a place past it is not found.
              */
             depth: number;
+            /** @description ISO 639-1, as the terms are written. */
+            language: string;
             /** @description Points deselected (water, a park): neither asked nor billed. By [`Setup::points`]' index, ascending. */
             off: number[];
             shape: components["schemas"]["Shape"];
@@ -7421,6 +7470,8 @@ export interface components {
              * @description How far down an ordering is read: a place past it is not found.
              */
             depth: number;
+            /** @description ISO 639-1, as the terms are written. */
+            language: string;
             /** @description Points deselected (water, a park): neither asked nor billed. By [`Setup::points`]' index, ascending. */
             off: number[];
             shape: components["schemas"]["Shape"];
@@ -7598,6 +7649,8 @@ export interface components {
          * @enum {string}
          */
         State: "draft" | "verifying" | "verified" | "suspended";
+        /** @enum {string} */
+        Status: "operational" | "closed_temporarily" | "closed_permanently";
         Step: {
             done: boolean;
             label: string;
@@ -7764,6 +7817,12 @@ export interface components {
                 /** Format: int64 */
                 "keywords.volumes"?: number;
                 /** Format: int64 */
+                "listing.data_for_seo"?: number;
+                /** Format: int64 */
+                "listing.places"?: number;
+                /** Format: int64 */
+                "listing.places_ids"?: number;
+                /** Format: int64 */
                 "map.map"?: number;
                 /** Format: int64 */
                 "maps.pack"?: number;
@@ -7778,7 +7837,9 @@ export interface components {
                 /** Format: int64 */
                 "phone.running"?: number;
                 /** Format: int64 */
-                "placement.search"?: number;
+                "place.data_for_seo"?: number;
+                /** Format: int64 */
+                "place.places"?: number;
                 /** Format: int64 */
                 "places.autocomplete"?: number;
                 /** Format: int64 */
@@ -7786,13 +7847,9 @@ export interface components {
                 /** Format: int64 */
                 "places.geocode"?: number;
                 /** Format: int64 */
-                "places.ids"?: number;
-                /** Format: int64 */
                 "places.photo"?: number;
                 /** Format: int64 */
                 "places.profile"?: number;
-                /** Format: int64 */
-                "places.rival"?: number;
                 /** Format: int64 */
                 "places.search"?: number;
                 /** Format: int64 */
@@ -7815,7 +7872,7 @@ export interface components {
             token_usd: number;
             /**
              * Format: int64
-             * @description Thousandths over `placement.search` for a study whose area is no city, rounded up per search.
+             * @description Thousandths over a listing's unit price (`listing.*`) for a study whose area is no city, rounded up per unit.
              */
             unshared_premium: number;
         };
@@ -8041,6 +8098,12 @@ export interface components {
         VerificationMethod: "video" | "call" | "unknown" | "code";
         /** @enum {string} */
         VerificationOutcome: "in_review" | "rejected" | "offered" | "failed" | "verified";
+        /**
+         * @description Who answers a run's listings and places: a person's choice per run, of those its host configured.
+         *     Who answered is never held.
+         * @enum {string}
+         */
+        Via: "places" | "data_for_seo";
         Viewport: {
             /** Format: double */
             east: number;
@@ -8252,6 +8315,7 @@ export type LedgerEntry = components['schemas']['LedgerEntry'];
 export type LedgerKind = components['schemas']['LedgerKind'];
 export type Left = components['schemas']['Left'];
 export type Library = components['schemas']['Library'];
+export type LibraryKind = components['schemas']['LibraryKind'];
 export type Lineage = components['schemas']['Lineage'];
 export type Listing = components['schemas']['Listing'];
 export type ListingDetail = components['schemas']['ListingDetail'];
@@ -8343,6 +8407,7 @@ export type OwnMultilogin = components['schemas']['OwnMultilogin'];
 export type OwnPhone = components['schemas']['OwnPhone'];
 export type PanoramaAt = components['schemas']['PanoramaAt'];
 export type Pasted = components['schemas']['Pasted'];
+export type PastedPlace = components['schemas']['PastedPlace'];
 export type People = components['schemas']['People'];
 export type Permission = components['schemas']['Permission'];
 export type Person = components['schemas']['Person'];
@@ -8360,6 +8425,7 @@ export type Provider = components['schemas']['Provider'];
 export type PublishStudy = components['schemas']['PublishStudy'];
 export type PublishedStudies = components['schemas']['PublishedStudies'];
 export type PublishedStudy = components['schemas']['PublishedStudy'];
+export type PullPriced = components['schemas']['PullPriced'];
 export type PullQuote = components['schemas']['PullQuote'];
 export type Pulled = components['schemas']['Pulled'];
 export type PulledGmb = components['schemas']['PulledGmb'];
@@ -8376,6 +8442,7 @@ export type RankScanBatchKind = components['schemas']['RankScanBatchKind'];
 export type RankScanBatchScan = components['schemas']['RankScanBatchScan'];
 export type RankScanBatches = components['schemas']['RankScanBatches'];
 export type RankScanCut = components['schemas']['RankScanCut'];
+export type RankScanIn = components['schemas']['RankScanIn'];
 export type RankScanQuote = components['schemas']['RankScanQuote'];
 export type RankScanRead = components['schemas']['RankScanRead'];
 export type RankScanRefused = components['schemas']['RankScanRefused'];
@@ -8403,7 +8470,6 @@ export type Rule = components['schemas']['Rule'];
 export type Running = components['schemas']['Running'];
 export type Scale = components['schemas']['Scale'];
 export type ScanDevice = components['schemas']['ScanDevice'];
-export type ScanPlace = components['schemas']['ScanPlace'];
 export type ScanSource = components['schemas']['ScanSource'];
 export type ScanTarget = components['schemas']['ScanTarget'];
 export type Scope = components['schemas']['Scope'];
@@ -8443,6 +8509,7 @@ export type Spot = components['schemas']['Spot'];
 export type SpotInput = components['schemas']['SpotInput'];
 export type StartBrowser = components['schemas']['StartBrowser'];
 export type State = components['schemas']['State'];
+export type Status = components['schemas']['Status'];
 export type Step = components['schemas']['Step'];
 export type Stop = components['schemas']['Stop'];
 export type StudyRelease = components['schemas']['StudyRelease'];
@@ -8479,6 +8546,7 @@ export type Vendor = components['schemas']['Vendor'];
 export type VerificationAttempt = components['schemas']['VerificationAttempt'];
 export type VerificationMethod = components['schemas']['VerificationMethod'];
 export type VerificationOutcome = components['schemas']['VerificationOutcome'];
+export type Via = components['schemas']['Via'];
 export type Viewport = components['schemas']['Viewport'];
 export type Why = components['schemas']['Why'];
 export type $defs = Record<string, never>;
@@ -25315,10 +25383,10 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description What a scan asks. The same setup asked again is the same scan run again, comparable point by point. */
+        /** @description A setup, and who answers its listings: one of `GET /scans/sources`' vias; none for a Maps pack's. */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SetupInput"];
+                "application/json": components["schemas"]["RankScanIn"];
             };
         };
         responses: {
@@ -27410,7 +27478,7 @@ export interface operations {
                 country?: components["schemas"]["Country"] | null;
                 /** @description In the title, the about or the trade's names, whatever its case. */
                 q?: string | null;
-                kind?: components["schemas"]["Kind"] | null;
+                kind?: components["schemas"]["LibraryKind"] | null;
                 sort: components["schemas"]["Sort"];
             };
             header?: never;
@@ -33803,7 +33871,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The countries placement holds a base for. */
+            /** @description The countries placement holds a base for, and who may answer a pull's listings here. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -34055,11 +34123,12 @@ export interface operations {
     };
     pull_published_study: {
         parameters: {
-            query?: {
-                /** @description 1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds. */
-                depth?: number | null;
-                /** @description -2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short. */
+            query: {
+                /** @description 20 to 100 by 20: the places each listing is read to; a Via bills what it reads whatever it holds. */
+                depth: number;
+                /** @description -2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a listing was cut short. */
                 precision?: number;
+                via: components["schemas"]["Via"];
             };
             header?: never;
             path: {
@@ -34070,7 +34139,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description placement's payload, for the map's overlay; `x-pull-short` when the pull ended short of its reach, the searches of its last round it did not buy. */
+            /** @description placement's payload, for the map's overlay; `x-pull-short` when the pull ended short of its reach, the listings of its last round it did not buy. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -34191,10 +34260,10 @@ export interface operations {
     };
     quote_published_study: {
         parameters: {
-            query?: {
-                /** @description 1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds. */
-                depth?: number | null;
-                /** @description -2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short. */
+            query: {
+                /** @description 20 to 100 by 20: the places each listing is read to; a Via bills what it reads whatever it holds. */
+                depth: number;
+                /** @description -2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a listing was cut short. */
                 precision?: number;
             };
             header?: never;
@@ -34206,7 +34275,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description What a pull at a reach buys: a search at `price` tokens. */
+            /** @description What a pull at a reach buys: listings, and each Via's units of them. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -34471,10 +34540,11 @@ export interface operations {
                  *     grid alone, nothing billed.
                  */
                 version?: number | null;
-                /** @description 1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds. */
-                depth?: number | null;
-                /** @description -2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short. */
+                /** @description 20 to 100 by 20: the places each listing is read to; a Via bills what it reads whatever it holds. */
+                depth: number;
+                /** @description -2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a listing was cut short. */
                 precision?: number;
+                via: components["schemas"]["Via"];
             };
             header?: never;
             path?: never;
@@ -34482,7 +34552,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description placement's payload, for the map's overlay; `x-pull-short` when the pull ended short of its reach, the searches of its last round it did not buy. */
+            /** @description placement's payload, for the map's overlay; `x-pull-short` when the pull ended short of its reach, the listings of its last round it did not buy. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -34611,9 +34681,9 @@ export interface operations {
                  *     grid alone, nothing billed.
                  */
                 version?: number | null;
-                /** @description 1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds. */
-                depth?: number | null;
-                /** @description -2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short. */
+                /** @description 20 to 100 by 20: the places each listing is read to; a Via bills what it reads whatever it holds. */
+                depth: number;
+                /** @description -2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a listing was cut short. */
                 precision?: number;
             };
             header?: never;
@@ -34622,7 +34692,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description What a pull at a reach buys: a search at `price` tokens. */
+            /** @description What a pull at a reach buys: listings, and each Via's units of them. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -36052,14 +36122,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description What a scan asks. The same setup asked again is the same scan run again, comparable point by point. */
+        /** @description A setup, and who answers its listings: one of `GET /scans/sources`' vias; none for a Maps pack's. */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SetupInput"];
+                "application/json": components["schemas"]["RankScanIn"];
             };
         };
         responses: {
-            /** @description What a setup asks, at the caller's prices on the rotation: their own Maps keys cost nothing. */
+            /** @description What a setup asks, at the caller's prices on our accounts: their own Maps keys cost nothing. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -36187,7 +36257,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Why each source cannot be scanned on this conductor, when it cannot. */
+            /** @description Who may answer a listing's scan on this conductor, and why the Maps pack cannot be scanned, when it cannot. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -38917,11 +38987,11 @@ export const flowKindDtoValues: ReadonlyArray<FlattenedDeepRequired<components>[
 export const gbpRoleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GbpRole"]> = ["owner", "manager"];
 export const generalAccessValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GeneralAccess"]> = ["none", "view"];
 export const keyedSourceKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KeyedSourceKind"]> = ["site", "review_archive", "gbp", "posthog", "sheet", "telephony", "bot"];
-export const kindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Kind"]> = ["standard", "community", "mine", "used"];
 export const kitBlockValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KitBlock"]> = ["suspended", "draft", "verifying", "off", "no_page"];
 export const kitHappeningValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KitHappening"]> = ["shown", "scanned", "opened", "copied", "saved", "posted", "reviewed", "gone"];
 export const kitTargetValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KitTarget"]> = ["google", "drafts", "one_tap"];
 export const ledgerKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LedgerKind"]> = ["add", "set", "charge", "accrual", "kickback"];
+export const libraryKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LibraryKind"]> = ["standard", "community", "mine", "used"];
 export const mailDraftStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MailDraftState"]> = ["sent", "dismissed", "proposed", "held", "sending", "superseded", "failed"];
 export const mailGoalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MailGoal"]> = ["call", "reviews"];
 export const mailKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MailKind"]> = ["video_rejected", "video_in_review", "code_failed", "verified", "reverification_required", "self_serve", "call_offered", "call_failed", "options_exhausted", "suspended", "account_restricted", "appeal_received", "appeal_approved", "appeal_denied", "appeal_verification", "reviews_paused", "reviews_restricted", "restriction_lifted", "review_removed", "reinstatement_refused", "reinstatement_done", "reinstatement_partial", "reviews_live_already", "reviews_no_data", "still_active", "invited", "access_granted", "access_lost", "others_access", "ownership_requested", "management_requested", "edit_suggested", "edit_rejected", "changed_by_google", "content_removed", "policy_warning", "duplicate", "acknowledged", "routed", "asks", "closed", "duplicate_ticket", "unclear", "noise", "not_business", "impersonation"];
@@ -38935,7 +39005,7 @@ export const mustHaveValues: ReadonlyArray<FlattenedDeepRequired<components>["sc
 export const needValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Need"]> = ["sa:admin:sources:manage", "sa:admin:tokens:grant", "sa:admin:trash:keep", "sa:members:act_as", "sa:own:credentials", "sa:own:payments", "sa:placement:library:curate", "sa:placement:study:read", "sa:placement:study:spend", "sa:playbook:mcp:use", "sa:review_archive:archive:operate", "sa:sites:analysis:experiments:edit", "sa:sites:analysis:read", "sa:sites:jobs:own", "sa:sites:work:invoices:create", "sa:sites:work:leads:edit", "sa:sites:work:pii:see", "sa:sites:work:places:edit", "sa:sites:work:pricing:edit", "sa:sites:work:read", "sa:admin", "sa:contractor", "sa:everyone", "sa:operator"];
 export const onGoogleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["OnGoogle"]> = ["verifying", "verified", "suspended"];
 export const permissionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Permission"]> = ["sa:admin:sources:manage", "sa:admin:tokens:grant", "sa:admin:trash:keep", "sa:members:act_as", "sa:own:credentials", "sa:own:payments", "sa:placement:library:curate", "sa:placement:study:read", "sa:placement:study:spend", "sa:playbook:mcp:use", "sa:review_archive:archive:operate", "sa:sites:analysis:experiments:edit", "sa:sites:analysis:read", "sa:sites:jobs:own", "sa:sites:work:invoices:create", "sa:sites:work:leads:edit", "sa:sites:work:pii:see", "sa:sites:work:places:edit", "sa:sites:work:pricing:edit", "sa:sites:work:read"];
-export const pricedItemValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PricedItem"]> = ["places.details", "places.search", "places.autocomplete", "places.geocode", "places.profile", "places.photo", "places.ids", "places.rival", "street_view.panorama", "map.map", "walk.open", "walk.reviews", "walk.sort", "walk.sort_retry", "walk.step", "phone.running", "placement.search", "ads.location", "ads.keyword_ideas", "ads.historical_metrics", "maps.pack", "keywords.ideas", "keywords.volumes", "browser.gologin", "browser.mimic", "claude.input", "claude.cache_write", "claude.cache_read", "claude.output", "openai.input", "openai.cache_write", "openai.cache_read", "openai.output"];
+export const pricedItemValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PricedItem"]> = ["places.details", "places.search", "places.autocomplete", "places.geocode", "places.profile", "places.photo", "street_view.panorama", "map.map", "walk.open", "walk.reviews", "walk.sort", "walk.sort_retry", "walk.step", "phone.running", "listing.places", "listing.places_ids", "listing.data_for_seo", "place.places", "place.data_for_seo", "ads.location", "ads.keyword_ideas", "ads.historical_metrics", "maps.pack", "keywords.ideas", "keywords.volumes", "browser.gologin", "browser.mimic", "claude.input", "claude.cache_write", "claude.cache_read", "claude.output", "openai.input", "openai.cache_write", "openai.cache_read", "openai.output"];
 export const providerValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Provider"]> = ["multilogin", "multilogin_browser", "gologin"];
 export const rankScanBatchKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankScanBatchKind"]> = ["pins", "area", "category"];
 export const rankScanStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankScanState"]> = ["queued", "running", "cancelled", "failed", "done", "partial"];
@@ -38947,6 +39017,7 @@ export const scopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schem
 export const sortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Sort"]> = ["rank", "recent", "used"];
 export const sourceKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SourceKind"]> = ["site", "review_archive", "gbp", "posthog", "sheet", "telephony", "panel", "booking", "bot"];
 export const stateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["State"]> = ["draft", "verifying", "verified", "suspended"];
+export const statusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Status"]> = ["operational", "closed_temporarily", "closed_permanently"];
 export const stopValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Stop"]> = ["at_free", "never"];
 export const tabValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Tab"]> = ["profile", "log", "launch", "browser", "connections", "stats", "ranking", "reviews", "verification", "appeal"];
 export const tierValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Tier"]> = ["info", "important", "urgent"];
@@ -38955,4 +39026,5 @@ export const touchPhaseValues: ReadonlyArray<FlattenedDeepRequired<components>["
 export const vendorValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Vendor"]> = ["google"];
 export const verificationMethodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VerificationMethod"]> = ["video", "call", "unknown", "code"];
 export const verificationOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VerificationOutcome"]> = ["in_review", "rejected", "offered", "failed", "verified"];
+export const viaValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Via"]> = ["places", "data_for_seo"];
 export const whyValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Why"]> = ["edit", "adopt", "update", "revert"];

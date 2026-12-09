@@ -5,7 +5,7 @@ import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
 
 import { syncGmb, useGmails } from "@/entities/gmb";
 import { useSpendConfirm, useTokens } from "@/entities/tokens";
-import type { Gmb, LatLng, RankScan, RankScanRead, ScanPlace as Place } from "@/shared/api/schema";
+import type { Gmb, LatLng, RankScan, RankScanRead, Place } from "@/shared/api/schema";
 import { useLocale, useT } from "@/shared/i18n";
 import { formatDistance } from "@/shared/lib/format";
 import type { Figures, Quadrant, ScanRead } from "@/shared/placement_overlay/placement_overlay";
@@ -15,7 +15,7 @@ import { useButtonSize } from "@/shared/ui/touch";
 
 import { type Pin, isPinned, togglePin, usePins } from "../model/pins";
 import { timelapse } from "./timelapse";
-import { type Mark, drawScan, metresBetween, pointsOf, readOf, resumeScan, SCAN_STATE, scanKeys, setScanParams, startScan, stopScan, useScanParams, useScanRead } from "../model/scan";
+import { type Mark, VIA_NAME, drawScan, kindLabel, metresBetween, pointsOf, readOf, resumeScan, SCAN_STATE, scanKeys, setScanParams, startScan, stopScan, useScanParams, useScanRead } from "../model/scan";
 
 type Loaded = { data: RankScanRead; code: ScanRead; points: LatLng[] };
 
@@ -143,7 +143,7 @@ export function ScanView({ id, gmb, list, study }: { id: number; gmb: Gmb; list:
   return (
     <div className="flex flex-col gap-3 outline-none" tabIndex={-1} onKeyDown={walk}>
       {params.vs !== null && <Lift id={params.vs} set={setLifted} />}
-      <State scan={scan} button={button} pin={{ gmb: gmb.id, name: gmb.name, setup: scan.setup }} rerun={() => startScan(gmb.id, scan.setup).then((n) => setScanParams({ scan: n.id, vs: scan.id, pt: null }), (e: unknown) => notifyFailure(e, t))} />
+      <State scan={scan} button={button} pin={{ gmb: gmb.id, name: gmb.name, setup: scan.setup, via: scan.via }} rerun={() => startScan(gmb.id, scan.setup, scan.via).then((n) => setScanParams({ scan: n.id, vs: scan.id, pt: null }), (e: unknown) => notifyFailure(e, t))} />
       <div className="flex flex-wrap items-center gap-2">
         {s.terms.length > 1 && (
           <ToggleGroup type="single" variant="outline" size="sm" value={String(term)} onValueChange={(v) => v !== "" && setScanParams({ term: Number(v) })} aria-label={t(scanKeys.term, "The term the map reads")}>
@@ -209,7 +209,7 @@ export function ScanView({ id, gmb, list, study }: { id: number; gmb: Gmb; list:
             variant="outline"
             size={button("xs")}
             onClick={() =>
-              startScan(gmb.id, { ...then.data.read.setup, target: s.target }).then(
+              startScan(gmb.id, { ...then.data.read.setup, target: s.target }, then.data.scan.via).then(
                 (n) => setScanParams({ scan: n.id, vs: then.data.scan.id }),
                 (e: unknown) => notifyFailure(e, t),
               )
@@ -235,7 +235,7 @@ export function ScanView({ id, gmb, list, study }: { id: number; gmb: Gmb; list:
       <p className="text-xs text-ink-soft">
         {s.source.kind === "maps_pack"
           ? t(scanKeys.source.mapsRead, "The Maps pack at zoom {zoom} on a {device}, as Maps shows it from each point; ads left out.", { zoom: s.source.zoom, device: s.source.device })
-          : t(scanKeys.source.places, "Places API ordering from each point: it follows the Maps pack, and is not it.")}
+          : t(scanKeys.source.listingRead, "{via}'s listing from each point: it follows the Maps pack, and is not it.", { via: loaded.data.scan.via === null ? "" : VIA_NAME[loaded.data.scan.via] })}
         {twin !== null && target !== null && <Agreement code={loaded.code} twin={twin.id} target={target} term={s.terms[term]!} kind={s.source.kind} />}
       </p>
     </div>
@@ -261,7 +261,7 @@ function Agreement({ code, twin, target, term, kind }: { code: ScanRead; twin: n
   if (loaded === null) return null;
   const a = code.agreement(loaded.code, target).find((x) => x.term === term);
   if (a === undefined) return ` ${t(scanKeys.agreement.none, "The other source's scan of this grid did not ask ‘{term}’.", { term })}`;
-  const pair = kind === "places" ? "Places vs Maps" : "Maps vs Places";
+  const pair = kind === "listing" ? "Listing vs Maps" : "Maps vs Listing";
   return a.rho === null
     ? ` ${t(scanKeys.agreement.few, "{pair}: too few points vary to measure ({n}).", { pair, n: a.points })}`
     : ` ${t(scanKeys.agreement, "{pair}: ρ {rho} over {n} pts.", { pair, rho: a.rho.toFixed(2), n: a.points })}`;
@@ -400,7 +400,7 @@ function AtPoint({ loaded, pt, term, byId, target }: { loaded: Loaded; pt: numbe
                     {p?.name ?? id}
                   </span>
                   <span className="text-ink-soft">{card(p)}</span>
-                  <span className="max-w-32 truncate text-ink-soft">{p?.category ?? ""}</span>
+                  <span className="max-w-32 truncate text-ink-soft">{p === undefined ? "" : (kindLabel(p) ?? "")}</span>
                 </li>
               );
             })}

@@ -796,13 +796,13 @@
         "description": "One ordering, as answered at a point for a term.",
         "properties": {
           "fetched_s": {
-            "description": "Unix seconds its first page was fetched.",
+            "description": "Unix seconds it was fetched.",
             "format": "uint64",
             "minimum": 0,
             "type": "integer"
           },
           "ids": {
-            "description": "Places' ids, in its order, to the depth.",
+            "description": "In its order, to the depth.",
             "items": {
               "type": "string"
             },
@@ -1977,7 +1977,7 @@
         "properties": {
           "candidates": {
             "items": {
-              "$ref": "#/components/schemas/Place"
+              "$ref": "#/components/schemas/PastedPlace"
             },
             "type": "array"
           }
@@ -1988,17 +1988,24 @@
         "type": "object"
       },
       "Catalog": {
-        "description": "The countries placement holds a base for.",
+        "description": "The countries placement holds a base for, and who may answer a pull's listings here.",
         "properties": {
           "countries": {
             "items": {
               "$ref": "#/components/schemas/BaseCountry"
             },
             "type": "array"
+          },
+          "vias": {
+            "items": {
+              "$ref": "#/components/schemas/Via"
+            },
+            "type": "array"
           }
         },
         "required": [
-          "countries"
+          "countries",
+          "vias"
         ],
         "type": "object"
       },
@@ -3053,8 +3060,15 @@
         "additionalProperties": false,
         "description": "Places the sweep turns up that are never competitors, checked before any tier.",
         "properties": {
+          "categories": {
+            "description": "Business Profile categories (`gcid:hardware_store`); a place a category describes, as one of them.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "types": {
-            "description": "Places types (`hardware_store`); a place whose primary type is one.",
+            "description": "Places types (`hardware_store`); a place a Places type describes, as one of them.",
             "items": {
               "type": "string"
             },
@@ -4708,14 +4722,67 @@
         "type": "object"
       },
       "Kind": {
-        "description": "Which listings a browse is of.\n\n- `standard`: Ranked by a curator.\n- `community`: Everyone else's, unranked.\n- `mine`: The reader's own.\n- `used`: Those the reader adopted or loaded a study of.",
-        "enum": [
-          "standard",
-          "community",
-          "mine",
-          "used"
-        ],
-        "type": "string"
+        "description": "What a place is, in the vocabulary of whoever described it.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "A Places type (`plumber`), of which Table A has a few hundred.",
+            "properties": {
+              "type": {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "label"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A Business Profile category (`gcid:plumber`), what the profile itself names; its id where the answer\ngives it.",
+            "properties": {
+              "category": {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "label"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "category"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "Kit": {
         "description": "A named selection of the caller's GBPs, over a period.",
@@ -5496,6 +5563,16 @@
           "listings"
         ],
         "type": "object"
+      },
+      "LibraryKind": {
+        "description": "Which listings a browse is of.\n\n- `standard`: Ranked by a curator.\n- `community`: Everyone else's, unranked.\n- `mine`: The reader's own.\n- `used`: Those the reader adopted or loaded a study of.",
+        "enum": [
+          "standard",
+          "community",
+          "mine",
+          "used"
+        ],
+        "type": "string"
       },
       "Lineage": {
         "properties": {
@@ -9368,6 +9445,57 @@
         ],
         "type": "object"
       },
+      "PastedPlace": {
+        "description": "A place a pasted input may mean.",
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Country"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null`: none on Google, or no key."
+          },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LatLng"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null`: a service-area place, or no key."
+          },
+          "name": {
+            "description": "Named and addressed only with the conductor's Places API key.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "place_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "place_id",
+          "name",
+          "address",
+          "location",
+          "country"
+        ],
+        "type": "object"
+      },
       "People": {
         "description": "`GET /assistant/people?q=`: whom the caller may invite.",
         "properties": {
@@ -9430,7 +9558,8 @@
         "type": "object"
       },
       "Place": {
-        "description": "A place a pasted input may mean.",
+        "additionalProperties": false,
+        "description": "A place as whoever answered describes it.",
         "properties": {
           "address": {
             "type": [
@@ -9438,45 +9567,80 @@
               "null"
             ]
           },
-          "country": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Country"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`null`: none on Google, or no key."
+          "at": {
+            "description": "[lat, lon].",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
           },
-          "location": {
+          "id": {
+            "description": "Places' id, which Maps shares; else `cid:` and Google's CID, which merges with nothing.",
+            "type": "string"
+          },
+          "kind": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/LatLng"
+                "$ref": "#/components/schemas/Kind"
               },
               {
                 "type": "null"
               }
-            ],
-            "description": "`null`: a service-area place, or no key."
+            ]
           },
           "name": {
-            "description": "Named and addressed only with the conductor's Places API key.",
+            "type": "string"
+          },
+          "phone": {
             "type": [
               "string",
               "null"
             ]
           },
-          "place_id": {
-            "type": "string"
+          "rating": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reviews": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Status"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None where the answer says nothing of it."
+          },
+          "website": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
-          "place_id",
+          "id",
           "name",
+          "at",
           "address",
-          "location",
-          "country"
+          "rating",
+          "reviews",
+          "website",
+          "phone",
+          "status",
+          "kind"
         ],
         "type": "object"
       },
@@ -9661,8 +9825,6 @@
           "places.geocode",
           "places.profile",
           "places.photo",
-          "places.ids",
-          "places.rival",
           "street_view.panorama",
           "map.map",
           "walk.open",
@@ -9671,7 +9833,11 @@
           "walk.sort_retry",
           "walk.step",
           "phone.running",
-          "placement.search",
+          "listing.places",
+          "listing.places_ids",
+          "listing.data_for_seo",
+          "place.places",
+          "place.data_for_seo",
           "ads.location",
           "ads.keyword_ideas",
           "ads.historical_metrics",
@@ -9888,8 +10054,50 @@
         ],
         "type": "object"
       },
+      "PullPriced": {
+        "description": "What a pull's listings come to in one Via's units.",
+        "properties": {
+          "price": {
+            "description": "Tokens a unit, at most.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "refused": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit": {
+            "description": "What it bills by, plural: Places requests, DataForSEO tasks.",
+            "type": "string"
+          },
+          "units": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Searches"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Units, as `first`, `expected` and `at_most` are listings; none where `refused` says why it cannot read\nthe reach."
+          },
+          "via": {
+            "$ref": "#/components/schemas/Via"
+          }
+        },
+        "required": [
+          "via",
+          "unit",
+          "price",
+          "units",
+          "refused"
+        ],
+        "type": "object"
+      },
       "PullQuote": {
-        "description": "What a pull at a reach buys: a search at `price` tokens.",
+        "description": "What a pull at a reach buys: listings, and each Via's units of them.",
         "properties": {
           "at_most": {
             "description": "Every tile to the precision, each to the depth.",
@@ -9906,22 +10114,24 @@
             ]
           },
           "first": {
-            "description": "This round's searches, which are certain: whether a page or a quadrant is behind one is known\nonce it is answered.",
+            "description": "This round's listings, which are certain: whether a quadrant is behind one is known once it is\nanswered.",
             "format": "uint",
             "minimum": 0,
             "type": "integer"
           },
-          "price": {
-            "description": "Tokens a search.",
-            "format": "int64",
-            "type": "integer"
+          "vias": {
+            "description": "Each Via configured here, in its own units.",
+            "items": {
+              "$ref": "#/components/schemas/PullPriced"
+            },
+            "type": "array"
           }
         },
         "required": [
           "first",
           "expected",
           "at_most",
-          "price"
+          "vias"
         ],
         "type": "object"
       },
@@ -10240,7 +10450,7 @@
             ]
           },
           "searches": {
-            "description": "Bought on the rotation, each charged at the buy.",
+            "description": "Listings and places bought, each charged at the buy.",
             "format": "int64",
             "type": "integer"
           },
@@ -10263,6 +10473,17 @@
           "state": {
             "$ref": "#/components/schemas/RankScanState"
           },
+          "via": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Via"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who answers its listings and places; none for a Maps pack's."
+          },
           "why": {
             "description": "Why it ended short of done.",
             "type": [
@@ -10276,6 +10497,7 @@
           "gmb_id",
           "setup",
           "setup_id",
+          "via",
           "state",
           "started_at",
           "ended_at",
@@ -10419,6 +10641,17 @@
               "string",
               "null"
             ]
+          },
+          "via": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Via"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who answers every scan's listings; none for Maps pack scans."
           }
         },
         "required": [
@@ -10495,15 +10728,38 @@
         ],
         "type": "object"
       },
+      "RankScanIn": {
+        "additionalProperties": false,
+        "description": "A setup, and who answers its listings: one of `GET /scans/sources`' vias; none for a Maps pack's.",
+        "properties": {
+          "setup": {
+            "$ref": "#/components/schemas/SetupInput"
+          },
+          "via": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Via"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "setup"
+        ],
+        "type": "object"
+      },
       "RankScanQuote": {
-        "description": "What a setup asks, at the caller's prices on the rotation: their own Maps keys cost nothing.",
+        "description": "What a setup asks, at the caller's prices on our accounts: their own Maps keys cost nothing.",
         "properties": {
           "balance": {
             "format": "int64",
             "type": "integer"
           },
           "rival": {
-            "description": "A rival's details, bought once whatever scan names it first; none for the Maps pack, whose SERP\ndescribes them.",
+            "description": "A rival's description, bought once whatever scan names it first; none for the Maps pack, which\ndescribes them.",
             "format": "int64",
             "type": [
               "integer",
@@ -10511,7 +10767,7 @@
             ]
           },
           "search": {
-            "description": "Tokens, each: a Places search's, or a Maps SERP's.",
+            "description": "Tokens an ordering at most, in the units its Via reads it in.",
             "format": "int64",
             "type": "integer"
           },
@@ -10521,7 +10777,7 @@
                 "$ref": "#/components/schemas/Searches"
               }
             ],
-            "description": "Places searches, or Maps SERPs."
+            "description": "Orderings: listings, or Maps packs."
           }
         },
         "required": [
@@ -10606,12 +10862,7 @@
             "type": "string"
           },
           "run": {
-            "description": "Tokens a run's first searches cost at today's prices…",
-            "format": "int64",
-            "type": "integer"
-          },
-          "run_at_most": {
-            "description": "…and at most, every search past its first page.",
+            "description": "Tokens a run's orderings cost at most at today's prices, rivals aside.",
             "format": "int64",
             "type": "integer"
           },
@@ -10627,6 +10878,16 @@
               "null"
             ]
           },
+          "via": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Via"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "why": {
             "type": [
               "string",
@@ -10639,14 +10900,14 @@
           "gmb_id",
           "setup",
           "setup_id",
+          "via",
           "every_days",
           "alerts",
           "created_at",
           "next_at",
           "stopped_at",
           "why",
-          "run",
-          "run_at_most"
+          "run"
         ],
         "type": "object"
       },
@@ -10664,6 +10925,16 @@
           },
           "setup": {
             "$ref": "#/components/schemas/SetupInput"
+          },
+          "via": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Via"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -10688,7 +10959,7 @@
         "type": "object"
       },
       "RankScanSources": {
-        "description": "Why each source cannot be scanned on this conductor, when it cannot.",
+        "description": "Who may answer a listing's scan on this conductor, and why the Maps pack cannot be scanned, when it cannot.",
         "properties": {
           "maps_pack": {
             "type": [
@@ -10696,15 +10967,15 @@
               "null"
             ]
           },
-          "places": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "vias": {
+            "items": {
+              "$ref": "#/components/schemas/Via"
+            },
+            "type": "array"
           }
         },
         "required": [
-          "places",
+          "vias",
           "maps_pack"
         ],
         "type": "object"
@@ -10735,7 +11006,7 @@
             "type": "string"
           },
           "quoted": {
-            "description": "Tokens its first searches cost at today's prices: what it was quoted, rivals aside.",
+            "description": "Tokens its orderings cost at most at today's prices: what it was quoted, rivals aside.",
             "format": "int64",
             "type": "integer"
           },
@@ -10801,7 +11072,7 @@
           "places": {
             "description": "Of the places the cells name, those whose details are held.",
             "items": {
-              "$ref": "#/components/schemas/ScanPlace"
+              "$ref": "#/components/schemas/Place"
             },
             "type": "array"
           },
@@ -11191,72 +11462,15 @@
         ],
         "type": "string"
       },
-      "ScanPlace": {
-        "description": "A place as a rival's card reads it.",
-        "properties": {
-          "at": {
-            "description": "[lat, lon].",
-            "items": {
-              "format": "double",
-              "type": "number"
-            },
-            "maxItems": 2,
-            "minItems": 2,
-            "type": "array"
-          },
-          "category": {
-            "description": "Places' primary type, as Google names it.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "rating": {
-            "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "reviews": {
-            "format": "uint32",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "status": {
-            "description": "Places' `businessStatus`; none where it gives none.",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "at",
-          "rating",
-          "reviews",
-          "category",
-          "status"
-        ],
-        "type": "object"
-      },
       "ScanSource": {
         "description": "Where the orderings come from. Every scan names its own, and no two of different sources are read\nas one: [`Read::agreement`] measures how far they agree.",
         "oneOf": [
           {
             "additionalProperties": false,
-            "description": "Places Text Search with a `locationBias` circle at the point: the Places API's ordering, which\ncorrelates with the local pack a customer sees in Maps and is not it.",
+            "description": "A listing near the point ([`crate::Around::Near`]), of whichever [`crate::Via`] a run names: an\nordering that correlates with the local pack a customer sees in Maps and is not it.",
             "properties": {
               "kind": {
-                "const": "places",
+                "const": "listing",
                 "type": "string"
               }
             },
@@ -11276,10 +11490,6 @@
                 "const": "maps_pack",
                 "type": "string"
               },
-              "language": {
-                "description": "ISO 639-1, as the terms are written.",
-                "type": "string"
-              },
               "zoom": {
                 "format": "uint8",
                 "maximum": 255,
@@ -11290,8 +11500,7 @@
             "required": [
               "kind",
               "zoom",
-              "device",
-              "language"
+              "device"
             ],
             "type": "object"
           }
@@ -11330,7 +11539,7 @@
         "type": "string"
       },
       "Searches": {
-        "description": "The searches a pull at a [`Reach`] buys.",
+        "description": "The asks a pull at a [`Reach`] buys, each a listing to its depth.",
         "properties": {
           "at_most": {
             "description": "Every tile to the precision, each to the depth.",
@@ -11660,6 +11869,18 @@
                 "format": "double",
                 "type": "number"
               },
+              "listing.data_for_seo": {
+                "format": "double",
+                "type": "number"
+              },
+              "listing.places": {
+                "format": "double",
+                "type": "number"
+              },
+              "listing.places_ids": {
+                "format": "double",
+                "type": "number"
+              },
               "map.map": {
                 "format": "double",
                 "type": "number"
@@ -11688,7 +11909,11 @@
                 "format": "double",
                 "type": "number"
               },
-              "placement.search": {
+              "place.data_for_seo": {
+                "format": "double",
+                "type": "number"
+              },
+              "place.places": {
                 "format": "double",
                 "type": "number"
               },
@@ -11704,19 +11929,11 @@
                 "format": "double",
                 "type": "number"
               },
-              "places.ids": {
-                "format": "double",
-                "type": "number"
-              },
               "places.photo": {
                 "format": "double",
                 "type": "number"
               },
               "places.profile": {
-                "format": "double",
-                "type": "number"
-              },
-              "places.rival": {
                 "format": "double",
                 "type": "number"
               },
@@ -11798,6 +12015,18 @@
                 "format": "double",
                 "type": "number"
               },
+              "listing.data_for_seo": {
+                "format": "double",
+                "type": "number"
+              },
+              "listing.places": {
+                "format": "double",
+                "type": "number"
+              },
+              "listing.places_ids": {
+                "format": "double",
+                "type": "number"
+              },
               "map.map": {
                 "format": "double",
                 "type": "number"
@@ -11826,7 +12055,11 @@
                 "format": "double",
                 "type": "number"
               },
-              "placement.search": {
+              "place.data_for_seo": {
+                "format": "double",
+                "type": "number"
+              },
+              "place.places": {
                 "format": "double",
                 "type": "number"
               },
@@ -11842,19 +12075,11 @@
                 "format": "double",
                 "type": "number"
               },
-              "places.ids": {
-                "format": "double",
-                "type": "number"
-              },
               "places.photo": {
                 "format": "double",
                 "type": "number"
               },
               "places.profile": {
-                "format": "double",
-                "type": "number"
-              },
-              "places.rival": {
                 "format": "double",
                 "type": "number"
               },
@@ -11975,6 +12200,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "language": {
+            "description": "ISO 639-1, as the terms are written.",
+            "type": "string"
+          },
           "off": {
             "description": "Points deselected (water, a park): neither asked nor billed. By [`Setup::points`]' index, ascending.",
             "items": {
@@ -12019,6 +12248,7 @@
         "required": [
           "target",
           "terms",
+          "language",
           "shape",
           "spacing_m",
           "center",
@@ -12046,6 +12276,10 @@
             "maximum": 255,
             "minimum": 0,
             "type": "integer"
+          },
+          "language": {
+            "description": "ISO 639-1, as the terms are written.",
+            "type": "string"
           },
           "off": {
             "description": "Points deselected (water, a park): neither asked nor billed. By [`Setup::points`]' index, ascending.",
@@ -12090,6 +12324,7 @@
         },
         "required": [
           "terms",
+          "language",
           "shape",
           "spacing_m",
           "center",
@@ -12568,6 +12803,14 @@
         ],
         "type": "string"
       },
+      "Status": {
+        "enum": [
+          "operational",
+          "closed_temporarily",
+          "closed_permanently"
+        ],
+        "type": "string"
+      },
       "Step": {
         "additionalProperties": false,
         "properties": {
@@ -13015,6 +13258,18 @@
                 "format": "int64",
                 "type": "integer"
               },
+              "listing.data_for_seo": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "listing.places": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "listing.places_ids": {
+                "format": "int64",
+                "type": "integer"
+              },
               "map.map": {
                 "format": "int64",
                 "type": "integer"
@@ -13043,7 +13298,11 @@
                 "format": "int64",
                 "type": "integer"
               },
-              "placement.search": {
+              "place.data_for_seo": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "place.places": {
                 "format": "int64",
                 "type": "integer"
               },
@@ -13059,19 +13318,11 @@
                 "format": "int64",
                 "type": "integer"
               },
-              "places.ids": {
-                "format": "int64",
-                "type": "integer"
-              },
               "places.photo": {
                 "format": "int64",
                 "type": "integer"
               },
               "places.profile": {
-                "format": "int64",
-                "type": "integer"
-              },
-              "places.rival": {
                 "format": "int64",
                 "type": "integer"
               },
@@ -13112,7 +13363,7 @@
             "type": "number"
           },
           "unshared_premium": {
-            "description": "Thousandths over `placement.search` for a study whose area is no city, rounded up per search.",
+            "description": "Thousandths over a listing's unit price (`listing.*`) for a study whose area is no city, rounded up per unit.",
             "format": "int64",
             "type": "integer"
           }
@@ -13830,6 +14081,14 @@
           "offered",
           "failed",
           "verified"
+        ],
+        "type": "string"
+      },
+      "Via": {
+        "description": "Who answers a run's listings and places: a person's choice per run, of those its host configured.\nWho answered is never held.",
+        "enum": [
+          "places",
+          "data_for_seo"
         ],
         "type": "string"
       },
@@ -20267,9 +20526,7 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo",
-          "places.ids",
-          "places.rival"
+          "places.photo"
         ]
       }
     },
@@ -20469,9 +20726,7 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo",
-          "places.ids",
-          "places.rival"
+          "places.photo"
         ]
       }
     },
@@ -28561,9 +28816,7 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo",
-          "places.ids",
-          "places.rival"
+          "places.photo"
         ]
       }
     },
@@ -30300,9 +30553,7 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo",
-          "places.ids",
-          "places.rival"
+          "places.photo"
         ]
       }
     },
@@ -32222,9 +32473,7 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo",
-          "places.ids",
-          "places.rival"
+          "places.photo"
         ]
       }
     },
@@ -32418,9 +32667,7 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo",
-          "places.ids",
-          "places.rival"
+          "places.photo"
         ]
       }
     },
@@ -34173,9 +34420,7 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo",
-          "places.ids",
-          "places.rival"
+          "places.photo"
         ]
       }
     },
@@ -36309,7 +36554,7 @@
         }
       },
       "post": {
-        "description": "400 a setup no scan could be asked with, or one following another place; 404 no such GBP; 409\na GBP not on Google yet (Draft, Verifying).",
+        "description": "400 a setup no scan could be asked with, one following another place, or a listing's naming no Via;\n404 no such GBP; 409 a GBP not on Google yet (Draft, Verifying); 503 a source or Via not configured here.",
         "operationId": "start_rank_scan",
         "parameters": [
           {
@@ -36327,11 +36572,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SetupInput"
+                "$ref": "#/components/schemas/RankScanIn"
               }
             }
           },
-          "description": "What a scan asks. The same setup asked again is the same scan run again, comparable point by point.",
+          "description": "A setup, and who answers its listings: one of `GET /scans/sources`' vias; none for a Maps pack's.",
           "required": true
         },
         "responses": {
@@ -36466,7 +36711,7 @@
             "description": "`unavailable`, `browsers_not_connected`"
           }
         },
-        "summary": "Queues a rank scan of the caller's GBP, its setup following the GBP's place; run at once, each request bought on the caller's keys, else charged at the buy.",
+        "summary": "Queues a rank scan of the caller's GBP, its setup following the GBP's place, its listings of the Via named; run at once, each bought on the caller's keys, else charged at the buy.",
         "tags": [
           "scans"
         ],
@@ -36489,14 +36734,11 @@
           "unstudied": 422
         },
         "x-spends": [
-          "places.details",
-          "places.search",
-          "places.autocomplete",
-          "places.geocode",
-          "places.profile",
-          "places.photo",
-          "places.ids",
-          "places.rival",
+          "listing.places",
+          "listing.places_ids",
+          "listing.data_for_seo",
+          "place.places",
+          "place.data_for_seo",
           "maps.pack"
         ]
       }
@@ -36851,14 +37093,11 @@
           "unstudied": 422
         },
         "x-spends": [
-          "places.details",
-          "places.search",
-          "places.autocomplete",
-          "places.geocode",
-          "places.profile",
-          "places.photo",
-          "places.ids",
-          "places.rival",
+          "listing.places",
+          "listing.places_ids",
+          "listing.data_for_seo",
+          "place.places",
+          "place.data_for_seo",
           "maps.pack"
         ]
       }
@@ -37229,9 +37468,7 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo",
-          "places.ids",
-          "places.rival"
+          "places.photo"
         ]
       }
     },
@@ -37411,9 +37648,7 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo",
-          "places.ids",
-          "places.rival"
+          "places.photo"
         ]
       }
     },
@@ -38111,9 +38346,7 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo",
-          "places.ids",
-          "places.rival"
+          "places.photo"
         ]
       }
     },
@@ -38291,9 +38524,7 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo",
-          "places.ids",
-          "places.rival"
+          "places.photo"
         ]
       }
     },
@@ -38482,9 +38713,7 @@
           "places.autocomplete",
           "places.geocode",
           "places.profile",
-          "places.photo",
-          "places.ids",
-          "places.rival"
+          "places.photo"
         ]
       }
     },
@@ -39211,7 +39440,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/Kind"
+                  "$ref": "#/components/schemas/LibraryKind"
                 },
                 {
                   "type": "null"
@@ -47541,7 +47770,7 @@
                 }
               }
             },
-            "description": "The countries placement holds a base for."
+            "description": "The countries placement holds a base for, and who may answer a pull's listings here."
           },
           "400": {
             "content": {
@@ -47664,7 +47893,7 @@
             "description": "`unavailable`, `browsers_not_connected`"
           }
         },
-        "summary": "The countries placement holds a base for.",
+        "summary": "The countries placement holds a base for, and who may answer a pull's listings here.",
         "tags": [
           "placement"
         ],
@@ -47877,32 +48106,39 @@
             "style": "simple"
           },
           {
-            "description": "1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds.",
+            "description": "20 to 100 by 20: the places each listing is read to; a Via bills what it reads whatever it holds.",
             "in": "query",
             "name": "depth",
+            "required": true,
             "schema": {
-              "description": "1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds.",
+              "description": "20 to 100 by 20: the places each listing is read to; a Via bills what it reads whatever it holds.",
               "format": "uint8",
               "maximum": 255,
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             },
             "style": "form"
           },
           {
-            "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short.",
+            "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a listing was cut short.",
             "in": "query",
             "name": "precision",
             "schema": {
               "default": 0,
-              "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short.",
+              "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a listing was cut short.",
               "format": "int8",
               "maximum": 127,
               "minimum": -128,
               "type": "integer"
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "via",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Via"
             },
             "style": "form"
           }
@@ -47914,7 +48150,7 @@
                 "schema": {}
               }
             },
-            "description": "placement's payload, for the map's overlay; `x-pull-short` when the pull ended short of its reach, the searches of its last round it did not buy."
+            "description": "placement's payload, for the map's overlay; `x-pull-short` when the pull ended short of its reach, the listings of its last round it did not buy."
           },
           "400": {
             "content": {
@@ -48061,7 +48297,9 @@
         },
         "x-permission": "sa:placement:study:spend",
         "x-spends": [
-          "placement.search"
+          "listing.places",
+          "listing.places_ids",
+          "listing.data_for_seo"
         ]
       }
     },
@@ -48081,28 +48319,26 @@
             "style": "simple"
           },
           {
-            "description": "1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds.",
+            "description": "20 to 100 by 20: the places each listing is read to; a Via bills what it reads whatever it holds.",
             "in": "query",
             "name": "depth",
+            "required": true,
             "schema": {
-              "description": "1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds.",
+              "description": "20 to 100 by 20: the places each listing is read to; a Via bills what it reads whatever it holds.",
               "format": "uint8",
               "maximum": 255,
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             },
             "style": "form"
           },
           {
-            "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short.",
+            "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a listing was cut short.",
             "in": "query",
             "name": "precision",
             "schema": {
               "default": 0,
-              "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short.",
+              "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a listing was cut short.",
               "format": "int8",
               "maximum": 127,
               "minimum": -128,
@@ -48120,7 +48356,7 @@
                 }
               }
             },
-            "description": "What a pull at a reach buys: a search at `price` tokens."
+            "description": "What a pull at a reach buys: listings, and each Via's units of them."
           },
           "400": {
             "content": {
@@ -48456,7 +48692,7 @@
     },
     "/placement/study/pull": {
       "post": {
-        "description": "As the study is refused, and: 400 a reach past depth 1 or 2 or precision -2 to 2; 402\n`unaffordable` when the first round needs more searches than the balance affords, nothing bought;\n409 while a search is unpriced. Past the first round, a search past the balance ends the pull short\nof the reach: built of what it bought, and `x-pull-short` the searches of that round it did not.\nWhat it bought is charged, and owed back when the pull failed.",
+        "description": "As the study is refused, and: 400 a reach past depth 20 to 100 by 20 or precision -2 to 2; 402\n`unaffordable` when the first round may cost more than the balance, nothing bought; 502 what the Via\nrefused, its sentence; 503 a Via not configured here. Past the first round, a listing past the balance\nends the pull short of the reach: built of what it bought, and `x-pull-short` the listings of that\nround it did not. What it bought is charged, and owed back when the pull failed.",
         "operationId": "pull",
         "parameters": [
           {
@@ -48485,32 +48721,39 @@
             "style": "form"
           },
           {
-            "description": "1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds.",
+            "description": "20 to 100 by 20: the places each listing is read to; a Via bills what it reads whatever it holds.",
             "in": "query",
             "name": "depth",
+            "required": true,
             "schema": {
-              "description": "1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds.",
+              "description": "20 to 100 by 20: the places each listing is read to; a Via bills what it reads whatever it holds.",
               "format": "uint8",
               "maximum": 255,
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             },
             "style": "form"
           },
           {
-            "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short.",
+            "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a listing was cut short.",
             "in": "query",
             "name": "precision",
             "schema": {
               "default": 0,
-              "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short.",
+              "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a listing was cut short.",
               "format": "int8",
               "maximum": 127,
               "minimum": -128,
               "type": "integer"
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "via",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Via"
             },
             "style": "form"
           }
@@ -48522,7 +48765,7 @@
                 "schema": {}
               }
             },
-            "description": "placement's payload, for the map's overlay; `x-pull-short` when the pull ended short of its reach, the searches of its last round it did not buy."
+            "description": "placement's payload, for the map's overlay; `x-pull-short` when the pull ended short of its reach, the listings of its last round it did not buy."
           },
           "400": {
             "content": {
@@ -48645,7 +48888,7 @@
             "description": "`unavailable`, `browsers_not_connected`"
           }
         },
-        "summary": "Builds a study again, buying the Places searches it lacks at a reach at the caller's tokens.",
+        "summary": "Builds a study again, buying the listings it lacks at a reach, of the Via named, at the caller's tokens.",
         "tags": [
           "placement"
         ],
@@ -48669,13 +48912,15 @@
         },
         "x-permission": "sa:placement:study:spend",
         "x-spends": [
-          "placement.search"
+          "listing.places",
+          "listing.places_ids",
+          "listing.data_for_seo"
         ]
       }
     },
     "/placement/study/quote": {
       "get": {
-        "description": "As the study is refused, and: 400 a reach past depth 1 or 2 or precision -2 to 2.",
+        "description": "As the study is refused, and: 400 a reach past depth 20 to 100 by 20 or precision -2 to 2.",
         "operationId": "quote",
         "parameters": [
           {
@@ -48704,28 +48949,26 @@
             "style": "form"
           },
           {
-            "description": "1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds.",
+            "description": "20 to 100 by 20: the places each listing is read to; a Via bills what it reads whatever it holds.",
             "in": "query",
             "name": "depth",
+            "required": true,
             "schema": {
-              "description": "1 to 3: the pages of 20 each search goes down; none, every page Places hands back, its third. A page is billed whatever it holds.",
+              "description": "20 to 100 by 20: the places each listing is read to; a Via bills what it reads whatever it holds.",
               "format": "uint8",
               "maximum": 255,
               "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
+              "type": "integer"
             },
             "style": "form"
           },
           {
-            "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short.",
+            "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a listing was cut short.",
             "in": "query",
             "name": "precision",
             "schema": {
               "default": 0,
-              "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a search was cut short.",
+              "description": "-2 to 2: the lattice's step × 2^-precision; none, 0. Finer is asked only where a listing was cut short.",
               "format": "int8",
               "maximum": 127,
               "minimum": -128,
@@ -48743,7 +48986,7 @@
                 }
               }
             },
-            "description": "What a pull at a reach buys: a search at `price` tokens."
+            "description": "What a pull at a reach buys: listings, and each Via's units of them."
           },
           "400": {
             "content": {
@@ -48866,7 +49109,7 @@
             "description": "`unavailable`, `browsers_not_connected`"
           }
         },
-        "summary": "What a pull of a study at a reach buys, and at what a search; never spends.",
+        "summary": "What a pull of a study at a reach buys, in listings and in each Via's units, at what a unit costs; never spends.",
         "tags": [
           "placement"
         ],
@@ -50249,14 +50492,11 @@
           "unstudied": 422
         },
         "x-spends": [
-          "places.details",
-          "places.search",
-          "places.autocomplete",
-          "places.geocode",
-          "places.profile",
-          "places.photo",
-          "places.ids",
-          "places.rival",
+          "listing.places",
+          "listing.places_ids",
+          "listing.data_for_seo",
+          "place.places",
+          "place.data_for_seo",
           "maps.pack"
         ]
       }
@@ -50593,16 +50833,17 @@
     },
     "/scans/quote": {
       "post": {
+        "description": "400 a setup no scan could be asked with, or a depth its Via cannot read.",
         "operationId": "quote_rank_scan",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SetupInput"
+                "$ref": "#/components/schemas/RankScanIn"
               }
             }
           },
-          "description": "What a scan asks. The same setup asked again is the same scan run again, comparable point by point.",
+          "description": "A setup, and who answers its listings: one of `GET /scans/sources`' vias; none for a Maps pack's.",
           "required": true
         },
         "responses": {
@@ -50614,7 +50855,7 @@
                 }
               }
             },
-            "description": "What a setup asks, at the caller's prices on the rotation: their own Maps keys cost nothing."
+            "description": "What a setup asks, at the caller's prices on our accounts: their own Maps keys cost nothing."
           },
           "400": {
             "content": {
@@ -50737,7 +50978,7 @@
             "description": "`unavailable`, `browsers_not_connected`"
           }
         },
-        "summary": "What a setup asks, and at what the caller pays; buys nothing.",
+        "summary": "What a setup of a Via asks, and at what the caller pays; buys nothing.",
         "tags": [
           "scans"
         ],
@@ -50773,7 +51014,7 @@
                 }
               }
             },
-            "description": "Why each source cannot be scanned on this conductor, when it cannot."
+            "description": "Who may answer a listing's scan on this conductor, and why the Maps pack cannot be scanned, when it cannot."
           },
           "400": {
             "content": {
@@ -50896,7 +51137,7 @@
             "description": "`unavailable`, `browsers_not_connected`"
           }
         },
-        "summary": "Why each source cannot be scanned here, when it cannot: the launcher shows it beside the source.",
+        "summary": "Who may answer a listing's scan here, and why the Maps pack cannot be scanned, when it cannot: the launcher shows it beside the source.",
         "tags": [
           "scans"
         ],
@@ -51255,14 +51496,11 @@
           "unstudied": 422
         },
         "x-spends": [
-          "places.details",
-          "places.search",
-          "places.autocomplete",
-          "places.geocode",
-          "places.profile",
-          "places.photo",
-          "places.ids",
-          "places.rival",
+          "listing.places",
+          "listing.places_ids",
+          "listing.data_for_seo",
+          "place.places",
+          "place.data_for_seo",
           "maps.pack"
         ]
       }

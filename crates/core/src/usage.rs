@@ -23,4 +23,6 @@ pub struct Billed {
 	pub bill: Bill,
 	/// The Google billing account whose key paid: one of the conductor's on our bill, none on theirs.
 	pub account: Option<String>,
+	/// Of its item's: a listing read over several pages is several requests.
+	pub units: i64,
 }

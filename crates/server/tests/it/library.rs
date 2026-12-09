@@ -27,16 +27,16 @@ use sa_panel::{
 };
 use sa_places::{Google, Keys, LatLng};
 use sa_server::{concierge::DevIdentity, placement::Placement, testing::Browser};
-use sa_wire::prices::{Item, PlacementRequest};
+use sa_wire::prices::{Item, ListingAsk};
 use serde_json::{Value, json};
 
 const ANN: &str = "ann@localhost";
 const BOB: &str = "bob@localhost";
 const CAROL: &str = "carol@localhost";
 const PLUMBER: &str = "/api/v1/categories/gcid:plumber/FR";
-/// A pull's search, in tokens.
+/// A Places request a pull's listing spends, in tokens.
 const PRICE: i64 = 8;
-/// A search of clermont's, a point: [`PRICE`] at the unshared premium.
+/// A Places request of clermont's, a point: [`PRICE`] at the unshared premium.
 const SEARCH: i64 = 10;
 
 /// One conductor, placement over its fixture and central Clermont drawn; Ann, Bob and Carol signed
@@ -82,7 +82,7 @@ impl Shelf {
 		.await
 		.unwrap()
 		.unwrap();
-		sa_panel::testing::priced(&p, &[(Item::Placement(PlacementRequest::Search), PRICE)]).await;
+		sa_panel::testing::priced(&p, &[(Item::Listing(ListingAsk::Places), PRICE), (Item::Listing(ListingAsk::PlacesIds), PRICE)]).await;
 		let dir = tempfile::tempdir().unwrap();
 		testing::fixture(dir.path()).unwrap();
 		let (sign_in, forward) = sa_server::testing::conductor(p.clone(), permissions, ANN, &"http://127.0.0.1:9".parse().unwrap());
@@ -95,11 +95,7 @@ impl Shelf {
 			None,
 			None,
 			sa_server::testing::sandbox(),
-			Some(Placement::new(
-				dir.path().to_owned(),
-				None,
-				None,
-			)),
+			Some(Placement::new(dir.path().to_owned(), sa_server::testing::listings(&places), None, None)),
 		);
 		let mut people = HashMap::new();
 		let now = jiff::Timestamp::now();
@@ -375,7 +371,7 @@ async fn a_published_study_loads_for_anyone_and_their_pull_is_theirs() {
 	assert_eq!(status, StatusCode::OK, "{payload}");
 	assert_eq!((s.searched.load(Ordering::SeqCst), s.balance(BOB).await), (0, 1000), "a read buys nothing");
 
-	let (status, pulled) = s.call(BOB, Method::POST, &format!("{uri}/pull"), Value::Null).await;
+	let (status, pulled) = s.call(BOB, Method::POST, &format!("{uri}/pull?depth=20&via=places"), Value::Null).await;
 	assert_eq!(status, StatusCode::OK, "{pulled}");
 	let bought = s.searched.load(Ordering::SeqCst);
 	assert!(bought > 0, "the sweep was lacking");
@@ -387,7 +383,7 @@ async fn a_published_study_loads_for_anyone_and_their_pull_is_theirs() {
 
 	let (status, _) = s.call(CAROL, Method::GET, &uri, Value::Null).await;
 	assert_eq!((status, s.searched.load(Ordering::SeqCst)), (StatusCode::OK, bought), "held: bought once, for everyone");
-	let (status, _) = s.call(CAROL, Method::POST, &format!("{uri}/pull"), Value::Null).await;
+	let (status, _) = s.call(CAROL, Method::POST, &format!("{uri}/pull?depth=20&via=places"), Value::Null).await;
 	let asked = i64::try_from(s.searched.load(Ordering::SeqCst) - bought).unwrap();
 	assert_eq!(
 		(status, s.balance(CAROL).await, s.balance(BOB).await),

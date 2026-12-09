@@ -131,8 +131,9 @@ ev_lib::settings! {
 		/// What answers a Maps pack rank scan: `dataforseo` (its account below) or `browser` (MAPS_PACK_*);
 		/// unset, the Maps pack is not offered, and the launcher says so.
 		maps_pack: Option<String>,
-		/// DataForSEO's API login (app.dataforseo.com → API Access): the Maps pack's when MAPS_PACK names it,
-		/// and keyword ideas and volumes; with DATAFORSEO_PASSWORD and DATAFORSEO_ORIGIN, or none of them.
+		/// DataForSEO's API login (app.dataforseo.com → API Access): a Via a study's pull and a scan may name,
+		/// the Maps pack's when MAPS_PACK names it, and keyword ideas and volumes; with DATAFORSEO_PASSWORD and
+		/// DATAFORSEO_ORIGIN, or none of them.
 		dataforseo_login: Option<String>,
 		#[secret]
 		dataforseo_password: Option<String>,
@@ -351,13 +352,14 @@ impl Settings {
 		let Some(dir) = self.panel_placement_dir.as_deref().map(str::trim).filter(|v| !v.is_empty()) else {
 			return Ok(None);
 		};
-		let (packs, keywords) = self.sources()?;
-		Ok(Some(sa_server::placement::Placement::new(dir.into(), packs, keywords)))
+		let (listings, packs, keywords) = self.sources()?;
+		Ok(Some(sa_server::placement::Placement::new(dir.into(), listings, packs, keywords)))
 	}
 
-	/// What answers the Maps pack (none without MAPS_PACK) and keyword data (none without DataForSEO's
-	/// account); a source half set, or MAPS_PACK naming one that is not, is a mistake, named.
-	fn sources(&self) -> eyre::Result<(Option<gmaps_scan_pack::Packs>, Option<gmaps_scan_keywords::Keywords>)> {
+	/// Who answers a listing or a place (Google Places, on the keys a buy picks; DataForSEO with its account),
+	/// the Maps pack (none without MAPS_PACK) and keyword data (none without DataForSEO's account); a source
+	/// half set, or MAPS_PACK naming one that is not, is a mistake, named.
+	fn sources(&self) -> eyre::Result<(gmaps_scan_listing::Listings, Option<gmaps_scan_pack::Packs>, Option<gmaps_scan_keywords::Keywords>)> {
 		let set = |v: &Option<String>| v.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned);
 		let all_or_none = |vars: [(&str, Option<String>); 3]| -> eyre::Result<Option<[String; 3]>> {
 			match vars.iter().filter(|(_, v)| v.is_some()).count() {
@@ -409,11 +411,18 @@ impl Settings {
 		.map(gmaps_scan_pack::Packs::try_from)
 		.transpose()
 		.wrap_err("what answers the Maps pack")?;
+		let listings = gmaps_scan_listing::Listings::try_from(gmaps_scan_listing::Config {
+			places: Some(gmaps_scan_listing::Places {
+				origin: sa_places::ORIGIN.to_owned(),
+			}),
+			dataforseo: dataforseo.clone().map(|[login, password, origin]| gmaps_scan_listing::DataForSeo { login, password, origin }),
+		})
+		.wrap_err("who answers a listing")?;
 		let keywords = dataforseo
 			.map(|[login, password, origin]| gmaps_scan_keywords::Keywords::try_from(gmaps_scan_keywords::Config::DataForSeo(gmaps_scan_keywords::DataForSeo { login, password, origin })))
 			.transpose()
 			.wrap_err("what answers keyword data")?;
-		Ok((packs, keywords))
+		Ok((listings, packs, keywords))
 	}
 
 	/// The gmails' browsers: `None` without the runner; GOLOGIN_TOKEN without it is a mistake, named.

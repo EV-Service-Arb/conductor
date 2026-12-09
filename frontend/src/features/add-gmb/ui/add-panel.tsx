@@ -13,7 +13,7 @@ import {
   trades,
 } from "@/entities/gmb";
 import { api, ok } from "@/shared/api";
-import { type Country, type Place, type Spot, type State, countryValues } from "@/shared/api/schema";
+import { type Country, type PastedPlace as Place, type Spot, type State, countryValues } from "@/shared/api/schema";
 import { type T, useT } from "@/shared/i18n";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize, useControlSize } from "@/shared/ui/touch";

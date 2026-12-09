@@ -12,12 +12,26 @@ import { ErrorState } from "@/shared/ui/error-state";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize, useControlSize } from "@/shared/ui/touch";
 
-import { M_PER_MI, drawScan, milesIn, pointsOf, quoteScan, readOf, SCAN_STATE, scanKeys, startBatch, useBatch, useBatches, useScanRead, useScanSources } from "../model/scan";
+import { M_PER_MI, VIA_NAME, type Via, drawScan, milesIn, pointsOf, quoteScan, readOf, SCAN_STATE, scanKeys, startBatch, useBatch, useBatches, useScanRead, useScanSources } from "../model/scan";
 
-type Source = { kind: "places" } | { kind: "maps_pack"; zoom: number | null; device: "mobile" | "desktop" | null };
+type Source = { kind: "listing" } | { kind: "maps_pack"; zoom: number | null; device: "mobile" | "desktop" | null };
 
 const SIDES = [3, 5, 7, 9] as const;
-const DEPTHS = [20, 40, 60] as const;
+const DEPTHS = [20, 40, 60, 80, 100] as const;
+
+/** Who answers a listing's scans, of those this conductor configured: none picked unless one is. */
+function ViaPick({ vias, via, set }: { vias: readonly Via[]; via: Via | null; set: (v: Via) => void }) {
+  const t = useT();
+  return (
+    <ToggleGroup type="single" variant="outline" size="sm" value={via ?? ""} onValueChange={(v) => (v === "places" || v === "data_for_seo") && set(v)} aria-label={t(scanKeys.source.via, "Answered by")}>
+      {vias.map((v) => (
+        <ToggleGroupItem key={v} value={v}>
+          {VIA_NAME[v]}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
+}
 const DAY = 24 * 3600 * 1000;
 
 /** `at` (the window's): `b<id>` a batch read; a launcher of `pins:<gmb>,…`, `area` or `cat:<gcid>.<country>`; empty, the batches. */
@@ -117,6 +131,8 @@ function BatchLauncher({ kind, ids, category, demand }: { kind: "pins" | "catego
   const [source, setSource] = useState<Source | null>(null);
   const sources = useScanSources();
   const why = sources.status === "ok" ? sources.data : null;
+  const [picked, setVia] = useState<Via | null>(null);
+  const via = source?.kind === "listing" ? (picked ?? (why?.vias.length === 1 ? why.vias[0]! : null)) : null;
   const [rows, setRows] = useState<Row[] | null>(null);
   const demands = useDemand(gmbs, demand);
   const [price, setPrice] = useState<{ search: number; balance: number } | null>(null);
@@ -127,17 +143,18 @@ function BatchLauncher({ kind, ids, category, demand }: { kind: "pins" | "catego
   const spacingM = Math.round(Number(spacing) * unit);
 
   const setupOf = (g: Gmb): Setup | null =>
-    g.place_id === null || g.location === null || side === null || depth === null || use.length === 0 || !(spacingM > 0) || source === null || (source.kind === "maps_pack" && (source.zoom === null || source.device === null || g.country === null))
+    g.place_id === null || g.location === null || g.country === null || side === null || depth === null || use.length === 0 || !(spacingM > 0) || source === null || (source.kind === "listing" && via === null) || (source.kind === "maps_pack" && (source.zoom === null || source.device === null))
       ? null
       : {
           target: { place_id: g.place_id, name: g.name, at: { lat: g.location.lat, lng: g.location.lng } },
           terms: use,
+          language: LANG[g.country.code],
           shape: { kind: "square", side },
           spacing_m: spacingM,
           center: { lat: g.location.lat, lng: g.location.lng },
           off: [],
           depth,
-          source: source.kind === "places" ? { kind: "places" } : { kind: "maps_pack", zoom: source.zoom!, device: source.device!, language: LANG[g.country!.code] },
+          source: source.kind === "listing" ? { kind: "listing" } : { kind: "maps_pack", zoom: source.zoom!, device: source.device! },
         };
 
   const key = JSON.stringify([gmbs?.map((g) => g.id), use]);
@@ -166,11 +183,11 @@ function BatchLauncher({ kind, ids, category, demand }: { kind: "pins" | "catego
 
   const first = gmbs?.find((g) => setupOf(g) !== null);
   const sample = first === undefined ? null : setupOf(first);
-  const sampleKey = JSON.stringify(sample);
+  const sampleKey = JSON.stringify([sample, via]);
   useEffect(() => {
     if (sample === null) return;
     let live = true;
-    quoteScan(sample).then(
+    quoteScan(sample, via).then(
       (q) => live && setPrice({ search: q.search, balance: q.balance }),
       (e: unknown) => live && notifyFailure(e, t),
     );
@@ -233,6 +250,7 @@ function BatchLauncher({ kind, ids, category, demand }: { kind: "pins" | "catego
       title,
       trade: category?.trade ?? null,
       country: category?.country ?? null,
+      via,
       scans: kept.map((r) => ({ gmb: r.gmb.id, setup: setupOf(r.gmb)! })),
       cut,
     }).then(
@@ -270,14 +288,17 @@ function BatchLauncher({ kind, ids, category, demand }: { kind: "pins" | "catego
           variant="outline"
           size="sm"
           value={source?.kind ?? ""}
-          onValueChange={(v) => (v === "places" ? (setSource({ kind: "places" }), setDepth(null)) : v === "maps_pack" && (setSource({ kind: "maps_pack", zoom: null, device: null }), setDepth(null)))}
+          onValueChange={(v) => (v === "listing" ? setSource({ kind: "listing" }) : v === "maps_pack" && setSource({ kind: "maps_pack", zoom: null, device: null }))}
           aria-label={t(scanKeys.source, "Where the orderings come from")}
         >
-          <ToggleGroupItem value="places">{t(scanKeys.source.placesName, "Places API")}</ToggleGroupItem>
+          <ToggleGroupItem value="listing" disabled={why === null || why.vias.length === 0}>
+            {t(scanKeys.source.listingName, "Listing")}
+          </ToggleGroupItem>
           <ToggleGroupItem value="maps_pack" disabled={why === null || why.maps_pack !== null} title={why?.maps_pack ?? undefined}>
             {t(scanKeys.source.mapsName, "Maps pack")}
           </ToggleGroupItem>
         </ToggleGroup>
+        {source?.kind === "listing" && why !== null && <ViaPick vias={why.vias} via={via} set={setVia} />}
         {source?.kind === "maps_pack" && (
           <>
             <ToggleGroup type="single" variant="outline" size="sm" value={source.zoom === null ? "" : String(source.zoom)} onValueChange={(v) => v !== "" && setSource({ ...source, zoom: Number(v) })}>
@@ -306,7 +327,7 @@ function BatchLauncher({ kind, ids, category, demand }: { kind: "pins" | "catego
         <Input size={size} type="number" min={0.1} step={0.1} value={spacing} onChange={(e) => setSpacing(e.target.value)} className="w-20 tabular-nums" aria-label={t(scanKeys.spacing, "Between points")} />
         {miles ? "mi" : "km"}
         <ToggleGroup type="single" variant="outline" size="sm" value={depth === null ? "" : String(depth)} onValueChange={(v) => v !== "" && setDepth(Number(v))} aria-label={t(scanKeys.depth, "Read to")}>
-          {(source?.kind === "maps_pack" ? [20, 40, 60, 80, 100] : DEPTHS).map((d) => (
+          {DEPTHS.map((d) => (
             <ToggleGroupItem key={d} value={String(d)}>
               {d}
             </ToggleGroupItem>
@@ -335,9 +356,9 @@ function BatchLauncher({ kind, ids, category, demand }: { kind: "pins" | "catego
         )}
       </section>
       <Button size={button("md")} disabled={starting || kept.length === 0 || price === null || kept.some((r) => setupOf(r.gmb) === null)} onClick={start}>
-        {t(scanKeys.batch.start, "Scan {n} GBPs · {searches} searches · {tokens} tokens", { n: kept.length, searches: kept.length * use.length * (side ?? 0) ** 2, tokens: total })}
+        {t(scanKeys.batch.start, "Scan {n} GBPs · {searches} orderings · up to {tokens} tokens", { n: kept.length, searches: kept.length * use.length * (side ?? 0) ** 2, tokens: total })}
       </Button>
-      {price !== null && <p className="text-xs text-ink-soft">{t(scanKeys.batch.balance, "You hold {n} tokens; each rival not seen before costs its details once.", { n: price.balance })}</p>}
+      {price !== null && <p className="text-xs text-ink-soft">{t(scanKeys.batch.balance, "You hold {n} tokens; each rival no listing described costs its description once.", { n: price.balance })}</p>}
     </div>
   );
 }
@@ -362,12 +383,17 @@ function AreaLauncher() {
   const [side, setSide] = useState<number | null>(null);
   const [spacing, setSpacing] = useState("");
   const [depth, setDepth] = useState<number | null>(null);
+  const [language, setLanguage] = useState<string | null>(null);
+  const sources = useScanSources();
+  const vias = sources.status === "ok" ? sources.data.vias : null;
+  const [picked, setVia] = useState<Via | null>(null);
+  const via = picked ?? (vias?.length === 1 ? vias[0]! : null);
   const [starting, setStarting] = useState(false);
   const spacingM = Math.round(Number(spacing) * 1000);
   const setup: Setup | null =
-    center === null || side === null || depth === null || term.trim() === "" || !(spacingM > 0)
+    center === null || side === null || depth === null || language === null || term.trim() === "" || !(spacingM > 0)
       ? null
-      : { target: null, terms: [term.trim()], shape: { kind: "square", side }, spacing_m: spacingM, center, off: [], depth, source: { kind: "places" } };
+      : { target: null, terms: [term.trim()], language, shape: { kind: "square", side }, spacing_m: spacingM, center, off: [], depth, source: { kind: "listing" } };
   const key = JSON.stringify(setup);
   useEffect(() => {
     if (setup === null) return drawScan(null);
@@ -385,6 +411,14 @@ function AreaLauncher() {
     <div className="flex flex-col gap-3 p-5 text-sm">
       <p className="text-xs text-ink-soft">{t(scanKeys.area.what, "A grid over the map's middle, following no GBP of yours: who ranks there, before you open there.")}</p>
       <Input size={size} value={term} onChange={(e) => setTerm(e.target.value)} placeholder={t(scanKeys.area.term, "The term, as a customer types it")} />
+      <ToggleGroup type="single" variant="outline" size="sm" value={language ?? ""} onValueChange={(v) => typeof v === "string" && v !== "" && setLanguage(v)} aria-label={t(scanKeys.area.language, "The language it is typed in")}>
+        {[...new Set(Object.values(LANG))].map((l) => (
+          <ToggleGroupItem key={l} value={l}>
+            {l}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      {vias !== null && <ViaPick vias={vias} via={via} set={setVia} />}
       <div className="flex flex-wrap items-center gap-2">
         <ToggleGroup type="single" variant="outline" size="sm" value={side === null ? "" : String(side)} onValueChange={(v) => v !== "" && setSide(Number(v))}>
           {SIDES.map((s) => (
@@ -405,10 +439,10 @@ function AreaLauncher() {
       </div>
       <Button
         size={button("md")}
-        disabled={setup === null || starting}
+        disabled={setup === null || via === null || starting}
         onClick={() => {
           setStarting(true);
-          startBatch({ kind: "area", title: t(scanKeys.area.title, "‘{term}’ around {at}", { term: term.trim(), at: `${center.lat.toFixed(3)}, ${center.lng.toFixed(3)}` }), trade: null, country: null, scans: [{ gmb: null, setup: setup! }], cut: [] }).then(
+          startBatch({ kind: "area", title: t(scanKeys.area.title, "‘{term}’ around {at}", { term: term.trim(), at: `${center.lat.toFixed(3)}, ${center.lng.toFixed(3)}` }), trade: null, country: null, via, scans: [{ gmb: null, setup: setup! }], cut: [] }).then(
             (b) => openWindow({ kind: "scans", at: `b${b.id}` }, "replace"),
             (e: unknown) => (setStarting(false), notifyFailure(e, t)),
           );

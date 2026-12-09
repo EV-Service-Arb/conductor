@@ -171,7 +171,7 @@ pub struct GmailsDto {
 
 /// A place a pasted input may mean.
 #[derive(Clone, Debug, JsonSchema, Serialize)]
-#[schemars(rename = "Place")]
+#[schemars(rename = "PastedPlace")]
 pub struct PlaceDto {
 	pub place_id: String,
 	/// Named and addressed only with the conductor's Places API key.

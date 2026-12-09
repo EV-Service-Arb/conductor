@@ -8,7 +8,7 @@ import { go, useAt, viewed } from "@/shared/lib/location";
 import type { useT } from "@/shared/i18n";
 
 import { api, ok } from "@/shared/api";
-import type { LatLng, RankScanState, RankScan, RankScanBatch, RankScanBatchIn, RankScanQuote, RankScanSchedule, RankScanScheduleIn, Setup } from "@/shared/api/schema";
+import type { LatLng, Place, RankScanState, RankScan, RankScanBatch, RankScanBatchIn, RankScanQuote, RankScanSchedule, RankScanScheduleIn, Setup, Via } from "@/shared/api/schema";
 import type { Rank, ScanRead, ScanSetup } from "@/shared/placement_overlay/placement_overlay";
 
 export const scanKeys = scope("rankScan");
@@ -22,7 +22,13 @@ export const SCAN_STATE = {
   partial: (t) => t(scanKeys.state.partial, "partial"),
 } satisfies Record<RankScanState, (t: ReturnType<typeof useT>) => string>;
 
-export type { Setup };
+export type { Setup, Via };
+
+/** What a place is, as whoever described it names it. */
+export const kindLabel = (p: Place): string | null => (p.kind === null ? null : "type" in p.kind ? p.kind.type.label : p.kind.category.label);
+
+/** As each Via names itself. */
+export const VIA_NAME: Record<Via, string> = { places: "Google Places", data_for_seo: "DataForSEO" };
 
 export const useScans = (gmb: number) => useResource(api, "/gmbs/{id}/scans", { params: { path: { id: gmb } }, keep: true });
 export const useScanRead = (id: number) => useResource(api, "/scans/{id}", { params: { path: { id } }, keep: true });
@@ -35,8 +41,9 @@ export const useSchedules = (gmb: number) => useResource(api, "/gmbs/{id}/schedu
 export const scheduleScan = (gmb: number, body: RankScanScheduleIn): Promise<RankScanSchedule> => ok(api.POST("/gmbs/{id}/schedules", { params: { path: { id: gmb } }, body }));
 export const stopSchedule = (id: number): Promise<unknown> => ok(api.POST("/schedules/{id}/stop", { params: { path: { id } } }));
 
-export const quoteScan = (setup: Setup): Promise<RankScanQuote> => ok(api.POST("/scans/quote", { body: setup }));
-export const startScan = (gmb: number, setup: Setup): Promise<RankScan> => ok(api.POST("/gmbs/{id}/scans", { params: { path: { id: gmb } }, body: setup }));
+/** `via`: who answers a listing's scan; none for a Maps pack's. */
+export const quoteScan = (setup: Setup, via: Via | null): Promise<RankScanQuote> => ok(api.POST("/scans/quote", { body: { setup, via } }));
+export const startScan = (gmb: number, setup: Setup, via: Via | null): Promise<RankScan> => ok(api.POST("/gmbs/{id}/scans", { params: { path: { id: gmb } }, body: { setup, via } }));
 export const stopScan = (id: number): Promise<unknown> => ok(api.POST("/scans/{id}/stop", { params: { path: { id } } }));
 export const resumeScan = (id: number): Promise<unknown> => ok(api.POST("/scans/{id}/resume", { params: { path: { id } } }));
 

@@ -34,6 +34,7 @@ gmaps_scan.workspace = true
 gmaps_scan_core.workspace = true
 gmaps_scan_rank.workspace = true
 gmaps_scan_keywords.workspace = true
+gmaps_scan_listing.workspace = true
 gmaps_scan_pack.workspace = true
 hex.workspace = true
 http-body-util.workspace = true

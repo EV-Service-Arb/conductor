@@ -6,7 +6,7 @@ use sa_core::{
 	queries_cache::{Claim, Put, Scheme},
 	usage::{Bill, Billed},
 };
-use sa_wire::prices::PlacesRequest;
+use sa_wire::prices::Item;
 use serde_json::Value;
 use zeroize::Zeroizing;
 
@@ -39,7 +39,7 @@ impl Here {
 		let mut tried = Vec::new();
 		let mut hold: Option<Box<dyn Hold>> = None;
 		loop {
-			let (api_key, account) = self.key(req.sku, payer, &tried).await?;
+			let (api_key, account) = self.key(req.sku.into(), payer, &tried).await?;
 			if account.is_some()
 				&& hold.is_none()
 				&& let Some(purse) = payer.purse
@@ -74,15 +74,15 @@ impl Here {
 	}
 
 	/// The first key not sitting out and not `tried`: the payer's own, then the rotation's by its
-	/// accounts' rank for `sku`; with its account, `None` for the payer's own.
-	pub(crate) async fn key(&self, sku: PlacesRequest, payer: &Payer<'_>, tried: &[Zeroizing<String>]) -> Result<(Zeroizing<String>, Option<String>), Error> {
+	/// accounts' rank for `item`; with its account, `None` for the payer's own.
+	pub(crate) async fn key(&self, item: Item, payer: &Payer<'_>, tried: &[Zeroizing<String>]) -> Result<(Zeroizing<String>, Option<String>), Error> {
 		if !self.spend {
 			return Err(Error::Unbought);
 		}
 		if let Some(key) = self.keys.own(&payer.own, tried) {
 			return Ok((key, None));
 		}
-		let rank = self.rank.rank(sku, &self.keys.accounts()).await?;
+		let rank = self.rank.rank(item, &self.keys.accounts()).await?;
 		let (account, key) = self.keys.rotation(&payer.own, tried, &rank).map_err(Error::Exhausted)?;
 		Ok((key, Some(account)))
 	}
@@ -133,7 +133,7 @@ impl Here {
 	/// The answer to `req`: the one kept, unless fetched before `fresh_since`, else bought for `payer`.
 	pub(crate) async fn ask(&self, http: &reqwest::Client, req: &Request<'_>, fresh_since: Option<jiff::Timestamp>, payer: &Payer<'_>) -> Result<Value, Error> {
 		let key = req.key();
-		if let Some(kept) = self.cache.get(req.scheme, key).await?
+		if let Some(kept) = self.cache.get(Scheme::Places, key).await?
 			&& fresh_since.is_none_or(|since| kept.fetched_at >= since)
 		{
 			return Ok(kept.answer);
@@ -145,7 +145,7 @@ impl Here {
 			return Err(Error::Unbought);
 		}
 		loop {
-			match self.cache.claim(req.scheme, key, fresh_since).await? {
+			match self.cache.claim(Scheme::Places, key, fresh_since).await? {
 				Claim::Stored(kept) => return Ok(kept.answer),
 				Claim::Held { .. } => tokio::time::sleep(Duration::from_millis(500)).await,
 				Claim::Granted { .. } => break,
@@ -153,7 +153,7 @@ impl Here {
 		}
 		let bought = self.buy(http, req, payer).await;
 		if bought.is_err()
-			&& let Err(e) = self.cache.release(req.scheme, key).await
+			&& let Err(e) = self.cache.release(Scheme::Places, key).await
 		{
 			// the buy's error is the one to tell; the claim lapses with its lease anyway
 			tracing::warn!(error = %e, "releasing a claim after a failed buy");
@@ -165,7 +165,7 @@ impl Here {
 		};
 		self.cache
 			.put(
-				req.scheme,
+				Scheme::Places,
 				key,
 				Put {
 					answer: answer.clone(),
@@ -174,11 +174,12 @@ impl Here {
 						item: req.sku.into(),
 						bill,
 						account,
+						units: 1,
 					}),
 				},
 			)
 			.await?;
-		if req.scheme == Scheme::Places && req.sku == sa_wire::prices::PlacesRequest::Search {
+		if req.sku == sa_wire::prices::PlacesRequest::Search {
 			self.keep_hits(req, &answer).await?;
 		}
 		if let Some(hold) = hold {
@@ -189,8 +190,6 @@ impl Here {
 				sa_wire::prices::PlacesRequest::Geocode => format!("Geocoding · {}", req.subject),
 				sa_wire::prices::PlacesRequest::Profile => format!("Places profile · {}", req.subject),
 				sa_wire::prices::PlacesRequest::Photo => format!("Places photo · {}", req.subject),
-				sa_wire::prices::PlacesRequest::Ids => format!("Rank scan · {}", req.subject),
-				sa_wire::prices::PlacesRequest::Rival => format!("Rank scan's rival · {}", req.subject),
 			};
 			hold.paid(Bought { key, sku: req.sku, label }).await?;
 		}

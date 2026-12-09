@@ -33,6 +33,7 @@ gmaps_scan_overlay = { git = "https://github.com/EV-Service-Arb/gmaps_scan", bra
 gmaps_scan_rank = { git = "https://github.com/EV-Service-Arb/gmaps_scan", branch = "main" }
 gmaps_scan_keywords = { git = "https://github.com/EV-Service-Arb/gmaps_scan", branch = "main" }
 gmaps_scan_pack = { git = "https://github.com/EV-Service-Arb/gmaps_scan", branch = "main" }
+gmaps_scan_listing = { git = "https://github.com/EV-Service-Arb/gmaps_scan", branch = "main" }
 hex = "0.4.3"
 hmac = "0.13.0"
 http-body-util = "0.1.5"

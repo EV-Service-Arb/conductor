@@ -102,6 +102,7 @@ impl Body {
 			excluded: Excluded {
 				words: self.excluded.words.iter().map(|w| w.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()).collect(),
 				types: self.excluded.types,
+				categories: self.excluded.categories,
 			},
 			..self
 		};

@@ -15,18 +15,17 @@ use std::{sync::Arc, time::Duration};
 
 pub use accounts::{Account, Accounts, Export, Key, Provides};
 pub use buy::Here;
-pub use keys::{Keys, Spent};
+pub use keys::{Keys, Out, Spent};
 use parse::Parsed;
 use queries_cache::Request;
 pub use queries_cache::{Pending, QueriesCache};
 pub use sa_core::geo::{LatLng, Viewport};
-use sa_core::queries_cache::Scheme;
-use sa_wire::prices::PlacesRequest;
+use sa_wire::prices::{Item, PlacesRequest};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
-/// Google's Places API (New), which a request is keyed by whichever host answers it.
-const GOOGLE: &str = "https://places.googleapis.com/v1/places";
+/// Google's Places API (New).
+pub const ORIGIN: &str = "https://places.googleapis.com";
 
 const SEARCH_MASK: &str = "places.id,places.displayName,places.formattedAddress,places.location,places.addressComponents";
 
@@ -60,16 +59,16 @@ pub trait Hold: Send {
 
 /// Orders the rotation's accounts for a buy.
 pub trait Rank: Send + Sync + std::fmt::Debug {
-	/// Each of `accounts`' standing for one buy of `sku`: the lowest is asked first, the earlier of
+	/// Each of `accounts`' standing for one buy of `item`: the lowest is asked first, the earlier of
 	/// a tie; `None`, not asked.
-	fn rank<'a>(&'a self, sku: PlacesRequest, accounts: &'a [String]) -> Pending<'a, Vec<Option<u8>>>;
+	fn rank<'a>(&'a self, item: Item, accounts: &'a [String]) -> Pending<'a, Vec<Option<u8>>>;
 }
 
 /// Every account alike: the rotation's order.
 #[derive(Debug)]
 pub struct InOrder;
 impl Rank for InOrder {
-	fn rank<'a>(&'a self, _: PlacesRequest, accounts: &'a [String]) -> Pending<'a, Vec<Option<u8>>> {
+	fn rank<'a>(&'a self, _: Item, accounts: &'a [String]) -> Pending<'a, Vec<Option<u8>>> {
 		Box::pin(std::future::ready(Ok(vec![Some(0); accounts.len()])))
 	}
 }
@@ -180,7 +179,7 @@ pub enum Error {
 	Rank(String),
 	/// Every key is sitting out.
 	#[error("every Places key is spent: {}", .0.iter().map(ToString::to_string).collect::<Vec<_>>().join("; "))]
-	Exhausted(Vec<Spent>),
+	Exhausted(Vec<Out>),
 	/// The request itself failed.
 	#[error(transparent)]
 	Http(#[from] reqwest::Error),
@@ -190,19 +189,6 @@ pub enum Error {
 	/// The queries cache failed, or did not answer.
 	#[error("the queries cache: {0}")]
 	QueriesCache(String),
-}
-
-/// A request of placement's, a study's or a scan's, as Google is asked it.
-pub struct Gop<'a> {
-	pub method: &'a str,
-	/// Google's: a stub's base stands in for its own.
-	pub url: &'a str,
-	pub mask: &'a str,
-	pub body: &'a str,
-	/// How Google bills it.
-	pub sku: PlacesRequest,
-	/// What it asks about, as a person reads it.
-	pub subject: &'a str,
 }
 
 /// Whether a kept answer will do.
@@ -241,23 +227,6 @@ impl Google {
 		}
 	}
 
-	/// What a study or a scan asks of Google (`gop`), bought for `payer` unless the queries cache holds
-	/// an answer fetched since `since`.
-	pub async fn asked(&self, gop: Gop<'_>, since: jiff::Timestamp, payer: &Payer<'_>) -> Result<(), Error> {
-		let path = gop.url.strip_prefix(GOOGLE).expect("placement asks Google's Places alone");
-		let url = format!("{}{path}", self.base);
-		let req = Request {
-			method: gop.method,
-			url: &url,
-			mask: gop.mask,
-			body: gop.body,
-			scheme: Scheme::Gop,
-			sku: gop.sku,
-			subject: gop.subject,
-		};
-		self.ask(&req, None, Ask::Since(since), payer).await.map(drop)
-	}
-
 	/// Whether `key` answers for Places: a details request asking only the id, which Google does
 	/// not bill, so it is neither cached nor paid for. Answering, it is back in at once.
 	pub async fn probe(&self, key: &str) -> Result<(), Error> {
@@ -286,10 +255,15 @@ impl Google {
 		self.buyer.keys.out(key)
 	}
 
-	/// The key to hand another service buying `sku` for `payer`, as a buy here would pick it: their
-	/// own first, then the rotation's by rank, none of `tried`; with its account, `None` for theirs.
-	pub async fn hand(&self, sku: PlacesRequest, payer: &Payer<'_>, tried: &[Zeroizing<String>]) -> Result<(Zeroizing<String>, Option<String>), Error> {
-		self.buyer.key(sku, payer, tried).await
+	/// The key to buy `item` on for `payer`, here or by another service handed it, as a buy here would pick
+	/// it: their own first, then the rotation's by rank, none of `tried`; with its account, `None` for theirs.
+	pub async fn hand(&self, item: Item, payer: &Payer<'_>, tried: &[Zeroizing<String>]) -> Result<(Zeroizing<String>, Option<String>), Error> {
+		self.buyer.key(item, payer, tried).await
+	}
+
+	/// Google said `key` is spent for a window: it sits out, and the next is asked.
+	pub fn sit_out(&self, key: &str, why: Spent) {
+		self.buyer.keys.sit_out(key, why);
 	}
 
 	/// Google refused `key`, handed for `asked`: `Ok` once it sits out a window Google says is
@@ -304,7 +278,7 @@ impl Google {
 		Ok(Self {
 			http,
 			buyer,
-			base: GOOGLE.to_owned(),
+			base: format!("{ORIGIN}/v1/places"),
 			geocode: "https://geocode.googleapis.com/v4/geocode/location".to_owned(),
 		})
 	}
@@ -396,7 +370,6 @@ impl Google {
 			url: &url,
 			mask: "",
 			body: "",
-			scheme: Scheme::Places,
 			sku: PlacesRequest::Photo,
 			subject: name,
 		};
@@ -477,7 +450,6 @@ impl Google {
 			url: &url,
 			mask: GEOCODE_MASK,
 			body: "",
-			scheme: Scheme::Places,
 			sku: PlacesRequest::Geocode,
 			subject: &point,
 		};
@@ -521,7 +493,6 @@ impl Google {
 			url: &url,
 			mask: GEOCODE_MASK,
 			body: "",
-			scheme: Scheme::Places,
 			sku: PlacesRequest::Geocode,
 			subject: &point,
 		};
@@ -608,7 +579,6 @@ impl Google {
 			url: &url,
 			mask: AUTOCOMPLETE_MASK,
 			body: &body,
-			scheme: Scheme::Places,
 			sku: PlacesRequest::Autocomplete,
 			subject: &input,
 		};
@@ -645,7 +615,6 @@ impl Google {
 			url: &url,
 			mask: SEARCH_MASK,
 			body: &body,
-			scheme: Scheme::Places,
 			sku: PlacesRequest::Search,
 			subject: query,
 		};
@@ -697,7 +666,6 @@ impl<'a> Request<'a> {
 			url,
 			mask: DETAILS_MASK,
 			body: "",
-			scheme: Scheme::Places,
 			sku: PlacesRequest::Details,
 			subject: url.rsplit_once('/').expect("a details URL ends in its place id").1,
 		}

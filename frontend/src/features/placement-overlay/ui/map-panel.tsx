@@ -7,7 +7,7 @@ import { type ComponentType, type ReactNode, useEffect, useId, useState } from "
 import { PANEL } from "@config";
 
 import { categoryName, covers, googleName, openWindow, useCategories, useRelease, useScope } from "@/entities/gmb";
-import type { Area, Category, CategoryVersion, Country, GoogleCategory, PublishedStudy, PullQuote } from "@/shared/api/schema";
+import type { Area, Category, CategoryVersion, Country, GoogleCategory, PublishedStudy, PullQuote, Via } from "@/shared/api/schema";
 import { useMe } from "@/entities/session";
 import { Refused, api, ok } from "@/shared/api";
 import { formatDateTime } from "@/shared/lib/format";
@@ -118,7 +118,7 @@ export function MapPanel() {
           )}
           {ok && data !== null && studied.status === "ok" && (
             <Resolve view={view} studied={studied}>
-              {(picked) => <DataSection view={view} data={data} ages={legend?.ages ?? null} notice={ok.notice} pulling={ok.pulling} pullFailed={ok.pullFailed} pullShort={ok.pullShort} drawn={studied.drawn} picked={picked?.version ?? null} />}
+              {(picked) => <DataSection view={view} data={data} ages={legend?.ages ?? null} notice={ok.notice} pulling={ok.pulling} pullFailed={ok.pullFailed} pullShort={ok.pullShort} vias={ok.vias} drawn={studied.drawn} picked={picked?.version ?? null} />}
             </Resolve>
           )}
           {ok && data === null && ok.notice !== null && <Note tone="warn">{ok.notice.text}</Note>}
@@ -437,35 +437,53 @@ function Tiers({ shown, trade }: { shown: readonly string[] | null; trade: Trade
   );
 }
 
-/** Pages of 20 each search of a pull goes down: a page is billed whatever it holds. */
-const DEPTHS = [1, 2];
+/** The places each listing of a pull is read to: a Via bills what it reads, whatever it holds. */
+const DEPTHS = [20, 40, 60, 80, 100];
 /** The lattice's step × 2^-precision, finest first. */
 const PRECISIONS = [2, 1, 0, -1, -2];
+/** As each Via names itself. */
+const VIA_NAME: Record<Via, string> = { places: "Google Places", data_for_seo: "DataForSEO" };
 
-/** A pull at a reach the person picks, quoted before it is pressed. */
-function Pull({ pulling, drawn }: { pulling: boolean; drawn: Query }) {
+/** A pull at a reach and of a Via the person picks, quoted before it is pressed. */
+function Pull({ pulling, drawn, vias }: { pulling: boolean; drawn: Query; vias: readonly Via[] }) {
   const t = useT();
-  const [reach, setReach] = useState<Reach>({ precision: 0 });
-  const depth = useId();
-  const precision = useId();
+  const [depth, setDepth] = useState<number | null>(null);
+  const [precision, setPrecision] = useState(0);
+  const [via, setVia] = useState<Via | null>(vias.length === 1 ? vias[0]! : null);
+  const depthId = useId();
+  const precisionId = useId();
+  const viaId = useId();
   return (
     <div className="flex flex-col gap-1 px-2 py-1">
       <div className="flex items-center gap-2">
-        <label htmlFor={depth} className="shrink-0 text-ink-mid" title={t(placementKeys.pull.depth.what, "pages of 20 each search goes down; a page is billed whatever it holds")}>
-          {t(placementKeys.pull.depth, "Pages")}
+        <label htmlFor={viaId} className="shrink-0 text-ink-mid" title={t(placementKeys.pull.via.what, "who answers this pull's listings")}>
+          {t(placementKeys.pull.via, "From")}
         </label>
-        <NativeSelect id={depth} size="sm" value={String(reach.depth ?? "")} onChange={(e) => setReach(e.target.value ? { ...reach, depth: Number(e.target.value) } : { precision: reach.precision })}>
+        <NativeSelect id={viaId} size="sm" value={via ?? ""} onChange={(e) => setVia(e.target.value === "" ? null : (e.target.value as Via))}>
+          <NativeSelectOption value="">—</NativeSelectOption>
+          {vias.map((v) => (
+            <NativeSelectOption key={v} value={v}>
+              {VIA_NAME[v]}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </div>
+      <div className="flex items-center gap-2">
+        <label htmlFor={depthId} className="shrink-0 text-ink-mid" title={t(placementKeys.pull.depth.what, "places each listing is read to; a Via bills what it reads, whatever it holds")}>
+          {t(placementKeys.pull.depth, "Depth")}
+        </label>
+        <NativeSelect id={depthId} size="sm" value={depth === null ? "" : String(depth)} onChange={(e) => setDepth(e.target.value === "" ? null : Number(e.target.value))}>
+          <NativeSelectOption value="">—</NativeSelectOption>
           {DEPTHS.map((d) => (
             <NativeSelectOption key={d} value={String(d)}>
               {d}
             </NativeSelectOption>
           ))}
-          <NativeSelectOption value="">{t(placementKeys.pull.depth.all, "All")}</NativeSelectOption>
         </NativeSelect>
-        <label htmlFor={precision} className="shrink-0 text-ink-mid" title={t(placementKeys.pull.precision.what, "the grid's step halved or doubled; finer is asked only where a search was cut short")}>
+        <label htmlFor={precisionId} className="shrink-0 text-ink-mid" title={t(placementKeys.pull.precision.what, "the grid's step halved or doubled; finer is asked only where a listing was cut short")}>
           {t(placementKeys.pull.precision, "Step")}
         </label>
-        <NativeSelect id={precision} size="sm" value={String(reach.precision)} onChange={(e) => setReach({ ...reach, precision: Number(e.target.value) })}>
+        <NativeSelect id={precisionId} size="sm" value={String(precision)} onChange={(e) => setPrecision(Number(e.target.value))}>
           {PRECISIONS.map((p) => (
             <NativeSelectOption key={p} value={String(p)}>
               {p >= 0 ? `÷${2 ** p}` : `×${2 ** -p}`}
@@ -473,22 +491,30 @@ function Pull({ pulling, drawn }: { pulling: boolean; drawn: Query }) {
           ))}
         </NativeSelect>
       </div>
-      {"sha" in drawn ? <PublishedQuote sha={drawn.sha} reach={reach} pulling={pulling} /> : <StudyQuote q={drawn} reach={reach} pulling={pulling} />}
+      {depth === null || via === null ? (
+        <Button size="sm" variant="secondary" className="w-full" disabled>
+          {t(placementKeys.pull.pick, "Pull · pick who answers and how deep")}
+        </Button>
+      ) : "sha" in drawn ? (
+        <PublishedQuote sha={drawn.sha} reach={{ depth, precision }} via={via} pulling={pulling} />
+      ) : (
+        <StudyQuote q={drawn} reach={{ depth, precision }} via={via} pulling={pulling} />
+      )}
     </div>
   );
 }
 
-function StudyQuote({ q, reach, pulling }: { q: Extract<Query, { area: string }>; reach: Reach; pulling: boolean }) {
+function StudyQuote({ q, reach, via, pulling }: { q: Extract<Query, { area: string }>; reach: Reach; via: Via; pulling: boolean }) {
   const quote = useResource(api, "/placement/study/quote", { params: { query: { ...q, ...reach } } });
-  return <PullButton quote={quote} drawn={q} reach={reach} pulling={pulling} />;
+  return <PullButton quote={quote} drawn={q} reach={reach} via={via} pulling={pulling} />;
 }
 
-function PublishedQuote({ sha, reach, pulling }: { sha: string; reach: Reach; pulling: boolean }) {
+function PublishedQuote({ sha, reach, via, pulling }: { sha: string; reach: Reach; via: Via; pulling: boolean }) {
   const quote = useResource(api, "/placement/studies/{sha}/quote", { params: { path: { sha }, query: reach } });
-  return <PullButton quote={quote} drawn={{ sha }} reach={reach} pulling={pulling} />;
+  return <PullButton quote={quote} drawn={{ sha }} reach={reach} via={via} pulling={pulling} />;
 }
 
-function PullButton({ quote, drawn, reach, pulling }: { quote: Resource<PullQuote, unknown> & { reload: () => void }; drawn: Query; reach: Reach; pulling: boolean }) {
+function PullButton({ quote, drawn, reach, via, pulling }: { quote: Resource<PullQuote, unknown> & { reload: () => void }; drawn: Query; reach: Reach; via: Via; pulling: boolean }) {
   const t = useT();
   const held = useTokens();
   const spend = useSpendConfirm();
@@ -499,29 +525,32 @@ function PullButton({ quote, drawn, reach, pulling }: { quote: Resource<PullQuot
       </Button>
     );
   }
-  const q = quote.data;
-  const most = q.at_most * q.price;
+  const priced = quote.data.vias.find((p) => p.via === via);
+  if (priced === undefined) throw new Error(`placement: ${via} offered and not quoted`);
+  if (priced.units === null) return <Note tone="warn">{priced.refused}</Note>;
+  const units = priced.units;
+  const most = units.at_most * priced.price;
   return (
     <>
       <Button
         size="sm"
         variant="secondary"
         className="w-full"
-        disabled={pulling || q.at_most === 0}
-        onClick={() => void spend.ask(most, () => pull(drawn, reach).then(quote.reload))}
-        title={t(placementKeys.pull.what, "asks Google again the Places searches this map was built from, to the pages and step picked")}
+        disabled={pulling || units.at_most === 0}
+        onClick={() => void spend.ask(most, () => pull(drawn, reach, via).then(quote.reload))}
+        title={t(placementKeys.pull.what, "asks {via} again the listings this map was built from, to the depth and step picked: up to {units} {unit}", { via: VIA_NAME[via], units: units.at_most, unit: priced.unit })}
       >
-        {q.expected === null
-          ? t(placementKeys.pull.unheld, "Pull · {first} tokens, up to {most}", { first: q.first * q.price, most })
-          : t(placementKeys.pull.priced, "Pull · ≈ {expected} tokens · up to {most}", { expected: Math.round(q.expected * q.price), most })}
+        {units.expected === null
+          ? t(placementKeys.pull.unheld, "Pull · {first} tokens, up to {most}", { first: units.first * priced.price, most })
+          : t(placementKeys.pull.priced, "Pull · ≈ {expected} tokens · up to {most}", { expected: Math.round(units.expected * priced.price), most })}
       </Button>
-      {held.data.balance < most && <p className="text-caption text-ink-soft">{t(placementKeys.pull.short, "May stop short of the deepest pages — lower the pages or the step, or pull anyway.")}</p>}
+      {held.data.balance < most && <p className="text-caption text-ink-soft">{t(placementKeys.pull.short, "May stop short of the finest step — lower the depth or the step, or pull anyway.")}</p>}
       {spend.dialog}
     </>
   );
 }
 
-function DataSection({ view, data, ages, notice, pulling, pullFailed, pullShort, drawn, picked }: { view: MapView; data: Data; ages: Ages | null; notice: { text: string; missing: number | null } | null; pulling: boolean; pullFailed: string | null; pullShort: number | null; drawn: Query | null; picked: CategoryVersion | null }) {
+function DataSection({ view, data, ages, notice, pulling, pullFailed, pullShort, vias, drawn, picked }: { view: MapView; data: Data; ages: Ages | null; notice: { text: string; missing: number | null } | null; pulling: boolean; pullFailed: string | null; pullShort: number | null; vias: readonly Via[]; drawn: Query | null; picked: CategoryVersion | null }) {
   const t = useT();
   const me = useMe();
   const trade = data.trade;
@@ -535,9 +564,9 @@ function DataSection({ view, data, ages, notice, pulling, pullFailed, pullShort,
         </Fold>
       )}
       {/* a sweep never bought has no trade yet: what it lacks is the notice's */}
-      {drawn !== null && (trade !== null || notice?.missing != null) && api.mayCall("post", "sha" in drawn ? "/placement/studies/{sha}/pull" : "/placement/study/pull", me.permissions) && <Pull pulling={pulling} drawn={drawn} />}
+      {drawn !== null && (trade !== null || notice?.missing != null) && api.mayCall("post", "sha" in drawn ? "/placement/studies/{sha}/pull" : "/placement/study/pull", me.permissions) && <Pull pulling={pulling} drawn={drawn} vias={vias} />}
       {pullFailed !== null && <Note tone="error">{pullFailed}</Note>}
-      {pullShort !== null && <Note tone="warn">{t(placementKeys.pull.stopped, "The pull stopped short of its reach at your balance: {n} searches of its last round were not bought.", { n: pullShort })}</Note>}
+      {pullShort !== null && <Note tone="warn">{t(placementKeys.pull.stopped, "The pull stopped short of its reach at your balance: {n} listings of its last round were not bought.", { n: pullShort })}</Note>}
       {trade !== null && trade.categories.length > 0 && (
         <Fold title={t(placementKeys.googleCategories, "Google categories")} open>
           {trade.categories.map((c) => {

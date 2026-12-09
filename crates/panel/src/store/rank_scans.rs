@@ -1,7 +1,10 @@
 //! Rank scans and their cells (`migrations/…_rank_scans.up.sql`).
 
 use eyre::WrapErr;
-use gmaps_scan_core::scan::{Answer, Setup};
+use gmaps_scan_core::{
+	Via,
+	scan::{Answer, Setup},
+};
 use jiff::Timestamp;
 use sqlx::SqliteConnection;
 use uuid::Uuid;
@@ -9,25 +12,27 @@ use uuid::Uuid;
 use super::{from_db, to_db};
 use crate::scans::{Batch, Cell, Scan, Schedule, State};
 
-const SCAN: &str = "SELECT id, gmb_id, by, setup, started_at, ended_at, state, why, searches, rivals, spent, \
+const SCAN: &str = "SELECT id, gmb_id, by, setup, via, started_at, ended_at, state, why, searches, rivals, spent, \
 	(SELECT count(*) FROM rank_scan_cells c WHERE c.scan = s.id), schedule, dropped, batch FROM rank_scans s";
 const BATCH: &str = "SELECT id, by, kind, title, trade, country, created_at, cut FROM rank_scan_batches";
-const SCHEDULE: &str = "SELECT id, gmb_id, by, setup, every_days, drop_by, created_at, next_at, stopped_at, why FROM rank_scan_schedules";
+const SCHEDULE: &str = "SELECT id, gmb_id, by, setup, via, every_days, drop_by, created_at, next_at, stopped_at, why FROM rank_scan_schedules";
 
-type ScanRow = (i64, Option<i64>, Uuid, String, i64, Option<i64>, String, Option<String>, i64, i64, i64, i64, Option<i64>, Option<f64>, Option<i64>);
+type ScanRow = (i64, Option<i64>, Uuid, String, Option<String>, i64, Option<i64>, String, Option<String>, i64, i64, i64, i64, Option<i64>, Option<f64>, Option<i64>);
 type BatchRow = (i64, Uuid, String, String, Option<String>, Option<String>, i64, String);
-type ScheduleRow = (i64, i64, Uuid, String, i64, Option<f64>, i64, i64, Option<i64>, Option<String>);
+type ScheduleRow = (i64, i64, Uuid, String, Option<String>, i64, Option<f64>, i64, i64, Option<i64>, Option<String>);
 type CellRow = (i64, i64, Option<String>, Option<i64>, Option<String>);
 
 /// Of a GBP (`gmb_id`), or of an area in `batch`; a run of `schedule`, or of `batch`.
-pub(crate) async fn insert(conn: &mut SqliteConnection, gmb_id: Option<i64>, by: Uuid, setup: &Setup, schedule: Option<i64>, batch: Option<i64>, now: Timestamp) -> eyre::Result<i64> {
+#[expect(clippy::too_many_arguments, reason = "each is the scan's")]
+pub(crate) async fn insert(conn: &mut SqliteConnection, gmb_id: Option<i64>, by: Uuid, setup: &Setup, via: Option<Via>, schedule: Option<i64>, batch: Option<i64>, now: Timestamp) -> eyre::Result<i64> {
 	sqlx::query_scalar(
-		"INSERT INTO rank_scans (gmb_id, by, setup, setup_id, started_at, state, searches, rivals, spent, schedule, batch) VALUES ($1, $2, $3, $4, $5, 'queued', 0, 0, 0, $6, $7) RETURNING id",
+		"INSERT INTO rank_scans (gmb_id, by, setup, setup_id, via, started_at, state, searches, rivals, spent, schedule, batch) VALUES ($1, $2, $3, $4, $5, $6, 'queued', 0, 0, 0, $7, $8) RETURNING id",
 	)
 	.bind(gmb_id)
 	.bind(by)
 	.bind(serde_json::to_string(setup)?)
 	.bind(setup.id())
+	.bind(via.map(<&str>::from))
 	.bind(to_db(now))
 	.bind(schedule)
 	.bind(batch)
@@ -192,12 +197,13 @@ pub(crate) async fn drops(conn: &mut SqliteConnection, owner: Uuid) -> eyre::Res
 
 pub(crate) async fn insert_schedule(conn: &mut SqliteConnection, s: &Schedule) -> eyre::Result<i64> {
 	sqlx::query_scalar(
-		"INSERT INTO rank_scan_schedules (gmb_id, by, setup, setup_id, every_days, drop_by, created_at, next_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
+		"INSERT INTO rank_scan_schedules (gmb_id, by, setup, setup_id, via, every_days, drop_by, created_at, next_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id",
 	)
 	.bind(s.gmb_id)
 	.bind(s.by)
 	.bind(serde_json::to_string(&s.setup)?)
 	.bind(s.setup.id())
+	.bind(s.via.map(<&str>::from))
 	.bind(i64::from(s.every_days))
 	.bind(s.drop_by)
 	.bind(to_db(s.created_at))
@@ -266,12 +272,13 @@ pub(crate) async fn stop_schedule(conn: &mut SqliteConnection, id: i64, why: &st
 	Ok(())
 }
 
-fn schedule_of((id, gmb_id, by, setup, every_days, drop_by, created_at, next_at, stopped_at, why): ScheduleRow) -> eyre::Result<Schedule> {
+fn schedule_of((id, gmb_id, by, setup, via, every_days, drop_by, created_at, next_at, stopped_at, why): ScheduleRow) -> eyre::Result<Schedule> {
 	Ok(Schedule {
 		id,
 		gmb_id,
 		by,
 		setup: serde_json::from_str(&setup).wrap_err_with(|| format!("rank scan schedule {id}'s setup"))?,
+		via: via.map(|v| v.parse()).transpose().wrap_err_with(|| format!("rank scan schedule {id}'s via"))?,
 		every_days: u8::try_from(every_days)?,
 		drop_by,
 		created_at: from_db(created_at)?,
@@ -340,12 +347,13 @@ fn batch_of((id, by, kind, title, trade, country, created_at, cut): BatchRow) ->
 	})
 }
 
-fn scan_of((id, gmb_id, by, setup, started_at, ended_at, state, why, searches, rivals, spent, cells, schedule, dropped, batch): ScanRow) -> eyre::Result<Scan> {
+fn scan_of((id, gmb_id, by, setup, via, started_at, ended_at, state, why, searches, rivals, spent, cells, schedule, dropped, batch): ScanRow) -> eyre::Result<Scan> {
 	Ok(Scan {
 		id,
 		gmb_id,
 		by,
 		setup: serde_json::from_str(&setup).wrap_err_with(|| format!("rank scan {id}'s setup"))?,
+		via: via.map(|v| v.parse()).transpose().wrap_err_with(|| format!("rank scan {id}'s via"))?,
 		started_at: from_db(started_at)?,
 		ended_at: ended_at.map(from_db).transpose()?,
 		state: state.parse().wrap_err_with(|| format!("rank scan {id}'s state {state:?}"))?,

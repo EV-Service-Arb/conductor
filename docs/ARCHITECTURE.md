@@ -70,7 +70,8 @@ crates/panel/            the engine: `Panel` (sources and their authentication, 
                          (listings, their versions, published studies), `kit` (the review kit: a category's drafts, the offer, an owner's kits and their tally, the posted reviews matched to copies), `areas` (geography,
                          everyone's: the kit's links and studies' frames, a city's lattice or a point's),
                          `premises` (a person's units a GBP of any trade could sit at; an area's are those in its circle),
-                         `scans` (a GBP's rank scans: queued, each cell kept as it answers, a run's buys counted)
+                         `scans` (a GBP's rank scans: queued, each cell kept as it answers, a run's buys counted),
+                         `bought` (a listing, a place, a Maps pack, keyword data: claimed, afforded, kept, charged)
 crates/alerts/           no I/O: the alert rules, and the notes a service publishes to the
                          conductor and their check; how the hub routes a rule is sa_panel's (`alerts::Routed`)
 crates/auth/             the `sa` permissions (concierge_iam derives), the aliases `sa:operator` / `sa:contractor` /
@@ -90,7 +91,8 @@ crates/places/           Google Places: a place from what a person pastes (an id
                          token); a locality's viewport, the one around a point (Geocoding), a
                          place's review link; every request through the queries cache, then the payer's
                          own keys, then the rotation its purse pays for; the Google accounts (`Account`)
-                         the rotation's keys are on; the key to hand a service for a call (`hand`)
+                         the rotation's keys are on; the key a buy is made on, here or by a service handed it, and a
+                         key Google says is spent sat out (`hand`, `sit_out`)
 crates/guard/            sa_guard, the guard: every enabled API of each account's billed projects held by a
                          spend cap, a daily quota or disabling, or left to its `unguarded`; billing unlinked
                          past `allow`, from Cloud Run (Google accounts)
@@ -408,24 +410,29 @@ gmaps_scan is a library `placement.rs` links: the builder, its vocabulary (`_cor
 (`crates/placement_overlay` re-exports it) come from one pin, so `Model::try_new` checks a payload
 against the model that built it. It builds over its work dir (`PANEL_PLACEMENT_DIR`: the public
 archives), on a blocking thread, and reads a billed answer only through its `Held`: here, this
-conductor's queries cache. `panel placement fit|strength` fits its ranking over every gop version
-held, the history's included, each read off its request in the context of the areas.
+conductor's queries cache, under the ask's `Key`. `panel placement fit|strength` fits its ranking over
+every gop version held, the history's included, each read off its key in the context of the areas.
+
+A listing and a place are answered by the `Via` a person picks per run (gmaps_scan_listing): Google Places,
+on the keys a buy picks (Tokens and GBPs), or DataForSEO, on the account `DATAFORSEO_*` names; a Via not
+configured is not offered (`GET /placement/catalog`, `GET /scans/sources`). Nothing here asks which
+answered: an answer is held under its ask, and a refusal is its Via's sentence, said as is.
 
 ```text
 GET  /placement/study?area&version ── the area, a category version the caller reads (or none) → Definition ─▶ build, kept per id
 GET  /placement/studies/{sha} ─────── a published study's frozen Definition ─▶ the same build, the same keeping
      ◀── the payload ── the front end hands it to the overlay (wasm, built with the front end)
-GET  /placement/study/quote?…&depth&precision ─ what a pull at that reach buys (placement's Searches), at a search's price
+GET  /placement/study/quote?…&depth&precision ─ what a pull at that reach buys: listings, and each Via's units of them at its price
 POST /placement/tiers?area&trade&country ─ a category's settings, staged or its head's (Apply's body, checked as Apply
      checks it) ─▶ placement's filing: each tier's competitors, what Excluded drops, what a whole pull lacks; kept nowhere
-POST /placement/study/pull?…&depth&precision  ─ since: when the first pull since the study's last whole one began
-     asks at the reach ─▶ [Ask], each bought into the queries cache (`gop`), asked again until none ─▶ build ◀── the payload
+POST /placement/study/pull?…&depth&precision&via ─ since: when the first pull since the study's last whole one began
+     asks at the reach ─▶ [Ask], each bought of the Via into the queries cache (`gop`), asked again until none ─▶ build ◀── the payload
      a whole pull forgets since; a short or failed one keeps it, so its retry buys only what it did not
 ```
 
 A study is an area and a category version: the version is its whole definition, the area applies
 it, and one `define` builds the `Definition` for every study route, naming each gcid in the
-country's language. Every search is asked from a sampling lattice, and an area says whose:
+country's language. Every listing is asked from a sampling lattice, and an area says whose:
 
 ```text
 city·core   the commune the grid names (place_at at its locality's point), framed about its centre, 80 % of its people
@@ -436,7 +443,7 @@ point       a circle of its own (≤ placement's MAX_RADIUS_M), on a lattice not
 A city's circle is the grid's, never sent: the area built alone (free) frames it, shown before it
 is saved (`GET /areas/{slug}/frame`) and kept on its row, for the kit and the map. Every study of
 one city shares what any of them bought; a point shares nothing, so its pulls are sold at
-`UNSHARED_PREMIUM` (Tokens and GBPs). Whatever a pull is of, the circle it frames is bounded. Its competitors are tiered by which of its Google categories' searches found
+`UNSHARED_PREMIUM` (Tokens and GBPs). Whatever a pull is of, the circle it frames is bounded. Its competitors are tiered by which of its Google categories' listings found
 them, first match wins: the trade's (its name and each keyword), then one per additional category
 (its name alone), Excluded checked before any. Each additional tier weighs against the trade's 1,
 as each keyword against the trade's name. A published study keeps its definition, the area's
@@ -444,7 +451,7 @@ geometry frozen in it (areas move); loading it builds over the same queries cach
 
 The conductor decides what cannot be studied, by why (`another_country`,
 `unstudied`: an area in a country placement holds no base for); the front end only renders it. A study
-never spends; a pull (`sa:placement:study:spend`) buys the Places searches it lacks at the puller's
+never spends; a pull (`sa:placement:study:spend`) buys the listings it lacks of its Via at the puller's
 tokens (Tokens and GBPs). The library buys nothing here: what a study reads, the conductor bought.
 Unset, those routes answer 503 and the map says placement is not connected.
 
@@ -455,12 +462,12 @@ a Draft or a Verifying one is in no pack): where it ranks for a few terms, asked
 grid around it, every rival on each ordering ranked with it.
 
 ```text
-POST /gmbs/{id}/scans ─ setup checked, its target the GBP's place ─▶ queued
-serve's worker, a few at once ─ gmaps_scan says what it lacks since it began ─▶ each request bought:
-    Places: the person's own Maps keys (the GBP's gmail's first), else the rotation, charged at the buy
-            (places.ids a point's search, places.rival a rival's details, once)
+POST /gmbs/{id}/scans ─ setup checked, its target the GBP's place, a listing's Via named ─▶ queued
+serve's worker, a few at once ─ gmaps_scan says what it lacks since it began ─▶ each ask bought, charged at the buy:
+    Listing: of the scan's Via (Placement), Places on the person's own Maps keys first (the GBP's gmail's);
+             a point's listing at listing.*, a rival a listing named without describing it at place.*, once
     Maps pack: whatever MAPS_PACK attached (gmaps_scan_pack), each pack charged at maps.pack
-  ─▶ each cell kept as it answers (rank_scan_cells), one Google refused kept with why
+  ─▶ each cell kept as it answers (rank_scan_cells), one refused kept with why
   ─▶ done | partial (refused cells, the balance spent; a resume asks only what it lacks) | cancelled | failed
 GET /scans/{id} ─ the setup, the cells kept, the places they name whose details are held (placement's work dir)
 ```
@@ -485,7 +492,9 @@ conductor without the Maps pack: `GET /scans/sources` says so and a Maps pack sc
 without DataForSEO's account keyword asks answer 503. An answer is a refusal of its ask alone (the cell
 refused, asked again on a resume) or of the run (the scan fails, saying why). A claim on an ask is renewed
 while it is answered, since a browser's read outlives a lease. The price of an item is the admin's whoever
-answers it: switching MAPS_PACK re-prices nothing, so an admin re-prices `maps.pack` with it.
+answers it: switching MAPS_PACK re-prices nothing, so an admin re-prices `maps.pack` with it. A listing's scan,
+its schedule and its batch name the Via its listings are bought of, as a pull does (Placement); a Maps pack's
+names none.
 
 A schedule scans one setup of a GBP every 1, 7, 14 or 30 days from its person's decision, its setup
 locked so its runs compare, its alerts said at its creation (off, or a drop in ATRP places): a run worse
@@ -624,22 +633,20 @@ when the key is issued, or once with `PUT /sources/{key_id}/origin` for a key is
 
 ## Queries cache
 
-What a paid query was answered — Places searches and details — is
-kept here once per query, for whoever in this process asks it again: sa_places and placement's
-studies. Never over HTTP: a service buying on a key handed it (Forward) keeps its own.
+What a paid query was answered is kept here once per query, for whoever in this process asks it
+again: sa_places, and placement's studies and scans. Never over HTTP: a service buying on a key handed it (Forward) keeps its own.
 
 - **A key is its query's SHA-256**, under its client's scheme: `places` (sa_places: method,
-  URL, field mask, body) and `gop` (placement: Google's URL, body; a study's Places searches the
-  conductor buys for a pull, `sa_places::Google::asked`). The cache derives none.
-- **A `gop` answer keeps the node placement asked it from**, and its field mask, noted the first
-  time placement is served it (`queries_cache_nodes`), never in its key: a study finds what is held
-  near its own nodes by them. One served for another mask than it was noted with is an error. A rank
-  scan's is asked from no node and noted nowhere: its URL and body decide its mask. A Maps pack or keyword
-  data is keyed by the ask it answers (`pack` or `keywords`, and the ask), never by who answered it.
+  URL, field mask, body) and `gop` (gmaps_scan's ask's `Key` text: a listing, a place, a Maps pack,
+  keyword data, never who answered it; bought.rs). The cache derives none.
+- **A lattice's listing keeps the node it was asked from** beside it (`queries_cache_nodes`), noted
+  at its buy, never in its key: a study finds what is held near its own nodes by them. A scan's point is
+  no node. How deep and how fully a listing is read is in its answer; a described listing's places are
+  kept as places too.
 - **Buying is claim, buy, keep.** A claim holds the key 30 s; whoever else asks waits on it and is
   served what was bought. A failed buy gives the claim up; a holder that dies lets it lapse.
-- **A keep says what it bought** (`bought`: the catalog item and whose key, null for an answer kept
-  from another bought): counted as a use in the write that keeps it.
+- **A keep says what it bought** (`bought`: the catalog item, its units and whose key, null for an answer
+  kept from another bought): counted as a use in the write that keeps it.
 - **Every version is kept, the latest served.** The latest answer per key is `queries_cache`'s
   row in `panel.db`; every older version is in the history, `queries_history.db`
   (`PANEL_HISTORY_DB_PATH`), keyed by when it was fetched and never changed. A version arriving
@@ -650,7 +657,7 @@ studies. Never over HTTP: a service buying on a key handed it (Forward) keeps it
   whoever writes it.
 - **Prod's and every other conductor's give each other what the other lacks.** `panel
   queries-cache index` lists every version held, `export --except <index>` the ones that index
-  lacks, a gop one with the node it was first asked from, `import` keeps those, each as of its own
+  lacks, a listing with the node it was first asked from, `import` keeps those, each as of its own
   `fetched_at`, and notes the node: run both ways by `scripts/queries-cache-sync.sh` (docs/LOCAL.md,
   Prod's data). A copy of prod's `panel.db`
   needs none of its history: what it lacks of it is excepted by prod's index.
@@ -1107,18 +1114,18 @@ request below the price is refused before Google is asked. A cached answer costs
 nothing.
 review_archive's lookups are its caller's too: on the key the conductor hands the call (Forward).
 
-**A study's pull is sold per search** (`placement.search`) the conductor buys for it, on the
-caller's own keys first, then the house's rotation, under the same lock. A study whose lattice no
-other shares (a point's) pays `sa_core::prices::UNSHARED_PREMIUM` thousandths of
-that price a search, rounded up: nothing it buys is another study's. `GET /tokens` says it
-(`unshared_premium`), so no reader writes it again:
+**A listing and a place are sold per unit of their Via's** (`listing.*`, `place.*`: a Places request, an
+ids-only one apart as Google bills it nothing, a DataForSEO task), a Places one on the caller's own keys
+first, free, then the house's rotation, under the same lock. A study whose lattice no other shares (a
+point's) pays `sa_core::prices::UNSHARED_PREMIUM` thousandths of that price a unit, rounded up: nothing it
+buys is another study's. `GET /tokens` says it (`unshared_premium`), so no reader writes it again:
 
 ```text
-POST /api/v1/placement/study/pull ─ price set, budget = balance ÷ price ─▶ the study's asks: [Ask]
-  ├─ the first round needs more than n: 402, nothing bought ─▶ the person told the tokens it needs
-  ├─ each Ask bought (the pull its purse: none past n), asked again until none is lacking; past n
+POST /api/v1/placement/study/pull?via ─ prices set, the balance its budget ─▶ the study's asks: [Ask]
+  ├─ the first round may cost more than the balance (each ask at the most its Via spends): 402, nothing bought
+  ├─ each Ask bought (the pull its purse: none past the balance), asked again until none is lacking; past it
   │    after the first round the pull ends short: built, charged, `x-pull-short` what it did not buy
-  └─ ─▶ built ─▶ the ledger: the searches bought × price; a pull that failed
+  └─ ─▶ built ─▶ the ledger: the units bought × their prices; a pull that failed
                     owes it all back, as a failed walk does: the failure is the house's
 ```
 
@@ -1725,9 +1732,10 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
 - **A use is counted once, where it happens**: a Google answer bought in the write that keeps it, a
   service's through its feed, taken only from where its cursor stands, a model's as it answers, by the
   model that did, whether or not the answer served.
-- **No buy on credit.** A Places request on the shared keys (a service's on a key handed it too), a Street View panorama, a map, a
-  browser's start or a study's pull for a person is charged at its price, and refused before it is
-  sent when their balance is below it; a pull buys no search past what the balance affords. Their
+- **No buy on credit.** A Places request on the shared keys (a service's on a key handed it too), a listing or a place on
+  our accounts, a Street View panorama, a map, a browser's start or a study's pull for a person is charged at its price,
+  the most it may spend, and refused before it is
+  sent when their balance is below it; a pull buys no listing past what the balance affords. Their
   own keys and the queries cache cost nothing. A round of the assistant on the panel's models, a message of Google's read or answered, or a review replied to on them, starts
   only on a balance above 0, a cloud phone on one minute's; their cost, known once done, is charged
   up to what they hold, and a phone runs no longer than its launch's balance affords.
@@ -1748,8 +1756,9 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   stands.
 - **A Google answer the conductor buys is paid for once.** Every billed answer it buys, its own
   and placement's, is looked up in the queries cache before it is bought, claimed while it is
-  bought and kept after; a place a search returned is not asked about again. Placement's requests
-  sit in their own scheme. A key is of the request's body with its objects' keys sorted. A service
+  bought and kept after; a place a search or a listing described is not asked about again. Placement's
+  asks sit in their own scheme, keyed by what is asked, never by who answers it. A key is of the request's
+  body with its objects' keys sorted. A service
   buying on a key handed it keeps its own answers: one it and the conductor both ask is bought by each.
 - **A gmail's browser is driven only through the conductor**, its devtools no one else's, a phone's
   viewer only through it; the runner holds none of the conductor's secrets: a launch brings a token

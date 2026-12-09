@@ -128,7 +128,8 @@ async fn buy(s: &ApiState, owner: uuid::Uuid, ask: &keywords::Ask, label: &str) 
 	let (answer, charged) = s.sign_in.panel.keywords(source, owner, ask, label).await.map_err(|e| match e {
 		BuyError::Unpaid(why) => Refusal::new(Code::Unaffordable, why),
 		BuyError::Refused(why) => Refusal::new(Code::Conflict, why),
-		BuyError::Failed(e) => Refusal::new(Code::Unavailable, format!("{e:#}")),
+		BuyError::Run(why) => Refusal::new(Code::Unavailable, why),
+		BuyError::Failed(e) => e.into(),
 	})?;
 	let words: Vec<keywords::Keyword> = serde_json::from_value(answer).map_err(|e| eyre::eyre!("a keyword answer held is not one: {e}"))?;
 	Ok((

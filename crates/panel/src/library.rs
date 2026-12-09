@@ -67,6 +67,7 @@ pub struct Published {
 /// Which listings a browse is of.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "LibraryKind")]
 pub enum Kind {
 	/// Ranked by a curator.
 	Standard,

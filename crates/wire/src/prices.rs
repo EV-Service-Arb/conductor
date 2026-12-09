@@ -86,13 +86,6 @@ pub enum PlacesRequest {
 	/// Place Details Photos: one photo's bytes, a Sync's.
 	#[strum(message = "Photo (sync)", props(meter = "google:DCD1-FE97-8C71"))]
 	Photo,
-	/// Text Search Essentials (IDs Only): a rank scan's ordering at one point. Google bills it nothing,
-	/// so no meter counts it; the daily quota still does.
-	#[strum(message = "Ranks at a point (scan)")]
-	Ids,
-	/// Place Details Enterprise: a rival a rank scan found, its name, point, rating and reviews, once.
-	#[strum(message = "Rival (scan)", props(meter = "google:2D9A-3DE0-3766"))]
-	Rival,
 }
 
 /// What Street View on the browser's Maps key loads: Google bills each panorama opened (Dynamic
@@ -135,13 +128,34 @@ pub enum BrowserStart {
 	Mimic,
 }
 
-/// What a study's pull buys, charged to whoever pulls it.
+/// Google's places for a term about an area, in its order, read to a depth: a study's pull's or a scan's,
+/// of the Via its run names (gmaps_scan_listing), in that Via's units.
 #[derive(Clone, Copy, Debug, EnumMessage, EnumProperty, Eq, Hash, Ord, PartialEq, PartialOrd, VariantArray, strum::IntoStaticStr)]
 #[strum(serialize_all = "snake_case")]
-pub enum PlacementRequest {
-	/// A Places search a study's pull buys.
-	#[strum(message = "Search")]
-	Search,
+pub enum ListingAsk {
+	/// Google Places Text Search, each place described (Enterprise), a page of 20 a request.
+	#[strum(message = "Google Places", props(meter = "google:4FDA-34B1-A910", unit = "request"))]
+	Places,
+	/// Google Places Text Search, ids only (Essentials IDs Only), a page of 20 a request: Google bills it
+	/// nothing, so no meter counts it; the daily quota still does.
+	#[strum(message = "Google Places, ids only", props(unit = "request"))]
+	PlacesIds,
+	/// DataForSEO's live Maps SERP, up to 100 places a task, each described whatever is asked.
+	#[strum(message = "DataForSEO", props(unit = "task"))]
+	DataForSeo,
+}
+
+/// A place described — its name, point, rating and reviews, what a rival's card reads — of the Via its
+/// run names (gmaps_scan_listing).
+#[derive(Clone, Copy, Debug, EnumMessage, EnumProperty, Eq, Hash, Ord, PartialEq, PartialOrd, VariantArray, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum PlaceAsk {
+	/// Google Places Place Details Enterprise, a request.
+	#[strum(message = "Google Places", props(meter = "google:2D9A-3DE0-3766", unit = "request"))]
+	Places,
+	/// DataForSEO's live Business Profile, a task.
+	#[strum(message = "DataForSEO", props(unit = "task"))]
+	DataForSeo,
 }
 
 /// What a study asks the Google Ads API for: free per request, within the developer token's
@@ -252,10 +266,10 @@ macro_rules! priced {
 				}
 			}
 
-			/// What one is counted in.
+			/// What one is counted in: its tool's, or its variant's own where its units are another's.
 			pub fn unit(self) -> &'static str {
 				match self {
-					$(Self::$tool(_) => $unit,)+
+					$(Self::$tool(v) => v.get_str("unit").unwrap_or($unit),)+
 				}
 			}
 
@@ -314,7 +328,8 @@ priced! {
 	Map(MapLoad) = "map", Conductor, 1 "load", "Google Maps in the browser";
 	Walk(WalkStep) = "walk", ReviewArchive, 1 "step", "A walk down a place's reviews";
 	Phone(PhoneTime) = "phone", Browsers, 1 "minute", "Multilogin's cloud phones";
-	Placement(PlacementRequest) = "placement", Placement, 1 "search", "A study's pull";
+	Listing(ListingAsk) = "listing", Placement, 1 "unit", "A listing of Google's (a study's pull, a scan)";
+	Place(PlaceAsk) = "place", Placement, 1 "unit", "A place described (a scan's rival)";
 	Ads(AdsRequest) = "ads", Placement, 1 "request", "Google Ads API";
 	Maps(MapsAsk) = "maps", Placement, 1 "pack", "The Maps pack";
 	Keywords(KeywordsAsk) = "keywords", Placement, 1 "ask", "Keyword data";

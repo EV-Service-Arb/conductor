@@ -2,12 +2,13 @@
 
 import { useSyncExternalStore } from "react";
 
-import type { Setup } from "@/shared/api/schema";
+import type { Setup, Via } from "@/shared/api/schema";
 
-/** A setup pinned to the hotbar, re-run in one press: this browser's, as the hotbar's own layout is. */
-export type Pin = { gmb: number; name: string; setup: Setup };
+/** A setup pinned to the hotbar, of the Via its runs are bought of, re-run in one press: this browser's, as the hotbar's own layout is. */
+export type Pin = { gmb: number; name: string; setup: Setup; via: Via | null };
 
-const KEY = "rank-scan-pins";
+/** Its setups are of the Setup a listing's scan names its Via beside: those pinned before are another shape. */
+const KEY = "rank-scan-pins-via";
 const listeners = new Set<() => void>();
 let cached: { raw: string | null; pins: readonly Pin[] } = { raw: null, pins: [] };
 
@@ -24,7 +25,7 @@ export const usePins = (): readonly Pin[] =>
     () => [],
   );
 
-const same = (a: Pin, b: Pin) => a.gmb === b.gmb && JSON.stringify(a.setup) === JSON.stringify(b.setup);
+const same = (a: Pin, b: Pin) => a.gmb === b.gmb && a.via === b.via && JSON.stringify(a.setup) === JSON.stringify(b.setup);
 
 export function togglePin(pin: Pin): void {
   const pins = read();

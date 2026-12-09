@@ -225,7 +225,7 @@ whole. A stack's state takes no history: what it lacks of it, prod's index excep
 
 At start (a kept state) and at exit the stack runs `queries-cache-sync <state>`, which gives
 prod every version of an answer the state holds and prod lacks, and the state every one prod
-holds and it lacks, a gop one with its node (`panel queries-cache`, run in prod's pod over
+holds and it lacks, a listing with its node (`panel queries-cache`, run in prod's pod over
 `PROD_SSH` and `kubectl exec`). A failed sync is a warning naming its rerun, `nix run
 .#queries-cache-sync -- <state>`.
 

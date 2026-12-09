@@ -55,7 +55,7 @@ export function FindScans() {
       id: `${p.gmb}:${JSON.stringify(p.setup)}`,
       title: t(scanKeys.pin.label, "Scan {terms} · {name}", { terms: p.setup.terms.join(", "), name: p.name }),
       keywords: [p.name, ...p.setup.terms],
-      run: () => void startScan(p.gmb, p.setup).catch((e: unknown) => notifyFailure(e, t)),
+      run: () => void startScan(p.gmb, p.setup, p.via).catch((e: unknown) => notifyFailure(e, t)),
     })),
   );
   useSection(

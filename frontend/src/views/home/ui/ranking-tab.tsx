@@ -95,7 +95,7 @@ export function RankingTab({ listed }: { listed: Listed }) {
         </section>
       )}
 
-      <Schedules gmb={gmb.id} setup={at >= 0 ? list[at]!.setup : null} />
+      <Schedules gmb={gmb.id} setup={at >= 0 ? list[at]!.setup : null} via={at >= 0 ? list[at]!.via : null} />
 
       <section className="flex flex-col gap-2">
         <h3 className="flex items-baseline justify-between text-sm font-semibold text-ink">

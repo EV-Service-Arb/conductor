@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { setOnMap, useOnMap } from "@/entities/gmb";
 import { metres, premisesKeys, usePremises } from "@/entities/premises";
-import type { Country, Place, Spot } from "@/shared/api/schema";
+import type { Country, PastedPlace as Place, Spot } from "@/shared/api/schema";
 import { useT } from "@/shared/i18n";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize, useControlSize } from "@/shared/ui/touch";

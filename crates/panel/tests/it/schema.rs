@@ -18,7 +18,7 @@ use sa_panel::{
 	testing::{SourceKey, TestDb, panel_with, sign},
 };
 use sa_wire::ids::{BrandId, SiteOrigin};
-use serde_json::json;
+use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
 /// The migration that made Telegram one method of the alerts hub.
@@ -35,6 +35,8 @@ const GOOGLES: i64 = 20261121180000;
 const LATTICES: i64 = 20261129120000;
 /// The migration that made an MCP client's grant the conductor's own, not a session.
 const GRANTS: i64 = 20261208120000;
+/// The migration that held a study's and a scan's answers under their asks, of the Via a run names.
+const LISTINGS: i64 = 20261209400000;
 
 /// A refresher that must not be asked: the tokens above are fresh.
 struct Never;
@@ -1013,4 +1015,134 @@ async fn an_mcp_sessions_bearer_goes_on_as_its_grants_access_token() {
 	);
 	let sessions: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions").fetch_one(panel.store().pool()).await.unwrap();
 	assert_eq!(sessions, 0, "an MCP client's session is not a browser's");
+}
+
+/// What a study and a scan held before an ask was provider-neutral moves to it once, on open: a Places search's
+/// first page and the page chained to it by token become one listing in the language of the area it was asked
+/// in, a place's details a place (its history's version too), and a row nothing explains, or a point in no
+/// area, is moved aside unread, never guessed; a scan's setup is the Setup it is now, its Via named.
+#[tokio::test]
+async fn legacy_answers_become_asks_and_setups_move() {
+	use gmaps_scan_core::{Key as AskKey, Listed, Listee, scan::Setup};
+	use sa_core::queries_cache::Key;
+
+	let db = TestDb::create().await;
+	let pool = db.pool().await;
+	let history = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect_with(sa_panel::store::options(db.history())).await.unwrap();
+	let mut conn = pool.acquire().await.unwrap();
+	sqlx::migrate!("./migrations").undo(&mut *conn, LISTINGS - 1).await.unwrap();
+	sqlx::migrate!("./history_migrations").undo(&history, LISTINGS - 1).await.unwrap();
+	let search = "https://places.googleapis.com/v1/places:searchText";
+	let tile = |token: Option<&str>| {
+		let mut b = json!({"locationRestriction": {"rectangle": {"low": {"latitude": 45.77, "longitude": 3.08}, "high": {"latitude": 45.78, "longitude": 3.09}}}, "pageSize": 20, "textQuery": "plombier"});
+		if let Some(t) = token {
+			b["pageToken"] = t.into();
+		}
+		b.sort_all_objects();
+		format!("{search}\n{b}")
+	};
+	let place = |id: &str| json!({"id": id, "displayName": {"text": id}, "location": {"latitude": 45.775, "longitude": 3.085}, "rating": 4.5, "userRatingCount": 10});
+	let london = format!(
+		"{search}\n{}",
+		json!({"locationBias": {"circle": {"center": {"latitude": 51.5, "longitude": -0.12}, "radius": 300.0}}, "pageSize": 20, "textQuery": "plumber"})
+	);
+	let details = "https://places.googleapis.com/v1/places/R\n".to_owned();
+	let rows = [
+		(tile(None), json!({"places": [place("A")], "nextPageToken": "t1"}), 10),
+		(tile(Some("t1")), json!({"places": [place("B")]}), 11),
+		(details.clone(), place("R"), 20),
+		(london, json!({"places": [place("L")]}), 30),
+		("https://example.com/what\n{}".to_owned(), json!({}), 40),
+	];
+	for (request, answer, at) in &rows {
+		sqlx::query("INSERT INTO queries_cache (scheme, key, answer, request, fetched_at) VALUES ('gop', $1, $2, $3, $4)")
+			.bind(&Key::of(request).0[..])
+			.bind(answer.to_string())
+			.bind(request)
+			.bind(at)
+			.execute(&mut *conn)
+			.await
+			.unwrap();
+	}
+	sqlx::query("INSERT INTO queries_history (scheme, key, fetched_at, answer, request) VALUES ('gop', $1, 5, $2, $3)")
+		.bind(&Key::of(&details).0[..])
+		.bind(place("R").to_string())
+		.bind(&details)
+		.execute(&history)
+		.await
+		.unwrap();
+	let node = json!({"at": [45.775, 3.085], "tile": {"lat": [45.77, 45.78], "lon": [3.08, 3.09]}, "step_m": 800.0, "raw_m": 812.5});
+	sqlx::query("INSERT INTO queries_cache_nodes (key, mask, lat, lng, node) VALUES ($1, 'places.id', 45.775, 3.085, $2)")
+		.bind(&Key::of(&tile(None)).0[..])
+		.bind(node.to_string())
+		.execute(&mut *conn)
+		.await
+		.unwrap();
+	let ann = "x'00000000000000000000000000000001'";
+	let setup = |source: Value| json!({"target": null, "terms": ["plombier"], "shape": {"kind": "square", "side": 3}, "spacing_m": 500, "center": {"lat": 45.775, "lng": 3.085}, "off": [], "depth": 20, "source": source});
+	for sql in [
+		format!("INSERT INTO users VALUES ({ann}, 'ann@localhost', 'Ann', 1, 1)"),
+		format!("INSERT INTO areas (slug, name, country, city, mode, place, lat, lng, radius_m, created_by, created_at) VALUES ('clermont', 'Clermont', 'FR', NULL, 'point', NULL, 45.775, 3.085, 3000, {ann}, 1)"),
+		format!("INSERT INTO rank_scan_batches (id, by, kind, title, trade, country, created_at, cut) VALUES (1, {ann}, 'area', 'Clermont', NULL, NULL, 1, '[]')"),
+	] {
+		sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&mut *conn).await.unwrap();
+	}
+	for (id, source) in [(1, json!({"kind": "places"})), (2, json!({"kind": "maps_pack", "zoom": 15, "device": "mobile", "language": "fr"}))] {
+		sqlx::query(sqlx::AssertSqlSafe(format!(
+			"INSERT INTO rank_scans (id, gmb_id, by, setup, setup_id, started_at, state, searches, rivals, spent, batch) VALUES ($1, NULL, {ann}, $2, $3, 1, 'queued', 0, 0, 0, 1)"
+		)))
+		.bind(id)
+		.bind(setup(source).to_string())
+		.bind("0".repeat(64))
+		.execute(&mut *conn)
+		.await
+		.unwrap();
+	}
+	drop(conn);
+	pool.close().await;
+	history.close().await;
+
+	let store = db.store().await;
+	let listing = AskKey::Listing(gmaps_scan_core::Listing {
+		term: "plombier".into(),
+		around: gmaps_scan_core::Around::Tile(gmaps_scan_core::grid::Bbox { lat: [45.77, 45.78], lon: [3.08, 3.09] }),
+		language: "fr".into(),
+	});
+	let held = store.cached_query(sa_core::queries_cache::Scheme::Gop, Key::of(&listing.to_string())).await.unwrap().expect("the search held as its listing");
+	let listed: Listed = serde_json::from_value(held.answer).unwrap();
+	assert_eq!(
+		(listed.places.iter().map(Listee::id).collect::<Vec<_>>(), listed.depth, listed.more, held.fetched_at.as_microsecond()),
+		(vec!["A", "B"], 40, false, 10),
+		"both pages, as of its first"
+	);
+	assert_eq!(store.noted(Key::of(&listing.to_string())).await.unwrap().map(|n| n.at), Some([45.775, 3.085]), "its node beside it");
+	let r = Key::of(&AskKey::Place { id: "R".into() }.to_string());
+	let versions: Vec<i64> = store
+		.query_versions(sa_core::queries_cache::Scheme::Gop)
+		.await
+		.unwrap()
+		.into_iter()
+		.filter(|v| v.key == r)
+		.map(|v| v.fetched_at.as_microsecond())
+		.collect();
+	assert_eq!(versions, [20, 5], "the place, latest and history alike");
+	let pool = db.pool().await;
+	let unread: Vec<(String, Option<String>)> = sqlx::query_as("SELECT request, unread FROM queries_cache_legacy ORDER BY fetched_at").fetch_all(&pool).await.unwrap();
+	assert_eq!(unread.iter().map(|(_, u)| u.is_some()).collect::<Vec<_>>(), [false, false, false, true, true], "{unread:?}");
+	assert!(unread[3].1.as_deref().unwrap().contains("in the frames of []"), "{unread:?}");
+	let scans: Vec<(String, String, Option<String>)> = sqlx::query_as("SELECT setup, setup_id, via FROM rank_scans ORDER BY id").fetch_all(&pool).await.unwrap();
+	for (setup, id, _) in &scans {
+		assert_eq!(serde_json::from_str::<Setup>(setup).unwrap().id(), *id, "its id again");
+	}
+	let setups: Vec<Value> = scans.iter().map(|(s, ..)| serde_json::from_str(s).unwrap()).collect();
+	assert_eq!(
+		(&setups[0]["source"], &setups[0]["language"], scans[0].2.as_deref()),
+		(&json!({"kind": "listing"}), &json!("fr"), Some("places")),
+		"a Places scan lists of Google Places, in its area's language"
+	);
+	assert_eq!(
+		(&setups[1]["source"], &setups[1]["language"], scans[1].2.as_deref()),
+		(&json!({"kind": "maps_pack", "zoom": 15, "device": "mobile"}), &json!("fr"), None),
+		"a Maps pack's language onto its setup"
+	);
 }

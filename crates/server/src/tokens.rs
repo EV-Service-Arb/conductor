@@ -87,7 +87,7 @@ pub struct TokensDto {
 	pub kickbacks: Vec<KickbackDto>,
 	/// Each priced item: its tokens.
 	pub prices: BTreeMap<Item, i64>,
-	/// Thousandths over `placement.search` for a study whose area is no city, rounded up per search.
+	/// Thousandths over a listing's unit price (`listing.*`) for a study whose area is no city, rounded up per unit.
 	pub unshared_premium: i64,
 	/// An action costing more asks first.
 	pub confirm_above: i64,

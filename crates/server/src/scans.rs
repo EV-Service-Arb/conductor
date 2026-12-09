@@ -1,8 +1,8 @@
 //! Rank scans (`sa_panel::scans`) under `/api/v1`, and the worker `serve` runs them with.
 //!
 //! ```text
-//! POST /scans/quote ────────── what a setup asks, at the caller's prices, against their balance
-//! POST /gmbs/{id}/scans ─────── queued ─▶ run: asks since it began ─▶ each bought ─▶ its cells kept as answered
+//! POST /scans/quote ────────── what a setup of a Via asks, at the caller's prices, against their balance
+//! POST /gmbs/{id}/scans ─────── queued ─▶ run: asks since it began ─▶ each bought of its Via ─▶ its cells kept as answered
 //! GET  /scans/{id} ──────────── its read: the setup, every cell kept, the places they name (their details held)
 //! POST /scans/{id}/stop|resume  GET /scans: those under way, the hotbar's
 //! ```
@@ -14,16 +14,16 @@ use ev_lib::api::{Body, Created, Ids, JsonSchema, Refusal};
 use futures::{StreamExt, stream::FuturesUnordered};
 use gmaps_scan::scan as scanned;
 use gmaps_scan_core::{
-	Ask, Searches,
-	scan::{Device, Figures, Read, Setup, Source},
+	Ask, Searches, Via,
+	scan::{Figures, Read, Setup, Source},
 };
 use jiff::Timestamp;
 use sa_panel::{
 	Panel,
-	scans::{Batch, BatchKind, Cell, Cut, Scan, State as ScanState},
 	bought::BuyError,
+	scans::{Batch, BatchKind, Cell, Cut, Scan, State as ScanState},
 };
-use sa_wire::prices::{MapsAsk, PlacesRequest, Spends};
+use sa_wire::prices::{ListingAsk, MapsAsk, PlaceAsk, Spends};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -87,13 +87,15 @@ pub(crate) struct ScanDto {
 	setup: Setup,
 	/// What makes two scans comparable point by point.
 	setup_id: String,
+	/// Who answers its listings and places; none for a Maps pack's.
+	via: Option<Via>,
 	state: ScanState,
 	/// RFC 3339: what it reads is answered since.
 	started_at: String,
 	ended_at: Option<String>,
 	/// Why it ended short of done.
 	why: Option<String>,
-	/// Bought on the rotation, each charged at the buy.
+	/// Listings and places bought, each charged at the buy.
 	searches: i64,
 	rivals: i64,
 	/// Tokens charged for those.
@@ -139,6 +141,7 @@ impl From<Scan> for ScanDto {
 			by_term: Vec::new(),
 			of: s.setup.on().count() * s.setup.terms.len(),
 			setup_id: s.setup.id(),
+			via: s.via,
 			id: s.id,
 			gmb_id: s.gmb_id,
 			state: s.state,
@@ -169,7 +172,7 @@ pub(crate) struct ScansDto {
 pub(crate) struct UnderWayDto {
 	scan: ScanDto,
 	gmb: String,
-	/// Tokens its first searches cost at today's prices: what it was quoted, rivals aside.
+	/// Tokens its orderings cost at most at today's prices: what it was quoted, rivals aside.
 	quoted: i64,
 	/// Its batch's title, when it is one of many.
 	batch: Option<String>,
@@ -198,15 +201,24 @@ pub(crate) struct RefusedDto {
 	why: String,
 }
 
-/// What a setup asks, at the caller's prices on the rotation: their own Maps keys cost nothing.
+/// A setup, and who answers its listings: one of `GET /scans/sources`' vias; none for a Maps pack's.
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "RankScanIn")]
+pub(crate) struct ScanIn {
+	setup: Setup,
+	via: Option<Via>,
+}
+
+/// What a setup asks, at the caller's prices on our accounts: their own Maps keys cost nothing.
 #[derive(Clone, Debug, JsonSchema, Serialize)]
 #[schemars(rename = "RankScanQuote")]
 pub(crate) struct QuoteDto {
-	/// Places searches, or Maps SERPs.
+	/// Orderings: listings, or Maps packs.
 	searches: Searches,
-	/// Tokens, each: a Places search's, or a Maps SERP's.
+	/// Tokens an ordering at most, in the units its Via reads it in.
 	search: i64,
-	/// A rival's details, bought once whatever scan names it first; none for the Maps pack, whose SERP
+	/// A rival's description, bought once whatever scan names it first; none for the Maps pack, which
 	/// describes them.
 	rival: Option<i64>,
 	balance: i64,
@@ -220,6 +232,7 @@ pub(crate) struct ScheduleDto {
 	gmb_id: i64,
 	setup: Setup,
 	setup_id: String,
+	via: Option<Via>,
 	every_days: u8,
 	alerts: Alerts,
 	/// RFC 3339.
@@ -227,10 +240,8 @@ pub(crate) struct ScheduleDto {
 	next_at: String,
 	stopped_at: Option<String>,
 	why: Option<String>,
-	/// Tokens a run's first searches cost at today's prices…
+	/// Tokens a run's orderings cost at most at today's prices, rivals aside.
 	run: i64,
-	/// …and at most, every search past its first page.
-	run_at_most: i64,
 }
 
 /// Whether a schedule's runs raise rank_drop: its person says, there is no default.
@@ -250,6 +261,7 @@ pub(crate) enum Alerts {
 #[schemars(rename = "RankScanScheduleIn")]
 pub(crate) struct ScheduleIn {
 	setup: Setup,
+	via: Option<Via>,
 	every_days: u8,
 	alerts: Alerts,
 }
@@ -307,17 +319,19 @@ pub(crate) struct BatchIn {
 	title: String,
 	trade: Option<String>,
 	country: Option<String>,
+	/// Who answers every scan's listings; none for Maps pack scans.
+	via: Option<Via>,
 	/// In the order the launcher put them.
 	scans: Vec<BatchScanIn>,
 	/// What the launcher left out, and why.
 	cut: Vec<Cut>,
 }
 
-/// Why each source cannot be scanned on this conductor, when it cannot.
+/// Who may answer a listing's scan on this conductor, and why the Maps pack cannot be scanned, when it cannot.
 #[derive(Clone, Debug, JsonSchema, Serialize)]
 #[schemars(rename = "RankScanSources")]
 pub(crate) struct SourcesDto {
-	places: Option<String>,
+	vias: Vec<Via>,
 	maps_pack: Option<String>,
 }
 
@@ -353,33 +367,32 @@ async fn rank_scans(State(panel): State<Panel>, Extension(caller): Extension<Cal
 	Ok(Json(ScansDto { scans: out }))
 }
 
-/// Queues a rank scan of the caller's GBP, its setup following the GBP's place; run at once, each
-/// request bought on the caller's keys, else charged at the buy.
+/// Queues a rank scan of the caller's GBP, its setup following the GBP's place, its listings of the Via
+/// named; run at once, each bought on the caller's keys, else charged at the buy.
 ///
-/// 400 a setup no scan could be asked with, or one following another place; 404 no such GBP; 409
-/// a GBP not on Google yet (Draft, Verifying).
+/// 400 a setup no scan could be asked with, one following another place, or a listing's naming no Via;
+/// 404 no such GBP; 409 a GBP not on Google yet (Draft, Verifying); 503 a source or Via not configured here.
 async fn start_rank_scan(
-	Spends(caller, _): Spends<(PlacesRequest, MapsAsk), Caller>,
+	Spends(caller, _): Spends<((ListingAsk, PlaceAsk), MapsAsk), Caller>,
 	State(s): State<ApiState>,
 	Ids(Id { id }): Ids<Id<i64>>,
-	Body(setup): Body<Setup>,
+	Body(ScanIn { setup, via }): Body<ScanIn>,
 ) -> ApiResult<Created<ScanDto>> {
-	if let Some(why) = unavailable(&s, &setup.source) {
+	if let Some(why) = unavailable(&s, &setup.source, via) {
 		return Err(Refusal::new(Code::Unavailable, why));
 	}
-	let scan = s.sign_in.panel.start_scan(caller.user_id, id, setup, Timestamp::now()).await??;
+	let scan = s.sign_in.panel.start_scan(caller.user_id, id, setup, via, Timestamp::now()).await??;
 	tracing::info!(user_id = %caller.user_id, gmb = id, scan = scan.id, "rank scan queued");
 	Ok(Created(scan.into()))
 }
 
-/// What a setup asks, and at what the caller pays; buys nothing.
-async fn quote_rank_scan(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Body(setup): Body<Setup>) -> ApiResult<Json<QuoteDto>> {
+/// What a setup of a Via asks, and at what the caller pays; buys nothing.
+///
+/// 400 a setup no scan could be asked with, or a depth its Via cannot read.
+async fn quote_rank_scan(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Body(ScanIn { setup, via }): Body<ScanIn>) -> ApiResult<Json<QuoteDto>> {
 	setup.check().map_err(|e| Refusal::new(Code::BadRequest, e.to_string()))?;
 	let p = panel.scan_prices(caller.user_id).await?;
-	let (search, rival) = match setup.source {
-		Source::Places => (p.search, Some(p.rival)),
-		Source::MapsPack { .. } => (p.pack, None),
-	};
+	let (search, rival) = p.of(&setup, via).map_err(|why| Refusal::new(Code::BadRequest, why))?;
 	Ok(Json(QuoteDto {
 		searches: setup.searches(),
 		search,
@@ -393,7 +406,7 @@ async fn rank_scan_schedules(State(panel): State<Panel>, Extension(caller): Exte
 	let all = panel.schedules_of(caller.user_id, id).await??;
 	let p = panel.scan_prices(caller.user_id).await?;
 	Ok(Json(SchedulesDto {
-		schedules: all.into_iter().map(|s| schedule_dto(s, &p)).collect(),
+		schedules: all.into_iter().map(|s| schedule_dto(s, &p)).collect::<ApiResult<_>>()?,
 	}))
 }
 
@@ -403,12 +416,12 @@ async fn rank_scan_schedules(State(panel): State<Panel>, Extension(caller): Exte
 /// As a scan is refused, and: 400 a cadence not 1, 7, 14 or 30 days, or a drop not a positive number;
 /// 503 a source this conductor cannot scan.
 async fn schedule_rank_scan(
-	Spends(caller, _): Spends<(PlacesRequest, MapsAsk), Caller>,
+	Spends(caller, _): Spends<((ListingAsk, PlaceAsk), MapsAsk), Caller>,
 	State(s): State<ApiState>,
 	Ids(Id { id }): Ids<Id<i64>>,
 	Body(b): Body<ScheduleIn>,
 ) -> ApiResult<Created<ScheduleDto>> {
-	if let Some(why) = unavailable(&s, &b.setup.source) {
+	if let Some(why) = unavailable(&s, &b.setup.source, b.via) {
 		return Err(Refusal::new(Code::Unavailable, why));
 	}
 	let drop_by = match b.alerts {
@@ -416,10 +429,10 @@ async fn schedule_rank_scan(
 		Alerts::DropBy { places } => Some(places),
 	};
 	let panel = &s.sign_in.panel;
-	let schedule = panel.schedule_scan(caller.user_id, id, b.setup, b.every_days, drop_by, Timestamp::now()).await??;
+	let schedule = panel.schedule_scan(caller.user_id, id, b.setup, b.via, b.every_days, drop_by, Timestamp::now()).await??;
 	tracing::info!(user_id = %caller.user_id, gmb = id, schedule = schedule.id, "rank scan scheduled");
 	let p = panel.scan_prices(caller.user_id).await?;
-	Ok(Created(schedule_dto(schedule, &p)))
+	Ok(Created(schedule_dto(schedule, &p)?))
 }
 
 /// Stops the caller's schedule: no run more; one under way runs on.
@@ -434,8 +447,8 @@ async fn stop_rank_scan_schedule(State(panel): State<Panel>, Extension(caller): 
 /// As a scan is refused, and: 400 a batch with no scan, an area's with more than one or one following a
 /// GBP, a category's without its trade and country; 409 first searches costing more than the caller
 /// holds; 503 a source this conductor cannot scan.
-async fn start_rank_scan_batch(Spends(caller, _): Spends<(PlacesRequest, MapsAsk), Caller>, State(s): State<ApiState>, Body(b): Body<BatchIn>) -> ApiResult<Created<BatchDto>> {
-	if let Some(why) = b.scans.iter().find_map(|x| unavailable(&s, &x.setup.source)) {
+async fn start_rank_scan_batch(Spends(caller, _): Spends<((ListingAsk, PlaceAsk), MapsAsk), Caller>, State(s): State<ApiState>, Body(b): Body<BatchIn>) -> ApiResult<Created<BatchDto>> {
+	if let Some(why) = b.scans.iter().find_map(|x| unavailable(&s, &x.setup.source, b.via)) {
 		return Err(Refusal::new(Code::Unavailable, why));
 	}
 	let category = match (b.trade, b.country) {
@@ -444,7 +457,7 @@ async fn start_rank_scan_batch(Spends(caller, _): Spends<(PlacesRequest, MapsAsk
 		_ => return Err(Refusal::new(Code::BadRequest, "a category is its trade and its country, both".to_owned())),
 	};
 	let scans = b.scans.into_iter().map(|x| (x.gmb, x.setup)).collect();
-	let (batch, scans) = s.sign_in.panel.start_batch(caller.user_id, b.kind, b.title, category, scans, b.cut, Timestamp::now()).await??;
+	let (batch, scans) = s.sign_in.panel.start_batch(caller.user_id, b.kind, b.title, category, scans, b.via, b.cut, Timestamp::now()).await??;
 	tracing::info!(user_id = %caller.user_id, batch = batch.id, scans = scans.len(), "rank scan batch queued");
 	Ok(Created(batch_dto(batch, scans.into_iter().map(ScanDto::from).collect())))
 }
@@ -488,52 +501,43 @@ async fn rank_drops(State(panel): State<Panel>, Extension(caller): Extension<Cal
 	}))
 }
 
-fn schedule_dto(s: sa_panel::scans::Schedule, p: &sa_panel::scans::Prices) -> ScheduleDto {
-	let price = match s.setup.source {
-		Source::Places => p.search,
-		Source::MapsPack { .. } => p.pack,
-	};
+fn schedule_dto(s: sa_panel::scans::Schedule, p: &sa_panel::scans::Prices) -> ApiResult<ScheduleDto> {
+	let (price, _) = p.of(&s.setup, s.via).map_err(|why| eyre::eyre!("schedule {}: {why}", s.id))?;
 	let searches = s.setup.searches();
-	let as_i64 = |n: usize| i64::try_from(n).expect("a scan asks under 2^63 searches");
-	ScheduleDto {
+	Ok(ScheduleDto {
 		id: s.id,
 		gmb_id: s.gmb_id,
 		setup_id: s.setup.id(),
+		via: s.via,
 		every_days: s.every_days,
 		alerts: s.drop_by.map_or(Alerts::Off, |places| Alerts::DropBy { places }),
 		created_at: s.created_at.to_string(),
 		next_at: s.next_at.to_string(),
 		stopped_at: s.stopped.as_ref().map(|(at, _)| at.to_string()),
 		why: s.stopped.map(|(_, why)| why),
-		run: price * as_i64(searches.first),
-		run_at_most: price * as_i64(searches.at_most),
+		run: price * i64::try_from(searches.first).expect("a scan asks under 2^63 searches"),
 		setup: s.setup,
-	}
+	})
 }
 
-/// Why each source cannot be scanned here, when it cannot: the launcher shows it beside the source.
+/// Who may answer a listing's scan here, and why the Maps pack cannot be scanned, when it cannot: the launcher
+/// shows it beside the source.
 async fn rank_scan_sources(State(s): State<ApiState>) -> ApiResult<Json<SourcesDto>> {
 	Ok(Json(SourcesDto {
-		places: unavailable(&s, &Source::Places),
-		maps_pack: unavailable(
-			&s,
-			&Source::MapsPack {
-				zoom: 15,
-				device: Device::Mobile,
-				language: "en".to_owned(),
-			},
-		),
+		vias: s.placement.as_ref().map_or_else(Vec::new, |p| p.listings.vias()),
+		maps_pack: unavailable(&s, &Source::MapsPack { zoom: 15, device: gmaps_scan_core::scan::Device::Mobile }, None),
 	}))
 }
 
-/// Why `source` cannot be scanned here, when it cannot.
-fn unavailable(s: &ApiState, source: &Source) -> Option<String> {
+/// Why `source` of `via` cannot be scanned here, when it cannot.
+fn unavailable(s: &ApiState, source: &Source, via: Option<Via>) -> Option<String> {
 	let Some(p) = &s.placement else {
 		return Some("placement is not connected: scans read through its work dir".to_owned());
 	};
-	match source {
-		Source::Places => None,
-		Source::MapsPack { .. } => p.packs.is_none().then(|| "no Maps pack source is configured on this server".to_owned()),
+	match (source, via) {
+		(Source::Listing, Some(via)) => (!p.listings.vias().contains(&via)).then(|| format!("{via} is not configured on this server")),
+		(Source::MapsPack { .. }, _) => p.packs.is_none().then(|| "no Maps pack source is configured on this server".to_owned()),
+		(Source::Listing, None) => None, // refused at the start: a listing's scan names its Via
 	}
 }
 
@@ -551,20 +555,17 @@ async fn rank_scans_under_way(State(panel): State<Panel>, Extension(caller): Ext
 		scans: scans
 			.into_iter()
 			.map(|(scan, gmb)| {
-				let price = match scan.setup.source {
-					Source::Places => p.search,
-					Source::MapsPack { .. } => p.pack,
-				};
+				let (price, _) = p.of(&scan.setup, scan.via).map_err(|why| eyre::eyre!("rank scan {}: {why}", scan.id))?;
 				let quoted = price * i64::try_from(scan.setup.searches().first).expect("a scan asks under 2^63 searches");
 				let batch = scan.batch.map(|b| titles[&b].clone());
-				UnderWayDto {
+				Ok(UnderWayDto {
 					scan: scan.into(),
 					gmb,
 					quoted,
 					batch,
-				}
+				})
 			})
-			.collect(),
+			.collect::<ApiResult<_>>()?,
 	}))
 }
 
@@ -583,7 +584,7 @@ async fn rank_scan(State(s): State<ApiState>, Extension(caller): Extension<Calle
 		}
 	}
 	let setup = scan.setup.clone();
-	let (places, cells) = blocking(&s.sign_in.panel, &p, None, move |work| Ok((scanned::places(&setup, &cells, work)?, cells))).await?;
+	let places = blocking(&s.sign_in.panel, &p, Some(scan.started_at), move |work| Ok(scanned::read(&setup, work)?.places)).await?;
 	let read = Read {
 		setup: scan.setup.clone(),
 		cells,
@@ -618,7 +619,7 @@ async fn stop_rank_scan(State(panel): State<Panel>, Extension(caller): Extension
 }
 
 /// Queues the caller's rank scan that ended short again: it asks only what it lacks.
-async fn resume_rank_scan(Spends(caller, _): Spends<(PlacesRequest, MapsAsk), Caller>, State(panel): State<Panel>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<NoContent> {
+async fn resume_rank_scan(Spends(caller, _): Spends<((ListingAsk, PlaceAsk), MapsAsk), Caller>, State(panel): State<Panel>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<NoContent> {
 	panel.resume_scan(caller.user_id, id).await??;
 	Ok(NoContent)
 }
@@ -632,21 +633,12 @@ enum Short {
 	/// Nothing more is bought until it is fixed.
 	Failed(String),
 }
-impl From<sa_places::Error> for Short {
-	fn from(e: sa_places::Error) -> Self {
-		match e {
-			sa_places::Error::Unpaid(why) => Self::Unpaid(why),
-			e @ sa_places::Error::Exhausted(_) => Self::Unpaid(format!("Google's quota: {e}")),
-			sa_places::Error::Api { status, body, .. } => Self::Refused(format!("Google refused it: {status} {body}")),
-			e => Self::Failed(e.to_string()),
-		}
-	}
-}
 impl From<BuyError> for Short {
 	fn from(e: BuyError) -> Self {
 		match e {
 			BuyError::Unpaid(why) => Self::Unpaid(why),
 			BuyError::Refused(why) => Self::Refused(why),
+			BuyError::Run(why) => Self::Failed(why),
 			BuyError::Failed(e) => Self::Failed(format!("{e:#}")),
 		}
 	}
@@ -667,16 +659,17 @@ async fn ran(panel: &Panel, p: &Placement, scan: &Scan) -> eyre::Result<()> {
 	let mut kept: HashSet<(usize, usize)> = HashSet::new();
 	let mut refused: Vec<(usize, usize, String)> = Vec::new();
 	let mut skipped: HashSet<String> = HashSet::new();
-	let mut bought: HashSet<(String, String)> = HashSet::new();
-	//LOOP: a repeated request errors, and a refused one is not asked again, so it ends once none is lacking
+	let mut bought: HashSet<String> = HashSet::new();
+	//LOOP: a repeated ask errors, and a refused one is not asked again, so it ends once none is lacking
 	loop {
+		let round = Timestamp::now();
 		let setup = scan.setup.clone();
 		let lacking = blocking(panel, p, Some(since), move |work| scanned::asks(&setup, work)).await.map_err(|e| eyre::eyre!("{e:?}"))?;
 		let lacking: Vec<_> = lacking
 			.into_iter()
 			.filter(|l| match l.cell {
 				Some((t, pt)) => !refused.iter().any(|(rt, rp, _)| (*rt, *rp) == (t, pt)),
-				None => !skipped.contains(&l.ask.url()),
+				None => !skipped.contains(&l.ask.key().to_string()),
 			})
 			.collect();
 		if lacking.is_empty() {
@@ -686,29 +679,15 @@ async fn ran(panel: &Panel, p: &Placement, scan: &Scan) -> eyre::Result<()> {
 			if run.stopping() {
 				return run.end(ScanState::Cancelled, Some("stopped by its person")).await;
 			}
-			let (url, body) = (l.ask.url(), l.ask.body());
-			eyre::ensure!(bought.insert((url.clone(), body.clone())), "the scan asked again for {url} {body} once it was bought");
+			let key = l.ask.key().to_string();
+			eyre::ensure!(bought.insert(key.clone()), "the scan asked again for {key} once it was bought");
 			let outcome = match &l.ask {
 				Ask::Pack(at) => match &p.packs {
 					Some(packs) => run.pack(packs, at, since).await.map_err(Short::from),
 					None => Err(Short::Failed("no Maps pack source is configured on this server".to_owned())),
 				},
 				Ask::Keywords(_) => unreachable!("a scan asks no keyword data"),
-				Ask::Search { .. } | Ask::Details { .. } => {
-					let (method, sku, subject) = match &l.ask {
-						Ask::Details { .. } => ("GET", PlacesRequest::Rival, "a scan's rival"),
-						_ => ("POST", PlacesRequest::Ids, "a scan's point"),
-					};
-					let gop = sa_places::Gop {
-						method,
-						url: &url,
-						mask: l.ask.mask(),
-						body: &body,
-						sku,
-						subject,
-					};
-					run.buy(gop, since).await.map_err(Short::from)
-				}
+				Ask::Listing { .. } | Ask::Place { .. } => run.listed(&p.listings, &l.ask, round).await.map_err(Short::from),
 			};
 			match outcome {
 				Ok(()) =>
@@ -734,8 +713,8 @@ async fn ran(panel: &Panel, p: &Placement, scan: &Scan) -> eyre::Result<()> {
 						refused.push((t, pt, why));
 					}
 					None => {
-						tracing::warn!(scan = scan.id, url, why, "a rival's details refused: it reads as unknown");
-						skipped.insert(url);
+						tracing::warn!(scan = scan.id, key, why, "a rival's description refused: it reads as unknown");
+						skipped.insert(key);
 					}
 				},
 				Err(Short::Failed(why)) => {

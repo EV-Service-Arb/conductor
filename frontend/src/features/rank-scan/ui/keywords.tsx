@@ -12,7 +12,7 @@ import { useT } from "@/shared/i18n";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize } from "@/shared/ui/touch";
 
-import { readOf, scanKeys, useScanRead } from "../model/scan";
+import { readOf, scanKeys, useScanRead, kindLabel } from "../model/scan";
 
 /** Where and in what a GBP's keywords are searched; none without a pin or a country. */
 function asked(gmb: Gmb) {
@@ -121,7 +121,7 @@ function RivalCategories({ scan, has, keep }: { scan: number; has: (k: string) =
     void readOf(data.read).then((code) => {
       if (!live) return;
       const rivals = code.rivals(Uint32Array.from(data.read.setup.terms.map((_, i) => i))) as [string, { solv: number | null }][];
-      const category = new Map(data.read.places.map((p) => [p.id, p.category]));
+      const category = new Map(data.read.places.map((p) => [p.id, kindLabel(p)]));
       const n = new Map<string, number>();
       for (const [id, f] of rivals) {
         const c = category.get(id);

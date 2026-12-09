@@ -5659,25 +5659,9 @@
     "en": "{area} under {category} v{version}: anyone may load it, each load paid by whoever pulls it.",
     "t": "{area} в категории {category} v{version}: любой может его загрузить, каждую загрузку оплачивает тот, кто её выполняет."
   },
-  "placement.pull.depth": {
-    "en": "Pages",
-    "t": "Страницы"
-  },
-  "placement.pull.depth.all": {
-    "en": "All",
-    "t": "Все"
-  },
-  "placement.pull.depth.what": {
-    "en": "pages of 20 each search goes down; a page is billed whatever it holds",
-    "t": "сколько страниц по 20 проходит каждый поиск; страница оплачивается, что бы на ней ни было"
-  },
   "placement.pull.precision": {
     "en": "Step",
     "t": "Шаг"
-  },
-  "placement.pull.precision.what": {
-    "en": "the grid's step halved or doubled; finer is asked only where a search was cut short",
-    "t": "шаг сетки, уменьшенный или увеличенный вдвое; мельче запрашивается только там, где поиск был обрезан"
   },
   "placement.pull.priced": {
     "en": "Pull · ≈ {expected} tokens · up to {most}",
@@ -5687,21 +5671,9 @@
     "en": "Pull · pricing …",
     "t": "Обновить · расчёт цены …"
   },
-  "placement.pull.short": {
-    "en": "May stop short of the deepest pages — lower the pages or the step, or pull anyway.",
-    "t": "Может остановиться, не дойдя до самых глубоких страниц — уменьшите страницы или шаг, или обновите всё равно."
-  },
-  "placement.pull.stopped": {
-    "en": "The pull stopped short of its reach at your balance: {n} searches of its last round were not bought.",
-    "t": "Обновление остановилось на вашем балансе, не дойдя до конца: {n} поисков последнего раунда не куплены."
-  },
   "placement.pull.unheld": {
     "en": "Pull · {first} tokens, up to {most}",
     "t": "Обновить · {first} токенов, до {most}"
-  },
-  "placement.pull.what": {
-    "en": "asks Google again the Places searches this map was built from, to the pages and step picked",
-    "t": "заново запрашивает у Google поиски Places, из которых построена эта карта, на выбранных страницах и шаге"
   },
   "placement.queries": {
     "en": "Search queries · {n}",
@@ -5859,10 +5831,6 @@
     "en": "Cost: what it costs us, in tokens ({rate}). ×: what a person is charged over it, 1 at cost, 0 for free. Cached answers and a person's own Maps keys cost nothing.",
     "t": "Стоимость: сколько это стоит нам, в токенах ({rate}). ×: сколько с человека берут сверх этого; 1 — по себестоимости, 0 — бесплатно. Ответы из кэша и собственные ключи Maps пользователя ничего не стоят."
   },
-  "rankScan.action.many": {
-    "en": "Scan {n} terms · {grid} · {searches} searches · {tokens} tokens",
-    "t": "Сканировать {n} терминов · {grid} · {searches} запросов · {tokens} токенов"
-  },
   "rankScan.action.one": {
     "en": "Scan ‘{term}’ · {grid} · {points} pts · {tokens} tokens",
     "t": "Сканировать «{term}» · {grid} · {points} очков · {tokens} токенов"
@@ -5934,10 +5902,6 @@
   "rankScan.batch.allTerms": {
     "en": "· the category's, all of them, so its GBPs compare",
     "t": "· все термины категории, чтобы сравнить их GBP"
-  },
-  "rankScan.batch.balance": {
-    "en": "You hold {n} tokens; each rival not seen before costs its details once.",
-    "t": "У вас {n} токенов; каждый новый соперник требует его деталей один раз."
   },
   "rankScan.batch.catchUp": {
     "en": "Catch up: scan its GBPs on its terms now",
@@ -6230,18 +6194,6 @@
   "rankScan.source.mobile": {
     "en": "Phone",
     "t": "Телефон"
-  },
-  "rankScan.source.noCountry": {
-    "en": "Maps pack: it has no country, so the language Maps is asked in is unknown.",
-    "t": "Пак карт: у него нет страны, поэтому язык, в котором запрашивается карта, неизвестен."
-  },
-  "rankScan.source.places": {
-    "en": "Places API ordering from each point: it follows the Maps pack, and is not it.",
-    "t": "Сортировка API мест по каждой точке: она следует за паком карт и не является им."
-  },
-  "rankScan.source.placesName": {
-    "en": "Places API",
-    "t": "API мест"
   },
   "rankScan.source.zoom": {
     "en": "Zoom",

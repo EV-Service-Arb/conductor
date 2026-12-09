@@ -398,9 +398,8 @@ async fn queries_cache(store: &Store, cmd: QueriesCacheCmd) -> eyre::Result<()> 
 					.keep_query(v.scheme, v.key, &v.answer.to_string(), &v.request, None, v.fetched_at)
 					.await?
 					.wrap_err_with(|| format!("line {}: {} {}", n + 1, v.scheme, v.key))?;
-				if let Some((mask, node)) = asked_from {
-					let kept = store.asked_from(v.key, &mask, &node).await?;
-					eyre::ensure!(kept == mask, "line {}: {} was noted here with the mask {kept:?}, and there with {mask:?}", n + 1, v.key);
+				if let Some(node) = asked_from {
+					store.note_node(v.key, &node).await?;
 				}
 				kept += 1;
 			}
@@ -416,7 +415,7 @@ async fn queries_cache(store: &Store, cmd: QueriesCacheCmd) -> eyre::Result<()> 
 struct Line {
 	#[serde(flatten)]
 	version: sa_core::queries_cache::Version,
-	asked_from: Option<(String, gmaps_scan_core::Node)>,
+	asked_from: Option<gmaps_scan_core::Node>,
 }
 
 /// What alerts go out through, as configured.

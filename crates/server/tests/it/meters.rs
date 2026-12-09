@@ -328,7 +328,7 @@ async fn places_go_to_free_units_first_then_within_the_allowance_then_nowhere() 
 		accounts: Arc::new(w.panel.accounts().clone()),
 	};
 	let names = ["a", "b", "c"].map(str::to_owned);
-	let ranks = async || rank.rank(PlacesRequest::Details, &names).await.unwrap();
+	let ranks = async || rank.rank(PlacesRequest::Details.into(), &names).await.unwrap();
 	assert_eq!(ranks().await, [Some(0); 3], "nothing read: ours alone, none yet");
 	w.read_on("a", 5000, 100_000, now, now).await; // 0.6 over its 6 meters
 	w.read_on("b", 5000, 0, now, now).await;
@@ -493,7 +493,7 @@ async fn an_account_is_used_once_held_and_its_hold_is_published_beside_its_expor
 	};
 	let names = ["a", "u", "x"].map(str::to_owned);
 	assert_eq!(
-		rank.rank(PlacesRequest::Details, &names).await.unwrap(),
+		rank.rank(PlacesRequest::Details.into(), &names).await.unwrap(),
 		[Some(0), None, None],
 		"u is held by nothing, x has no export"
 	);
@@ -502,7 +502,7 @@ async fn an_account_is_used_once_held_and_its_hold_is_published_beside_its_expor
 	assert_eq!(status, StatusCode::BAD_REQUEST, "nothing holds an account without an export: {refused}");
 	let (status, _) = w.call(Method::PUT, "/api/v1/admin/meters/accounts/u/hold", Some(zero)).await;
 	assert_eq!(status, StatusCode::OK);
-	assert_eq!(rank.rank(PlacesRequest::Details, &names).await.unwrap(), [Some(0), Some(0), None], "u once held");
+	assert_eq!(rank.rank(PlacesRequest::Details.into(), &names).await.unwrap(), [Some(0), Some(0), None], "u once held");
 
 	let (status, refused) = w
 		.call(Method::PUT, "/api/v1/admin/meters/accounts/a/hold", Some(json!({ "allow": {}, "unguarded": [], "credits": [] })))

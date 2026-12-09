@@ -17,8 +17,8 @@ pub const LEASE: jiff::SignedDuration = jiff::SignedDuration::from_secs(30);
 pub enum Scheme {
 	/// `sa_places`: the conductor's Places requests.
 	Places,
-	/// Placement's requests, [`gop`]'s digest: a study's Places searches, bought by the conductor
-	/// for a pull. Never over HTTP.
+	/// gmaps_scan's asks (a listing, a place, a Maps pack, keyword data), keyed by its `Key`'s text:
+	/// what a study's pull and a scan buy. Never over HTTP.
 	Gop,
 }
 
@@ -110,7 +110,7 @@ pub enum Claim {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Put {
 	pub answer: serde_json::Value,
-	/// What was asked, headers aside: method, URL, field mask and body.
+	/// What was asked: sa_places' method, URL, field mask and body; a gmaps_scan ask's `Key` text.
 	pub request: String,
 	/// What it was bought as; `None`, kept from another answer bought, nothing billed for it.
 	pub bought: Option<crate::usage::Billed>,
@@ -125,9 +125,4 @@ pub struct Version {
 	pub request: String,
 	pub answer: serde_json::Value,
 	pub fetched_at: Timestamp,
-}
-
-/// What a [`Scheme::Gop`] key is the digest of: the request's URL, as Google serves it, and its body.
-pub fn gop(url: &str, body: &str) -> String {
-	format!("{url}\n{body}")
 }

@@ -26,6 +26,7 @@ pub(crate) mod layouts;
 pub(crate) mod library;
 pub(crate) mod mail;
 pub mod meters;
+mod neutral;
 pub mod oauth;
 pub mod outbox;
 pub(crate) mod own_alerts;
@@ -114,7 +115,7 @@ impl Store {
 			.await
 			.wrap_err_with(|| format!("applying the migrations of the queries cache's history at {}", history.display()))?;
 		let store = Self { pool, history: history_pool, bus };
-		store.rekey().await.wrap_err_with(opening)?;
+		store.neutral().await.wrap_err_with(opening)?;
 		Ok(store)
 	}
 

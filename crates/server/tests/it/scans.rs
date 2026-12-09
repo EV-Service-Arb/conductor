@@ -1,6 +1,6 @@
 //! Rank scans: a scan of the caller's GBP is queued; the worker asks each point and each rival it
-//! names of Places once, or each point's Maps pack (of a DataForSEO stub), keeps each cell as it answers and
-//! one refused with why, and each buy is charged at its price.
+//! names of its Via once (Places, or DataForSEO, each a stub), or each point's Maps pack (of a DataForSEO
+//! stub), keeps each cell as it answers and one refused with why, and each buy is charged at its price.
 
 use std::{
 	sync::{
@@ -38,7 +38,7 @@ use sa_server::{
 };
 use sa_wire::{
 	gbp::{Country, OnGoogle},
-	prices::{Item, KeywordsAsk, MapsAsk, PlacesRequest, Spender},
+	prices::{Item, KeywordsAsk, ListingAsk, MapsAsk, PlaceAsk, PlacesRequest, Spender},
 };
 use serde_json::{Value, json};
 
@@ -68,9 +68,9 @@ struct Scanning {
 }
 
 impl Scanning {
-	/// Places ranks a rival, then the GBP, at every point; it refuses every search of "refused". So does
-	/// DataForSEO's Maps SERP, an ad above both, when the conductor holds its account (`maps_pack`). A
-	/// search costs 1, a rival's details 3 and a SERP 2 of the 100 tokens held.
+	/// Places ranks a rival, then the GBP, at every point; it fails every search of "refused". So does
+	/// DataForSEO's Maps SERP, an ad above both; a Maps pack is of it when the conductor attached it
+	/// (`maps_pack`). A Places request costs 1, a rival's details 3, a SERP 2 of the 100 tokens held.
 	async fn new(maps_pack: bool) -> Self {
 		let db = TestDb::create().await;
 		let searched = Arc::<AtomicUsize>::default();
@@ -80,7 +80,7 @@ impl Scanning {
 		let search = move |Json(body): Json<Value>| async move {
 			counted.fetch_add(1, Ordering::SeqCst);
 			match body["textQuery"].as_str() {
-				Some("refused") => (StatusCode::FORBIDDEN, Json(json!({"error": {"code": 403, "status": "PERMISSION_DENIED"}}))).into_response(),
+				Some("refused") => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error": {"code": 503, "message": "The service is currently unavailable.", "status": "UNAVAILABLE"}}))).into_response(),
 				_ if lower.load(Ordering::SeqCst) => Json(json!({"places": [{"id": RIVAL}, {"id": RIVAL_2}, {"id": RIVAL_3}, {"id": RIVAL_4}, {"id": ME}]})).into_response(),
 				_ => Json(json!({"places": [{"id": RIVAL}, {"id": ME}]})).into_response(),
 			}
@@ -102,7 +102,7 @@ impl Scanning {
 				Some("empty") => return Json(json!({"status_code": 20000, "status_message": "Ok.", "tasks_count": 1, "tasks": []})),
 				Some("refused") => json!({"status_code": 40501, "status_message": "Invalid Field: 'keyword'."}),
 				_ =>
-					json!({"status_code": 20000, "result": [{"items": [item("maps_paid_item", 1, "ChIJanAdLyonPlombier00001"), item("maps_search", 1, RIVAL), item("maps_search", 2, ME)]}]}),
+					json!({"status_code": 20000, "result": [{"items_count": 3, "items": [item("maps_paid_item", 1, "ChIJanAdLyonPlombier00001"), item("maps_search", 1, RIVAL), item("maps_search", 2, ME)]}]}),
 			};
 			Json(json!({"status_code": 20000, "status_message": "Ok.", "tasks": [task]}))
 		};
@@ -151,8 +151,9 @@ impl Scanning {
 			&panel,
 			&[
 				(Item::Places(PlacesRequest::Details), 0),
-				(Item::Places(PlacesRequest::Ids), 1),
-				(Item::Places(PlacesRequest::Rival), 3),
+				(Item::Listing(ListingAsk::PlacesIds), 1),
+				(Item::Place(PlaceAsk::Places), 3),
+				(Item::Listing(ListingAsk::DataForSeo), 2),
 				(Item::Maps(MapsAsk::Pack), 2),
 				(Item::Keywords(KeywordsAsk::Ideas), 5),
 				(Item::Keywords(KeywordsAsk::Volumes), 5),
@@ -171,7 +172,7 @@ impl Scanning {
 			}
 			false => (None, None),
 		};
-		let placement = Placement::new(dir.path().to_owned(), packs, keywords);
+		let placement = Placement::new(dir.path().to_owned(), sa_server::testing::listings(&places), packs, keywords);
 		let (sign_in, forward) = sa_server::testing::conductor(panel.clone(), admin(), EMAIL, &"http://127.0.0.1:9".parse().unwrap());
 		let app = sa_server::http::app(
 			sign_in,
@@ -220,9 +221,9 @@ impl Scanning {
 		self.b.call(&app, method, path, (!body.is_null()).then_some(body)).await
 	}
 
-	/// `setup` queued, run by the worker until it ends; its read.
-	async fn scanned(&mut self, setup: &Setup) -> Value {
-		let (status, scan) = self.call(Method::POST, &format!("/api/v1/gmbs/{}/scans", self.gmb), json!(setup)).await;
+	/// `setup` of `via` queued, run by the worker until it ends; its read.
+	async fn scanned(&mut self, setup: &Setup, via: Option<&str>) -> Value {
+		let (status, scan) = self.call(Method::POST, &format!("/api/v1/gmbs/{}/scans", self.gmb), json!({"setup": setup, "via": via})).await;
 		assert_eq!(status, StatusCode::CREATED, "{scan}");
 		self.run(scan["id"].as_i64().unwrap()).await
 	}
@@ -267,12 +268,13 @@ fn setup(terms: &[&str]) -> Setup {
 			at: AT,
 		}),
 		terms: terms.iter().map(|t| (*t).to_owned()).collect(),
+		language: "fr".into(),
 		shape: Shape::Square { side: 3 },
 		spacing_m: 500,
 		center: AT,
 		off: vec![8],
 		depth: 20,
-		source: Source::Places,
+		source: Source::Listing,
 	}
 }
 
@@ -281,14 +283,14 @@ fn setup(terms: &[&str]) -> Setup {
 #[tokio::test]
 async fn a_scan_asks_each_point_and_rival_once_and_charges_each_buy() {
 	let mut s = Scanning::new(false).await;
-	let (status, quote) = s.call(Method::POST, "/api/v1/scans/quote", json!(setup(&["plombier"]))).await;
+	let (status, quote) = s.call(Method::POST, "/api/v1/scans/quote", json!({"setup": setup(&["plombier"]), "via": "places"})).await;
 	assert_eq!(status, StatusCode::OK, "{quote}");
 	assert_eq!(
 		(quote["searches"]["first"].as_u64(), quote["search"].as_i64(), quote["rival"].as_i64()),
 		(Some(8), Some(1), Some(3))
 	);
 	let before = s.balance().await;
-	let read = s.scanned(&setup(&["plombier"])).await;
+	let read = s.scanned(&setup(&["plombier"]), Some("places")).await;
 	assert_eq!(read["scan"]["state"], "done", "{read}");
 	let cells = read["read"]["cells"][0].as_array().unwrap();
 	assert_eq!(cells.iter().filter(|c| c["ids"] == json!([RIVAL, ME])).count(), 8, "{cells:?}");
@@ -307,10 +309,10 @@ async fn a_scan_asks_each_point_and_rival_once_and_charges_each_buy() {
 #[tokio::test]
 async fn a_refused_point_is_kept_with_why_and_a_resume_asks_only_it() {
 	let mut s = Scanning::new(false).await;
-	let read = s.scanned(&setup(&["plombier", "refused"])).await;
+	let read = s.scanned(&setup(&["plombier", "refused"]), Some("places")).await;
 	assert_eq!(read["scan"]["state"], "partial", "{read}");
 	assert_eq!(read["refused"].as_array().unwrap().len(), 8, "{}", read["refused"]);
-	assert!(read["refused"].as_array().unwrap().iter().all(|r| r["term"] == 1 && r["why"].as_str().unwrap().contains("403")));
+	assert!(read["refused"].as_array().unwrap().iter().all(|r| r["term"] == 1 && r["why"].as_str().unwrap().contains("503")));
 	assert_eq!(read["read"]["cells"][0].as_array().unwrap().iter().filter(|c| !c.is_null()).count(), 8);
 	assert_eq!(read["scan"]["searches"].as_i64(), Some(8), "a refused search is not charged");
 	let id = read["scan"]["id"].as_i64().unwrap();
@@ -337,18 +339,14 @@ async fn a_gbp_google_is_verifying_is_not_scanned() {
 		trade: None,
 	};
 	let pending = s.panel.add_gmb(Some(Spender::new(owner)), e, Timestamp::now()).await.unwrap().unwrap().id;
-	let (status, body) = s.call(Method::POST, &format!("/api/v1/gmbs/{pending}/scans"), json!(setup(&["plombier"]))).await;
+	let (status, body) = s.call(Method::POST, &format!("/api/v1/gmbs/{pending}/scans"), json!({"setup": setup(&["plombier"]), "via": "places"})).await;
 	assert_eq!(status, StatusCode::CONFLICT, "{body}");
 	assert!(body["error"].as_str().unwrap().contains("until Google verifies it"), "{body}");
 }
 
 fn maps(terms: &[&str]) -> Setup {
 	Setup {
-		source: Source::MapsPack {
-			zoom: 15,
-			device: Device::Mobile,
-			language: "fr".into(),
-		},
+		source: Source::MapsPack { zoom: 15, device: Device::Mobile },
 		..setup(terms)
 	}
 }
@@ -360,15 +358,15 @@ fn maps(terms: &[&str]) -> Setup {
 async fn a_maps_pack_scan_buys_one_serp_per_cell_and_reads_the_pack() {
 	let mut s = Scanning::new(true).await;
 	let (_, sources) = s.call(Method::GET, "/api/v1/scans/sources", Value::Null).await;
-	assert_eq!(sources, json!({"places": null, "maps_pack": null}));
-	let (_, quote) = s.call(Method::POST, "/api/v1/scans/quote", json!(maps(&["plombier"]))).await;
+	assert_eq!(sources, json!({"vias": ["places", "data_for_seo"], "maps_pack": null}));
+	let (_, quote) = s.call(Method::POST, "/api/v1/scans/quote", json!({"setup": maps(&["plombier"]), "via": null})).await;
 	assert_eq!(
 		(quote["searches"]["at_most"].as_u64(), quote["search"].as_i64(), &quote["rival"]),
 		(Some(8), Some(2), &Value::Null),
 		"{quote}"
 	);
 	let before = s.balance().await;
-	let read = s.scanned(&maps(&["plombier", "refused", "empty"])).await;
+	let read = s.scanned(&maps(&["plombier", "refused", "empty"]), None).await;
 	assert_eq!(read["scan"]["state"], "partial", "{read}");
 	let why = |t: u64| {
 		read["refused"]
@@ -396,14 +394,33 @@ async fn a_maps_pack_scan_buys_one_serp_per_cell_and_reads_the_pack() {
 	assert_eq!(s.serped.load(Ordering::SeqCst), 40, "a resume asks the refused and the empty again, nothing it holds");
 }
 
-/// Without a DataForSEO account the Maps pack is not scanned, and says why; Places still is.
+/// A scan of a listing over DataForSEO buys one task a point and term: its SERP describes every place it
+/// ranks, so no rival is asked of anyone; each task charged at its price, what the quote said.
+#[tokio::test]
+async fn a_scan_over_dataforseo_buys_a_task_a_cell_and_no_rival() {
+	let mut s = Scanning::new(false).await;
+	let (_, quote) = s.call(Method::POST, "/api/v1/scans/quote", json!({"setup": setup(&["plombier"]), "via": "data_for_seo"})).await;
+	assert_eq!((quote["search"].as_i64(), quote["rival"].as_i64()), (Some(2), Some(0)), "{quote}");
+	let before = s.balance().await;
+	let read = s.scanned(&setup(&["plombier"]), Some("data_for_seo")).await;
+	assert_eq!(read["scan"]["state"], "done", "{read}");
+	assert_eq!(read["read"]["cells"][0].as_array().unwrap().iter().filter(|c| c["ids"] == json!([RIVAL, ME])).count(), 8, "the ad left out");
+	assert_eq!(read["read"]["places"].as_array().unwrap().len(), 2, "both described by the SERP: {read}");
+	assert_eq!((s.serped.load(Ordering::SeqCst), s.searched.load(Ordering::SeqCst)), (8, 0));
+	assert_eq!((read["scan"]["searches"].as_i64(), read["scan"]["rivals"].as_i64(), read["scan"]["spent"].as_i64()), (Some(8), Some(0), Some(16)));
+	assert_eq!(before - s.balance().await, 16);
+	let (status, body) = s.call(Method::POST, &format!("/api/v1/gmbs/{}/scans", s.gmb), json!({"setup": setup(&["plombier"]), "via": null})).await;
+	assert_eq!(status, StatusCode::BAD_REQUEST, "a listing's scan names its Via: {body}");
+}
+
+/// Without a DataForSEO account the Maps pack is not scanned, and says why; a listing still is.
 #[tokio::test]
 async fn the_maps_pack_unconfigured_says_why() {
 	let mut s = Scanning::new(false).await;
 	let (_, sources) = s.call(Method::GET, "/api/v1/scans/sources", Value::Null).await;
-	assert!(sources["places"].is_null(), "{sources}");
+	assert_eq!(sources["vias"], json!(["places", "data_for_seo"]), "{sources}");
 	assert!(sources["maps_pack"].as_str().unwrap().contains("no Maps pack source"), "{sources}");
-	let (status, body) = s.call(Method::POST, &format!("/api/v1/gmbs/{}/scans", s.gmb), json!(maps(&["plombier"]))).await;
+	let (status, body) = s.call(Method::POST, &format!("/api/v1/gmbs/{}/scans", s.gmb), json!({"setup": maps(&["plombier"]), "via": null})).await;
 	assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
 	assert!(body["error"].as_str().unwrap().contains("no Maps pack source"), "{body}");
 }
@@ -417,7 +434,7 @@ async fn a_schedule_runs_tells_a_drop_and_stops_when_unaffordable() {
 		.call(
 			Method::POST,
 			&format!("/api/v1/gmbs/{}/schedules", s.gmb),
-			json!({"setup": setup(&["plombier"]), "every_days": 7, "alerts": {"kind": "drop_by", "places": 1.0}}),
+			json!({"setup": setup(&["plombier"]), "via": "places", "every_days": 7, "alerts": {"kind": "drop_by", "places": 1.0}}),
 		)
 		.await;
 	assert_eq!(status, StatusCode::CREATED, "{schedule}");
@@ -426,7 +443,7 @@ async fn a_schedule_runs_tells_a_drop_and_stops_when_unaffordable() {
 		.call(
 			Method::POST,
 			&format!("/api/v1/gmbs/{}/schedules", s.gmb),
-			json!({"setup": setup(&["plombier"]), "every_days": 7}),
+			json!({"setup": setup(&["plombier"]), "via": "places", "every_days": 7}),
 		)
 		.await;
 	assert_eq!(status, StatusCode::BAD_REQUEST, "alerts have no default: {missing}");
@@ -477,7 +494,7 @@ async fn a_batch_runs_its_scans_and_an_area_ranks_rivals_alone() {
 		.call(
 			Method::POST,
 			"/api/v1/scans/batches",
-			json!({"kind": "area", "title": "Lyon 7", "trade": null, "country": null, "scans": [{"gmb": null, "setup": area}], "cut": []}),
+			json!({"kind": "area", "title": "Lyon 7", "trade": null, "country": null, "via": "places", "scans": [{"gmb": null, "setup": area}], "cut": []}),
 		)
 		.await;
 	assert_eq!(status, StatusCode::CREATED, "{body}");
@@ -490,7 +507,7 @@ async fn a_batch_runs_its_scans_and_an_area_ranks_rivals_alone() {
 	);
 	assert_eq!(read["read"]["places"].as_array().unwrap().len(), 2, "both ranked: rivals alone");
 
-	let many = json!({"kind": "pins", "title": "My pins", "trade": null, "country": null, "scans": [{"gmb": s.gmb, "setup": setup(&["plombier"])}], "cut": [{"gmb": 99, "name": "Elsewhere", "why": "not on Google yet"}]});
+	let many = json!({"kind": "pins", "title": "My pins", "trade": null, "country": null, "via": "places", "scans": [{"gmb": s.gmb, "setup": setup(&["plombier"])}], "cut": [{"gmb": 99, "name": "Elsewhere", "why": "not on Google yet"}]});
 	let (status, body) = s.call(Method::POST, "/api/v1/scans/batches", many.clone()).await;
 	assert_eq!(status, StatusCode::CREATED, "{body}");
 	let batch = body["id"].as_i64().unwrap();

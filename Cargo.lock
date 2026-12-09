@@ -2242,6 +2242,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "gmaps_scan_listing"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "eyre",
+ "gmaps_scan_core",
+ "reqwest",
+ "rustls",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "gmaps_scan_overlay"
 version = "0.1.0"
 dependencies = [
@@ -5005,6 +5020,7 @@ dependencies = [
  "getrandom 0.4.3",
  "gmaps_scan_core",
  "gmaps_scan_keywords",
+ "gmaps_scan_listing",
  "gmaps_scan_pack",
  "hex",
  "hmac 0.13.0",
@@ -5053,6 +5069,7 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "eyre",
+ "gmaps_scan_listing",
  "jiff 0.2.46",
  "reqwest",
  "rustls",
@@ -5102,6 +5119,7 @@ dependencies = [
  "gmaps_scan",
  "gmaps_scan_core",
  "gmaps_scan_keywords",
+ "gmaps_scan_listing",
  "gmaps_scan_pack",
  "gmaps_scan_rank",
  "hex",

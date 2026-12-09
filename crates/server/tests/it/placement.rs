@@ -1,8 +1,8 @@
 //! Placement's studies (docs/ARCHITECTURE.md, Placement): the conductor builds a study's Definition
 //! from its own areas and the caller's trades, and placement's library builds it over a work dir of
-//! real Filosofi rows (`gmaps_scan::testing`); a pull is sold per Places search (Tokens
-//! and GBPs): the library says what the study lacks, the conductor buys it into the queries cache
-//! and charges the person for it.
+//! real Filosofi rows (`gmaps_scan::testing`); a pull is sold per unit each listing spends of the Via it
+//! names (Tokens and GBPs): the library says what the study lacks, the conductor buys it into the queries
+//! cache and charges the person for it.
 
 use std::sync::{
 	Arc,
@@ -13,6 +13,7 @@ use axum::{
 	Json, Router,
 	body::Body,
 	http::{Method, StatusCode},
+	response::IntoResponse,
 	routing::post,
 };
 use gmaps_scan::testing;
@@ -33,16 +34,24 @@ use sa_server::{
 	placement::Placement,
 	testing::{Browser, upstream},
 };
-use sa_wire::prices::{Item, PlacementRequest};
+use sa_wire::prices::{Item, ListingAsk};
 use serde_json::{Value, json};
 
 const PLUMBER: &str = "gcid:plumber";
+/// What Places answers a key whose project spent today's quota of searches.
+fn spent_quota() -> Value {
+	let today = Timestamp::now().as_second().div_euclid(86_400) * 86_400;
+	json!({"error": {"code": 429, "message": "Quota exceeded", "status": "RESOURCE_EXHAUSTED", "details": [{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "RATE_LIMIT_EXCEEDED",
+		"metadata": {"consumer": "projects/457304112528", "quota_limit": "SearchTextRequestPerDayPerProject", "window_start_time": today.to_string(), "quota_limit_value": "100"}}]}})
+}
 const EMAIL: &str = "dev-admin@localhost";
-/// The first pages of the sweep over central Clermont: its two terms from each of its lattice's 21
-/// nodes. One more lies behind the first of them.
+/// The listings of the sweep over central Clermont: its two terms from each of its lattice's 21 nodes. A page
+/// more lies behind the first of them.
 const NEED: usize = 42;
-/// A search of clermont's at price 8: a point, its lattice its own, at the unshared premium.
+/// A Places request of clermont's at price 8: a point, its lattice its own, at the unshared premium.
 const SEARCH: i64 = 10;
+/// Each listing read to two pages: the first page and the one behind it.
+const DEPTH: &str = "depth=40";
 
 struct Conductor {
 	_db: TestDb,
@@ -52,35 +61,57 @@ struct Conductor {
 	app: Router,
 	/// Searches Places answered.
 	searched: Arc<AtomicUsize>,
+	/// Maps SERPs DataForSEO answered.
+	serped: Arc<AtomicUsize>,
+	/// Places refuses every search: its project's daily quota is spent.
+	spent: Arc<AtomicBool>,
 	/// What Places was sent.
 	places: sa_server::testing::Log,
 	b: Browser,
 }
 
 impl Conductor {
-	/// Placement over its fixture and Places up, central Clermont drawn, a pull's search priced as
-	/// given, the caller holding `balance`. Places answers every first page with one plumber, and the
-	/// first of them with a page behind it.
+	/// Placement over its fixture, Places and DataForSEO up, central Clermont drawn, a listing's unit priced
+	/// as given, the caller holding `balance`. Places answers every first page with one plumber, and the
+	/// first of them with a page behind it; DataForSEO's Maps SERP the same plumber.
 	async fn new(permissions: PermissionSet, price: i64, balance: i64) -> Self {
 		let db = TestDb::create().await;
 		let searched = Arc::<AtomicUsize>::default();
-		let (counted, behind) = (searched.clone(), Arc::new(AtomicBool::new(true)));
+		let spent = Arc::<AtomicBool>::default();
+		let (counted, behind, quota) = (searched.clone(), Arc::new(AtomicBool::new(true)), spent.clone());
 		let search = move |Json(body): Json<Value>| async move {
 			counted.fetch_add(1, Ordering::SeqCst);
+			if quota.load(Ordering::SeqCst) {
+				return (StatusCode::TOO_MANY_REQUESTS, Json(spent_quota())).into_response();
+			}
 			if body.get("pageToken").is_some() {
-				return Json(json!({ "places": [] }));
+				return Json(json!({ "places": [] })).into_response();
 			}
 			let plumber = json!({
 				"id": "dupont", "displayName": {"text": "Dupont plombier"}, "rating": 4.5, "userRatingCount": 10,
 				"location": {"latitude": testing::CENTER.lat, "longitude": testing::CENTER.lng},
 			});
 			match behind.swap(false, Ordering::SeqCst) {
-				true => Json(json!({ "places": [plumber], "nextPageToken": "t" })),
-				false => Json(json!({ "places": [plumber] })),
+				true => Json(json!({ "places": [plumber], "nextPageToken": "t" })).into_response(),
+				false => Json(json!({ "places": [plumber] })).into_response(),
 			}
 		};
 		let probe = |axum::extract::Path(id): axum::extract::Path<String>| async move { Json(json!({ "id": id })) };
-		let (places, log) = upstream(Router::new().route("/v1/places:searchText", post(search)).route("/v1/places/{id}", axum::routing::get(probe))).await;
+		let serped = Arc::<AtomicUsize>::default();
+		let counted = serped.clone();
+		let serp = move || async move {
+			counted.fetch_add(1, Ordering::SeqCst);
+			let plumber = json!({"type": "maps_search", "rank_group": 1, "place_id": "dupont", "title": "Dupont plombier", "latitude": testing::CENTER.lat,
+				"longitude": testing::CENTER.lng, "rating": {"value": 4.5, "votes_count": 10}, "category": "Plombier", "category_ids": ["plumber"]});
+			Json(json!({"status_code": 20000, "tasks": [{"status_code": 20000, "result": [{"items_count": 1, "items": [plumber]}]}]}))
+		};
+		let (places, log) = upstream(
+			Router::new()
+				.route("/v1/places:searchText", post(search))
+				.route("/v1/places/{id}", axum::routing::get(probe))
+				.route("/v3/serp/google/maps/live/advanced", post(serp)),
+		)
+		.await;
 		let google = Google::try_new(Keys::new(vec![("house".to_owned(), "k".to_owned())]), Arc::new(sa_places::InOrder), Arc::new(db.store().await))
 			.unwrap()
 			.spend(true)
@@ -102,7 +133,15 @@ impl Conductor {
 		.unwrap()
 		.unwrap();
 		let now = jiff::Timestamp::now();
-		sa_panel::testing::priced(&p, &[(Item::Placement(PlacementRequest::Search), price)]).await;
+		sa_panel::testing::priced(
+			&p,
+			&[
+				(Item::Listing(ListingAsk::Places), price),
+				(Item::Listing(ListingAsk::PlacesIds), price),
+				(Item::Listing(ListingAsk::DataForSeo), price),
+			],
+		)
+		.await;
 		let dir = tempfile::tempdir().unwrap();
 		testing::fixture(dir.path()).unwrap();
 		let (sign_in, forward) = sa_server::testing::conductor(p.clone(), permissions, EMAIL, &"http://127.0.0.1:9".parse().unwrap());
@@ -117,6 +156,7 @@ impl Conductor {
 			sa_server::testing::sandbox(),
 			Some(Placement::new(
 				dir.path().to_owned(),
+				sa_server::testing::listings(&places),
 				None,
 				None,
 			)),
@@ -129,6 +169,8 @@ impl Conductor {
 			panel: p.clone(),
 			app,
 			searched,
+			serped,
+			spent,
 			places: log,
 			b,
 		};
@@ -238,7 +280,7 @@ async fn a_study_is_built_from_the_conductors_rows() {
 	assert_eq!(c.studied().len(), 2, "both kept where `fit` harvests them");
 
 	let (status, catalog) = c.call(Method::GET, "/api/v1/placement/catalog", Value::Null).await;
-	assert_eq!((status, catalog), (StatusCode::OK, json!({ "countries": ["FR", "US"] })));
+	assert_eq!((status, catalog), (StatusCode::OK, json!({ "countries": ["FR", "US"], "vias": ["places", "data_for_seo"] })));
 }
 
 #[tokio::test]
@@ -273,7 +315,7 @@ async fn a_pull_buys_what_the_study_lacks_and_is_charged_for_it() {
 	let study = format!("/api/v1/placement/study?area=clermont&version={plumbing}");
 	assert_eq!(c.call(Method::GET, &study, Value::Null).await.1["notice"]["missing"], NEED, "read, and kept");
 
-	let (status, payload) = c.call(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}"), Value::Null).await;
+	let (status, payload) = c.call(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=places"), Value::Null).await;
 	assert_eq!(status, StatusCode::OK, "{payload}");
 	assert_eq!(payload["notice"], Value::Null, "built of what was bought: {payload}");
 	assert_eq!(payload["trade"]["tiers"][0]["name"], "Plombier", "named in the country's language");
@@ -285,7 +327,7 @@ async fn a_pull_buys_what_the_study_lacks_and_is_charged_for_it() {
 	let charge = &ledger["entries"][0];
 	assert_eq!(
 		(&charge["delta"], &charge["kind"], &charge["service"], &charge["key"]),
-		(&json!(-(NEED as i64 + 1) * SEARCH), &json!("charge"), &json!("placement"), &json!(c.studied()[0])),
+		(&json!(-(NEED as i64 + 1) * SEARCH), &json!("charge"), &json!("listing"), &json!(c.studied()[0])),
 		"{charge}"
 	);
 }
@@ -305,7 +347,7 @@ async fn tiers_file_a_staged_category_over_what_is_held() {
 	);
 
 	let version = c.category(PLUMBER, "FR", plumbing()).await;
-	let (status, _) = c.call(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={version}"), Value::Null).await;
+	let (status, _) = c.call(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={version}&{DEPTH}&via=places"), Value::Null).await;
 	assert_eq!(status, StatusCode::OK);
 	let (searched, kept) = (c.searched(), c.studied());
 
@@ -338,7 +380,7 @@ async fn a_point_pull_pays_the_unshared_premium_over_a_city_pull() {
 	let mut per_search = Vec::new();
 	for area in ["clermont", "chamalieres"] {
 		let (searched, balance) = (c.searched(), c.balance().await.as_i64().unwrap());
-		let (status, payload) = c.call(Method::POST, &format!("/api/v1/placement/study/pull?area={area}&version={plumbing}"), Value::Null).await;
+		let (status, payload) = c.call(Method::POST, &format!("/api/v1/placement/study/pull?area={area}&version={plumbing}&{DEPTH}&via=places"), Value::Null).await;
 		assert_eq!(status, StatusCode::OK, "{payload}");
 		let bought = i64::try_from(c.searched() - searched).unwrap();
 		assert!(bought > 0, "{area} bought nothing");
@@ -356,7 +398,7 @@ async fn a_pull_buys_on_its_callers_own_maps_key_first_and_charges_only_the_rota
 	assert_eq!(status, StatusCode::OK, "{set}");
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 
-	let (status, payload) = c.call(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}"), Value::Null).await;
+	let (status, payload) = c.call(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=places"), Value::Null).await;
 	assert_eq!(status, StatusCode::OK, "{payload}");
 	let keys: Vec<String> = c
 		.places
@@ -375,27 +417,27 @@ async fn a_balance_below_the_first_round_buys_nothing_and_is_told_the_need() {
 	let mut c = Conductor::new(admin(), 8, 20).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 
-	let (status, body) = c.call(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}"), Value::Null).await;
+	let (status, body) = c.call(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=places"), Value::Null).await;
 	assert_eq!(
 		(status, body),
 		(
 			StatusCode::PAYMENT_REQUIRED,
-			json!({ "code": "unaffordable", "error": "this pull needs at least 420 tokens (42 searches at 10), and you hold 20" })
+			json!({ "code": "unaffordable", "error": "this pull needs up to 840 tokens of Google Places, and you hold 20" })
 		)
 	);
 	assert_eq!((c.searched(), c.balance().await), (0, json!(20)));
 }
 
-/// The budget holds at every search, not only at the first round: past it, a pull ends short of its
+/// The budget holds at every listing, not only at the first round: past it, a pull ends short of its
 /// reach, built and charged for what it bought, none of it owed back; its retry buys only the rest.
 #[tokio::test]
 async fn a_pull_past_its_budget_ends_short_and_its_retry_buys_only_the_rest() {
 	let mut c = Conductor::new(admin(), 8, NEED as i64 * SEARCH).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
-	let uri = format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}");
+	let uri = format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&depth=20&precision=1&via=places");
 
-	assert_eq!(c.pull(&uri).await, (StatusCode::OK, Some("1".to_owned())), "the page behind the first round, not bought");
-	assert_eq!(c.searched(), NEED, "the round's searches, and not the one behind them");
+	assert_eq!(c.pull(&uri).await, (StatusCode::OK, Some("4".to_owned())), "the quadrants of the tile cut short, not bought");
+	assert_eq!(c.searched(), NEED, "the round's listings, and not the quadrants behind the one cut short");
 	let (_, tokens) = c.call(Method::GET, "/api/v1/tokens", Value::Null).await;
 	assert_eq!((&tokens["balance"], &tokens["kickbacks"]), (&json!(0), &json!([])), "charged, and owed nothing: {tokens}");
 	let study = format!("/api/v1/placement/study?area=clermont&version={plumbing}");
@@ -407,8 +449,8 @@ async fn a_pull_past_its_budget_ends_short_and_its_retry_buys_only_the_rest() {
 		.unwrap()
 		.unwrap();
 	assert_eq!(c.pull(&uri).await, (StatusCode::OK, None));
-	assert_eq!(c.searched(), NEED + 1, "what the short pull bought is held");
-	assert_eq!(c.balance().await, 100 - SEARCH);
+	assert_eq!(c.searched(), NEED + 4, "what the short pull bought is held");
+	assert_eq!(c.balance().await, 100 - 4 * SEARCH);
 
 	c.panel
 		.change_balance(DevIdentity::named(EMAIL), Change::Set { n: 1000, note: None }, "admin@localhost", Timestamp::now())
@@ -416,35 +458,75 @@ async fn a_pull_past_its_budget_ends_short_and_its_retry_buys_only_the_rest() {
 		.unwrap()
 		.unwrap();
 	assert_eq!(c.send(Method::POST, &uri, Value::Null).await.0, StatusCode::OK);
-	assert_eq!(c.searched(), 2 * (NEED + 1) - 1, "a whole pull's answers are what the next one asks again");
+	assert_eq!(c.searched(), 2 * NEED + 4, "a whole pull's answers are what the next one asks again: the roots, none cut short now");
 }
 
-/// A quote is what a pull at a reach buys, priced: this round's searches, up to every tile at the
-/// depth, and once held, what it was answered with.
+/// A quote is what a pull at a reach buys, in listings and in each Via's units at its price: this round's,
+/// up to every tile at the depth, and once held, what it was answered with. Places reads no further than 60.
 #[tokio::test]
-async fn a_quote_is_what_a_pull_at_a_reach_buys_priced() {
+async fn a_quote_is_what_a_pull_at_a_reach_buys_in_each_vias_units() {
 	let mut c = Conductor::new(admin(), 8, 1000).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 	let quote = |reach: &str| format!("/api/v1/placement/study/quote?area=clermont&version={plumbing}&{reach}");
+	let via = |via: &str, unit: &str, units: Value, refused: Value| json!({ "via": via, "unit": unit, "price": SEARCH, "units": units, "refused": refused });
 
-	let (status, q) = c.call(Method::GET, &quote(""), Value::Null).await;
-	assert_eq!((status, q), (StatusCode::OK, json!({ "first": NEED, "expected": null, "at_most": 3 * NEED, "price": SEARCH })));
-	let (_, q) = c.call(Method::GET, &quote("depth=1&precision=1"), Value::Null).await;
-	assert_eq!(q["at_most"], NEED * (1 + 4), "a tile and its quadrants, a page each: {q}");
+	let (status, q) = c.call(Method::GET, &quote(DEPTH), Value::Null).await;
 	assert_eq!(
-		c.send(Method::GET, &quote("depth=4"), Value::Null).await.0,
-		StatusCode::BAD_REQUEST,
-		"Places hands back no page past the third"
+		(status, q),
+		(
+			StatusCode::OK,
+			json!({ "first": NEED, "expected": null, "at_most": NEED, "vias": [
+				via("places", "Places requests", json!({ "first": 2 * NEED, "expected": null, "at_most": 2 * NEED }), Value::Null),
+				via("data_for_seo", "DataForSEO tasks", json!({ "first": NEED, "expected": null, "at_most": NEED }), Value::Null),
+			] })
+		)
 	);
+	let (_, q) = c.call(Method::GET, &quote("depth=20&precision=1"), Value::Null).await;
+	assert_eq!(q["at_most"], NEED * (1 + 4), "a tile and its quadrants: {q}");
+	let (_, q) = c.call(Method::GET, &quote("depth=80"), Value::Null).await;
+	assert_eq!(
+		(&q["vias"][0]["refused"], &q["vias"][1]["units"]["first"]),
+		(&json!("Google Places lists no further than 60 places, and 80 are asked"), &json!(NEED)),
+		"{q}"
+	);
+	assert_eq!(c.send(Method::GET, &quote("depth=30"), Value::Null).await.0, StatusCode::BAD_REQUEST, "a depth is read by 20");
 	assert_eq!(c.searched(), 0, "a quote buys nothing");
 
-	assert_eq!(c.pull(&format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}")).await, (StatusCode::OK, None));
-	let (_, q) = c.call(Method::GET, &quote(""), Value::Null).await;
-	assert_eq!(
-		q,
-		json!({ "first": NEED, "expected": (NEED + 1) as f64, "at_most": 3 * NEED, "price": SEARCH }),
-		"the next pull asks it all again, as it was answered"
+	assert_eq!(c.pull(&format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=places")).await, (StatusCode::OK, None));
+	let (_, q) = c.call(Method::GET, &quote(DEPTH), Value::Null).await;
+	assert_eq!(q["expected"], json!(NEED as f64), "the next pull asks it all again, as it was answered: {q}");
+}
+
+/// A study is pulled over DataForSEO as over Places: a task a listing, charged at its price, built the same.
+#[tokio::test]
+async fn a_pull_over_dataforseo_buys_a_task_a_listing() {
+	let mut c = Conductor::new(admin(), 8, 1000).await;
+	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
+	let (status, payload) = c.call(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=data_for_seo"), Value::Null).await;
+	assert_eq!(status, StatusCode::OK, "{payload}");
+	assert_eq!(payload["trade"]["pois"][0]["id"], "dupont", "{payload}");
+	assert_eq!((c.searched(), c.serped.load(Ordering::SeqCst)), (0, NEED), "a task a listing, and nothing of Places");
+	assert_eq!(c.balance().await, 1000 - NEED as i64 * SEARCH);
+}
+
+/// A Places key spent for its quota ends a pull on the quota's sentence, charged nothing; the same study
+/// pulled over DataForSEO then completes, and builds.
+#[tokio::test]
+async fn a_spent_places_quota_is_said_and_the_pull_completes_over_dataforseo() {
+	let mut c = Conductor::new(admin(), 8, 1000).await;
+	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
+	c.spent.store(true, Ordering::SeqCst);
+	let (status, body) = c.call(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=places"), Value::Null).await;
+	assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+	assert!(
+		body["error"].as_str().unwrap().contains("Google Places' quota is spent: this key's project is allowed 100 by SearchTextRequestPerDayPerProject"),
+		"{body}"
 	);
+	assert_eq!(c.balance().await, 1000, "a refusal bills nothing");
+
+	let (status, payload) = c.call(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=data_for_seo"), Value::Null).await;
+	assert_eq!(status, StatusCode::OK, "{payload}");
+	assert_eq!((&payload["notice"], &payload["trade"]["pois"][0]["id"]), (&Value::Null, &json!("dupont")), "{payload}");
 }
 
 #[tokio::test]
@@ -453,7 +535,7 @@ async fn a_failed_pull_is_charged_what_it_bought_and_owes_it_all_back() {
 	let unknown = json!({ "expr": "no_such_column", "columns": [], "layers": [] });
 	let fails = c.category(PLUMBER, "FR", settings(&[("plombier", Some(1.))], unknown)).await;
 
-	let (status, _) = c.send(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={fails}"), Value::Null).await;
+	let (status, _) = c.send(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={fails}&{DEPTH}&via=places"), Value::Null).await;
 	assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "a demand over a column the grid lacks builds nothing");
 	let (_, tokens) = c.call(Method::GET, "/api/v1/tokens", Value::Null).await;
 	let bought = NEED.div_euclid(2) + 1; // one term from every node, and the page behind the first
@@ -462,7 +544,7 @@ async fn a_failed_pull_is_charged_what_it_bought_and_owes_it_all_back() {
 	let owed = &tokens["kickbacks"][0];
 	assert_eq!(
 		(&owed["amount"], &owed["service"], &owed["key"]),
-		(&json!(bought as i64 * SEARCH), &json!("placement"), &json!(c.studied()[0])),
+		(&json!(bought as i64 * SEARCH), &json!("listing"), &json!(c.studied()[0])),
 		"{tokens}"
 	);
 }
@@ -472,7 +554,7 @@ async fn reading_studies_is_not_pulling_them() {
 	let mut c = Conductor::new(operator(), 8, 1000).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 
-	let (status, _) = c.send(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}"), Value::Null).await;
+	let (status, _) = c.send(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=places"), Value::Null).await;
 	assert_eq!(status, StatusCode::FORBIDDEN);
 	assert_eq!(c.searched(), 0);
 }
@@ -483,7 +565,7 @@ async fn a_person_reads_the_prices_and_sets_above_what_they_are_asked() {
 
 	let (_, tokens) = c.call(Method::GET, "/api/v1/tokens", Value::Null).await;
 	assert_eq!(
-		(&tokens["prices"]["placement.search"], &tokens["unshared_premium"], &tokens["confirm_above"]),
+		(&tokens["prices"]["listing.places"], &tokens["unshared_premium"], &tokens["confirm_above"]),
 		(&json!(8), &json!(1200), &json!(100)),
 		"{tokens}"
 	);

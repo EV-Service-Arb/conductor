@@ -60,7 +60,7 @@ async fn details(State(s): State<Stub>, headers: HeaderMap, Path(id): Path<Strin
 	if s.spent.lock().unwrap().contains(&key) {
 		let reset = jiff::Timestamp::now().as_second() as u64;
 		let refusal = json!({"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "details": [{"reason": "RATE_LIMIT_EXCEEDED", "metadata": {
-			"window_start_time": reset.to_string(), "quota_limit": "GetPlaceRequestPerDayPerProject"}}]}});
+			"consumer": "projects/1", "window_start_time": reset.to_string(), "quota_limit": "GetPlaceRequestPerDayPerProject", "quota_limit_value": "100"}}]}});
 		return (StatusCode::TOO_MANY_REQUESTS, Json(refusal)).into_response();
 	}
 	Json(
