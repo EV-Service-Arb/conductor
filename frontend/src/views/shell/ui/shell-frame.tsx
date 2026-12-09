@@ -47,7 +47,10 @@ export function ShellFrame({ onForbidden, children }: { onForbidden: () => void;
     window.addEventListener(UNAUTHENTICATED_EVENT, goToSignIn);
     return () => window.removeEventListener(UNAUTHENTICATED_EVENT, goToSignIn);
   }, []);
-  const elements = Object.fromEntries(Object.entries(PANEL.elementKeys).map(([tag, k]) => [tag, { on: { key: VIEWS.views[k.nest].scope }, label: k.label(t) }]));
+  const elements = {
+    ...Object.fromEntries(Object.entries(PANEL.elementKeys).map(([tag, k]) => [tag, { on: { key: VIEWS.views[k.nest].scope }, label: k.label(t) }])),
+    "tilers-dock": { on: { key: "d" }, label: t(keys.layout, "Layout") },
+  };
   return (
     <KeymapProvider leader={LEADER} elements={elements} labels={{ title: t(keys.help, "Keybinds") }}>
       <FindProvider on={{ key: "/" }}>

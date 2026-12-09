@@ -49,7 +49,7 @@ export function HoldersCard({ holders, onChange }: { holders: TokenHolder[]; onC
   };
 
   return (
-    <Card className="gap-0 overflow-hidden py-0">
+    <Card className="h-full gap-0 overflow-hidden py-0">
       <div className="border-b border-border p-3">
         <InputGroup>
           <InputGroupAddon>
@@ -59,7 +59,7 @@ export function HoldersCard({ holders, onChange }: { holders: TokenHolder[]; onC
         </InputGroup>
       </div>
       {/* the kit's container is the table's scroller, so the head sticks in it */}
-      <CardContent className="p-0 [&_[data-slot=table-container]]:max-h-[60vh] [&_[data-slot=table-container]]:overflow-y-auto">
+      <CardContent className="min-h-0 flex-1 p-0 [&_[data-slot=table-container]]:h-full [&_[data-slot=table-container]]:overflow-y-auto">
         <Table>
           <TableHeader className="sticky top-0 z-10 bg-card">
             <TableRow className="hover:bg-transparent">
