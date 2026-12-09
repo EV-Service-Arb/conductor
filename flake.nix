@@ -5,7 +5,7 @@
   };
 
   inputs = {
-    v_flakes.url = "github:valeratrades/v_flakes?ref=v1.6";
+    v_flakes.url = "github:EV-Main/v_flakes?ref=v1.6";
     # the driver and the headless Chromium a Maps pack read by gmaps_scan_pack's browser runs on
     browser_manipulation = {
       url = "github:valeratrades/browser_manipulation?ref=v0.4.6";
