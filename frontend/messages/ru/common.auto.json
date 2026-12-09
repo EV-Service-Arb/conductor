@@ -675,6 +675,14 @@
     "en": "this phone or computer, panel closed or not",
     "t": "этот телефон или компьютер, при открытой и закрытой панели"
   },
+  "alerts.add.push.acting": {
+    "en": "not while acting as another: push is a person's own browser",
+    "t": "не при работе от имени другого: push приходят в собственный браузер человека"
+  },
+  "alerts.add.push.unable": {
+    "en": "this browser cannot take push",
+    "t": "этот браузер не принимает push"
+  },
   "alerts.add.slack": {
     "en": "a channel",
     "t": "канал"
@@ -1202,6 +1210,14 @@
   "alerts.rule.payment_received": {
     "en": "Payments",
     "t": "Платежи"
+  },
+  "alerts.rule.rank_drop": {
+    "en": "Rank drops",
+    "t": "Падения позиций"
+  },
+  "alerts.rule.rank_scan_failed": {
+    "en": "Failed rank scans",
+    "t": "Неудачные сканирования позиций"
   },
   "alerts.rule.release_out": {
     "en": "New releases",
@@ -3039,9 +3055,17 @@
     "en": "Nothing needs you",
     "t": "Ничего не нужно"
   },
+  "home.offMap.label": {
+    "en": "{name}: {n, plural, one {# GBP} other {# GBPs}} off the map, show them",
+    "t": "{name}: {n, plural, one {# GBP} few {# GBP} many {# GBP} other {# GBP}} вне карты, показать их"
+  },
   "home.offMap.noCountry": {
     "en": "No country",
     "t": "Нет страны"
+  },
+  "home.offMap.title": {
+    "en": "{name} · {n, plural, one {# GBP} other {# GBPs}}",
+    "t": "{name} · {n, plural, one {# GBP} few {# GBP} many {# GBP} other {# GBP}}"
   },
   "home.peek.close": {
     "en": "Close",
@@ -3150,6 +3174,10 @@
   "keys.help": {
     "en": "Keybinds",
     "t": "Клавиши"
+  },
+  "keys.layout": {
+    "en": "Layout",
+    "t": "Раскладка"
   },
   "keys.sidebar": {
     "en": "Sidebar: fold or unfold",
@@ -5659,9 +5687,25 @@
     "en": "{area} under {category} v{version}: anyone may load it, each load paid by whoever pulls it.",
     "t": "{area} в категории {category} v{version}: любой может его загрузить, каждую загрузку оплачивает тот, кто её выполняет."
   },
+  "placement.pull.depth": {
+    "en": "Depth",
+    "t": "Глубина"
+  },
+  "placement.pull.depth.what": {
+    "en": "places each listing is read to; a Via bills what it reads, whatever it holds",
+    "t": "до скольких мест читается каждая выдача; источник берёт плату за прочитанное, сколько бы в ней ни было"
+  },
+  "placement.pull.pick": {
+    "en": "Pull · pick who answers and how deep",
+    "t": "Обновить · выберите, кто отвечает и насколько глубоко"
+  },
   "placement.pull.precision": {
     "en": "Step",
     "t": "Шаг"
+  },
+  "placement.pull.precision.what": {
+    "en": "the grid's step halved or doubled; finer is asked only where a listing was cut short",
+    "t": "шаг сетки уменьшен или увеличен вдвое; мельче запрашивается только там, где выдача оборвалась"
   },
   "placement.pull.priced": {
     "en": "Pull · ≈ {expected} tokens · up to {most}",
@@ -5671,9 +5715,29 @@
     "en": "Pull · pricing …",
     "t": "Обновить · расчёт цены …"
   },
+  "placement.pull.short": {
+    "en": "May stop short of the finest step — lower the depth or the step, or pull anyway.",
+    "t": "Может остановиться, не дойдя до самого мелкого шага, — уменьшите глубину или шаг, или обновите всё равно."
+  },
+  "placement.pull.stopped": {
+    "en": "The pull stopped short of its reach at your balance: {n} listings of its last round were not bought.",
+    "t": "Обновление остановилось, не дойдя до конца, на вашем балансе: {n} выдач последнего круга не куплено."
+  },
   "placement.pull.unheld": {
     "en": "Pull · {first} tokens, up to {most}",
     "t": "Обновить · {first} токенов, до {most}"
+  },
+  "placement.pull.via": {
+    "en": "From",
+    "t": "Источник"
+  },
+  "placement.pull.via.what": {
+    "en": "who answers this pull's listings",
+    "t": "кто отвечает на выдачи этого обновления"
+  },
+  "placement.pull.what": {
+    "en": "asks {via} again the listings this map was built from, to the depth and step picked: up to {units} {unit}",
+    "t": "заново запрашивает у {via} выдачи, из которых построена эта карта, до выбранных глубины и шага: до {units} {unit}"
   },
   "placement.queries": {
     "en": "Search queries · {n}",
@@ -5831,6 +5895,10 @@
     "en": "Cost: what it costs us, in tokens ({rate}). ×: what a person is charged over it, 1 at cost, 0 for free. Cached answers and a person's own Maps keys cost nothing.",
     "t": "Стоимость: сколько это стоит нам, в токенах ({rate}). ×: сколько с человека берут сверх этого; 1 — по себестоимости, 0 — бесплатно. Ответы из кэша и собственные ключи Maps пользователя ничего не стоят."
   },
+  "rankScan.action.many": {
+    "en": "Scan {n} terms · {grid} · {searches} listings · {tokens} tokens",
+    "t": "Сканировать {n} терминов · {grid} · {searches} выдач · {tokens} токенов"
+  },
   "rankScan.action.one": {
     "en": "Scan ‘{term}’ · {grid} · {points} pts · {tokens} tokens",
     "t": "Сканировать «{term}» · {grid} · {points} очков · {tokens} токенов"
@@ -5838,6 +5906,10 @@
   "rankScan.action.serps": {
     "en": "Scan {n} terms · {grid} · {searches} Maps packs · {tokens} tokens",
     "t": "Сканировать {n} терминов · {grid} · {searches} пакетов карт · {tokens} токенов"
+  },
+  "rankScan.agreement": {
+    "en": "{pair}: ρ {rho} over {n} pts.",
+    "t": "{pair}: ρ {rho} по {n} точкам."
   },
   "rankScan.agreement.few": {
     "en": "{pair}: too few points vary to measure ({n}).",
@@ -5850,6 +5922,10 @@
   "rankScan.alerts.drop": {
     "en": "alert at ATRP {n} places worse",
     "t": "Предупреждение в {n} местах с худшим рейтингом"
+  },
+  "rankScan.alerts.dropPick": {
+    "en": "Alert when ATRP is worse by",
+    "t": "Предупреждать, когда ATRP хуже на"
   },
   "rankScan.alerts.off": {
     "en": "no alerts",
@@ -5870,6 +5946,10 @@
   "rankScan.area.answered": {
     "en": "{n} of {of} answered",
     "t": "{n} из {of} отвечено"
+  },
+  "rankScan.area.language": {
+    "en": "The language it is typed in",
+    "t": "Язык, на котором его вводят"
   },
   "rankScan.area.noMap": {
     "en": "Open it over the map: its middle is the grid's.",
@@ -5903,6 +5983,10 @@
     "en": "· the category's, all of them, so its GBPs compare",
     "t": "· все термины категории, чтобы сравнить их GBP"
   },
+  "rankScan.batch.balance": {
+    "en": "You hold {n} tokens; each rival no listing described costs its description once.",
+    "t": "У вас {n} токенов; каждый конкурент, которого не описала ни одна выдача, стоит своего описания один раз."
+  },
   "rankScan.batch.catchUp": {
     "en": "Catch up: scan its GBPs on its terms now",
     "t": "Обновить: сканируйте его GBP на его терминах сейчас"
@@ -5934,6 +6018,118 @@
   "rankScan.batch.noCategory": {
     "en": "This category is not set up: it has no terms to scan its GBPs on.",
     "t": "Эта категория не настроена: у нее нет терминов для сканирования их GBP."
+  },
+  "rankScan.batch.noDemand": {
+    "en": "demand left out: no study shown covers every pin",
+    "t": "спрос не учтён: ни одно показанное исследование не покрывает все метки"
+  },
+  "rankScan.batch.noLeads": {
+    "en": "no leads in 90 days for any: ordered by SoLV alone",
+    "t": "ни у кого нет заявок за 90 дней: порядок только по SoLV"
+  },
+  "rankScan.batch.noPin": {
+    "en": "no pin",
+    "t": "нет метки"
+  },
+  "rankScan.batch.none": {
+    "en": "No batch yet: the outline's selection, a category or the map's area starts one.",
+    "t": "Пакета пока нет: его начинает выбор в обзоре, категория или область карты."
+  },
+  "rankScan.batch.notOnGoogle": {
+    "en": "not on Google yet",
+    "t": "пока нет в Google"
+  },
+  "rankScan.batch.order": {
+    "en": "In order of W",
+    "t": "По порядку W"
+  },
+  "rankScan.batch.pins": {
+    "en": "{n} of your pins",
+    "t": "Ваших меток: {n}"
+  },
+  "rankScan.batch.running": {
+    "en": "{n} still scanning",
+    "t": "Ещё сканируется: {n}"
+  },
+  "rankScan.batch.shared": {
+    "en": "Over the terms every GBP was scanned on: {terms}",
+    "t": "По терминам, на которых сканировался каждый GBP: {terms}"
+  },
+  "rankScan.batch.start": {
+    "en": "Scan {n} GBPs · {searches} orderings · up to {tokens} tokens",
+    "t": "Сканировать {n} GBP · {searches} ранжирований · до {tokens} токенов"
+  },
+  "rankScan.batch.unscanned": {
+    "en": "never scanned",
+    "t": "ни разу не сканировался"
+  },
+  "rankScan.batch.w": {
+    "en": "W = its 90 days' leads × (1 − its latest SoLV on these terms) × the demand under its pin; never scanned on them goes first",
+    "t": "W = заявки за 90 дней × (1 − последний SoLV по этим терминам) × спрос под меткой; не сканированные по ним идут первыми"
+  },
+  "rankScan.center": {
+    "en": "Centred on its pin: drag the centre on the map; a click on a point leaves it off.",
+    "t": "Центр на метке: перетащите центр на карте; щелчок по точке исключает её."
+  },
+  "rankScan.center.back": {
+    "en": "Centred off its pin: back on it",
+    "t": "Центр не на метке: вернуть на неё"
+  },
+  "rankScan.corner.ne": {
+    "en": "North-east",
+    "t": "Северо-восток"
+  },
+  "rankScan.corner.nw": {
+    "en": "North-west",
+    "t": "Северо-запад"
+  },
+  "rankScan.corner.se": {
+    "en": "South-east",
+    "t": "Юго-восток"
+  },
+  "rankScan.corner.sw": {
+    "en": "South-west",
+    "t": "Юго-запад"
+  },
+  "rankScan.cost.fits": {
+    "en": "{side}×{side} fits your {n}.",
+    "t": "{side}×{side} укладывается в ваши {n}."
+  },
+  "rankScan.cost.most": {
+    "en": "At most {n} tokens. ",
+    "t": "Не более {n} токенов. "
+  },
+  "rankScan.cost.none": {
+    "en": "You hold {n}: no grid of these terms fits.",
+    "t": "У вас {n}: ни одна сетка этих терминов не укладывается."
+  },
+  "rankScan.cost.rival": {
+    "en": "Each rival no listing described: {n} tokens, once. Your gmails' own Maps keys cost nothing.",
+    "t": "Каждый конкурент, которого не описала ни одна выдача: {n} токенов, один раз. Собственные ключи Карт ваших gmail ничего не стоят."
+  },
+  "rankScan.cost.serp": {
+    "en": "One Maps pack per point and term; it describes every place in it.",
+    "t": "Один пакет карт на точку и термин; он описывает каждое место в нём."
+  },
+  "rankScan.depth": {
+    "en": "Read to",
+    "t": "Читать до"
+  },
+  "rankScan.every": {
+    "en": "every {n, plural, one {day} other {# days}}",
+    "t": "каждые {n, plural, one {# день} few {# дня} many {# дней} other {# дня}}"
+  },
+  "rankScan.every.pick": {
+    "en": "How often",
+    "t": "Как часто"
+  },
+  "rankScan.find.open": {
+    "en": "Open",
+    "t": "Открыть"
+  },
+  "rankScan.find.pins": {
+    "en": "Pinned rank scans",
+    "t": "Закреплённые сканирования позиций"
   },
   "rankScan.find.run": {
     "en": "Run",
@@ -6063,6 +6259,10 @@
     "en": "At point {n}",
     "t": "В точке {n}"
   },
+  "rankScan.point.first": {
+    "en": "#1 is {name} ({card})",
+    "t": "№1 — {name} ({card})"
+  },
   "rankScan.point.lacking": {
     "en": "Not answered yet.",
     "t": "Ответ еще не дан."
@@ -6175,6 +6375,18 @@
     "en": "Desktop",
     "t": "Десктоп"
   },
+  "rankScan.source.listing": {
+    "en": "{via}'s listing from each point: it follows the Maps pack, and is not it.",
+    "t": "Выдача {via} из каждой точки: она следует за пакетом карт, но не является им."
+  },
+  "rankScan.source.listingName": {
+    "en": "Listing",
+    "t": "Выдача"
+  },
+  "rankScan.source.listingRead": {
+    "en": "{via}'s listing from each point: it follows the Maps pack, and is not it.",
+    "t": "Выдача {via} из каждой точки: она следует за пакетом карт, но не является им."
+  },
   "rankScan.source.maps": {
     "en": "The Maps pack as Maps shows it from each point, ads left out.",
     "t": "Пак карт, отображаемый как карты, с удаленными рекламами."
@@ -6194,6 +6406,14 @@
   "rankScan.source.mobile": {
     "en": "Phone",
     "t": "Телефон"
+  },
+  "rankScan.source.noCountry": {
+    "en": "It has no country, so the language its terms are asked in is unknown.",
+    "t": "У него нет страны, поэтому язык, на котором запрашиваются его термины, неизвестен."
+  },
+  "rankScan.source.via": {
+    "en": "Answered by",
+    "t": "Отвечает"
   },
   "rankScan.source.zoom": {
     "en": "Zoom",
@@ -6719,9 +6939,33 @@
     "en": "Nobody has signed in yet.",
     "t": "Ещё никто не входил."
   },
+  "tokens.admin.holders": {
+    "en": "Balances",
+    "t": "Балансы"
+  },
+  "tokens.admin.layoutSaved": {
+    "en": "Layout saved",
+    "t": "Раскладка сохранена"
+  },
+  "tokens.admin.meters": {
+    "en": "Meters",
+    "t": "Счётчики"
+  },
   "tokens.admin.noMatch": {
     "en": "Nobody matches.",
     "t": "Никто не найден."
+  },
+  "tokens.admin.prices": {
+    "en": "Prices",
+    "t": "Цены"
+  },
+  "tokens.admin.resetLayout": {
+    "en": "Reset layout",
+    "t": "Сбросить раскладку"
+  },
+  "tokens.admin.saveLayout": {
+    "en": "Save layout",
+    "t": "Сохранить раскладку"
   },
   "tokens.admin.search": {
     "en": "Name or email",
@@ -8910,6 +9154,10 @@
   "window.reviews.perDay.dated": {
     "en": "as Google dates them",
     "t": "как даты Google"
+  },
+  "window.reviews.perDay.day": {
+    "en": "{day}: {n, plural, one {# review} other {# reviews}}",
+    "t": "{day}: {n, plural, one {# отзыв} few {# отзыва} many {# отзывов} other {# отзыва}}"
   },
   "window.reviews.reinstating": {
     "en": "Reinstating",
