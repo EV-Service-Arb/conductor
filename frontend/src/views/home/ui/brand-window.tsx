@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, ConfirmDialog, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Input, SectionLabel, cn, toast } from "@evinvest/uikit";
+import { Button, ConfirmDialog, Count, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Input, SectionLabel, cn, toast } from "@evinvest/uikit";
 import { Ellipsis, ImagePlus, ListFilter, Mail, MapPin, Plus, Tag, Trash2, Upload as UploadIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -58,7 +58,7 @@ export function BrandWindow({ trade, brand, gmbs, gmails }: { trade: GoogleCateg
         <Photos brand={brand} category={category} />
         <section className={SECTION}>
           <SectionLabel as="h3" className="flex items-baseline gap-2">
-            {t(brandKeys.gbps, "GBPs")} <span className="font-normal tabular-nums">· {held.length}</span>
+            {t(brandKeys.gbps, "GBPs")} <Count count={held.length} />
             <span className="flex-1" />
             <span className={HINT}>{t(brandKeys.gbps.whose, "{gmail}'s {category} GBPs", { gmail: gmail?.gmail ?? "", category })}</span>
           </SectionLabel>
@@ -222,7 +222,7 @@ function Photos({ brand, category }: { brand: Brand; category: string }) {
   return (
     <section className={SECTION}>
       <SectionLabel as="h3" className="flex items-baseline gap-2">
-        {t(kit.photos, "Photos")} <span className="font-normal tabular-nums">· {list.length}</span>
+        {t(kit.photos, "Photos")} <Count count={list.length} />
         <span className="flex-1" />
         <span className={HINT}>{t(brandKeys.photos.order, "least used first · a GBP gets each at most once")}</span>
       </SectionLabel>

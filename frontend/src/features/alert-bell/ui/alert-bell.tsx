@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, NavDot, Popover, PopoverContent, PopoverTrigger, Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, cn } from "@evinvest/uikit";
+import { Button, Count, NavDot, Popover, PopoverContent, PopoverTrigger, Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, cn } from "@evinvest/uikit";
 import { useResource } from "@evinvest/api/react";
 import { Bell, BellOff, Check, CheckCheck, ChevronRight, Inbox, Moon, Settings, Unplug } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -39,9 +39,7 @@ export function AlertBell() {
     <Button type="button" variant="ghost" size="sm" icon className="relative" aria-label={label}>
       <Bell aria-hidden />
       {badge > 0 ? (
-        <span aria-hidden className={cn("absolute -top-0.5 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-xs leading-none font-semibold tabular-nums", n.urgent > 0 ? "bg-accent-error text-on-accent-error" : "bg-accent-warn text-on-accent-warn")}>
-          {badge > 99 ? "99+" : badge}
-        </span>
+        <Count corner tone={n.urgent > 0 ? "error" : "warn"} count={badge} />
       ) : quiet !== null ? (
         <Moon aria-hidden className="absolute -right-0.5 bottom-0.5 size-3! fill-ink-soft text-ink-soft" />
       ) : (
@@ -194,8 +192,8 @@ function Groups({ inbox, onOpen }: { inbox: AlertInbox; onOpen: () => void }) {
               className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span aria-hidden className={cn("size-2 rounded-full", TIER_LOOK[tier].dot)} />
-              <span className={TIER_LOOK[tier].ink}>{TIER_NAME[tier](t)}</span>
-              <span className="flex-1 text-ink-soft tabular-nums">{n}</span>
+              <span className={cn("flex-1", TIER_LOOK[tier].ink)}>{TIER_NAME[tier](t)}</span>
+              <Count tone={TIER_LOOK[tier].tone} count={n} />
               {n > SHOWN[tier] && <span className="text-xs text-ink-soft">{t(keys.all.n, "All {n}", { n })}</span>}
               <ChevronRight aria-hidden className="size-4 text-ink-soft" />
             </ViewLink>

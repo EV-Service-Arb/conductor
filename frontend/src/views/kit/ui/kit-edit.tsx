@@ -1,7 +1,7 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Button, ConfirmDialog, Skeleton, cn, toast } from "@evinvest/uikit";
+import { Button, ConfirmDialog, Count, Skeleton, cn, toast } from "@evinvest/uikit";
 import { Check, CircleSlash, Copy, Printer, Smartphone, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -205,7 +205,7 @@ function Group({ title, n, aside, children }: { title: string; n: number; aside?
     <section className="flex flex-col">
       <h3 className="flex items-center gap-2 py-1.5 font-mono text-xs tracking-wider text-ink-soft uppercase">
         <span>{title}</span>
-        <span className="text-ink-faint tabular-nums">{n}</span>
+        <Count count={n} />
         <span className="ml-auto font-sans normal-case tracking-normal">{aside}</span>
       </h3>
       {children}

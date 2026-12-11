@@ -1,7 +1,7 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Button, IconButton, Input, NativeSelect, NativeSelectOption, SectionLabel, Slider, Tabs, TabsList, TabsTrigger, Textarea, cn } from "@evinvest/uikit";
+import { Button, Count, IconButton, Input, NativeSelect, NativeSelectOption, SectionLabel, Slider, Tabs, TabsList, TabsTrigger, Textarea, cn } from "@evinvest/uikit";
 import { History as HistoryIcon, LayoutGrid, Lock, Map as MapIcon, Plus, Settings2, Upload, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
@@ -73,10 +73,16 @@ export function CategoryTab({ category, here, page }: { category: Category; here
     history: (
       <>
         <HistoryIcon aria-hidden />
-        {history.status === "ok" ? t(tradesKeys.history.counted, "History {n}", { n: history.data.moves.length }) : t(tradesKeys.history, "History")}
+        {t(tradesKeys.history, "History")}
+        {history.status === "ok" && <Count count={history.data.moves.length} />}
       </>
     ),
-    kit: pool.status === "ok" ? t(kit.pane.draftsCounted, "Drafts {drafts}", { drafts: pool.data.drafts.length }) : t(kit.pane.drafts, "Drafts"),
+    kit: (
+      <>
+        {t(kit.pane.drafts, "Drafts")}
+        {pool.status === "ok" && <Count count={pool.data.drafts.length} />}
+      </>
+    ),
   } satisfies Record<Tile, ReactNode>;
   const body = (shown: Tile) => {
     switch (shown) {
@@ -477,10 +483,10 @@ function Definition({ category, areas, base, draft, staged, setDraft }: { catego
             over={<FiledOver areas={areas} area={area} pick={setPicked} filed={filedOf(stagedFiled) ?? filedOf(headFiled)} failed={[headFiled, stagedFiled]} />}
             count={(google) => {
               const n = (x: Tiers | null) => x?.tiers.find((tier) => tier.name === googleName(google, head.lang))?.competitors.length;
-              return <Count was={n(filed.head)} now={n(filed.staged)} />;
+              return <WasNow was={n(filed.head)} now={n(filed.staged)} />;
             }}
           />
-          <ExcludedEditor excluded={draft.excluded} set={(excluded) => change({ excluded })} count={<Count was={filed.head?.excluded.length} now={filed.staged?.excluded.length} />} />
+          <ExcludedEditor excluded={draft.excluded} set={(excluded) => change({ excluded })} count={<WasNow was={filed.head?.excluded.length} now={filed.staged?.excluded.length} />} />
           {staged > 0 && filed.head !== null && filed.staged !== null && area !== null && <Moved area={area.name} moved={moves(filed.head, filed.staged)} />}
           <DemandEditor demand={draft.demand} set={(demand) => change({ demand })} />
         </div>
@@ -540,7 +546,7 @@ function FiledOver({ areas, area, pick, filed, failed }: { areas: Held[] | null;
 }
 
 /** `was`, or `was → now` once a staged edit moves it. */
-function Count({ was, now }: { was: number | undefined; now: number | undefined }) {
+function WasNow({ was, now }: { was: number | undefined; now: number | undefined }) {
   if (was === undefined && now === undefined) return null;
   const moved = now !== undefined && now !== (was ?? 0);
   return (

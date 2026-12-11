@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, IconButton, Popover, PopoverContent, PopoverTrigger, SectionLabel, Switch, cn } from "@evinvest/uikit";
+import { Button, Count, IconButton, Popover, PopoverContent, PopoverTrigger, SectionLabel, Switch, cn } from "@evinvest/uikit";
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, ListFilter, Plug, Plus, Settings, X } from "lucide-react";
 import { type MouseEvent, useEffect, useState } from "react";
 
@@ -80,7 +80,7 @@ export function ScopePicker({ data, selection, onFlip, onChanged }: { data: Gmai
         <PopoverTrigger className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 py-2 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <ListFilter aria-hidden className="size-4 text-ink-soft" />
           <span className="min-w-0 flex-1 truncate text-left">{summary}</span>
-          <span className="text-xs text-ink-soft tabular-nums">{selection.selected.length}</span>
+          <Count count={selection.selected.length} />
           <ChevronDown aria-hidden className="size-4 text-ink-soft" />
         </PopoverTrigger>
         {chosen !== null && <ResetSelection />}
@@ -112,7 +112,7 @@ export function ScopePicker({ data, selection, onFlip, onChanged }: { data: Gmai
           className={cn(ROW, "w-full py-1.5 pl-2", scoped.length === 0 && PICKED)}
         >
           <span className="flex-1 text-left">{t(scopeKeys.gmails.all, "All gmails")}</span>
-          <span className="text-xs text-ink-soft tabular-nums">{data.gmbs.filter(byCategory).length}</span>
+          <Count count={data.gmbs.filter(byCategory).length} />
         </button>
         <ul className="flex flex-col">
           {gmails.map((g) => {
@@ -234,7 +234,7 @@ function Matrix({ all, gmbs, trades, picked, onSettings }: { all: readonly Gmb[]
               className={cn(box, "flex w-full items-center px-2 text-ink-soft", picked === null && PICKED)}
             >
               <span className="flex-1 text-left">{t(scopeKeys.matrix.all, "All")}</span>
-              <span>{gmbs.filter((b) => b.trade !== null).length}</span>
+              <Count count={gmbs.filter((b) => b.trade !== null).length} />
             </button>
           </th>
           {countries.map((c) => {
@@ -443,7 +443,7 @@ function Brands({ data, onOpened }: { data: Gmails; onOpened: () => void }) {
                   <ArrowUpRight aria-hidden />
                 </IconButton>
               </span>
-              <span className="text-xs text-ink-soft tabular-nums">{b.gmbs}</span>
+              <Count count={b.gmbs} />
             </li>
           );
         })}

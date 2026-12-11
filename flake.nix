@@ -340,7 +340,7 @@
             src = lib.cleanSource ./frontend;
             filter = path: _type: !(builtins.elem (baseNameOf path) [ "node_modules" ".next" "out" ]);
           };
-          npmDepsHash = "sha256-tjiUg61h4by+3ZzBV7NvDPkBF15lmTH0yfxEm+vmBlo=";
+          npmDepsHash = "sha256-3UW1bVqest8SOUNa9XPSmGMguKRcpe4ggIdVv36ak8s=";
           env = {
             NEXT_TELEMETRY_DISABLED = "1";
           };

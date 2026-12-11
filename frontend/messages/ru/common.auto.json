@@ -3467,10 +3467,6 @@
     "en": "Drafts",
     "t": "Черновики"
   },
-  "kit.pane.draftsCounted": {
-    "en": "Drafts {drafts}",
-    "t": "Черновики {drafts}"
-  },
   "kit.period": {
     "en": "Period",
     "t": "Период"
@@ -3508,8 +3504,8 @@
     "t": "О нём"
   },
   "kit.pool.all": {
-    "en": "All {n}",
-    "t": "Все {n}"
+    "en": "All",
+    "t": "Все"
   },
   "kit.pool.copied": {
     "en": "copied already: its text stays; add another draft",
@@ -3568,8 +3564,8 @@
     "t": "ни один черновик не упоминает: {k}"
   },
   "kit.pool.untagged": {
-    "en": "no tag {n}",
-    "t": "без тега {n}"
+    "en": "no tag",
+    "t": "без тега"
   },
   "kit.pools": {
     "en": "Pools",
@@ -5740,8 +5736,8 @@
     "t": "заново запрашивает у {via} выдачи, из которых построена эта карта, до выбранных глубины и шага: до {units} {unit}"
   },
   "placement.queries": {
-    "en": "Search queries · {n}",
-    "t": "Поисковые запросы · {n}"
+    "en": "Search queries",
+    "t": "Поисковые запросы"
   },
   "placement.refused.country": {
     "en": "The area is in another country than the category",
@@ -7587,10 +7583,6 @@
     "en": "Adopted",
     "t": "Принята"
   },
-  "trades.history.counted": {
-    "en": "History {n}",
-    "t": "История {n}"
-  },
   "trades.history.diff": {
     "en": "Diff",
     "t": "Различия"
@@ -7760,8 +7752,8 @@
     "t": "стандарт"
   },
   "trades.library.studies": {
-    "en": "Studies · {n}",
-    "t": "Исследования · {n}"
+    "en": "Studies",
+    "t": "Исследования"
   },
   "trades.library.use": {
     "en": "Use",

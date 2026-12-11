@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, InputGroup, InputGroupAddon, InputGroupInput, SectionLabel, Skeleton, Switch, cn, toast } from "@evinvest/uikit";
+import { Button, Count, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, InputGroup, InputGroupAddon, InputGroupInput, SectionLabel, Skeleton, Switch, cn, toast } from "@evinvest/uikit";
 import { CircleMinus, CirclePlus, Link2, Mail, Pencil, RefreshCw, Search, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
@@ -134,7 +134,7 @@ export function GmbTree({ onNavigate }: { onNavigate?: () => void }) {
                 only !== i && TONE_TEXT[ISSUE_TONE[i]],
               )}
             >
-              {ISSUE_NAME[i](t)} <span className="tabular-nums">{counts.get(i)}</span>
+              {ISSUE_NAME[i](t)} <Count tone={ISSUE_TONE[i]} count={counts.get(i)!} />
             </button>
           ))}
           {unplaced.map(({ g, cases }) => (
@@ -147,7 +147,7 @@ export function GmbTree({ onNavigate }: { onNavigate?: () => void }) {
             >
               <Mail aria-hidden className="size-3 shrink-0" />
               <span className="truncate">{g.gmail}</span>
-              <span className="tabular-nums">{cases.length}</span>
+              <Count tone="error" count={cases.length} />
             </ViewLink>
           ))}
         </div>
@@ -176,19 +176,19 @@ export function GmbTree({ onNavigate }: { onNavigate?: () => void }) {
             {split ? (
               <>
                 <h4 className={SUBHEADING}>
-                  {t(gmbsKeys.inView, "In view")} <span className="tabular-nums">{split.inView.length + split.offInView.length}</span>
+                  {t(gmbsKeys.inView, "In view")} <Count count={split.inView.length + split.offInView.length} />
                 </h4>
                 <ul className="flex flex-col">{split.inView.map(row)}</ul>
                 {split.offInView.length > 0 && (
                   <>
                     <h4 className={cn(SUBHEADING, "mx-2 border-t border-border px-0")}>
-                      {t(gmbsKeys.issue.off, "Off")} <span className="tabular-nums">{split.offInView.length}</span>
+                      {t(gmbsKeys.issue.off, "Off")} <Count count={split.offInView.length} />
                     </h4>
                     <ul className="flex flex-col">{split.offInView.map(row)}</ul>
                   </>
                 )}
                 <h4 className={SUBHEADING}>
-                  {t(gmbsKeys.elsewhere, "Elsewhere")} <span className="tabular-nums">{split.elsewhere.length}</span>
+                  {t(gmbsKeys.elsewhere, "Elsewhere")} <Count count={split.elsewhere.length} />
                 </h4>
                 <ul className="flex flex-col">{split.elsewhere.map(row)}</ul>
               </>
@@ -242,7 +242,7 @@ function TrashButton() {
     <Button ref={ref} variant="ghost" size={button("sm")} className="text-ink-soft" onClick={open}>
       <Trash2 aria-hidden />
       {t(trashKeys.open, "Trash")}
-      {n !== null && n > 0 && <span className="tabular-nums">{n}</span>}
+      {n !== null && <Count count={n} />}
     </Button>
   );
 }
@@ -290,7 +290,7 @@ function Group({
       className={cn("rounded-md transition-colors", className, over && "bg-hover/40 ring-1 ring-ring")}
     >
       <SectionLabel as="h3" className="flex items-center gap-1 px-2 pt-2 pb-1">
-        {heading} <span className="tabular-nums">{count}</span>
+        {heading} <Count count={count} />
         <span className="flex-1" />
         {action}
       </SectionLabel>

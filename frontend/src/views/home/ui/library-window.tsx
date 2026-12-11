@@ -1,7 +1,7 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Badge, Button, Input, NativeSelect, NativeSelectOption, SectionLabel, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
+import { Badge, Button, Count, Input, NativeSelect, NativeSelectOption, SectionLabel, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
 import { GitFork, Map as MapIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
@@ -221,7 +221,7 @@ function Listed({ listing: l, versions, studies, reload }: { listing: Listing; v
         <Part title={t(tradesKeys.library.definition, "Definition · v{n}", { n: shown })}>
           <Definition body={body} />
         </Part>
-        <Part title={t(tradesKeys.library.studies, "Studies · {n}", { n: studies.length })}>
+        <Part title={<>{t(tradesKeys.library.studies, "Studies")} <Count count={studies.length} /></>}>
           {studies.length === 0 ? (
             <p className="text-sm text-ink-soft">{t(tradesKeys.library.noStudies, "No study published on it yet.")}</p>
           ) : (
@@ -251,7 +251,7 @@ function Listed({ listing: l, versions, studies, reload }: { listing: Listing; v
   );
 }
 
-function Part({ title, children }: { title: string; children: ReactNode }) {
+function Part({ title, children }: { title: ReactNode; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
       <SectionLabel as="h3" className="flex items-baseline gap-2">{title}</SectionLabel>

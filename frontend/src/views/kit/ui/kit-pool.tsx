@@ -1,7 +1,7 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Button, ConfirmDialog, SectionLabel, Skeleton, Textarea, cn } from "@evinvest/uikit";
+import { Button, ConfirmDialog, Count, SectionLabel, Skeleton, Textarea, cn } from "@evinvest/uikit";
 import { MapPin, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -78,9 +78,9 @@ function Drafts({ pool, cat, places, went, of }: { pool: Pool; cat: Cat; places:
   const shown = leastUsed(pool.drafts).filter((d) =>
     filter === null ? true : filter === "untagged" ? d.keywords.length === 0 && d.places.length === 0 : "keyword" in filter ? d.keywords.includes(filter.keyword) : d.places.includes(filter.place),
   );
-  const chip = (on: boolean, label: string, pick: () => void, place = false) => (
+  const chip = (on: boolean, label: string, n: number, pick: () => void, place = false) => (
     <button key={label} type="button" aria-pressed={on} onClick={pick} className={cn("rounded px-2 whitespace-nowrap py-0.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring", on ? "bg-ink text-background" : place ? "bg-accent-warn/15 text-accent-warn" : "bg-hover text-ink-soft hover:text-ink")}>
-      {label}
+      {label} <Count count={n} />
     </button>
   );
   const editing = open === "new" ? null : pool.drafts.find((d) => d.id === open);
@@ -88,10 +88,10 @@ function Drafts({ pool, cat, places, went, of }: { pool: Pool; cat: Cat; places:
     <div className="flex min-h-96 flex-col @3xl:flex-row">
       <section className="flex min-w-0 flex-1 flex-col gap-2 p-5">
         <div className="flex flex-wrap gap-1">
-          {chip(filter === null, t(kitKeys.pool.all, "All {n}", { n: pool.drafts.length }), () => setFilter(null))}
-          {keywords.map((k) => chip(filter !== null && filter !== "untagged" && "keyword" in filter && filter.keyword === k, `${k} ${pool.drafts.filter((d) => d.keywords.includes(k)).length}`, () => setFilter({ keyword: k })))}
-          {placed.map((p) => chip(filter !== null && filter !== "untagged" && "place" in filter && filter.place === p, `${places.find((a) => a.slug === p)?.name ?? p} ${pool.drafts.filter((d) => d.places.includes(p)).length}`, () => setFilter({ place: p }), true))}
-          {chip(filter === "untagged", t(kitKeys.pool.untagged, "no tag {n}", { n: pool.drafts.filter((d) => d.keywords.length === 0 && d.places.length === 0).length }), () => setFilter("untagged"))}
+          {chip(filter === null, t(kitKeys.pool.all, "All"), pool.drafts.length, () => setFilter(null))}
+          {keywords.map((k) => chip(filter !== null && filter !== "untagged" && "keyword" in filter && filter.keyword === k, k, pool.drafts.filter((d) => d.keywords.includes(k)).length, () => setFilter({ keyword: k })))}
+          {placed.map((p) => chip(filter !== null && filter !== "untagged" && "place" in filter && filter.place === p, places.find((a) => a.slug === p)?.name ?? p, pool.drafts.filter((d) => d.places.includes(p)).length, () => setFilter({ place: p }), true))}
+          {chip(filter === "untagged", t(kitKeys.pool.untagged, "no tag"), pool.drafts.filter((d) => d.keywords.length === 0 && d.places.length === 0).length, () => setFilter("untagged"))}
         </div>
         <SectionLabel as="h3" className="flex items-baseline gap-2">
           {t(kitKeys.pool.leastUsed, "Least used first")}

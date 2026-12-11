@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "@evinvest/uikit";
+import { Count, cn } from "@evinvest/uikit";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 
@@ -35,7 +35,7 @@ export function GoogleMail({ listed: { gmb, gmail }, unfolded }: { listed: Liste
   return (
     <section className="flex flex-col border-b border-border px-5 pt-3 pb-2">
       <h3 className="text-sm font-semibold text-ink">
-        {t(windowKeys.mail, "With Google")} <span className="font-normal text-ink-soft tabular-nums">{open.length}</span>
+        {t(windowKeys.mail, "With Google")} <Count count={open.length} />
       </h3>
       <ul className="flex flex-col divide-y divide-border">
         {open.map((c) => (
