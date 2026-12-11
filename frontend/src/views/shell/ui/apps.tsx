@@ -1,6 +1,6 @@
 "use client";
 
-import { NavBadge, type NavIcon, type NavSection } from "@evinvest/uikit";
+import { Count, type NavIcon, type NavSection } from "@evinvest/uikit";
 import { useResource } from "@evinvest/api/react";
 import { Bot, ChartColumn, Coins, Globe, History, Inbox, KeyRound, Mail, Plus, QrCode, Settings, ShieldCheck, Star } from "lucide-react";
 import type { ReactNode } from "react";
@@ -34,7 +34,7 @@ export function useApps(onNavigate?: () => void): App[] {
   const at = useAt();
   const carried = useCarried();
   const { shown } = useCases();
-  const badge = <NavBadge count={shown === null ? 0 : shownIn(shown, "needs_you").length} label={(n) => t(mail.count, "{n} need you", { n })} />;
+  const badge = <Count tone="primary" count={shown === null ? 0 : shownIn(shown, "needs_you").length} label={(n) => t(mail.count, "{n} need you", { n })} />;
   const link = (to: At) => href(VIEWS, to, carried);
   const kits = useResource(api, "/kits");
   const map = windowAt(null, false, at);

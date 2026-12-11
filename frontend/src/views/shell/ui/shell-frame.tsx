@@ -31,6 +31,7 @@ import { title } from "../model/i18n";
 
 /** Bare `z` (Alt+Z too, and only that from a field): Alt+S got eaten by key remappers (keyd's Alt layer). */
 const LEADER = { key: "z" };
+const FIND_ALSO = [{ on: { key: "/" }, where: "leader" }] as const;
 
 /** CONTRACT §9: an element's API answered 401. */
 const UNAUTHENTICATED_EVENT = "sa:unauthenticated";
@@ -54,7 +55,7 @@ export function ShellFrame({ onForbidden, children }: { onForbidden: () => void;
   };
   return (
     <KeymapProvider leader={LEADER} elements={elements} labels={{ title: t(keys.help, "Keybinds") }}>
-      <FindProvider on={{ other: { key: "k", ctrl: true }, mac: { key: "k", meta: true } }}>
+      <FindProvider on={{ other: { key: "k", ctrl: true }, mac: { key: "k", meta: true } }} also={FIND_ALSO}>
       <UndoProvider labels={{ undo: t(undo.undo, "Undo"), redo: t(undo.redo, "Redo") }}>
       <ReplicaProvider>
         <GmailsProvider>
