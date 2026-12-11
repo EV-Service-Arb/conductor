@@ -15,7 +15,10 @@ use uuid::Uuid;
 
 use crate::{
 	Panel,
-	store::replica::{self, Applied, Head, Migration, Pushed, Resolution},
+	store::{
+		Store,
+		replica::{self, Applied, Head, Migration, Pushed, Resolution},
+	},
 };
 
 /// Rows in one push.
@@ -23,6 +26,7 @@ const BATCH: i64 = 200;
 
 /// What a replica pushes: its rows, against upstream's migrations as it last saw them.
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ReplicaPush")]
 pub struct Push {
 	pub migrations: Vec<Migration>,
 	pub rows: Vec<Pushed>,
@@ -39,6 +43,7 @@ pub struct Upstream {
 impl Upstream {
 	pub fn open(file: PathBuf) -> eyre::Result<Self> {
 		let link = Link::read(&file)?;
+		let _ = rustls::crypto::ring::default_provider().install_default(); //IGNORED_ERROR: Err is "a provider is already installed", which is all reqwest needs
 		Ok(Self {
 			origin: link.origin,
 			subject: link.subject,
@@ -154,6 +159,7 @@ pub struct Tokens {
 
 /// What a person sees of a replica.
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ReplicaState")]
 pub struct State {
 	pub upstream: String,
 	/// The commit upstream was built from; `None`: a build outside Nix.
@@ -168,6 +174,7 @@ pub struct State {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ReplicaSection")]
 pub struct Section {
 	pub section: String,
 	pub tables: Vec<String>,
@@ -175,6 +182,7 @@ pub struct Section {
 
 /// A row upstream did not take.
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ReplicaConflict")]
 pub struct Conflict {
 	pub tbl: String,
 	pub pk: String,
@@ -186,10 +194,11 @@ pub struct Conflict {
 }
 
 impl Panel {
-	/// The subject's slice of the database written to `to` (absent): a SQLite file at this build's schema.
-	pub async fn replica_slice(&self, subject: Uuid, to: &Path) -> eyre::Result<()> {
+	/// The subject's slice of the database written to `to` (absent), whoever acts in it among its people: a SQLite file
+	/// at this build's schema.
+	pub async fn replica_slice(&self, subject: Uuid, actor: Option<Uuid>, to: &Path) -> eyre::Result<()> {
 		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a slice")?;
-		replica::slice(&mut conn, subject, to).await
+		replica::slice(&mut conn, subject, actor, to).await
 	}
 
 	/// What this build is at.
@@ -220,27 +229,24 @@ impl Panel {
 	pub fn upstream(&self) -> Option<&Upstream> {
 		self.upstream.as_deref()
 	}
+}
 
-	fn linked(&self) -> eyre::Result<&Upstream> {
-		self.upstream().ok_or_else(|| eyre::eyre!("this conductor is no replica"))
-	}
-
+impl Upstream {
 	/// Opens this database as a replica of upstream as it is now. With `base`, every row is its base: just pulled.
-	pub async fn replica_install(&self, base: bool) -> eyre::Result<()> {
-		let head = self.linked()?.head().await?;
-		let mut conn = self.store.pool().acquire().await.wrap_err("a connection to install the replica")?;
+	pub async fn install(&self, store: &Store, base: bool) -> eyre::Result<()> {
+		let head = self.head().await?;
+		let mut conn = store.pool().acquire().await.wrap_err("a connection to install the replica")?;
 		let unsynced = replica::install(&mut conn, &head).await?;
 		if base {
 			replica::base_all(&mut conn).await?;
 		}
-		tracing::info!(upstream = %self.linked()?.origin, rev = head.rev, ?unsynced, "a replica of upstream");
+		tracing::info!(upstream = %self.origin, rev = head.rev, ?unsynced, "a replica of upstream");
 		Ok(())
 	}
 
 	/// Pushes what waits, one batch; how many rows went. Upstream moved: its head read again, none went.
-	pub async fn replica_flush(&self) -> eyre::Result<usize> {
-		let upstream = self.linked()?;
-		let mut conn = self.store.pool().acquire().await.wrap_err("a connection to push")?;
+	pub async fn flush(&self, store: &Store) -> eyre::Result<usize> {
+		let mut conn = store.pool().acquire().await.wrap_err("a connection to push")?;
 		let pending = replica::pending(&mut conn, BATCH).await?;
 		if pending.is_empty() {
 			return Ok(0);
@@ -252,24 +258,24 @@ impl Panel {
 			.wrap_err("upstream's head as last seen")?;
 		let head: Head = serde_json::from_str(&head).wrap_err("upstream's head as last seen")?;
 		drop(conn);
-		let res = upstream.post("/replica/push", &Push { migrations: head.migrations, rows }).await?;
+		let res = self.post("/replica/push", &Push { migrations: head.migrations, rows }).await?;
 		if res.status() == reqwest::StatusCode::CONFLICT {
 			tracing::info!("upstream moved: its head read again");
-			self.replica_install(false).await?;
+			self.install(store, false).await?;
 			return Ok(0);
 		}
 		eyre::ensure!(res.status().is_success(), "upstream answered a push {}", res.status());
 		let answers: Vec<Applied> = res.json().await.wrap_err("upstream's answers")?;
-		let mut conn = self.store.pool().acquire().await.wrap_err("a connection to settle a push")?;
+		let mut conn = store.pool().acquire().await.wrap_err("a connection to settle a push")?;
 		replica::settle(&mut conn, &pending, answers).await?;
 		Ok(pending.len())
 	}
 
 	/// Pushes until nothing but conflicts waits.
-	pub async fn replica_drain(&self) -> eyre::Result<usize> {
+	pub async fn drain(&self, store: &Store) -> eyre::Result<usize> {
 		let mut sent = 0;
 		loop {
-			match self.replica_flush().await? {
+			match self.flush(store).await? {
 				0 => return Ok(sent),
 				n => sent += n,
 			}
@@ -277,14 +283,14 @@ impl Panel {
 	}
 
 	/// Pushes once something useful happened: a row only added at once, the rest once the outbox is quiet.
-	pub async fn replica_run(&self, mut stopped: tokio::sync::watch::Receiver<bool>) {
+	pub async fn run(&self, store: &Store, mut stopped: tokio::sync::watch::Receiver<bool>) {
 		loop {
 			let waited = async {
-				let mut conn = self.store.pool().acquire().await.wrap_err("a connection to read the outbox")?;
+				let mut conn = store.pool().acquire().await.wrap_err("a connection to read the outbox")?;
 				replica::due(&mut conn, Timestamp::now()).await
 			};
 			let pause = match waited.await {
-				Ok(true) => match self.replica_drain().await {
+				Ok(true) => match self.drain(store).await {
 					Ok(n) => {
 						tracing::info!(rows = n, "pushed upstream");
 						Duration::from_secs(2)
@@ -307,9 +313,8 @@ impl Panel {
 		}
 	}
 
-	pub async fn replica_state(&self) -> eyre::Result<State> {
-		let upstream = self.linked()?;
-		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for the replica")?;
+	pub async fn state(&self, store: &Store) -> eyre::Result<State> {
+		let mut conn = store.pool().acquire().await.wrap_err("a connection for the replica")?;
 		let head: String = sqlx::query_scalar("SELECT head FROM replica_upstream WHERE id = 1")
 			.fetch_one(&mut *conn)
 			.await
@@ -341,7 +346,7 @@ impl Panel {
 			sections.entry(section(&tbl)).or_default().push(tbl);
 		}
 		Ok(State {
-			upstream: upstream.origin.to_string(),
+			upstream: self.origin.to_string(),
 			rev: head.rev,
 			unsynced: sections.into_iter().map(|(section, tables)| Section { section, tables }).collect(),
 			accepted,
@@ -360,8 +365,8 @@ impl Panel {
 	}
 
 	/// Agrees to write `tables` though they do not sync; `false`: one of them syncs.
-	pub async fn replica_accept(&self, tables: &[String]) -> eyre::Result<bool> {
-		let mut tx = self.store.begin_write().await?;
+	pub async fn accept(&self, store: &Store, tables: &[String]) -> eyre::Result<bool> {
+		let mut tx = store.begin_write().await?;
 		for t in tables {
 			let unsynced: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM replica_unsynced WHERE tbl = ?1)")
 				.bind(t)
@@ -384,21 +389,22 @@ impl Panel {
 	//@codestyle::skip(swappable-args)
 	/// Resolves a row upstream did not take: `take` upstream's rows of its section in place of this side's, else keep
 	/// this one; `false`: no such conflict.
-	pub async fn replica_resolve(&self, tbl: &str, pk: &str, take: bool) -> eyre::Result<bool> {
+	pub async fn resolve(&self, store: &Store, tbl: &str, pk: &str, take: bool) -> eyre::Result<bool> {
 		let how = if take {
-			let res = self.linked()?.post("/replica/section", &SectionAsked { tbl: tbl.to_owned() }).await?;
+			let res = self.post("/replica/section", &SectionAsked { tbl: tbl.to_owned() }).await?;
 			eyre::ensure!(res.status().is_success(), "upstream answered a section {}", res.status());
 			Resolution::Take(res.json().await.wrap_err("upstream's section")?)
 		} else {
 			Resolution::Keep
 		};
-		let mut conn = self.store.pool().acquire().await.wrap_err("a connection to resolve")?;
+		let mut conn = store.pool().acquire().await.wrap_err("a connection to resolve")?;
 		replica::resolve(&mut conn, tbl, pk, how).await
 	}
 }
 
 /// `POST /replica/section`.
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ReplicaSectionAsked")]
 pub struct SectionAsked {
 	/// A table of the section.
 	pub tbl: String,

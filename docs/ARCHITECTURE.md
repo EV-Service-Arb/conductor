@@ -71,7 +71,8 @@ crates/panel/            the engine: `Panel` (sources and their authentication, 
                          everyone's: the kit's links and studies' frames, a city's lattice or a point's),
                          `premises` (a person's units a GBP of any trade could sit at; an area's are those in its circle),
                          `scans` (a GBP's rank scans: queued, each cell kept as it answers, a run's buys counted),
-                         `bought` (a listing, a place, a Maps pack, keyword data: claimed, afforded, kept, charged)
+                         `bought` (a listing, a place, a Maps pack, keyword data: claimed, afforded, kept, charged),
+                         `replica` (a profile replica: its link to upstream, the push; `store::replica` every table's class)
 crates/alerts/           no I/O: the alert rules, and the notes a service publishes to the
                          conductor and their check; how the hub routes a rule is sa_panel's (`alerts::Routed`)
 crates/auth/             the `sa` permissions (concierge_iam derives), the aliases `sa:operator` / `sa:contractor` /
@@ -159,6 +160,8 @@ crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`;
                          lacks bought, charged
   src/scans.rs           /api/v1/gmbs/{id}/scans, /api/v1/scans: a GBP's rank scans; the worker `serve` runs them with
   src/premises.rs        /api/v1/premises
+  src/replica.rs         /api/v1/replica{,/head,/push,/section}, a replica's own /replica{/state,/accepted,/conflicts};
+                         `panel replica link`: a replica grant through the browser
   src/alerts.rs          /api/v1/alerts; the services' feeds as the hub reads them; the hub's
                          work in `serve`
   src/outlets.rs         the networks alerts go out through, a message's shape on each
@@ -226,7 +229,8 @@ POST /auth/logout    CSRF; every session of the user is closed
   the assertion's `actor` name the actor; every service, Grafana viewer and live socket follows
   the subject, who pays for what is done in their account; a note on a GBP alone is the actor's own
   (Tokens and GBPs), and an answer runs on the panel's models, never the subject's own (Custody). `GetMe` stays the actor's; one without
-  `act_as` ends acting.
+  `act_as` ends acting. A replica grant (Profile replica) acts the same way, its tokens in the account its consent
+  named.
 - **`return_to`** is a path on this origin: it starts with `/`, the next character is not `/`,
   it has no `\`, only visible ASCII, ≤ 512 bytes. Anything else is the 400 sign-in page.
 - **Revocation.** concierge refusing a refresh or `GetMe` closes the session here; concierge
@@ -662,6 +666,43 @@ again: sa_places, and placement's studies and scans. Never over HTTP: a service 
   Prod's data). A copy of prod's `panel.db`
   needs none of its history: what it lacks of it is excepted by prod's index.
 
+## Profile replica
+
+New code runs in `.#dev` only, so one person's prod profile is opened there and what is done to it lands back in
+prod: `nix run .#dev -- --profile <email>` (docs/LOCAL.md). The dev conductor is a *replica*; prod its *upstream*.
+
+```text
+ replica (.local/profiles/<email>/)                         upstream (sa.evinvest.ltd)
+ ┌─────────────────────────────────┐  /mcp/authorize?acting=<email>: a replica grant (Signing in)
+ │ link: its refresh token (0600)  │──── GET  /api/v1/replica/head ───▶ rev, migrations (+ tables each names), schema
+ │ panel.db: the slice, migrated   │◀─── GET  /api/v1/replica ──────── the subject's slice, at upstream's schema,
+ │   on open; replica_base         │                                    an id block reserved per AUTOINCREMENT table
+ │ capture triggers → upstream_    │──── POST /api/v1/replica/push ───▶ whole or not at all, each row against its base
+ │   outbox, in the write's own tx │◀─── 409: upstream moved ────────── its head read again
+ │ conflict → take upstream's      │──── POST /api/v1/replica/section ─▶ the section's rows, as upstream holds them
+ └─────────────────────────────────┘
+```
+
+- **Every table has a class** (`store::replica::TABLES`, no default; a table in none fails the slice and the
+  replica's open): *Owned* (the subject's rows down; written rows up), *Appended* (inserts only), *Shared* (every row
+  down, none up: geography, the library), *Money* (the ledger, down, read-only), *Referenced* (people: the subject and
+  whom the slice's rows name), *Prod* (neither: sessions, grants, outboxes, anything sealed, what an item costs). Each names its *section*, the UI's word for what does not sync.
+- **The slice** is `VACUUM INTO`, then each table cut to what its class keeps for the subject, then `VACUUM`: nothing
+  deleted stays in its pages, and nothing sealed comes down; a replica has a data key of its own.
+- **Ids are allocated in a block upstream reserved** at the pull (its sequence moved past it), so a row goes up under
+  the id it was written with: every id a replica allocates is in AUTOINCREMENT tables, its block's end enforced.
+- **A row goes up whole, against its base** (`replica_base`: its hash as pulled or last pushed): upstream applies it only
+  if its own row still hashes to that base, as the subject (the class's `up` predicate, before and after), its
+  triggers intact; a push is one transaction, so a row in conflict or refused holds the rest of it, and nothing more is
+  pushed until the person resolves it: *keep mine* (upstream's hash becomes the base), or *take upstream's* (the
+  section's rows replace the replica's, what it wrote of them dropped).
+- **When**: a row only added goes at once; the rest once the outbox has been quiet 30 s, at most 5 min after its oldest.
+  The outbox is in the replica's database: every `.#dev` start pushes every profile's first.
+- **Drift is per table.** A table a migration of one side alone names (or one both have with other SQL) does not sync:
+  writing it is refused until the person agrees, then stays on the machine, uncaptured. The UI names it by section.
+- **A buy is upstream's.** "No buy on credit" holds against upstream's balance alone, so a replica buys nothing until
+  upstream holds a buy for it.
+
 ## The conductor's API, `/api/v1`
 
 JSON; timestamps RFC 3339; every refusal the conductor writes itself, the gate's and the forward's
@@ -833,6 +874,13 @@ GET    /premises
 POST   /premises
 PUT    /premises/{id}
 DELETE /premises/{id}
+GET    /replica/head
+GET    /replica                             slow
+POST   /replica/push                        slow
+POST   /replica/section                     slow
+GET    /replica/state
+PUT    /replica/accepted
+POST   /replica/conflicts
 GET    /placement/catalog                   study:read
 GET    /placement/study                     study:read, slow
 POST   /placement/tiers                     study:read, slow

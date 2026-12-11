@@ -29,6 +29,7 @@ import {
 import { ArrowUpRight, Globe, MapPin, Menu, PanelLeftClose, PanelLeftOpen, Wallet } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { ReplicaChips } from "@/entities/replica";
 import { ActingAsBadge, DevSignInBadge, useMe } from "@/entities/session";
 import { useTokens, tokens as tokensKeys } from "@/entities/tokens";
 import { AccountChip } from "@/features/account-chip";
@@ -121,6 +122,7 @@ export function PanelTopBar() {
           <FindField className="mr-2 hidden w-56 md:flex" />
           <OwnScreens bar className="hidden md:flex" />
           {PANEL.assistant && at.view !== "assistant" && <AssistantToggle />}
+          <ReplicaChips />
           <AlertBell />
           <LanguageMenu />
           <ActingAsBadge className="ml-1" />

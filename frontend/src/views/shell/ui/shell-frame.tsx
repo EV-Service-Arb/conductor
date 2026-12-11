@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { PANEL } from "@config";
 
 import { AlertsProvider } from "@/entities/alerts";
+import { ReplicaProvider } from "@/entities/replica";
 import { GmailsProvider, PublishSelection, undo } from "@/entities/gmb";
 import { useAlertLive } from "@/features/alert-live";
 import { Assistant } from "@/features/assistant";
@@ -55,6 +56,7 @@ export function ShellFrame({ onForbidden, children }: { onForbidden: () => void;
     <KeymapProvider leader={LEADER} elements={elements} labels={{ title: t(keys.help, "Keybinds") }}>
       <FindProvider on={{ key: "/" }}>
       <UndoProvider labels={{ undo: t(undo.undo, "Undo"), redo: t(undo.redo, "Redo") }}>
+      <ReplicaProvider>
         <GmailsProvider>
           <AlertsProvider>
             <PublishSelection />
@@ -79,6 +81,7 @@ export function ShellFrame({ onForbidden, children }: { onForbidden: () => void;
             </div>
           </AlertsProvider>
         </GmailsProvider>
+      </ReplicaProvider>
       </UndoProvider>
       </FindProvider>
     </KeymapProvider>

@@ -168,7 +168,8 @@ impl Profile {
 			key: DataKey::generate_hex().unwrap(),
 		};
 		sa_server::replica::pull(&me.upstream(), &me.db(), &me.dir.path().join("who.json")).await.unwrap();
-		me.open().await.replica_install(true).await.unwrap();
+		let dev = me.open().await;
+		me.upstream().install(dev.store(), true).await.unwrap();
 		me
 	}
 
@@ -234,7 +235,10 @@ async fn a_profile_is_its_subjects_rows_and_what_everyone_shares_with_nothing_se
 		count(&db, &format!("SELECT count(*) FROM categories WHERE owner = X'{}'", DevIdentity::named(ANN).simple())).await,
 		1
 	);
-	assert_eq!(count(&db, "SELECT count(*) FROM users").await, 2, "everyone, Bob too");
+	let pool = sqlx::SqlitePool::connect(&format!("sqlite://{}", db.display())).await.unwrap();
+	let people: Vec<String> = sqlx::query_scalar("SELECT email FROM users").fetch_all(&pool).await.unwrap();
+	pool.close().await;
+	assert_eq!(people, [ANN], "Ann, and whom her rows name: nobody else");
 	for secret in ["sessions", "mcp_grants", "mcp_tokens", "sources", "gmail_imap", "user_claude"] {
 		assert_eq!(count(&db, &format!("SELECT count(*) FROM {secret}")).await, 0, "{secret} never leaves upstream");
 	}
@@ -249,7 +253,7 @@ async fn what_is_written_goes_up_even_after_a_crash_and_a_concurrent_edit_is_a_c
 	let mut prod = Prod::new(admin()).await;
 	let profile = Profile::pull(&mut prod).await;
 	let dev = profile.open().await;
-	dev.replica_install(false).await.unwrap();
+	profile.upstream().install(dev.store(), false).await.unwrap();
 	let (app, mut ann) = Profile::app(&dev).await;
 	let (status, body) = ann.call(&app, Method::PUT, PLUMBER, Some(settings(0.25))).await;
 	assert_eq!(status, StatusCode::OK, "{body}");
@@ -260,8 +264,8 @@ async fn what_is_written_goes_up_even_after_a_crash_and_a_concurrent_edit_is_a_c
 	drop((app, dev)); // no shutdown, no flush
 
 	let dev = profile.open().await;
-	dev.replica_install(false).await.unwrap();
-	assert!(dev.replica_drain().await.unwrap() >= 2);
+	profile.upstream().install(dev.store(), false).await.unwrap();
+	assert!(profile.upstream().drain(dev.store()).await.unwrap() >= 2);
 	assert_eq!(count(&profile.db(), "SELECT count(*) FROM upstream_outbox").await, 0, "nothing held");
 	let plumber = prod.plumber().await;
 	assert_eq!(plumber["head"]["keywords"][1]["weight"], 0.25, "upstream holds the replica's edit: {plumber}");
@@ -274,24 +278,24 @@ async fn what_is_written_goes_up_even_after_a_crash_and_a_concurrent_edit_is_a_c
 	let (app, mut ann) = Profile::app(&dev).await;
 	let (status, _) = ann.call(&app, Method::PUT, PLUMBER, Some(settings(0.1))).await;
 	assert_eq!(status, StatusCode::OK);
-	dev.replica_drain().await.unwrap();
+	profile.upstream().drain(dev.store()).await.unwrap();
 	assert_eq!(prod.plumber().await["head"]["keywords"][1]["weight"], 0.75, "upstream's edit stands");
 	assert_eq!(
 		prod.ann.call(&prod.app, Method::GET, &format!("{PLUMBER}/history"), None).await.1,
 		history,
 		"nothing of the push went: no move upstream's history did not make"
 	);
-	assert!(dev.replica_state().await.unwrap().pending > 0, "the rest waits on the conflict");
-	let state = dev.replica_state().await.unwrap();
+	assert!(profile.upstream().state(dev.store()).await.unwrap().pending > 0, "the rest waits on the conflict");
+	let state = profile.upstream().state(dev.store()).await.unwrap();
 	let [conflict] = state.conflicts.as_slice() else {
 		panic!("one conflict: {:?}", state.conflicts.iter().map(|c| &c.tbl).collect::<Vec<_>>())
 	};
 	assert_eq!((conflict.tbl.as_str(), conflict.section.as_str()), ("categories", "Categories"));
 
-	assert!(dev.replica_resolve(&conflict.tbl, &conflict.pk, true).await.unwrap(), "upstream's taken");
+	assert!(profile.upstream().resolve(dev.store(), &conflict.tbl, &conflict.pk, true).await.unwrap(), "upstream's taken");
 	let (_, mine) = ann.call(&app, Method::GET, "/api/v1/categories", None).await;
 	assert_eq!(mine["categories"][0]["head"]["id"], prod.plumber().await["head"]["id"], "the head upstream's");
-	assert!(dev.replica_state().await.unwrap().conflicts.is_empty());
+	assert!(profile.upstream().state(dev.store()).await.unwrap().conflicts.is_empty());
 }
 
 #[tokio::test]
@@ -312,7 +316,7 @@ async fn a_table_one_sides_migrations_alone_touch_does_not_sync_and_is_written_o
 	drop(conn);
 	assert!(unsynced.contains("premises"), "{unsynced:?}");
 	assert!(unsynced.contains("kits"), "{unsynced:?}");
-	let state = dev.replica_state().await.unwrap();
+	let state = profile.upstream().state(dev.store()).await.unwrap();
 	assert!(state.unsynced.iter().any(|s| s.section == "Premises"), "named by section");
 
 	let spec: sa_panel::premises::Spec = serde_json::from_value(json!({ "name": "Depot", "at": { "lat": 45.77, "lng": 3.08 }, "note": null })).unwrap();
@@ -320,8 +324,11 @@ async fn a_table_one_sides_migrations_alone_touch_does_not_sync_and_is_written_o
 	let refused = dev.import_premises(ann, vec![spec.clone()], jiff::Timestamp::now()).await;
 	assert!(format!("{refused:?}").contains("does not sync"), "refused until accepted: {refused:?}");
 	let tables: Vec<String> = state.unsynced.iter().flat_map(|s| s.tables.clone()).collect();
-	assert!(dev.replica_accept(&tables).await.unwrap());
-	assert!(!dev.replica_accept(&["categories".to_owned()]).await.unwrap(), "a table that syncs is no table to accept");
+	assert!(profile.upstream().accept(dev.store(), &tables).await.unwrap());
+	assert!(
+		!profile.upstream().accept(dev.store(), &["categories".to_owned()]).await.unwrap(),
+		"a table that syncs is no table to accept"
+	);
 	assert_eq!(dev.import_premises(ann, vec![spec], jiff::Timestamp::now()).await.unwrap().unwrap(), 1);
 	assert_eq!(count(&profile.db(), "SELECT count(*) FROM upstream_outbox WHERE tbl = 'premises'").await, 0, "written here alone");
 
@@ -329,8 +336,8 @@ async fn a_table_one_sides_migrations_alone_touch_does_not_sync_and_is_written_o
 	let (app, mut b) = Profile::app(&dev).await;
 	let (status, _) = b.call(&app, Method::PUT, PLUMBER, Some(settings(0.3))).await;
 	assert_eq!(status, StatusCode::OK);
-	assert_eq!(dev.replica_flush().await.unwrap(), 0, "moved: nothing went");
-	assert!(dev.replica_state().await.unwrap().unsynced.is_empty(), "upstream's head as it is: one build");
-	assert!(dev.replica_drain().await.unwrap() > 0);
+	assert_eq!(profile.upstream().flush(dev.store()).await.unwrap(), 0, "moved: nothing went");
+	assert!(profile.upstream().state(dev.store()).await.unwrap().unsynced.is_empty(), "upstream's head as it is: one build");
+	assert!(profile.upstream().drain(dev.store()).await.unwrap() > 0);
 	assert_eq!(prod.plumber().await["head"]["keywords"][1]["weight"], 0.3);
 }

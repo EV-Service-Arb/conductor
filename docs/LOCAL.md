@@ -52,6 +52,7 @@ live socket comes from there). The landings are `next dev` either way.
 nix run .#dev                  # the conductor, sites_panel and review_archive under --watch, no landings
 nix run .#dev -- --port <n>    # the conductor on n and its next dev on n+1, beside the usual one
 nix run .#dev -- --fixed [<rev>]   # (or --frozen) nothing watched: the conductor as the checkout is now, or at <rev> (commit, tag)
+nix run .#dev -- --profile <email>   # one person's prod profile, what is done here pushed back to prod (below)
 ```
 
 `--fixed` copies the code into `.local/fixed/<content hash>/` and builds it into this checkout's build dir, so only
@@ -134,6 +135,21 @@ there; `REVIEW_ARCHIVE_DATA_DIR` names another data dir, e.g. a copy of its chec
 trusting the stack's assertion key, HTTP only: the stack holds the dir's `serve.lock`, so nothing
 walks Maps; the conductor runs Grafana on `.local/grafana/`,
 pulling review_archive's dashboards into it.
+
+### A prod profile
+
+`--profile <email>` opens one person's prod account (docs/ARCHITECTURE.md, Profile replica): your own, or a member's when
+you hold `sa:members:act_as` (then you sign in as yourself, viewing as them, your own permissions lent). Its state is
+`.local/profiles/<email>/`; it implies `--no-peers`. The first run opens the browser once on prod's consent page (prod's
+sign-in) and keeps the grant in `upstream` (0600), then pulls the profile's slice (`panel replica link`, `pull`;
+`SA_UPSTREAM` names another prod). Nothing secret comes down: a gmail's mail, inbox, browser and keys stay prod's.
+
+What is written there goes up by itself (a row only added at once, the rest after 30 s quiet); every run first pushes
+every profile's leftovers (`panel replica drain`), and `--reset` of a profile with rows not yet up is refused. A table
+whose migrations differ between this checkout and prod does not sync: the page asks before anything is written to it,
+and the top bar names it from then on. A row prod changed since the pull is a conflict, held with what was written
+after it until it is resolved in the top bar's conflicts. A replica buys nothing (`--spend-real-quota-i-am-certain` is
+refused with it). Its queries cache syncs with prod's as `.local`'s does.
 
 ## URLs
 

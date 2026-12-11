@@ -34,6 +34,7 @@ pub async fn link(upstream: &url::Url, profile: &str, file: &Path) -> eyre::Resu
 	use sha2::Digest;
 	use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+	let _ = rustls::crypto::ring::default_provider().install_default(); //IGNORED_ERROR: Err is "a provider is already installed", which is all reqwest needs
 	let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(60)).build()?;
 	let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.wrap_err("a loopback port for the redirect")?;
 	let redirect = format!("http://127.0.0.1:{}/callback", listener.local_addr()?.port());
@@ -61,8 +62,11 @@ pub async fn link(upstream: &url::Url, profile: &str, file: &Path) -> eyre::Resu
 		.append_pair("state", &state)
 		.append_pair("acting", profile);
 	eprintln!("opening {authorize}");
-	tokio::process::Command::new("xdg-open").arg(authorize.as_str()).status().await.wrap_err("xdg-open")?;
-	let (mut socket, _) = listener.accept().await.wrap_err("waiting for the browser")?;
+	let mut opener = tokio::process::Command::new("xdg-open").arg(authorize.as_str()).spawn().wrap_err("xdg-open")?;
+	let (mut socket, _) = tokio::time::timeout(std::time::Duration::from_secs(600), listener.accept())
+		.await
+		.map_err(|_| eyre::eyre!("no answer from the browser within 10 minutes: link again"))?
+		.wrap_err("waiting for the browser")?;
 	let mut buf = vec![0; 8192];
 	let n = socket.read(&mut buf).await?;
 	let request = String::from_utf8_lossy(&buf[..n]);
@@ -79,6 +83,8 @@ pub async fn link(upstream: &url::Url, profile: &str, file: &Path) -> eyre::Resu
 		eyre::bail!("upstream refused: {}", param("error").unwrap_or_default());
 	};
 	socket.write_all(answer("Linked: close this tab.").as_bytes()).await?;
+	drop(socket);
+	eyre::ensure!(opener.wait().await.wrap_err("xdg-open")?.success(), "xdg-open failed");
 	let tokens: sa_panel::replica::Tokens = http
 		.post(upstream.join("/mcp/token")?)
 		.form(&[
@@ -173,7 +179,7 @@ async fn slice(State(panel): State<Panel>, Extension(caller): Extension<Caller>)
 	use eyre::WrapErr;
 	let to = std::env::temp_dir().join(format!("sa-replica-{}.db", uuid::Uuid::now_v7()));
 	let read = async {
-		panel.replica_slice(caller.user_id, &to).await?;
+		panel.replica_slice(caller.user_id, Some(caller.person()).filter(|p| *p != caller.user_id), &to).await?;
 		tokio::fs::read(&to).await.wrap_err("reading the slice")
 	}
 	.await;
@@ -205,17 +211,13 @@ async fn section(State(panel): State<Panel>, Extension(caller): Extension<Caller
 	Ok(Json(section))
 }
 
-fn replica(panel: &Panel) -> Result<(), Refusal<Code>> {
-	match panel.upstream() {
-		Some(_) => Ok(()),
-		None => Err(Refusal::new(Code::NotFound, "this conductor is no replica")),
-	}
+fn replica(panel: &Panel) -> Result<&sa_panel::replica::Upstream, Refusal<Code>> {
+	panel.upstream().ok_or_else(|| Refusal::new(Code::NotFound, "this conductor is no replica"))
 }
 
 /// What does not sync, what waits to go up, what upstream did not take. 404 on a conductor that is no replica.
 async fn state(State(panel): State<Panel>) -> ApiResult<Json<sa_panel::replica::State>> {
-	replica(&panel)?;
-	Ok(Json(panel.replica_state().await?))
+	Ok(Json(replica(&panel)?.state(panel.store()).await?))
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -226,8 +228,7 @@ pub(crate) struct Accepted {
 
 /// Agrees to write tables that do not sync: their writes stay on this machine. 409 for one that syncs.
 async fn accept(State(panel): State<Panel>, Body(b): Body<Accepted>) -> ApiResult<NoContent> {
-	replica(&panel)?;
-	if !panel.replica_accept(&b.tables).await? {
+	if !replica(&panel)?.accept(panel.store(), &b.tables).await? {
 		return Err(Refusal::new(Code::Conflict, "that table syncs"));
 	}
 	tracing::info!(tables = ?b.tables, "writing tables that do not sync");
@@ -245,8 +246,7 @@ pub(crate) struct Resolve {
 
 /// Resolves a row upstream did not take. 404 for none such.
 async fn resolve(State(panel): State<Panel>, Body(b): Body<Resolve>) -> ApiResult<NoContent> {
-	replica(&panel)?;
-	if !panel.replica_resolve(&b.tbl, &b.pk, b.take).await? {
+	if !replica(&panel)?.resolve(panel.store(), &b.tbl, &b.pk, b.take).await? {
 		return Err(Refusal::new(Code::NotFound, "no such conflict"));
 	}
 	Ok(NoContent)

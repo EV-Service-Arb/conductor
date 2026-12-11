@@ -839,98 +839,6 @@
         ],
         "type": "string"
       },
-      "Applied": {
-        "description": "What upstream made of a pushed row.",
-        "oneOf": [
-          {
-            "description": "The row as upstream holds it now, under `key` (a `Rowid` table's row, upstream's own rowid); its hash in hex.",
-            "properties": {
-              "hash": {
-                "type": "string"
-              },
-              "key": {
-                "items": {
-                  "$ref": "#/components/schemas/Value"
-                },
-                "type": "array"
-              },
-              "outcome": {
-                "const": "kept",
-                "type": "string"
-              }
-            },
-            "required": [
-              "outcome",
-              "key",
-              "hash"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "Not upstream's, as pushed.",
-            "properties": {
-              "outcome": {
-                "const": "gone",
-                "type": "string"
-              }
-            },
-            "required": [
-              "outcome"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "Upstream's row changed since the base: `theirs` its hash in hex, `None` gone.",
-            "properties": {
-              "outcome": {
-                "const": "conflict",
-                "type": "string"
-              },
-              "theirs": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              }
-            },
-            "required": [
-              "outcome",
-              "theirs"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "Not the subject's to write, or its write refused.",
-            "properties": {
-              "outcome": {
-                "const": "refused",
-                "type": "string"
-              },
-              "why": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "outcome",
-              "why"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "Not applied: another row of its push did not go, and a push goes whole or not at all.",
-            "properties": {
-              "outcome": {
-                "const": "waits",
-                "type": "string"
-              }
-            },
-            "required": [
-              "outcome"
-            ],
-            "type": "object"
-          }
-        ]
-      },
       "Approval": {
         "description": "What an agent does without asking its person first; each level runs what the one before it does.\nWhat neither destroys nor spends always runs.\n\n- `ask`: Everything that destroys, speaks to someone outside or spends is proposed.\n- `spend`: What spends runs; what destroys is proposed.\n- `act`: What spends and what destroys run.",
         "enum": [
@@ -2574,39 +2482,6 @@
         },
         "required": [
           "token"
-        ],
-        "type": "object"
-      },
-      "Conflict": {
-        "description": "A row upstream did not take.",
-        "properties": {
-          "gone": {
-            "description": "Upstream's row is gone.",
-            "type": "boolean"
-          },
-          "pk": {
-            "type": "string"
-          },
-          "section": {
-            "type": "string"
-          },
-          "tbl": {
-            "type": "string"
-          },
-          "why": {
-            "description": "Upstream refused it, saying why; `None`: upstream's row changed since this one's base.",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "tbl",
-          "pk",
-          "section",
-          "why",
-          "gone"
         ],
         "type": "object"
       },
@@ -4489,37 +4364,6 @@
         "required": [
           "id",
           "names"
-        ],
-        "type": "object"
-      },
-      "Head": {
-        "description": "What upstream is, as it answers `GET /replica/head`.",
-        "properties": {
-          "migrations": {
-            "items": {
-              "$ref": "#/components/schemas/Migration"
-            },
-            "type": "array"
-          },
-          "rev": {
-            "description": "The commit it was built from; `None`: a build outside Nix.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "schema": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "Each table's `CREATE TABLE` as its `sqlite_schema` holds it.",
-            "type": "object"
-          }
-        },
-        "required": [
-          "rev",
-          "migrations",
-          "schema"
         ],
         "type": "object"
       },
@@ -9074,33 +8918,6 @@
         ],
         "type": "string"
       },
-      "Migration": {
-        "description": "A migration as each side tells the other: what it touches, by table.",
-        "properties": {
-          "checksum": {
-            "description": "Hex of sqlx's checksum of its SQL.",
-            "type": "string"
-          },
-          "tables": {
-            "description": "Every table its SQL names.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "version": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "version",
-          "checksum",
-          "tables"
-        ],
-        "type": "object"
-      },
       "ModelUsed": {
         "additionalProperties": false,
         "description": "The model's tokens, by how its provider bills them ([`sa_wire::prices::ModelTokens`]).",
@@ -10429,65 +10246,6 @@
         ],
         "type": "object"
       },
-      "Push": {
-        "description": "What a replica pushes: its rows, against upstream's migrations as it last saw them.",
-        "properties": {
-          "migrations": {
-            "items": {
-              "$ref": "#/components/schemas/Migration"
-            },
-            "type": "array"
-          },
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/Pushed"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "migrations",
-          "rows"
-        ],
-        "type": "object"
-      },
-      "Pushed": {
-        "description": "A row a replica sends up.",
-        "properties": {
-          "base": {
-            "description": "Hex of its hash as last agreed; `None`: the replica never had it from upstream.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "key": {
-            "description": "Its key's values; a `Rowid` table's row, its replica's own rowid.",
-            "items": {
-              "$ref": "#/components/schemas/Value"
-            },
-            "type": "array"
-          },
-          "row": {
-            "description": "`None`: deleted.",
-            "items": {
-              "$ref": "#/components/schemas/Value"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
-          "tbl": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "tbl",
-          "key"
-        ],
-        "type": "object"
-      },
       "PutArea": {
         "description": "A city's circle is its people's, never sent: the grid frames it.",
         "oneOf": [
@@ -11531,6 +11289,390 @@
         ],
         "type": "object"
       },
+      "ReplicaApplied": {
+        "description": "What upstream made of a pushed row.",
+        "oneOf": [
+          {
+            "description": "The row as upstream holds it now, under `key` (a `Rowid` table's row, upstream's own rowid); its hash in hex.",
+            "properties": {
+              "hash": {
+                "type": "string"
+              },
+              "key": {
+                "items": {
+                  "$ref": "#/components/schemas/ReplicaValue"
+                },
+                "type": "array"
+              },
+              "outcome": {
+                "const": "kept",
+                "type": "string"
+              }
+            },
+            "required": [
+              "outcome",
+              "key",
+              "hash"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Not upstream's, as pushed.",
+            "properties": {
+              "outcome": {
+                "const": "gone",
+                "type": "string"
+              }
+            },
+            "required": [
+              "outcome"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Upstream's row changed since the base: `theirs` its hash in hex, `None` gone.",
+            "properties": {
+              "outcome": {
+                "const": "conflict",
+                "type": "string"
+              },
+              "theirs": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "outcome",
+              "theirs"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Not the subject's to write, or its write refused.",
+            "properties": {
+              "outcome": {
+                "const": "refused",
+                "type": "string"
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "outcome",
+              "why"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Not applied: another row of its push did not go, and a push goes whole or not at all.",
+            "properties": {
+              "outcome": {
+                "const": "waits",
+                "type": "string"
+              }
+            },
+            "required": [
+              "outcome"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "ReplicaConflict": {
+        "description": "A row upstream did not take.",
+        "properties": {
+          "gone": {
+            "description": "Upstream's row is gone.",
+            "type": "boolean"
+          },
+          "pk": {
+            "type": "string"
+          },
+          "section": {
+            "type": "string"
+          },
+          "tbl": {
+            "type": "string"
+          },
+          "why": {
+            "description": "Upstream refused it, saying why; `None`: upstream's row changed since this one's base.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "tbl",
+          "pk",
+          "section",
+          "why",
+          "gone"
+        ],
+        "type": "object"
+      },
+      "ReplicaHead": {
+        "description": "What upstream is, as it answers `GET /replica/head`.",
+        "properties": {
+          "migrations": {
+            "items": {
+              "$ref": "#/components/schemas/ReplicaMigration"
+            },
+            "type": "array"
+          },
+          "rev": {
+            "description": "The commit it was built from; `None`: a build outside Nix.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "schema": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Each table's `CREATE TABLE` as its `sqlite_schema` holds it.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "rev",
+          "migrations",
+          "schema"
+        ],
+        "type": "object"
+      },
+      "ReplicaMigration": {
+        "description": "A migration as each side tells the other: what it touches, by table.",
+        "properties": {
+          "checksum": {
+            "description": "Hex of sqlx's checksum of its SQL.",
+            "type": "string"
+          },
+          "tables": {
+            "description": "Every table its SQL names.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "checksum",
+          "tables"
+        ],
+        "type": "object"
+      },
+      "ReplicaPush": {
+        "description": "What a replica pushes: its rows, against upstream's migrations as it last saw them.",
+        "properties": {
+          "migrations": {
+            "items": {
+              "$ref": "#/components/schemas/ReplicaMigration"
+            },
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ReplicaRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "migrations",
+          "rows"
+        ],
+        "type": "object"
+      },
+      "ReplicaRow": {
+        "description": "A row a replica sends up.",
+        "properties": {
+          "base": {
+            "description": "Hex of its hash as last agreed; `None`: the replica never had it from upstream.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "description": "Its key's values; a `Rowid` table's row, its replica's own rowid.",
+            "items": {
+              "$ref": "#/components/schemas/ReplicaValue"
+            },
+            "type": "array"
+          },
+          "row": {
+            "description": "`None`: deleted.",
+            "items": {
+              "$ref": "#/components/schemas/ReplicaValue"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "tbl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tbl",
+          "key"
+        ],
+        "type": "object"
+      },
+      "ReplicaSection": {
+        "properties": {
+          "section": {
+            "type": "string"
+          },
+          "tables": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "section",
+          "tables"
+        ],
+        "type": "object"
+      },
+      "ReplicaSectionAsked": {
+        "description": "`POST /replica/section`.",
+        "properties": {
+          "tbl": {
+            "description": "A table of the section.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tbl"
+        ],
+        "type": "object"
+      },
+      "ReplicaState": {
+        "description": "What a person sees of a replica.",
+        "properties": {
+          "accepted": {
+            "description": "Of those, the ones the person agreed to write anyway.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/ReplicaConflict"
+            },
+            "type": "array"
+          },
+          "pending": {
+            "description": "Rows waiting to go up.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rev": {
+            "description": "The commit upstream was built from; `None`: a build outside Nix.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unsynced": {
+            "description": "Tables a migration of one side alone names, by the section they are in: their writes stay here.",
+            "items": {
+              "$ref": "#/components/schemas/ReplicaSection"
+            },
+            "type": "array"
+          },
+          "upstream": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "upstream",
+          "rev",
+          "unsynced",
+          "accepted",
+          "pending",
+          "conflicts"
+        ],
+        "type": "object"
+      },
+      "ReplicaValue": {
+        "description": "A column's value as SQLite holds it.",
+        "oneOf": [
+          {
+            "enum": [
+              "null"
+            ],
+            "type": "string"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "integer": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "integer"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "real": {
+                "format": "double",
+                "type": "number"
+              }
+            },
+            "required": [
+              "real"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Base64.",
+            "properties": {
+              "blob": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "blob"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "ReportSources": {
         "properties": {
           "experiments": {
@@ -11893,37 +12035,6 @@
           "first",
           "expected",
           "at_most"
-        ],
-        "type": "object"
-      },
-      "Section": {
-        "properties": {
-          "section": {
-            "type": "string"
-          },
-          "tables": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "section",
-          "tables"
-        ],
-        "type": "object"
-      },
-      "SectionAsked": {
-        "description": "`POST /replica/section`.",
-        "properties": {
-          "tbl": {
-            "description": "A table of the section.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "tbl"
         ],
         "type": "object"
       },
@@ -13160,55 +13271,6 @@
           "suspended"
         ],
         "type": "string"
-      },
-      "State2": {
-        "description": "What a person sees of a replica.",
-        "properties": {
-          "accepted": {
-            "description": "Of those, the ones the person agreed to write anyway.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "conflicts": {
-            "items": {
-              "$ref": "#/components/schemas/Conflict"
-            },
-            "type": "array"
-          },
-          "pending": {
-            "description": "Rows waiting to go up.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "rev": {
-            "description": "The commit upstream was built from; `None`: a build outside Nix.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "unsynced": {
-            "description": "Tables a migration of one side alone names, by the section they are in: their writes stay here.",
-            "items": {
-              "$ref": "#/components/schemas/Section"
-            },
-            "type": "array"
-          },
-          "upstream": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "upstream",
-          "rev",
-          "unsynced",
-          "accepted",
-          "pending",
-          "conflicts"
-        ],
-        "type": "object"
       },
       "Status": {
         "enum": [
@@ -14455,68 +14517,6 @@
           "tokens"
         ],
         "type": "object"
-      },
-      "Value": {
-        "description": "A column's value as SQLite holds it.",
-        "oneOf": [
-          {
-            "enum": [
-              "null"
-            ],
-            "type": "string"
-          },
-          {
-            "additionalProperties": false,
-            "properties": {
-              "integer": {
-                "format": "int64",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "integer"
-            ],
-            "type": "object"
-          },
-          {
-            "additionalProperties": false,
-            "properties": {
-              "real": {
-                "format": "double",
-                "type": "number"
-              }
-            },
-            "required": [
-              "real"
-            ],
-            "type": "object"
-          },
-          {
-            "additionalProperties": false,
-            "properties": {
-              "text": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "text"
-            ],
-            "type": "object"
-          },
-          {
-            "additionalProperties": false,
-            "description": "Base64.",
-            "properties": {
-              "blob": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "blob"
-            ],
-            "type": "object"
-          }
-        ]
       },
       "Vendor": {
         "description": "- `google`: Its Cloud Billing export: a billing account's every project and service, hours behind.",
@@ -50997,7 +50997,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Head"
+                  "$ref": "#/components/schemas/ReplicaHead"
                 }
               }
             },
@@ -51155,7 +51155,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Push"
+                "$ref": "#/components/schemas/ReplicaPush"
               }
             }
           },
@@ -51168,7 +51168,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/Applied"
+                    "$ref": "#/components/schemas/ReplicaApplied"
                   },
                   "type": "array"
                 }
@@ -51328,7 +51328,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SectionAsked"
+                "$ref": "#/components/schemas/ReplicaSectionAsked"
               }
             }
           },
@@ -51343,7 +51343,7 @@
                   "additionalProperties": {
                     "items": {
                       "items": {
-                        "$ref": "#/components/schemas/Value"
+                        "$ref": "#/components/schemas/ReplicaValue"
                       },
                       "type": "array"
                     },
@@ -51508,7 +51508,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/State2"
+                  "$ref": "#/components/schemas/ReplicaState"
                 }
               }
             },

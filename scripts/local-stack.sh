@@ -59,6 +59,7 @@ own_port=""
 side=0
 from_prod=0
 role="admin"
+profile=""
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--reset) reset=1 ;;
@@ -97,10 +98,19 @@ while [ $# -gt 0 ]; do
 		role="${2:-}"
 		shift
 		;;
+	--profile)
+		profile="${2:-}"
+		[[ "$profile" == *@* ]] || {
+			echo "--profile takes an email, not '$profile'" >&2
+			exit 2
+		}
+		no_peers=1
+		shift
+		;;
 	-h | --help)
 		cat <<'EOF'
 local-stack [--reset] [--no-sites] [--watch] [--role admin|operator] [--port-offset <n>] [--from-prod] [--spend-real-quota-i-am-certain]
-dev [--port <n>] [--reset] [--role admin|operator] [--from-prod] [--no-peers] [--fixed|--frozen [<rev>]] [-o|--open]
+dev [--port <n>] [--reset] [--role admin|operator] [--from-prod] [--no-peers] [--profile <email>] [--fixed|--frozen [<rev>]] [-o|--open]
 
   The conductor (dev sign-in, its Grafana at /grafana/), sites_panel, review_archive, aquafix,
   vifnet and debouchage, wired together, each on the port its dev shell sets. State in .local/
@@ -120,6 +130,9 @@ dev [--port <n>] [--reset] [--role admin|operator] [--from-prod] [--no-peers] [-
   --port <n>: the conductor on n and its next dev on n+1, in SA_PORT_RANGE, with a state of its own; its custody on
   the range's first free port down from its top; no browsers' runner, whose port is the stack's on the usual one.
   --no-peers: neither built nor started: sites_panel, review_archive, playbook; the conductor answers 502 for them.
+  --profile <email>: one person's prod profile (yours, or one you may act as), in .local/profiles/<email>/: linked once
+  through the browser, pulled once, what is written there pushed back to prod (SA_UPSTREAM, else sa.evinvest.ltd); with
+  --no-peers. Every run first pushes what each profile wrote and did not push yet.
   --fixed (--frozen) [<rev>]: nothing watched; the conductor and its static front end built once from a copy of this checkout
   as it is now, or at <rev> (a commit, a tag), into this checkout's build dir: only what differs compiles. Without --port,
   on the first free pair down from SA_PORT_RANGE's top, beside a watched dev and other --fixed runs, never replacing them.
@@ -283,6 +296,9 @@ state="${LOCAL_STACK_DIR:-$root/.local}"
 [ "$offset" = 0 ] || state="${LOCAL_STACK_DIR:-$root/result/offset-$offset}"
 # a conductor on a port of its own beside the usual one: never two on one panel.db
 [ -z "$own_port" ] || state="${LOCAL_STACK_DIR:-$root/result/port-$own_port}"
+[ -z "$profile" ] || state="${LOCAL_STACK_DIR:-$root/.local/profiles/$profile}"
+[ -z "$profile" ] || [ "$from_prod" = 0 ] || die "--profile is one person's prod profile, --from-prod all of prod: one or the other"
+[ -z "$profile" ] || [ -z "$spend_flag" ] || die "--profile buys nothing: prod holds no buy for a replica yet"
 # What no live run holds goes: a port's state with its next dev dist, and the --fixed copies none serves but the newest, whose
 # Turbopack cache seeds the next copy. Untouched for 10 min: a run starting meanwhile has not written its pid file yet.
 holds() { ps -o args= -p "$(cat "$1/pid" 2>/dev/null)" 2>/dev/null | grep -q local-stack; }
@@ -309,6 +325,9 @@ for c in "$root"/.local/fixed/*/; do
 		rm -rf "$c"
 	fi
 done
+if [ "$reset" = 1 ] && [ -e "$state/upstream" ] && [ -e "$state/panel.db" ] && [ "$(sqlite3 "$state/panel.db" 'SELECT count(*) FROM upstream_outbox')" != 0 ]; then
+	die "--reset: $state wrote rows prod has not taken yet: run it without --reset to push them (or resolve its conflicts)"
+fi
 if [ "$reset" = 1 ] && [ -d "$state" ]; then
 	say "--reset: wiping $state"
 	rm -rf "$state"
@@ -839,8 +858,9 @@ panel() {
 		PANEL_HISTORY_DB_PATH="$state/queries_history.db" \
 		PANEL_DATA_KEY="$(cat "$state/data-key")" \
 		PANEL_PUBLIC_ORIGIN="$public_origin" \
-		PANEL_DEV_SIGN_IN="sa:$role" \
+		PANEL_DEV_SIGN_IN="${profile_sign_in:-sa:$role}" \
 		PANEL_DEV_SIGN_IN_EMAIL="$DEV_EMAIL" \
+		${upstream_link:+"PANEL_UPSTREAM=$upstream_link"} \
 		PANEL_WEB_DIR="$PANEL_WEB_DIR" \
 		PANEL_ASSERTION_KEY="$assertion_key" \
 		PANEL_SITES_URL="$sites_origin" \
@@ -856,6 +876,29 @@ panel() {
 		TOKENS_START_CAP_MULTIPLE=1 \
 		"$PANEL_BIN" --config "$conductor_config" ${spend_flag:+"$spend_flag"} "$@"
 }
+# What a profile wrote and prod has not taken yet goes up before anything runs (docs/LOCAL.md, A prod profile).
+for p in "$root"/.local/profiles/*/; do
+	p="${p%/}"
+	[ -e "$p/upstream" ] && [ -e "$p/panel.db" ] || continue
+	say "pushing what $(basename "$p") wrote"
+	state="$p" upstream_link="$p/upstream" panel replica drain --link "$p/upstream" || die "$(basename "$p")'s rows did not go up: see above"
+done
+upstream_link=""
+profile_sign_in=""
+if [ -n "$profile" ]; then
+	upstream_link="$state/upstream"
+	if [ ! -e "$upstream_link" ]; then
+		say "--profile: linking $profile through the browser"
+		panel replica link --upstream "${SA_UPSTREAM:-https://sa.evinvest.ltd}" --profile "$profile" --link "$upstream_link"
+	fi
+	if [ ! -e "$state/panel.db" ]; then
+		say "--profile: pulling $profile's slice"
+		panel replica pull --link "$upstream_link" --who "$state/who.json"
+	fi
+	# the dev sign-in is whoever linked it, holding what prod lends them there
+	DEV_EMAIL="$(jq -er .email "$state/who.json")"
+	profile_sign_in="$(jq -er .permissions "$state/who.json")"
+fi
 sites_panel() {
 	env -u POSTHOG_PROJECT_API_KEY -u POSTHOG_PROJECT_ID -u SENTRY_DSN \
 		APP_ENV=development \
@@ -1143,8 +1186,8 @@ if [ "$run_panel" = 1 ]; then
 	serving panel "$root" "touch '$state/panel.building' && $own_cargo b -q $conductor_packages && mv '$state/panel.building' '$state/panel.built' || { mv '$state/panel.building' '$state/panel.failed'; false; }" "panel serve --bind 127.0.0.1:$PANEL_PORT" -i 'crates/gen/**' -e rs,toml,sql,lock &
 	essential+=("$!")
 	timed conductor-ready wait_for panel "$origin/health" 900 "$!" || die "the conductor did not start"
-	# Dev sign-in's session, as the admin: the seeds are the conductor's own operations.
-	if [ "$role" = admin ]; then
+	# Dev sign-in's session, as the admin: the seeds are the conductor's own operations. A profile is prod's: never seeded.
+	if [ "$role" = admin ] && [ -z "$profile" ]; then
 		say "seeding $state/panel.db over HTTP"
 		seed_start="$(date +%s%3N)"
 		printf 'seed\t%s\t\n' "$seed_start" >>"$STACK_TIMELINE"

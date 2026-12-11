@@ -615,7 +615,7 @@ pub const TABLES: &[Table] = &[
 	Table {
 		name: "token_multipliers",
 		section: "Tokens",
-		class: Class::Shared,
+		class: Class::Prod,
 	},
 	Table {
 		name: "trash_settings",
@@ -628,7 +628,7 @@ pub const TABLES: &[Table] = &[
 	Table {
 		name: "unit_costs",
 		section: "Tokens",
-		class: Class::Shared,
+		class: Class::Prod,
 	},
 	Table {
 		name: "usage",
@@ -671,7 +671,7 @@ pub const TABLES: &[Table] = &[
 	Table {
 		name: "users",
 		section: "People",
-		class: Class::Shared,
+		class: Class::Referenced { own: "user_id IN (?1, ?2)" },
 	},
 ];
 
@@ -706,6 +706,9 @@ pub enum Class {
 	Shared,
 	/// The subject's rows down, read-only: a buy is held upstream.
 	Money { down: &'static str },
+	/// The rows `own` holds (`?2`: whoever acts in the subject's account, else the subject) and those any row the slice
+	/// keeps references, down; none up: what the slice names, never the whole table.
+	Referenced { own: &'static str },
 	/// Nothing down, nothing up.
 	Prod,
 }
@@ -715,7 +718,7 @@ impl Class {
 	fn down(&self) -> Option<&'static str> {
 		match self {
 			Self::Owned { down, .. } | Self::Appended { down, .. } | Self::Money { down } => Some(down),
-			Self::Shared => None,
+			Self::Shared | Self::Referenced { .. } => None,
 			Self::Prod => Some("0"),
 		}
 	}
@@ -727,6 +730,7 @@ pub fn table(name: &str) -> Option<&'static Table> {
 
 /// A migration as each side tells the other: what it touches, by table.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ReplicaMigration")]
 pub struct Migration {
 	pub version: i64,
 	/// Hex of sqlx's checksum of its SQL.
@@ -789,7 +793,7 @@ pub fn migrations() -> Vec<Migration> {
 /// The subject's slice of the database `conn` is on, written to `to` (absent): a SQLite file at this database's
 /// schema, holding of each table what its class keeps, nothing deleted left in its pages; each AUTOINCREMENT table
 /// that syncs with a block of ids reserved here, which its sequence there allocates from.
-pub async fn slice(conn: &mut SqliteConnection, subject: Uuid, to: &Path) -> eyre::Result<()> {
+pub async fn slice(conn: &mut SqliteConnection, subject: Uuid, actor: Option<Uuid>, to: &Path) -> eyre::Result<()> {
 	let path = to.to_str().ok_or_else(|| eyre::eyre!("{} is not UTF-8", to.display()))?;
 	let mut tx = super::begin_write(conn).await?;
 	let counted: Vec<String> = sqlx::query_scalar("SELECT name FROM sqlite_schema WHERE type = 'table' AND sql LIKE '%AUTOINCREMENT%'")
@@ -841,14 +845,41 @@ pub async fn slice(conn: &mut SqliteConnection, subject: Uuid, to: &Path) -> eyr
 			.await
 			.wrap_err_with(|| format!("dropping {name}"))?;
 	}
-	for t in tables {
-		let Some(down) = t.class.down() else { continue };
+	let (named, cut): (Vec<_>, Vec<_>) = tables.into_iter().partition(|t| matches!(t.class, Class::Referenced { .. }));
+	for t in cut.into_iter().chain(named) {
+		let down = match t.class {
+			Class::Referenced { own } => {
+				let refs: Vec<(String, String, Option<String>)> = sqlx::query_as(
+					"SELECT m.name, f.\"from\", f.\"to\" FROM sqlite_schema m JOIN pragma_foreign_key_list(m.name) f \
+					 WHERE m.type = 'table' AND f.\"table\" = ?1",
+				)
+				.bind(t.name)
+				.fetch_all(&mut *tx)
+				.await
+				.wrap_err_with(|| format!("what references {}", t.name))?;
+				let Key::Columns(pk) = Shape::of(&mut tx, t.name).await?.key else {
+					eyre::bail!("{} is referenced by its key", t.name)
+				};
+				let named: Vec<String> = refs
+					.iter()
+					.map(|(child, from, to)| format!("\"{}\" IN (SELECT \"{from}\" FROM \"{child}\")", to.as_deref().unwrap_or(&pk[0])))
+					.collect();
+				std::borrow::Cow::Owned(std::iter::once(own.to_owned()).chain(named).collect::<Vec<_>>().join(" OR "))
+			}
+			_ => match t.class.down() {
+				Some(down) => std::borrow::Cow::Borrowed(down),
+				None => continue,
+			},
+		};
 		// IS NOT 1: a predicate NULL on a row deletes it too
-		sqlx::query(AssertSqlSafe(format!("DELETE FROM \"{}\" WHERE ({down}) IS NOT 1", t.name)))
-			.bind(subject)
-			.execute(&mut *tx)
-			.await
-			.wrap_err_with(|| format!("slicing {}", t.name))?;
+		let delete = sqlx::query(AssertSqlSafe(format!("DELETE FROM \"{}\" WHERE ({down}) IS NOT 1", t.name))).bind(subject);
+		match t.class {
+			Class::Referenced { .. } => delete.bind(actor.unwrap_or(subject)),
+			_ => delete,
+		}
+		.execute(&mut *tx)
+		.await
+		.wrap_err_with(|| format!("slicing {}", t.name))?;
 	}
 	for (name, sql) in &triggers {
 		sqlx::query(AssertSqlSafe(sql.as_str()))
@@ -878,6 +909,7 @@ pub async fn slice(conn: &mut SqliteConnection, subject: Uuid, to: &Path) -> eyr
 
 /// A column's value as SQLite holds it.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ReplicaValue")]
 #[serde(rename_all = "snake_case")]
 pub enum Value {
 	Null,
@@ -1075,6 +1107,7 @@ pub fn unsynced(ours: &[Migration], theirs: &[Migration]) -> BTreeSet<String> {
 
 /// What upstream is, as it answers `GET /replica/head`.
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ReplicaHead")]
 pub struct Head {
 	/// The commit it was built from; `None`: a build outside Nix.
 	pub rev: Option<String>,
@@ -1210,6 +1243,7 @@ pub async fn base_all(conn: &mut SqliteConnection) -> eyre::Result<()> {
 
 /// A row a replica sends up.
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ReplicaRow")]
 pub struct Pushed {
 	pub tbl: String,
 	/// Its key's values; a `Rowid` table's row, its replica's own rowid.
@@ -1222,6 +1256,7 @@ pub struct Pushed {
 
 /// What upstream made of a pushed row.
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ReplicaApplied")]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum Applied {
 	/// The row as upstream holds it now, under `key` (a `Rowid` table's row, upstream's own rowid); its hash in hex.
@@ -1545,7 +1580,7 @@ fn synced(t: &Table) -> Option<bool> {
 	match t.class {
 		Class::Owned { .. } => Some(true),
 		Class::Appended { .. } => Some(false),
-		Class::Shared | Class::Money { .. } | Class::Prod => None,
+		Class::Shared | Class::Money { .. } | Class::Referenced { .. } | Class::Prod => None,
 	}
 }
 

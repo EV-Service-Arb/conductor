@@ -326,9 +326,10 @@ async fn run(cli: Cli, settings: Settings, dev_sign_in: Option<settings::DevSign
 				"PANEL_GRAFANA_SERVER needs the forward (PANEL_ASSERTION_KEY and the services' URLs): Grafana reads the services through it"
 			);
 			let panel = match &settings.panel_upstream {
+				Some(_) if spend => eyre::bail!("a profile replica buys nothing: a buy is charged upstream, which holds none for it yet (docs/ARCHITECTURE.md, Profile replica)"),
 				Some(link) => {
 					let panel = connect().await?.replica_of(sa_panel::replica::Upstream::open(link.into())?);
-					panel.replica_install(false).await?;
+					panel.upstream().expect("just made a replica").install(panel.store(), false).await?;
 					panel
 				}
 				None => connect().await?,
@@ -371,19 +372,20 @@ async fn run(cli: Cli, settings: Settings, dev_sign_in: Option<settings::DevSign
 		Cmd::Replica { cmd } => match cmd {
 			ReplicaCmd::Link { upstream, profile, link } => sa_server::replica::link(&upstream, &profile, &link).await,
 			ReplicaCmd::Pull { link, who } => {
-				let upstream = sa_panel::replica::Upstream::open(link.clone())?;
+				let upstream = sa_panel::replica::Upstream::open(link)?;
 				sa_server::replica::pull(&upstream, settings.db_path()?, &who).await?;
-				let panel = connect().await?.replica_of(sa_panel::replica::Upstream::open(link)?);
-				panel.replica_install(true).await?;
-				panel.store().close().await;
+				let store = open().await?;
+				upstream.install(&store, true).await?;
+				store.close().await;
 				Ok(())
 			}
 			ReplicaCmd::Drain { link } => {
-				let panel = connect().await?.replica_of(sa_panel::replica::Upstream::open(link)?);
-				panel.replica_install(false).await?;
-				let sent = panel.replica_drain().await?;
+				let upstream = sa_panel::replica::Upstream::open(link)?;
+				let store = open().await?;
+				upstream.install(&store, false).await?;
+				let sent = upstream.drain(&store).await?;
 				tracing::info!(rows = sent, "drained");
-				panel.store().close().await;
+				store.close().await;
 				Ok(())
 			}
 		},
@@ -688,8 +690,8 @@ async fn serve(
 		let meters = sa_server::meters::run(metered, readers, production, stopped.clone());
 		let workers = sandbox.run(stopped.clone());
 		let replica = async {
-			if replicating.upstream().is_some() {
-				replicating.replica_run(stopped.clone()).await;
+			if let Some(upstream) = replicating.upstream() {
+				upstream.run(replicating.store(), stopped.clone()).await;
 			}
 		};
 		let scans = async {
