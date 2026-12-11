@@ -107,131 +107,7 @@ impl Upstream {
 	pub async fn head(&self) -> eyre::Result<Head> {
 		self.get("/replica/head").await?.json().await.wrap_err("upstream's head")
 	}
-}
 
-impl std::fmt::Debug for Upstream {
-	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-		f.debug_struct("Upstream")
-			.field("origin", &self.origin.as_str())
-			.field("file", &self.file)
-			.finish_non_exhaustive()
-	}
-}
-
-/// The link's file.
-#[derive(Deserialize, Serialize)]
-pub struct Link {
-	pub origin: url::Url,
-	pub client_id: String,
-	pub refresh: String,
-	/// The account the grant acts in.
-	pub subject: Uuid,
-}
-
-impl Link {
-	pub fn write(&self, file: &Path) -> eyre::Result<()> {
-		use std::{io::Write, os::unix::fs::OpenOptionsExt};
-		let tmp = file.with_extension("new");
-		let mut f = std::fs::OpenOptions::new()
-			.write(true)
-			.create(true)
-			.truncate(true)
-			.mode(0o600)
-			.open(&tmp)
-			.wrap_err_with(|| format!("writing {}", tmp.display()))?;
-		f.write_all(&serde_json::to_vec(self)?).wrap_err("writing the link")?;
-		f.sync_all().wrap_err("syncing the link")?;
-		std::fs::rename(&tmp, file).wrap_err_with(|| format!("moving the link to {}", file.display()))
-	}
-
-	fn read(file: &Path) -> eyre::Result<Self> {
-		serde_json::from_slice(&std::fs::read(file).wrap_err_with(|| format!("reading {}", file.display()))?).wrap_err_with(|| format!("{} is no link", file.display()))
-	}
-}
-
-/// What `/mcp/token` answers.
-#[derive(Deserialize)]
-pub struct Tokens {
-	pub access_token: String,
-	pub refresh_token: String,
-	pub expires_in: i64,
-}
-
-/// What a person sees of a replica.
-#[derive(Serialize, schemars::JsonSchema)]
-#[schemars(rename = "ReplicaState")]
-pub struct State {
-	pub upstream: String,
-	/// The commit upstream was built from; `None`: a build outside Nix.
-	pub rev: Option<String>,
-	/// Tables a migration of one side alone names, by the section they are in: their writes stay here.
-	pub unsynced: Vec<Section>,
-	/// Of those, the ones the person agreed to write anyway.
-	pub accepted: Vec<String>,
-	/// Rows waiting to go up.
-	pub pending: i64,
-	pub conflicts: Vec<Conflict>,
-}
-
-#[derive(Serialize, schemars::JsonSchema)]
-#[schemars(rename = "ReplicaSection")]
-pub struct Section {
-	pub section: String,
-	pub tables: Vec<String>,
-}
-
-/// A row upstream did not take.
-#[derive(Serialize, schemars::JsonSchema)]
-#[schemars(rename = "ReplicaConflict")]
-pub struct Conflict {
-	pub tbl: String,
-	pub pk: String,
-	pub section: String,
-	/// Upstream refused it, saying why; `None`: upstream's row changed since this one's base.
-	pub why: Option<String>,
-	/// Upstream's row is gone.
-	pub gone: bool,
-}
-
-impl Panel {
-	/// The subject's slice of the database written to `to` (absent), whoever acts in it among its people: a SQLite file
-	/// at this build's schema.
-	pub async fn replica_slice(&self, subject: Uuid, actor: Option<Uuid>, to: &Path) -> eyre::Result<()> {
-		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a slice")?;
-		replica::slice(&mut conn, subject, actor, to).await
-	}
-
-	/// What this build is at.
-	pub async fn replica_head(&self) -> eyre::Result<Head> {
-		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for the schema")?;
-		Ok(Head {
-			rev: option_env!("PANEL_BUILD_REV").map(str::to_owned),
-			migrations: replica::migrations(),
-			schema: replica::schema(&mut conn).await?,
-		})
-	}
-
-	/// A replica's rows, for `subject`; `None`: it saw other migrations than this build's, and must look again.
-	pub async fn replica_push(&self, subject: Uuid, push: Push) -> eyre::Result<Option<Vec<Applied>>> {
-		if push.migrations != replica::migrations() {
-			return Ok(None);
-		}
-		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a push")?;
-		Ok(Some(replica::apply(&mut conn, subject, push.rows).await?))
-	}
-
-	/// Every row of `tbl`'s section the subject's replica holds, as it is here; `None`: no section that syncs.
-	pub async fn replica_section(&self, subject: Uuid, tbl: &str) -> eyre::Result<Option<replica::Section>> {
-		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a section")?;
-		replica::section(&mut conn, subject, tbl).await
-	}
-
-	pub fn upstream(&self) -> Option<&Upstream> {
-		self.upstream.as_deref()
-	}
-}
-
-impl Upstream {
 	/// Opens this database as a replica of upstream as it is now. With `base`, every row is its base: just pulled.
 	pub async fn install(&self, store: &Store, base: bool) -> eyre::Result<()> {
 		let head = self.head().await?;
@@ -399,6 +275,128 @@ impl Upstream {
 		};
 		let mut conn = store.pool().acquire().await.wrap_err("a connection to resolve")?;
 		replica::resolve(&mut conn, tbl, pk, how).await
+	}
+}
+
+impl std::fmt::Debug for Upstream {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.debug_struct("Upstream")
+			.field("origin", &self.origin.as_str())
+			.field("file", &self.file)
+			.finish_non_exhaustive()
+	}
+}
+
+/// The link's file.
+#[derive(Deserialize, Serialize)]
+pub struct Link {
+	pub origin: url::Url,
+	pub client_id: String,
+	pub refresh: String,
+	/// The account the grant acts in.
+	pub subject: Uuid,
+}
+
+impl Link {
+	pub fn write(&self, file: &Path) -> eyre::Result<()> {
+		use std::{io::Write, os::unix::fs::OpenOptionsExt};
+		let tmp = file.with_extension("new");
+		let mut f = std::fs::OpenOptions::new()
+			.write(true)
+			.create(true)
+			.truncate(true)
+			.mode(0o600)
+			.open(&tmp)
+			.wrap_err_with(|| format!("writing {}", tmp.display()))?;
+		f.write_all(&serde_json::to_vec(self)?).wrap_err("writing the link")?;
+		f.sync_all().wrap_err("syncing the link")?;
+		std::fs::rename(&tmp, file).wrap_err_with(|| format!("moving the link to {}", file.display()))
+	}
+
+	fn read(file: &Path) -> eyre::Result<Self> {
+		serde_json::from_slice(&std::fs::read(file).wrap_err_with(|| format!("reading {}", file.display()))?).wrap_err_with(|| format!("{} is no link", file.display()))
+	}
+}
+
+/// What `/mcp/token` answers.
+#[derive(Deserialize)]
+pub struct Tokens {
+	pub access_token: String,
+	pub refresh_token: String,
+	pub expires_in: i64,
+}
+
+/// What a person sees of a replica.
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ReplicaState")]
+pub struct State {
+	pub upstream: String,
+	/// The commit upstream was built from; `None`: a build outside Nix.
+	pub rev: Option<String>,
+	/// Tables a migration of one side alone names, by the section they are in: their writes stay here.
+	pub unsynced: Vec<Section>,
+	/// Of those, the ones the person agreed to write anyway.
+	pub accepted: Vec<String>,
+	/// Rows waiting to go up.
+	pub pending: i64,
+	pub conflicts: Vec<Conflict>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ReplicaSection")]
+pub struct Section {
+	pub section: String,
+	pub tables: Vec<String>,
+}
+
+/// A row upstream did not take.
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ReplicaConflict")]
+pub struct Conflict {
+	pub tbl: String,
+	pub pk: String,
+	pub section: String,
+	/// Upstream refused it, saying why; `None`: upstream's row changed since this one's base.
+	pub why: Option<String>,
+	/// Upstream's row is gone.
+	pub gone: bool,
+}
+
+impl Panel {
+	/// The subject's slice of the database written to `to` (absent), whoever acts in it among its people: a SQLite file
+	/// at this build's schema.
+	pub async fn replica_slice(&self, subject: Uuid, actor: Option<Uuid>, to: &Path) -> eyre::Result<()> {
+		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a slice")?;
+		replica::slice(&mut conn, subject, actor, to).await
+	}
+
+	/// What this build is at.
+	pub async fn replica_head(&self) -> eyre::Result<Head> {
+		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for the schema")?;
+		Ok(Head {
+			rev: option_env!("PANEL_BUILD_REV").map(str::to_owned),
+			migrations: replica::migrations(),
+			schema: replica::schema(&mut conn).await?,
+		})
+	}
+
+	/// A replica's rows, for `subject`; `None`: it saw other migrations than this build's, and must look again.
+	pub async fn replica_push(&self, subject: Uuid, push: Push) -> eyre::Result<Option<Vec<Applied>>> {
+		if push.migrations != replica::migrations() {
+			return Ok(None);
+		}
+		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a push")?;
+		Ok(Some(replica::apply(&mut conn, subject, push.rows).await?))
+	}
+
+	/// Every row of `tbl`'s section the subject's replica holds, as it is here; `None`: no section that syncs.
+	pub async fn replica_section(&self, subject: Uuid, tbl: &str) -> eyre::Result<Option<replica::Section>> {
+		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a section")?;
+		replica::section(&mut conn, subject, tbl).await
+	}
+
+	pub fn upstream(&self) -> Option<&Upstream> {
+		self.upstream.as_deref()
 	}
 }
 
