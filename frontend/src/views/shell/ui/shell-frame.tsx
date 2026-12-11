@@ -54,7 +54,7 @@ export function ShellFrame({ onForbidden, children }: { onForbidden: () => void;
   };
   return (
     <KeymapProvider leader={LEADER} elements={elements} labels={{ title: t(keys.help, "Keybinds") }}>
-      <FindProvider on={{ key: "/" }}>
+      <FindProvider on={{ other: { key: "k", ctrl: true }, mac: { key: "k", meta: true } }}>
       <UndoProvider labels={{ undo: t(undo.undo, "Undo"), redo: t(undo.redo, "Redo") }}>
       <ReplicaProvider>
         <GmailsProvider>

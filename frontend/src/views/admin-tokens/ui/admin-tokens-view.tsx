@@ -93,10 +93,10 @@ export function AdminTokensView() {
 function TokensDock({ handle, saved, save }: { handle: Ref<DockHandle>; saved: Layouts; save: (band: Band, layout: string) => void }) {
   const t = useT();
   const panels: Panel[] = [
-    { id: "holders", title: t(tokens.admin.holders, "Balances"), content: <Holders /> },
-    { id: "spending", title: t(tokens.admin.spending, "Spending"), content: <Spending /> },
-    { id: "prices", title: t(tokens.admin.prices, "Prices"), content: <Prices /> },
-    { id: "meters", title: t(tokens.admin.meters, "Meters"), content: <Meters /> },
+    { id: "holders", title: t(tokens.admin.holders, "Balances"), content: <Holders />, hidden: "keep" }, // its search and sort
+    { id: "spending", title: t(tokens.admin.spending, "Spending"), content: <Spending />, hidden: "unmount" },
+    { id: "prices", title: t(tokens.admin.prices, "Prices"), content: <Prices />, hidden: "keep" }, // unsaved price edits
+    { id: "meters", title: t(tokens.admin.meters, "Meters"), content: <Meters />, hidden: "unmount" },
   ];
   return <Dock ref={handle} panels={panels} store={{ saved, save }} keys="page" />;
 }
