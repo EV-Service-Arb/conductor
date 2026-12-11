@@ -8,10 +8,7 @@ import { tokens } from "@/entities/tokens";
 import type { TokenHolder } from "@/shared/api/schema";
 import { useLocale, useT } from "@/shared/i18n";
 import { age } from "@/shared/lib/time";
-import { EDGE_CELL, TABLE_HEAD } from "@/shared/ui/table";
 import { useButtonSize } from "@/shared/ui/touch";
-
-const HEAD = cn(TABLE_HEAD, EDGE_CELL);
 
 type Key = "person" | "balance" | "spent" | "age";
 type Sort = { key: Key; desc: boolean };
@@ -39,7 +36,7 @@ export function HoldersCard({ holders, onChange }: { holders: TokenHolder[]; onC
     const on = sort.key === key;
     const Icon = !on ? ArrowUpDown : sort.desc ? ArrowDown : ArrowUp;
     return (
-      <TableHead className={cn(HEAD, right && "text-right")} aria-sort={on ? (sort.desc ? "descending" : "ascending") : "none"}>
+      <TableHead align={right ? "end" : "start"} aria-sort={on ? (sort.desc ? "descending" : "ascending") : "none"}>
         <button type="button" className={cn("inline-flex items-center gap-1 uppercase hover:text-ink", on && "text-ink")} onClick={() => setSort({ key, desc: on ? !sort.desc : key === "balance" || key === "spent" })}>
           {children}
           <Icon aria-hidden className={cn("size-3", !on && "opacity-40")} />
@@ -60,14 +57,14 @@ export function HoldersCard({ holders, onChange }: { holders: TokenHolder[]; onC
       </div>
       {/* the kit's container is the table's scroller, so the head sticks in it */}
       <CardContent className="min-h-0 flex-1 p-0 [&_[data-slot=table-container]]:h-full [&_[data-slot=table-container]]:overflow-y-auto">
-        <Table>
+        <Table variant="card">
           <TableHeader className="sticky top-0 z-10 bg-card">
-            <TableRow className="hover:bg-transparent">
+            <TableRow>
               {head("person", t(tokens.admin.user, "Person"))}
               {head("balance", t(tokens.admin.balance, "Tokens"), true)}
               {head("spent", t(tokens.admin.spent, "Spent"), true)}
               {head("age", t(tokens.admin.age, "Age"), true)}
-              <TableHead className={HEAD}>
+              <TableHead>
                 <span className="sr-only">{t(tokens.admin.change, "Change")}</span>
               </TableHead>
             </TableRow>
@@ -75,16 +72,16 @@ export function HoldersCard({ holders, onChange }: { holders: TokenHolder[]; onC
           <TableBody>
             {rows.map((h) => (
               <TableRow key={h.user_id}>
-                <TableCell className={EDGE_CELL}>
+                <TableCell>
                   <span className="text-ink">{label(h)}</span>
                   {h.name && <span className="ml-2 text-ink-soft">{h.email}</span>}
                 </TableCell>
-                <TableCell className={cn(EDGE_CELL, "text-right tabular-nums")}>{h.balance}</TableCell>
-                <TableCell className={cn(EDGE_CELL, "text-right tabular-nums")}>{h.spent}</TableCell>
-                <TableCell className={cn(EDGE_CELL, "text-right tabular-nums text-ink-soft")} title={h.first_seen}>
+                <TableCell align="end">{h.balance}</TableCell>
+                <TableCell align="end">{h.spent}</TableCell>
+                <TableCell align="end" className="text-ink-soft" title={h.first_seen}>
                   {age(h.first_seen, locale)}
                 </TableCell>
-                <TableCell className={cn(EDGE_CELL, "text-right")}>
+                <TableCell align="end">
                   <Button variant="ghost" size={button("sm")} onClick={() => onChange(h)}>
                     {t(tokens.admin.change, "Change")}
                   </Button>
@@ -93,7 +90,7 @@ export function HoldersCard({ holders, onChange }: { holders: TokenHolder[]; onC
             ))}
             {rows.length === 0 && (
               <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={5} className={cn(EDGE_CELL, "text-center text-ink-soft")}>
+                <TableCell colSpan={5} className="text-center text-ink-soft">
                   {t(tokens.admin.noMatch, "Nobody matches.")}
                 </TableCell>
               </TableRow>

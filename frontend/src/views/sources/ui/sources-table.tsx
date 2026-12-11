@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge, Card, CardContent, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, cn } from "@evinvest/uikit";
+import { Badge, Table, TableBody, TableCard, TableCell, TableHead, TableHeader, TableRow, cn } from "@evinvest/uikit";
 
 import { sourceKindLabel, sources as sourcesKeys } from "@/entities/source";
 import type { SourceKey } from "@/shared/api/schema";
@@ -8,9 +8,6 @@ import { RevokeButton } from "@/features/manage-sources";
 import { useLocale, useT } from "@/shared/i18n";
 import { formatDateTime } from "@/shared/lib/format";
 import { DESKTOP_QUERY, useMediaQuery } from "@/shared/lib/use-media-query";
-import { EDGE_CELL, TABLE_HEAD } from "@/shared/ui/table";
-
-const HEAD = cn(TABLE_HEAD, EDGE_CELL);
 
 /**
  * The keys in one card: a table from `md` up, stacked rows on a phone — a
@@ -20,9 +17,7 @@ const HEAD = cn(TABLE_HEAD, EDGE_CELL);
 export function SourcesTable({ sources, onRevoked }: { sources: SourceKey[]; onRevoked: () => void }) {
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   return (
-    <Card className="overflow-hidden py-0">
-      <CardContent className="p-0">{isDesktop ? <Wide sources={sources} onRevoked={onRevoked} /> : <Narrow sources={sources} onRevoked={onRevoked} />}</CardContent>
-    </Card>
+    <TableCard>{isDesktop ? <Wide sources={sources} onRevoked={onRevoked} /> : <Narrow sources={sources} onRevoked={onRevoked} />}</TableCard>
   );
 }
 
@@ -37,14 +32,14 @@ function Wide({ sources, onRevoked }: { sources: SourceKey[]; onRevoked: () => v
   const t = useT();
   const locale = useLocale();
   return (
-    <Table>
+    <Table variant="card">
       <TableHeader>
-        <TableRow className="hover:bg-transparent">
-          <TableHead className={HEAD}>{t(sourcesKeys.keyId, "Key id")}</TableHead>
-          <TableHead className={HEAD}>{t(sourcesKeys.kind, "Kind")}</TableHead>
-          <TableHead className={HEAD}>{t(sourcesKeys.brands, "Brands")}</TableHead>
-          <TableHead className={cn(HEAD, "text-right")}>{t(sourcesKeys.created, "Added")}</TableHead>
-          <TableHead className={HEAD}>
+        <TableRow>
+          <TableHead>{t(sourcesKeys.keyId, "Key id")}</TableHead>
+          <TableHead>{t(sourcesKeys.kind, "Kind")}</TableHead>
+          <TableHead>{t(sourcesKeys.brands, "Brands")}</TableHead>
+          <TableHead align="end">{t(sourcesKeys.created, "Added")}</TableHead>
+          <TableHead>
             <span className="sr-only">{t(sourcesKeys.state, "State")}</span>
           </TableHead>
         </TableRow>
@@ -52,11 +47,11 @@ function Wide({ sources, onRevoked }: { sources: SourceKey[]; onRevoked: () => v
       <TableBody>
         {sources.map((s) => (
           <TableRow key={s.key_id} className={cn(s.revoked_at && "text-ink-soft")}>
-            <TableCell className={cn(EDGE_CELL, "font-mono text-xs")}>{s.key_id}</TableCell>
-            <TableCell className={EDGE_CELL}>{sourceKindLabel(s.kind, t)}</TableCell>
-            <TableCell className={cn(EDGE_CELL, "text-ink-mid")}>{s.brands.join(", ")}</TableCell>
-            <TableCell className={cn(EDGE_CELL, "text-right tabular-nums text-ink-soft")}>{formatDateTime(s.created_at, locale)}</TableCell>
-            <TableCell className={cn(EDGE_CELL, "text-right")}>
+            <TableCell className="font-mono text-xs">{s.key_id}</TableCell>
+            <TableCell>{sourceKindLabel(s.kind, t)}</TableCell>
+            <TableCell className="text-ink-mid">{s.brands.join(", ")}</TableCell>
+            <TableCell align="end" className="text-ink-soft">{formatDateTime(s.created_at, locale)}</TableCell>
+            <TableCell align="end">
               <State source={s} onRevoked={onRevoked} />
             </TableCell>
           </TableRow>

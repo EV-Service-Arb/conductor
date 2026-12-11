@@ -1,16 +1,13 @@
 "use client";
 
-import { Badge, Card, CardContent, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, cn } from "@evinvest/uikit";
+import { Badge, Table, TableBody, TableCard, TableCell, TableHead, TableHeader, TableRow } from "@evinvest/uikit";
 
 import type { ConnectedSite } from "@/entities/source";
 import type { SourceState } from "@/shared/api/schema";
 import { type T, useLocale, useT } from "@/shared/i18n";
 import { formatDateTime } from "@/shared/lib/format";
-import { EDGE_CELL, TABLE_HEAD } from "@/shared/ui/table";
 import { connected } from "../model/i18n";
 import { sources } from "@/entities/source";
-
-const HEAD = cn(TABLE_HEAD, EDGE_CELL);
 
 const STATE_TONE = { unset: "neutral", live: "positive", empty: "neutral", withdrawn: "neutral", down: "error" } as const;
 
@@ -18,28 +15,26 @@ const STATE_TONE = { unset: "neutral", live: "positive", empty: "neutral", withd
 export function ConnectedSitesTable({ sites }: { sites: ConnectedSite[] }) {
   const t = useT();
   return (
-    <Card className="overflow-hidden py-0">
-      <CardContent className="overflow-x-auto p-0">
-        <Table>
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead className={HEAD}>{t(sources.keyId, "Key id")}</TableHead>
-              <TableHead className={HEAD}>{t(sources.brands, "Brands")}</TableHead>
-              <TableHead className={HEAD}>{t(sources.origin, "Origin")}</TableHead>
-              <TableHead className={HEAD}>{t(sources.state, "State")}</TableHead>
-              <TableHead className={HEAD}>kitstart</TableHead>
-              <TableHead className={cn(HEAD, "text-right")}>{t(connected.lastIngest, "Last event")}</TableHead>
-              <TableHead className={cn(HEAD, "text-right")}>{t(connected.lastRead, "Last data read")}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {sites.map((s) => (
-              <Row key={s.keyId} site={s} />
-            ))}
-          </TableBody>
-        </Table>
-      </CardContent>
-    </Card>
+    <TableCard>
+      <Table variant="card">
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t(sources.keyId, "Key id")}</TableHead>
+            <TableHead>{t(sources.brands, "Brands")}</TableHead>
+            <TableHead>{t(sources.origin, "Origin")}</TableHead>
+            <TableHead>{t(sources.state, "State")}</TableHead>
+            <TableHead>kitstart</TableHead>
+            <TableHead align="end">{t(connected.lastIngest, "Last event")}</TableHead>
+            <TableHead align="end">{t(connected.lastRead, "Last data read")}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {sites.map((s) => (
+            <Row key={s.keyId} site={s} />
+          ))}
+        </TableBody>
+      </Table>
+    </TableCard>
   );
 }
 
@@ -50,15 +45,15 @@ function Row({ site }: { site: ConnectedSite }) {
   const readsTitle = site.reads.map((r) => `${r.brand} ${r.endpoint}: ${formatDateTime(r.at, locale)}`).join("\n");
   return (
     <TableRow>
-      <TableCell className={cn(EDGE_CELL, "font-mono text-xs")}>{site.keyId}</TableCell>
-      <TableCell className={cn(EDGE_CELL, "text-ink-mid")}>{site.brands.join(", ")}</TableCell>
-      <TableCell className={cn(EDGE_CELL, "font-mono text-xs")}>{site.origin ?? "—"}</TableCell>
-      <TableCell className={EDGE_CELL}>
+      <TableCell className="font-mono text-xs">{site.keyId}</TableCell>
+      <TableCell className="text-ink-mid">{site.brands.join(", ")}</TableCell>
+      <TableCell className="font-mono text-xs">{site.origin ?? "—"}</TableCell>
+      <TableCell>
         <Report site={site} />
       </TableCell>
-      <TableCell className={cn(EDGE_CELL, "tabular-nums text-ink-soft")}>{site.report.state === "reported" ? site.report.report.kitstart : "—"}</TableCell>
-      <TableCell className={cn(EDGE_CELL, "text-right tabular-nums text-ink-soft")}>{seen(site.lastIngest)}</TableCell>
-      <TableCell className={cn(EDGE_CELL, "text-right tabular-nums text-ink-soft")} title={readsTitle || undefined}>
+      <TableCell className="tabular-nums text-ink-soft">{site.report.state === "reported" ? site.report.report.kitstart : "—"}</TableCell>
+      <TableCell align="end" className="text-ink-soft">{seen(site.lastIngest)}</TableCell>
+      <TableCell align="end" className="text-ink-soft" title={readsTitle || undefined}>
         {seen(site.lastRead)}
       </TableCell>
     </TableRow>
