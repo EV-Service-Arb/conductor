@@ -54,7 +54,7 @@ export function FindScans() {
   const pins = usePins();
   const scans = useScansUnderWay();
   useSection(
-    { id: "scan-pins", title: t(scanKeys.find.pins, "Pinned rank scans"), prefix: "scan", verb: t(scanKeys.find.run, "Run") },
+    { id: "scan-pins", title: t(scanKeys.find.pins, "Pinned rank scans"), prefix: "pin", verb: t(scanKeys.find.run, "Run") },
     pins.map((p) => ({
       id: `${p.gmb}:${JSON.stringify(p.setup)}`,
       title: t(scanKeys.pin.label, "Scan {terms} · {name}", { terms: p.setup.terms.join(", "), name: p.name }),
