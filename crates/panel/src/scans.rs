@@ -155,7 +155,7 @@ impl Prices {
 	pub fn of(&self, setup: &Setup, via: Option<Via>) -> Result<(i64, Option<i64>), String> {
 		match (&setup.source, via) {
 			(Source::Listing, Some(via)) => {
-				let most = gmaps_scan_listing::listing_most(setup.depth, via).map_err(|r| r.to_string())?;
+				let most = gmaps_scan_listing::listing_most(setup.depth, Fields::Ids, via).map_err(|r| r.to_string())?.units;
 				let (listing, place) = (Item::from(listing_item(Fields::Ids, via)), Item::from(place_item(via)));
 				Ok((self.of[&listing] * i64::from(most), Some(self.of[&place])))
 			}
@@ -190,10 +190,14 @@ impl Run {
 	/// one fetched since `fresh_since`; charged at the buy.
 	pub async fn listed(&self, listings: &Listings, ask: &Ask, fresh_since: Timestamp) -> Result<(), BuyError> {
 		let via = self.of.via.expect("a scan of listings names its Via: checked at its start");
-		let label = format!("Rank scan {} · {}", self.scan, match ask {
-			Ask::Place { .. } => "a rival",
-			_ => "a point",
-		});
+		let label = format!(
+			"Rank scan {} · {}",
+			self.scan,
+			match ask {
+				Ask::Place { .. } => "a rival",
+				_ => "a point",
+			}
+		);
 		let Some(tokens) = self.panel.listed(listings, ask, via, fresh_since, self.gmail, Purse::Of(self.by), &label).await? else {
 			return Ok(());
 		};
@@ -401,7 +405,16 @@ impl Panel {
 	/// `setup` of the owner's GBP `gmb` over `via` scanned every `every_days`, its first run now; `drop_by` the
 	/// ATRP worsening that raises rank_drop, none for no alert, as the person chose.
 	#[expect(clippy::too_many_arguments, reason = "each is the schedule's")]
-	pub async fn schedule_scan(&self, owner: Uuid, gmb: i64, setup: Setup, via: Option<Via>, every_days: u8, drop_by: Option<f64>, now: Timestamp) -> eyre::Result<Result<Schedule, Refused>> {
+	pub async fn schedule_scan(
+		&self,
+		owner: Uuid,
+		gmb: i64,
+		setup: Setup,
+		via: Option<Via>,
+		every_days: u8,
+		drop_by: Option<f64>,
+		now: Timestamp,
+	) -> eyre::Result<Result<Schedule, Refused>> {
 		if !EVERY_DAYS.contains(&every_days) {
 			return Ok(Err(Refused::Invalid(format!("every {every_days} days is not one of {EVERY_DAYS:?}"))));
 		}
@@ -656,7 +669,12 @@ fn first_cost(prices: &Prices, setup: &Setup, via: Option<Via>) -> Result<i64, S
 /// Every item a scan buys, priced; no balance read.
 async fn prices(tx: &mut sqlx::SqliteConnection) -> eyre::Result<Prices> {
 	let mut of = BTreeMap::new();
-	for item in ListingAsk::VARIANTS.iter().map(|l| Item::from(*l)).chain(PlaceAsk::VARIANTS.iter().map(|p| Item::from(*p))).chain([MapsAsk::Pack.into()]) {
+	for item in ListingAsk::VARIANTS
+		.iter()
+		.map(|l| Item::from(*l))
+		.chain(PlaceAsk::VARIANTS.iter().map(|p| Item::from(*p)))
+		.chain([MapsAsk::Pack.into()])
+	{
 		of.insert(item, ledger::rate(tx, item).await?.price());
 	}
 	Ok(Prices { of, balance: 0 })

@@ -7,8 +7,10 @@ use uuid::Uuid;
 
 use crate::{Panel, Refused, store::layouts as db};
 
+const MAX_BYTES: usize = 64 * 1024;
+
 /// A page laid out in a dock.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, strum::AsRefStr, strum::EnumString, schemars::JsonSchema, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, strum::AsRefStr, serde::Deserialize, strum::EnumString, schemars::JsonSchema)]
 #[strum(serialize_all = "snake_case")]
 #[serde(rename_all = "snake_case")]
 pub enum Dock {
@@ -16,7 +18,7 @@ pub enum Dock {
 }
 
 /// tilers' width bands, each with an arrangement of its own.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, strum::AsRefStr, strum::EnumString, schemars::JsonSchema, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, strum::AsRefStr, serde::Deserialize, strum::EnumString, schemars::JsonSchema)]
 #[strum(serialize_all = "snake_case")]
 #[serde(rename_all = "snake_case")]
 #[schemars(rename = "DockBand")]
@@ -25,8 +27,6 @@ pub enum Band {
 	Md,
 	Xl,
 }
-
-const MAX_BYTES: usize = 64 * 1024;
 
 impl Panel {
 	pub async fn layouts(&self, user: Uuid, dock: Dock) -> eyre::Result<Vec<(Band, String)>> {

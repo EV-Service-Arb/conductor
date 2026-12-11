@@ -100,24 +100,6 @@ pub enum Purse<'a> {
 	/// A study's pull, which holds its person's turn, counts what it spends and charges it at its end.
 	Pull(&'a Pull),
 }
-
-/// Room in a purse for one buy of `item`.
-pub(crate) struct Afforded {
-	pub(crate) item: Item,
-	/// A unit's, in tokens.
-	pub(crate) price: i64,
-	/// A unit's cost to us, in millionths of a dollar.
-	pub(crate) cost: i64,
-	turn: Option<tokio::sync::OwnedMutexGuard<()>>,
-}
-
-impl Afforded {
-	/// Room a pull counted, which holds no turn of its own.
-	pub(crate) fn counted(item: Item, price: i64, cost: i64) -> Self {
-		Self { item, price, cost, turn: None }
-	}
-}
-
 impl Purse<'_> {
 	fn user(&self) -> Uuid {
 		match self {
@@ -187,6 +169,23 @@ impl Purse<'_> {
 	}
 }
 
+/// Room in a purse for one buy of `item`.
+pub(crate) struct Afforded {
+	pub(crate) item: Item,
+	/// A unit's, in tokens.
+	pub(crate) price: i64,
+	/// A unit's cost to us, in millionths of a dollar.
+	pub(crate) cost: i64,
+	turn: Option<tokio::sync::OwnedMutexGuard<()>>,
+}
+
+impl Afforded {
+	/// Room a pull counted, which holds no turn of its own.
+	pub(crate) fn counted(item: Item, price: i64, cost: i64) -> Self {
+		Self { item, price, cost, turn: None }
+	}
+}
+
 /// What a buy brought: its answer, what it is billed as, and the room it was afforded on our accounts.
 struct Bought {
 	answer: Value,
@@ -227,7 +226,7 @@ impl Panel {
 	#[expect(clippy::too_many_arguments, reason = "each is the buy's")]
 	pub async fn listed(&self, listings: &Listings, ask: &Ask, via: Via, fresh_since: Timestamp, gmail: Option<i64>, purse: Purse<'_>, label: &str) -> Result<Option<i64>, BuyError> {
 		let item = item(ask, via);
-		let most = gmaps_scan_listing::most(ask, via)?;
+		let most = gmaps_scan_listing::most(ask, via)?.units;
 		let bought = |key: Key| async move {
 			let (answer, account, afforded) = match via {
 				Via::DataForSeo => {
@@ -312,7 +311,15 @@ impl Panel {
 	}
 
 	/// `ask`, one unit of `item` on our account, charged to `by` at the buy.
-	async fn ours(&self, ask: &Ask, item: Item, by: Uuid, fresh_since: Option<Timestamp>, label: &str, answer: impl Future<Output = Result<Value, BuyError>>) -> Result<(Value, Option<i64>), BuyError> {
+	async fn ours(
+		&self,
+		ask: &Ask,
+		item: Item,
+		by: Uuid,
+		fresh_since: Option<Timestamp>,
+		label: &str,
+		answer: impl Future<Output = Result<Value, BuyError>>,
+	) -> Result<(Value, Option<i64>), BuyError> {
 		let purse = Purse::Of(by);
 		let bought = |key: Key| async move {
 			let afforded = purse.afford(self, item, 1).await?;

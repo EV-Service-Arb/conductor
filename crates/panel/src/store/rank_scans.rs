@@ -17,7 +17,24 @@ const SCAN: &str = "SELECT id, gmb_id, by, setup, via, started_at, ended_at, sta
 const BATCH: &str = "SELECT id, by, kind, title, trade, country, created_at, cut FROM rank_scan_batches";
 const SCHEDULE: &str = "SELECT id, gmb_id, by, setup, via, every_days, drop_by, created_at, next_at, stopped_at, why FROM rank_scan_schedules";
 
-type ScanRow = (i64, Option<i64>, Uuid, String, Option<String>, i64, Option<i64>, String, Option<String>, i64, i64, i64, i64, Option<i64>, Option<f64>, Option<i64>);
+type ScanRow = (
+	i64,
+	Option<i64>,
+	Uuid,
+	String,
+	Option<String>,
+	i64,
+	Option<i64>,
+	String,
+	Option<String>,
+	i64,
+	i64,
+	i64,
+	i64,
+	Option<i64>,
+	Option<f64>,
+	Option<i64>,
+);
 type BatchRow = (i64, Uuid, String, String, Option<String>, Option<String>, i64, String);
 type ScheduleRow = (i64, i64, Uuid, String, Option<String>, i64, Option<f64>, i64, i64, Option<i64>, Option<String>);
 type CellRow = (i64, i64, Option<String>, Option<i64>, Option<String>);
@@ -36,9 +53,9 @@ pub(crate) async fn insert(conn: &mut SqliteConnection, gmb_id: Option<i64>, by:
 	.bind(to_db(now))
 	.bind(schedule)
 	.bind(batch)
-		.fetch_one(&mut *conn)
-		.await
-		.wrap_err("writing a rank scan")
+	.fetch_one(&mut *conn)
+	.await
+	.wrap_err("writing a rank scan")
 }
 
 pub(crate) async fn scan(conn: &mut SqliteConnection, id: i64) -> eyre::Result<Option<Scan>> {
@@ -196,21 +213,19 @@ pub(crate) async fn drops(conn: &mut SqliteConnection, owner: Uuid) -> eyre::Res
 }
 
 pub(crate) async fn insert_schedule(conn: &mut SqliteConnection, s: &Schedule) -> eyre::Result<i64> {
-	sqlx::query_scalar(
-		"INSERT INTO rank_scan_schedules (gmb_id, by, setup, setup_id, via, every_days, drop_by, created_at, next_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id",
-	)
-	.bind(s.gmb_id)
-	.bind(s.by)
-	.bind(serde_json::to_string(&s.setup)?)
-	.bind(s.setup.id())
-	.bind(s.via.map(<&str>::from))
-	.bind(i64::from(s.every_days))
-	.bind(s.drop_by)
-	.bind(to_db(s.created_at))
-	.bind(to_db(s.next_at))
-	.fetch_one(&mut *conn)
-	.await
-	.wrap_err("writing a rank scan schedule")
+	sqlx::query_scalar("INSERT INTO rank_scan_schedules (gmb_id, by, setup, setup_id, via, every_days, drop_by, created_at, next_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id")
+		.bind(s.gmb_id)
+		.bind(s.by)
+		.bind(serde_json::to_string(&s.setup)?)
+		.bind(s.setup.id())
+		.bind(s.via.map(<&str>::from))
+		.bind(i64::from(s.every_days))
+		.bind(s.drop_by)
+		.bind(to_db(s.created_at))
+		.bind(to_db(s.next_at))
+		.fetch_one(&mut *conn)
+		.await
+		.wrap_err("writing a rank scan schedule")
 }
 
 pub(crate) async fn schedule(conn: &mut SqliteConnection, id: i64) -> eyre::Result<Option<Schedule>> {
@@ -283,7 +298,9 @@ fn schedule_of((id, gmb_id, by, setup, via, every_days, drop_by, created_at, nex
 		drop_by,
 		created_at: from_db(created_at)?,
 		next_at: from_db(next_at)?,
-		stopped: stopped_at.map(|at| eyre::Ok((from_db(at)?, why.ok_or_else(|| eyre::eyre!("rank scan schedule {id} stopped without why"))?))).transpose()?,
+		stopped: stopped_at
+			.map(|at| eyre::Ok((from_db(at)?, why.ok_or_else(|| eyre::eyre!("rank scan schedule {id} stopped without why"))?)))
+			.transpose()?,
 	})
 }
 

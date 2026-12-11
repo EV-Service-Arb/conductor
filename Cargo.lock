@@ -2198,7 +2198,6 @@ dependencies = [
 [[package]]
 name = "gmaps_scan"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#d3ed6fcb396477975ed25a7caf9d96ee713b464f"
 dependencies = [
  "eyre",
  "gmaps_scan_core",
@@ -2213,7 +2212,6 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_core"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#d3ed6fcb396477975ed25a7caf9d96ee713b464f"
 dependencies = [
  "evalexpr",
  "eyre",
@@ -2231,7 +2229,6 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_keywords"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#d3ed6fcb396477975ed25a7caf9d96ee713b464f"
 dependencies = [
  "base64 0.23.1",
  "eyre",
@@ -2247,7 +2244,6 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_listing"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#d3ed6fcb396477975ed25a7caf9d96ee713b464f"
 dependencies = [
  "base64 0.23.1",
  "eyre",
@@ -2263,7 +2259,6 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_overlay"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#d3ed6fcb396477975ed25a7caf9d96ee713b464f"
 dependencies = [
  "gmaps_scan_core",
  "js-sys",
@@ -2276,7 +2271,6 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_pack"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#d3ed6fcb396477975ed25a7caf9d96ee713b464f"
 dependencies = [
  "base64 0.23.1",
  "browser_manipulation",
@@ -2295,7 +2289,6 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_rank"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#d3ed6fcb396477975ed25a7caf9d96ee713b464f"
 dependencies = [
  "eyre",
  "gmaps_scan_core",
@@ -2306,7 +2299,6 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_sources"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#d3ed6fcb396477975ed25a7caf9d96ee713b464f"
 dependencies = [
  "csv",
  "eyre",
@@ -6349,7 +6341,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -7947,3 +7939,7 @@ checksum = "27bc9d5b815bc103f142aa054f561d9187d191692ec7c2d1e2b4737f8dbd7296"
 dependencies = [
  "zune-core",
 ]
+
+[[patch.unused]]
+name = "ev_lib"
+version = "0.36.1"

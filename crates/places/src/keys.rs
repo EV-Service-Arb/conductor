@@ -31,15 +31,6 @@ impl std::fmt::Display for Out {
 	}
 }
 
-/// Whether Google takes a key it said is `spent` again by `now`: a quota's window over; billing, only once a
-/// person fixed it, at restart.
-fn back_by(spent: &Spent, now: SystemTime) -> bool {
-	match spent {
-		Spent::Quota { reset, .. } => now >= UNIX_EPOCH + Duration::from_secs(*reset),
-		Spent::Billing => false,
-	}
-}
-
 /// The rotation's keys, each on its account, and which of them sit out, and the own keys sitting
 /// out (by digest: an own key is held only for the request that brings it).
 pub struct Keys(Mutex<Held>);
@@ -137,6 +128,15 @@ impl Keys {
 
 	fn lock(&self) -> std::sync::MutexGuard<'_, Held> {
 		self.0.lock().expect("never poisoned: no panic while held")
+	}
+}
+
+/// Whether Google takes a key it said is `spent` again by `now`: a quota's window over; billing, only once a
+/// person fixed it, at restart.
+fn back_by(spent: &Spent, now: SystemTime) -> bool {
+	match spent {
+		Spent::Quota { reset, .. } => now >= UNIX_EPOCH + Duration::from_secs(*reset),
+		Spent::Billing => false,
 	}
 }
 

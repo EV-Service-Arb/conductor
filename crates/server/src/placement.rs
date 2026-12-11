@@ -199,6 +199,7 @@ impl TryFrom<ReachIn> for Reach {
 		let reach = Self {
 			depth: r.depth,
 			precision: r.precision,
+			cut: 0,
 		};
 		reach.check().map_err(|e| Refusal::new(Code::BadRequest, e.0))?;
 		Ok(reach)
@@ -436,6 +437,7 @@ async fn tiers(State(s): State<ApiState>, Extension(caller): Extension<Caller>, 
 			Reach {
 				depth: gmaps_scan_core::MAX_DEPTH,
 				precision: 0,
+				cut: 0,
 			},
 		)
 	})
@@ -562,9 +564,9 @@ async fn quoted(s: &ApiState, p: &Placement, def: Definition, reach: Reach) -> A
 		.vias()
 		.into_iter()
 		.map(|via| {
-			let (units, refused) = match gmaps_scan_listing::listing_most(reach.depth, via) {
+			let (units, refused) = match gmaps_scan_listing::listing_most(reach.depth, gmaps_scan_core::Fields::Ids, via) {
 				Ok(m) => {
-					let m = usize::try_from(m).expect("a listing's units fit");
+					let m = usize::try_from(m.units).expect("a listing's units fit");
 					let units = Searches {
 						first: first * m,
 						expected: expected.map(|e| e * m as f64),

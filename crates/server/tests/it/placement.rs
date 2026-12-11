@@ -38,12 +38,6 @@ use sa_wire::prices::{Item, ListingAsk};
 use serde_json::{Value, json};
 
 const PLUMBER: &str = "gcid:plumber";
-/// What Places answers a key whose project spent today's quota of searches.
-fn spent_quota() -> Value {
-	let today = Timestamp::now().as_second().div_euclid(86_400) * 86_400;
-	json!({"error": {"code": 429, "message": "Quota exceeded", "status": "RESOURCE_EXHAUSTED", "details": [{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "RATE_LIMIT_EXCEEDED",
-		"metadata": {"consumer": "projects/457304112528", "quota_limit": "SearchTextRequestPerDayPerProject", "window_start_time": today.to_string(), "quota_limit_value": "100"}}]}})
-}
 const EMAIL: &str = "dev-admin@localhost";
 /// The listings of the sweep over central Clermont: its two terms from each of its lattice's 21 nodes. A page
 /// more lies behind the first of them.
@@ -52,6 +46,12 @@ const NEED: usize = 42;
 const SEARCH: i64 = 10;
 /// Each listing read to two pages: the first page and the one behind it.
 const DEPTH: &str = "depth=40";
+/// What Places answers a key whose project spent today's quota of searches.
+fn spent_quota() -> Value {
+	let today = Timestamp::now().as_second().div_euclid(86_400) * 86_400;
+	json!({"error": {"code": 429, "message": "Quota exceeded", "status": "RESOURCE_EXHAUSTED", "details": [{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "RATE_LIMIT_EXCEEDED",
+		"metadata": {"consumer": "projects/457304112528", "quota_limit": "SearchTextRequestPerDayPerProject", "window_start_time": today.to_string(), "quota_limit_value": "100"}}]}})
+}
 
 struct Conductor {
 	_db: TestDb,

@@ -54,7 +54,7 @@ impl Pull {
 	pub fn affords(&self, asks: &[Ask]) -> Result<(), BuyError> {
 		let mut need = 0;
 		for a in asks {
-			need += self.rates[&crate::bought::item(a, self.via)].0 * i64::from(gmaps_scan_listing::most(a, self.via)?);
+			need += self.rates[&crate::bought::item(a, self.via)].0 * i64::from(gmaps_scan_listing::most(a, self.via)?.units);
 		}
 		match need > self.balance {
 			true => Err(BuyError::Unpaid(self.unaffordable(need))),
@@ -94,7 +94,15 @@ impl Pull {
 
 	/// What study `sha`'s pull bought, charged; one that failed is the house's, so all of it is owed back.
 	pub async fn paid(self, sha: &str, end: End) -> eyre::Result<()> {
-		let Self { panel, user, rates, bought, turn, via, .. } = self;
+		let Self {
+			panel,
+			user,
+			rates,
+			bought,
+			turn,
+			via,
+			..
+		} = self;
 		let bought = bought.into_inner().expect("never poisoned: no panic while held");
 		let tokens: i64 = bought.iter().map(|(i, n)| rates[i].0 * n).sum();
 		let cost: i64 = bought.iter().map(|(i, n)| rates[i].1 * n).sum();

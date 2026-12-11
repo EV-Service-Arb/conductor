@@ -206,7 +206,10 @@ impl Panel {
 	/// `user`'s GBP `gmb` (`name`) read at an ATRP of `now_atrp` by scan `scan`, `was` the run before.
 	#[expect(clippy::too_many_arguments, reason = "each is said")]
 	pub(crate) async fn tell_rank_drop(&self, tx: &mut SqliteConnection, user: Uuid, gmb: i64, name: &str, scan: i64, was: f64, now_atrp: f64, now: Timestamp) -> eyre::Result<()> {
-		let said = format!("{} ranks lower: ATRP {now_atrp:.1}, was {was:.1}\nIts scheduled scan read it worse than the run before.", one_line(name, MAX_NAME));
+		let said = format!(
+			"{} ranks lower: ATRP {now_atrp:.1}, was {was:.1}\nIts scheduled scan read it worse than the run before.",
+			one_line(name, MAX_NAME)
+		);
 		let telling = Telling {
 			person: Some(user),
 			link: Some(format!("/?gmb={gmb}&tab=ranking&scan={scan}")),
