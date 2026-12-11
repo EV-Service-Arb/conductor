@@ -74,7 +74,7 @@ const PAGE: &str = "/avis/";
 /// The places as last read, and when.
 type Kept = (Instant, Arc<Vec<Place>>);
 
-/// What a [`Picture`] is answered as.
+/// What a [`Payload`] is answered as.
 pub(crate) trait Format {
 	const MIME: &'static str;
 	const CACHE: &'static str;
@@ -546,16 +546,16 @@ impl Format for Jpeg {
 	const MIME: &'static str = "image/jpeg";
 }
 
-/// An image's bytes, in its format.
-pub(crate) struct Picture<F>(pub(crate) Vec<u8>, pub(crate) F);
+/// Bytes, in their format.
+pub(crate) struct Payload<F>(pub(crate) Vec<u8>, pub(crate) F);
 
-impl<F: Format> IntoResponse for Picture<F> {
+impl<F: Format> IntoResponse for Payload<F> {
 	fn into_response(self) -> Response {
 		([(header::CONTENT_TYPE, F::MIME), (header::CACHE_CONTROL, F::CACHE)], self.0).into_response()
 	}
 }
 
-impl<F: Format> OperationOutput for Picture<F> {
+impl<F: Format> OperationOutput for Payload<F> {
 	type Inner = Self;
 
 	fn operation_response(_: &mut GenContext, _: &mut Operation) -> Option<Answer> {
@@ -976,7 +976,7 @@ async fn offered_photo(State(l): State<Landing>, OriginalUri(uri): OriginalUri, 
 		return *res;
 	}
 	match l.panel.offered_photo(q.view, photo).await {
-		Ok(Ok(bytes)) => Picture(bytes, Jpeg).into_response(),
+		Ok(Ok(bytes)) => Payload(bytes, Jpeg).into_response(),
 		Ok(Err(r)) => Refusal::<Code>::from(r).into_response(),
 		Err(e) => Refusal::<Code>::from(e).into_response(),
 	}

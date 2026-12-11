@@ -80,7 +80,11 @@ impl Scanning {
 		let search = move |Json(body): Json<Value>| async move {
 			counted.fetch_add(1, Ordering::SeqCst);
 			match body["textQuery"].as_str() {
-				Some("refused") => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error": {"code": 503, "message": "The service is currently unavailable.", "status": "UNAVAILABLE"}}))).into_response(),
+				Some("refused") => (
+					StatusCode::SERVICE_UNAVAILABLE,
+					Json(json!({"error": {"code": 503, "message": "The service is currently unavailable.", "status": "UNAVAILABLE"}})),
+				)
+					.into_response(),
 				_ if lower.load(Ordering::SeqCst) => Json(json!({"places": [{"id": RIVAL}, {"id": RIVAL_2}, {"id": RIVAL_3}, {"id": RIVAL_4}, {"id": ME}]})).into_response(),
 				_ => Json(json!({"places": [{"id": RIVAL}, {"id": ME}]})).into_response(),
 			}
@@ -165,9 +169,19 @@ impl Scanning {
 		let (packs, keywords) = match maps_pack {
 			true => {
 				let [login, password] = account();
-				let packs = gmaps_scan_pack::Packs::try_from(gmaps_scan_pack::Config::DataForSeo(gmaps_scan_pack::DataForSeo { login, password, origin: places.clone() })).unwrap();
+				let packs = gmaps_scan_pack::Packs::try_from(gmaps_scan_pack::Config::DataForSeo(gmaps_scan_pack::DataForSeo {
+					login,
+					password,
+					origin: places.clone(),
+				}))
+				.unwrap();
 				let [login, password] = account();
-				let keywords = gmaps_scan_keywords::Keywords::try_from(gmaps_scan_keywords::Config::DataForSeo(gmaps_scan_keywords::DataForSeo { login, password, origin: places.clone() })).unwrap();
+				let keywords = gmaps_scan_keywords::Keywords::try_from(gmaps_scan_keywords::Config::DataForSeo(gmaps_scan_keywords::DataForSeo {
+					login,
+					password,
+					origin: places.clone(),
+				}))
+				.unwrap();
 				(Some(packs), Some(keywords))
 			}
 			false => (None, None),
@@ -339,7 +353,9 @@ async fn a_gbp_google_is_verifying_is_not_scanned() {
 		trade: None,
 	};
 	let pending = s.panel.add_gmb(Some(Spender::new(owner)), e, Timestamp::now()).await.unwrap().unwrap().id;
-	let (status, body) = s.call(Method::POST, &format!("/api/v1/gmbs/{pending}/scans"), json!({"setup": setup(&["plombier"]), "via": "places"})).await;
+	let (status, body) = s
+		.call(Method::POST, &format!("/api/v1/gmbs/{pending}/scans"), json!({"setup": setup(&["plombier"]), "via": "places"}))
+		.await;
 	assert_eq!(status, StatusCode::CONFLICT, "{body}");
 	assert!(body["error"].as_str().unwrap().contains("until Google verifies it"), "{body}");
 }
@@ -404,12 +420,21 @@ async fn a_scan_over_dataforseo_buys_a_task_a_cell_and_no_rival() {
 	let before = s.balance().await;
 	let read = s.scanned(&setup(&["plombier"]), Some("data_for_seo")).await;
 	assert_eq!(read["scan"]["state"], "done", "{read}");
-	assert_eq!(read["read"]["cells"][0].as_array().unwrap().iter().filter(|c| c["ids"] == json!([RIVAL, ME])).count(), 8, "the ad left out");
+	assert_eq!(
+		read["read"]["cells"][0].as_array().unwrap().iter().filter(|c| c["ids"] == json!([RIVAL, ME])).count(),
+		8,
+		"the ad left out"
+	);
 	assert_eq!(read["read"]["places"].as_array().unwrap().len(), 2, "both described by the SERP: {read}");
 	assert_eq!((s.serped.load(Ordering::SeqCst), s.searched.load(Ordering::SeqCst)), (8, 0));
-	assert_eq!((read["scan"]["searches"].as_i64(), read["scan"]["rivals"].as_i64(), read["scan"]["spent"].as_i64()), (Some(8), Some(0), Some(16)));
+	assert_eq!(
+		(read["scan"]["searches"].as_i64(), read["scan"]["rivals"].as_i64(), read["scan"]["spent"].as_i64()),
+		(Some(8), Some(0), Some(16))
+	);
 	assert_eq!(before - s.balance().await, 16);
-	let (status, body) = s.call(Method::POST, &format!("/api/v1/gmbs/{}/scans", s.gmb), json!({"setup": setup(&["plombier"]), "via": null})).await;
+	let (status, body) = s
+		.call(Method::POST, &format!("/api/v1/gmbs/{}/scans", s.gmb), json!({"setup": setup(&["plombier"]), "via": null}))
+		.await;
 	assert_eq!(status, StatusCode::BAD_REQUEST, "a listing's scan names its Via: {body}");
 }
 
@@ -420,7 +445,9 @@ async fn the_maps_pack_unconfigured_says_why() {
 	let (_, sources) = s.call(Method::GET, "/api/v1/scans/sources", Value::Null).await;
 	assert_eq!(sources["vias"], json!(["places", "data_for_seo"]), "{sources}");
 	assert!(sources["maps_pack"].as_str().unwrap().contains("no Maps pack source"), "{sources}");
-	let (status, body) = s.call(Method::POST, &format!("/api/v1/gmbs/{}/scans", s.gmb), json!({"setup": maps(&["plombier"]), "via": null})).await;
+	let (status, body) = s
+		.call(Method::POST, &format!("/api/v1/gmbs/{}/scans", s.gmb), json!({"setup": maps(&["plombier"]), "via": null}))
+		.await;
 	assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
 	assert!(body["error"].as_str().unwrap().contains("no Maps pack source"), "{body}");
 }

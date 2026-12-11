@@ -85,6 +85,38 @@ enum Cmd {
 	},
 	/// Print a fresh PANEL_DATA_KEY.
 	GenDataKey,
+	/// A profile replica: one account of an upstream conductor's, opened here (docs/ARCHITECTURE.md, Profile replica).
+	Replica {
+		#[command(subcommand)]
+		cmd: ReplicaCmd,
+	},
+}
+
+#[derive(Subcommand)]
+enum ReplicaCmd {
+	/// Links this machine to `--upstream`'s account of `--profile` (an email: your own, or one you may act as) through
+	/// the browser; the grant's refresh token written to `--link` (0600).
+	Link {
+		#[arg(long)]
+		upstream: url::Url,
+		#[arg(long)]
+		profile: String,
+		#[arg(long)]
+		link: std::path::PathBuf,
+	},
+	/// Pulls the linked account's slice into PANEL_DB_PATH (absent), migrates it and opens it as the replica; whom
+	/// the dev sign-in is to `--who`.
+	Pull {
+		#[arg(long)]
+		link: std::path::PathBuf,
+		#[arg(long)]
+		who: std::path::PathBuf,
+	},
+	/// Pushes what waits upstream until nothing but conflicts does.
+	Drain {
+		#[arg(long)]
+		link: std::path::PathBuf,
+	},
 }
 
 #[derive(Subcommand)]
@@ -293,7 +325,14 @@ async fn run(cli: Cli, settings: Settings, dev_sign_in: Option<settings::DevSign
 				grafana.is_none() || forward.is_some(),
 				"PANEL_GRAFANA_SERVER needs the forward (PANEL_ASSERTION_KEY and the services' URLs): Grafana reads the services through it"
 			);
-			let panel = connect().await?;
+			let panel = match &settings.panel_upstream {
+				Some(link) => {
+					let panel = connect().await?.replica_of(sa_panel::replica::Upstream::open(link.into())?);
+					panel.replica_install(false).await?;
+					panel
+				}
+				None => connect().await?,
+			};
 			let readers = panel
 				.accounts()
 				.iter()
@@ -329,6 +368,25 @@ async fn run(cli: Cli, settings: Settings, dev_sign_in: Option<settings::DevSign
 			println!("{}", DataKey::generate_hex()?);
 			Ok(())
 		}
+		Cmd::Replica { cmd } => match cmd {
+			ReplicaCmd::Link { upstream, profile, link } => sa_server::replica::link(&upstream, &profile, &link).await,
+			ReplicaCmd::Pull { link, who } => {
+				let upstream = sa_panel::replica::Upstream::open(link.clone())?;
+				sa_server::replica::pull(&upstream, settings.db_path()?, &who).await?;
+				let panel = connect().await?.replica_of(sa_panel::replica::Upstream::open(link)?);
+				panel.replica_install(true).await?;
+				panel.store().close().await;
+				Ok(())
+			}
+			ReplicaCmd::Drain { link } => {
+				let panel = connect().await?.replica_of(sa_panel::replica::Upstream::open(link)?);
+				panel.replica_install(false).await?;
+				let sent = panel.replica_drain().await?;
+				tracing::info!(rows = sent, "drained");
+				panel.store().close().await;
+				Ok(())
+			}
+		},
 	}
 }
 
@@ -497,6 +555,7 @@ async fn serve(
 	let purger = panel.clone();
 	let wrapper = panel.clone();
 	let scanner = (panel.clone(), placement.clone());
+	let replicating = panel.clone();
 	let grafana_root = format!("{}/grafana/", config.panel_origin.trim_end_matches('/'));
 	let mail = mail::Worker {
 		panel: panel.clone(),
@@ -628,13 +687,18 @@ async fn serve(
 		// a dev's holds would overwrite what the guard holds prod's accounts to
 		let meters = sa_server::meters::run(metered, readers, production, stopped.clone());
 		let workers = sandbox.run(stopped.clone());
+		let replica = async {
+			if replicating.upstream().is_some() {
+				replicating.replica_run(stopped.clone()).await;
+			}
+		};
 		let scans = async {
 			if let (panel, Some(placement)) = scanner {
 				sa_server::scans::run(panel, placement, stopped.clone()).await;
 			}
 		};
 		tokio::join!(
-			alerting, feed, usage, inboxes, connections, mail, tokens, grafana, purge, wrap, meters, catalog, workers, scope, scans
+			alerting, feed, usage, inboxes, connections, mail, tokens, grafana, purge, wrap, meters, catalog, workers, scope, scans, replica
 		);
 	};
 	let (served, ()) = tokio::join!(server, hubs);

@@ -31,13 +31,14 @@ pub async fn client(conn: &mut SqliteConnection, client_id: &str) -> eyre::Resul
 		.wrap_err("reading an MCP client")
 }
 
-pub async fn insert_grant(conn: &mut SqliteConnection, id: Uuid, user_id: Uuid, client_id: &str, approval: Approval, now: Timestamp) -> eyre::Result<()> {
-	sqlx::query("INSERT INTO mcp_grants (id, user_id, client_id, approval, created_at, used_at) VALUES ($1, $2, $3, $4, $5, $5)")
+pub async fn insert_grant(conn: &mut SqliteConnection, id: Uuid, grant: &crate::oauth::Grant, now: Timestamp) -> eyre::Result<()> {
+	sqlx::query("INSERT INTO mcp_grants (id, user_id, client_id, approval, created_at, used_at, acting_as) VALUES ($1, $2, $3, $4, $5, $5, $6)")
 		.bind(id)
-		.bind(user_id)
-		.bind(client_id)
-		.bind(<&str>::from(approval))
+		.bind(grant.user_id)
+		.bind(&grant.client_id)
+		.bind(<&str>::from(grant.approval))
 		.bind(to_db(now))
+		.bind(grant.acting_as)
 		.execute(&mut *conn)
 		.await
 		.wrap_err("making a grant")?;
@@ -215,8 +216,8 @@ pub async fn owns_live(conn: &mut SqliteConnection, user_id: Uuid, grant: Uuid) 
 }
 
 pub async fn bearer(conn: &mut SqliteConnection, hash: &[u8], now: Timestamp) -> eyre::Result<Option<Bearer>> {
-	let row: Option<(Uuid, Uuid, String)> = sqlx::query_as(
-		"SELECT g.id, g.user_id, g.approval FROM mcp_tokens t JOIN mcp_grants g ON g.id = t.grant_id \
+	let row: Option<(Uuid, Uuid, String, Option<Uuid>)> = sqlx::query_as(
+		"SELECT g.id, g.user_id, g.approval, g.acting_as FROM mcp_tokens t JOIN mcp_grants g ON g.id = t.grant_id \
 		 WHERE t.hash = $1 AND t.kind = 'access' AND t.expires_at > $2 AND g.revoked_at IS NULL",
 	)
 	.bind(hash)
@@ -224,11 +225,12 @@ pub async fn bearer(conn: &mut SqliteConnection, hash: &[u8], now: Timestamp) ->
 	.fetch_optional(&mut *conn)
 	.await
 	.wrap_err("reading an access token")?;
-	row.map(|(grant, user_id, approval)| {
+	row.map(|(grant, user_id, approval, acting_as)| {
 		Ok(Bearer {
 			grant,
 			user_id,
 			approval: approval.parse().map_err(|e| eyre::eyre!("a grant's approval {approval:?}: {e}"))?,
+			acting_as,
 		})
 	})
 	.transpose()

@@ -154,12 +154,7 @@ impl Conductor {
 			None,
 			None,
 			sa_server::testing::sandbox(),
-			Some(Placement::new(
-				dir.path().to_owned(),
-				sa_server::testing::listings(&places),
-				None,
-				None,
-			)),
+			Some(Placement::new(dir.path().to_owned(), sa_server::testing::listings(&places), None, None)),
 		);
 		let mut b = Browser::default();
 		b.sign_in(&app).await;
@@ -315,7 +310,13 @@ async fn a_pull_buys_what_the_study_lacks_and_is_charged_for_it() {
 	let study = format!("/api/v1/placement/study?area=clermont&version={plumbing}");
 	assert_eq!(c.call(Method::GET, &study, Value::Null).await.1["notice"]["missing"], NEED, "read, and kept");
 
-	let (status, payload) = c.call(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=places"), Value::Null).await;
+	let (status, payload) = c
+		.call(
+			Method::POST,
+			&format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=places"),
+			Value::Null,
+		)
+		.await;
 	assert_eq!(status, StatusCode::OK, "{payload}");
 	assert_eq!(payload["notice"], Value::Null, "built of what was bought: {payload}");
 	assert_eq!(payload["trade"]["tiers"][0]["name"], "Plombier", "named in the country's language");
@@ -347,7 +348,13 @@ async fn tiers_file_a_staged_category_over_what_is_held() {
 	);
 
 	let version = c.category(PLUMBER, "FR", plumbing()).await;
-	let (status, _) = c.call(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={version}&{DEPTH}&via=places"), Value::Null).await;
+	let (status, _) = c
+		.call(
+			Method::POST,
+			&format!("/api/v1/placement/study/pull?area=clermont&version={version}&{DEPTH}&via=places"),
+			Value::Null,
+		)
+		.await;
 	assert_eq!(status, StatusCode::OK);
 	let (searched, kept) = (c.searched(), c.studied());
 
@@ -380,7 +387,13 @@ async fn a_point_pull_pays_the_unshared_premium_over_a_city_pull() {
 	let mut per_search = Vec::new();
 	for area in ["clermont", "chamalieres"] {
 		let (searched, balance) = (c.searched(), c.balance().await.as_i64().unwrap());
-		let (status, payload) = c.call(Method::POST, &format!("/api/v1/placement/study/pull?area={area}&version={plumbing}&{DEPTH}&via=places"), Value::Null).await;
+		let (status, payload) = c
+			.call(
+				Method::POST,
+				&format!("/api/v1/placement/study/pull?area={area}&version={plumbing}&{DEPTH}&via=places"),
+				Value::Null,
+			)
+			.await;
 		assert_eq!(status, StatusCode::OK, "{payload}");
 		let bought = i64::try_from(c.searched() - searched).unwrap();
 		assert!(bought > 0, "{area} bought nothing");
@@ -398,7 +411,13 @@ async fn a_pull_buys_on_its_callers_own_maps_key_first_and_charges_only_the_rota
 	assert_eq!(status, StatusCode::OK, "{set}");
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 
-	let (status, payload) = c.call(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=places"), Value::Null).await;
+	let (status, payload) = c
+		.call(
+			Method::POST,
+			&format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=places"),
+			Value::Null,
+		)
+		.await;
 	assert_eq!(status, StatusCode::OK, "{payload}");
 	let keys: Vec<String> = c
 		.places
@@ -417,7 +436,13 @@ async fn a_balance_below_the_first_round_buys_nothing_and_is_told_the_need() {
 	let mut c = Conductor::new(admin(), 8, 20).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 
-	let (status, body) = c.call(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=places"), Value::Null).await;
+	let (status, body) = c
+		.call(
+			Method::POST,
+			&format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=places"),
+			Value::Null,
+		)
+		.await;
 	assert_eq!(
 		(status, body),
 		(
@@ -458,7 +483,11 @@ async fn a_pull_past_its_budget_ends_short_and_its_retry_buys_only_the_rest() {
 		.unwrap()
 		.unwrap();
 	assert_eq!(c.send(Method::POST, &uri, Value::Null).await.0, StatusCode::OK);
-	assert_eq!(c.searched(), 2 * NEED + 4, "a whole pull's answers are what the next one asks again: the roots, none cut short now");
+	assert_eq!(
+		c.searched(),
+		2 * NEED + 4,
+		"a whole pull's answers are what the next one asks again: the roots, none cut short now"
+	);
 }
 
 /// A quote is what a pull at a reach buys, in listings and in each Via's units at its price: this round's,
@@ -492,7 +521,10 @@ async fn a_quote_is_what_a_pull_at_a_reach_buys_in_each_vias_units() {
 	assert_eq!(c.send(Method::GET, &quote("depth=30"), Value::Null).await.0, StatusCode::BAD_REQUEST, "a depth is read by 20");
 	assert_eq!(c.searched(), 0, "a quote buys nothing");
 
-	assert_eq!(c.pull(&format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=places")).await, (StatusCode::OK, None));
+	assert_eq!(
+		c.pull(&format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=places")).await,
+		(StatusCode::OK, None)
+	);
 	let (_, q) = c.call(Method::GET, &quote(DEPTH), Value::Null).await;
 	assert_eq!(q["expected"], json!(NEED as f64), "the next pull asks it all again, as it was answered: {q}");
 }
@@ -502,7 +534,13 @@ async fn a_quote_is_what_a_pull_at_a_reach_buys_in_each_vias_units() {
 async fn a_pull_over_dataforseo_buys_a_task_a_listing() {
 	let mut c = Conductor::new(admin(), 8, 1000).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
-	let (status, payload) = c.call(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=data_for_seo"), Value::Null).await;
+	let (status, payload) = c
+		.call(
+			Method::POST,
+			&format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=data_for_seo"),
+			Value::Null,
+		)
+		.await;
 	assert_eq!(status, StatusCode::OK, "{payload}");
 	assert_eq!(payload["trade"]["pois"][0]["id"], "dupont", "{payload}");
 	assert_eq!((c.searched(), c.serped.load(Ordering::SeqCst)), (0, NEED), "a task a listing, and nothing of Places");
@@ -516,15 +554,30 @@ async fn a_spent_places_quota_is_said_and_the_pull_completes_over_dataforseo() {
 	let mut c = Conductor::new(admin(), 8, 1000).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 	c.spent.store(true, Ordering::SeqCst);
-	let (status, body) = c.call(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=places"), Value::Null).await;
+	let (status, body) = c
+		.call(
+			Method::POST,
+			&format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=places"),
+			Value::Null,
+		)
+		.await;
 	assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
 	assert!(
-		body["error"].as_str().unwrap().contains("Google Places' quota is spent: this key's project is allowed 100 by SearchTextRequestPerDayPerProject"),
+		body["error"]
+			.as_str()
+			.unwrap()
+			.contains("Google Places' quota is spent: this key's project is allowed 100 by SearchTextRequestPerDayPerProject"),
 		"{body}"
 	);
 	assert_eq!(c.balance().await, 1000, "a refusal bills nothing");
 
-	let (status, payload) = c.call(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=data_for_seo"), Value::Null).await;
+	let (status, payload) = c
+		.call(
+			Method::POST,
+			&format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=data_for_seo"),
+			Value::Null,
+		)
+		.await;
 	assert_eq!(status, StatusCode::OK, "{payload}");
 	assert_eq!((&payload["notice"], &payload["trade"]["pois"][0]["id"]), (&Value::Null, &json!("dupont")), "{payload}");
 }
@@ -535,7 +588,13 @@ async fn a_failed_pull_is_charged_what_it_bought_and_owes_it_all_back() {
 	let unknown = json!({ "expr": "no_such_column", "columns": [], "layers": [] });
 	let fails = c.category(PLUMBER, "FR", settings(&[("plombier", Some(1.))], unknown)).await;
 
-	let (status, _) = c.send(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={fails}&{DEPTH}&via=places"), Value::Null).await;
+	let (status, _) = c
+		.send(
+			Method::POST,
+			&format!("/api/v1/placement/study/pull?area=clermont&version={fails}&{DEPTH}&via=places"),
+			Value::Null,
+		)
+		.await;
 	assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "a demand over a column the grid lacks builds nothing");
 	let (_, tokens) = c.call(Method::GET, "/api/v1/tokens", Value::Null).await;
 	let bought = NEED.div_euclid(2) + 1; // one term from every node, and the page behind the first
@@ -554,7 +613,13 @@ async fn reading_studies_is_not_pulling_them() {
 	let mut c = Conductor::new(operator(), 8, 1000).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 
-	let (status, _) = c.send(Method::POST, &format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=places"), Value::Null).await;
+	let (status, _) = c
+		.send(
+			Method::POST,
+			&format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=places"),
+			Value::Null,
+		)
+		.await;
 	assert_eq!(status, StatusCode::FORBIDDEN);
 	assert_eq!(c.searched(), 0);
 }

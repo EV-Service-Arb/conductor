@@ -203,6 +203,7 @@
           doCheck = false;
           auditable = false; # cargo-auditable doesn't support edition 2024
           meta.description = "the panel binary";
+          PANEL_BUILD_REV = self.rev or self.dirtyRev; # what a replica's upstream answers it was built from (crates/server/src/replica.rs)
         };
         # The guard (crates/guard): a Cloud Run job, out of the cluster, every 15 minutes. Its image carries the accounts'
         # exports as of the commit it is built from; what it holds each to is the definition the conductor publishes beside it.

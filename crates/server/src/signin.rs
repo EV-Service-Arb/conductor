@@ -417,6 +417,21 @@ pub async fn callback(State(s): State<SignIn>, headers: HeaderMap, Query(q): Que
 			);
 		}
 	};
+	// a replica's every sign-in is in its subject's account, the actor's own lent
+	if let Some(subject) = s.panel.upstream().map(sa_panel::replica::Upstream::subject).filter(|subject| *subject != issued.user_id) {
+		let key = SessionKey::of_cookie(&opened.cookie).expect("a session's own cookie");
+		if let Err(e) = s.panel.act(&key, Some(subject)).await {
+			crate::report(&e, "acting in a replica's subject");
+			return with_clear(
+				Page {
+					status: StatusCode::INTERNAL_SERVER_ERROR,
+					title: "Sign-in failed",
+					message: "Something went wrong on our side. Try again.",
+				}
+				.into_response(),
+			);
+		}
+	}
 	let csrf = match sa_panel::session::random_token() {
 		Ok(t) => t,
 		Err(e) => {
@@ -695,14 +710,33 @@ pub(crate) async fn bearer(s: &SignIn, headers: &HeaderMap) -> Result<Caller, Re
 		.user(granted.user_id)
 		.await?
 		.ok_or_else(|| eyre::eyre!("a grant's user consented signed in, so is in users"))?;
+	let Some(subject) = granted.acting_as.filter(|subject| *subject != user.user_id) else {
+		return Ok(Caller {
+			user_id: user.user_id,
+			email: user.email,
+			email_verified: standing.email_verified,
+			preferred_name: user.name,
+			permissions: standing.permissions,
+			dev_sign_in: s.concierge.is_dev(),
+			actor: None,
+			granted: Some(granted.approval),
+		});
+	};
+	if !standing.permissions.may(Members::ActAs) {
+		return Err(Refusal::new(Code::Forbidden, "acting as members is no longer the grant's user's"));
+	}
+	let x = s.panel.user(subject).await?.ok_or_else(|| eyre::eyre!("mcp_grants.acting_as references users"))?;
 	Ok(Caller {
-		user_id: user.user_id,
-		email: user.email,
-		email_verified: standing.email_verified,
-		preferred_name: user.name,
-		permissions: standing.permissions,
+		user_id: x.user_id,
+		email: x.email,
+		email_verified: false, // nothing vouched for the subject's email to this grant
+		preferred_name: x.name,
+		permissions: standing.permissions.lent(),
 		dev_sign_in: s.concierge.is_dev(),
-		actor: None,
+		actor: Some(sa_auth::Actor {
+			sub: user.user_id.to_string(),
+			email: user.email,
+		}),
 		granted: Some(granted.approval),
 	})
 }

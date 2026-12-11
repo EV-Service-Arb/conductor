@@ -42,6 +42,7 @@ pub mod openai;
 pub mod outlets;
 pub mod placement;
 mod premises;
+pub mod replica;
 mod review_replies;
 pub mod reviewer;
 pub mod scans;

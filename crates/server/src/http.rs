@@ -35,7 +35,7 @@ use crate::{
 	live::{self, Live, LiveLimits},
 	mail, mcp, meters,
 	model::Model,
-	oauth, openai, placement, premises, review_replies, scans,
+	oauth, openai, placement, premises, replica, review_replies, scans,
 	signin::{self, Freshness, SignIn},
 	tokens,
 	tools::Tools,
@@ -233,6 +233,7 @@ pub(crate) fn api_routes() -> Vec<ApiRoute> {
 		premises::routes(),
 		meters::routes(),
 		live::routes(),
+		replica::routes(),
 	]
 	.into_iter()
 	.flatten()

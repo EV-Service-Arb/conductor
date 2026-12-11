@@ -457,7 +457,11 @@ async fn start_rank_scan_batch(Spends(caller, _): Spends<((ListingAsk, PlaceAsk)
 		_ => return Err(Refusal::new(Code::BadRequest, "a category is its trade and its country, both".to_owned())),
 	};
 	let scans = b.scans.into_iter().map(|x| (x.gmb, x.setup)).collect();
-	let (batch, scans) = s.sign_in.panel.start_batch(caller.user_id, b.kind, b.title, category, scans, b.via, b.cut, Timestamp::now()).await??;
+	let (batch, scans) = s
+		.sign_in
+		.panel
+		.start_batch(caller.user_id, b.kind, b.title, category, scans, b.via, b.cut, Timestamp::now())
+		.await??;
 	tracing::info!(user_id = %caller.user_id, batch = batch.id, scans = scans.len(), "rank scan batch queued");
 	Ok(Created(batch_dto(batch, scans.into_iter().map(ScanDto::from).collect())))
 }
@@ -525,7 +529,14 @@ fn schedule_dto(s: sa_panel::scans::Schedule, p: &sa_panel::scans::Prices) -> Ap
 async fn rank_scan_sources(State(s): State<ApiState>) -> ApiResult<Json<SourcesDto>> {
 	Ok(Json(SourcesDto {
 		vias: s.placement.as_ref().map_or_else(Vec::new, |p| p.listings.vias()),
-		maps_pack: unavailable(&s, &Source::MapsPack { zoom: 15, device: gmaps_scan_core::scan::Device::Mobile }, None),
+		maps_pack: unavailable(
+			&s,
+			&Source::MapsPack {
+				zoom: 15,
+				device: gmaps_scan_core::scan::Device::Mobile,
+			},
+			None,
+		),
 	}))
 }
 

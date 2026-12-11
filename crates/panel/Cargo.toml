@@ -57,7 +57,7 @@ tokio-rustls.workspace = true
 tracing.workspace = true
 tracing-subscriber = { workspace = true, optional = true }
 tzf-rs.workspace = true
-url.workspace = true
+url = { workspace = true, features = ["serde"] }
 uuid = { workspace = true, features = ["serde", "v7"] }
 zeroize.workspace = true
 

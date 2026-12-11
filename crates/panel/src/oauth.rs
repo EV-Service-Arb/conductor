@@ -46,6 +46,8 @@ pub struct Grant {
 	/// The consenting session's own permissions and address, until concierge's scope events tell them.
 	pub permissions: PermissionSet,
 	pub email_verified: bool,
+	/// A replica grant's subject: the account its tokens act in; `None`: an MCP client's.
+	pub acting_as: Option<Uuid>,
 }
 
 /// A registered client.
@@ -75,6 +77,7 @@ pub struct Bearer {
 	pub grant: Uuid,
 	pub user_id: Uuid,
 	pub approval: Approval,
+	pub acting_as: Option<Uuid>,
 }
 
 /// A grant as its user sees it.
@@ -142,7 +145,7 @@ impl Panel {
 		let id = Uuid::now_v7();
 		let mut tx = self.store.begin_write().await?;
 		oauth::prune(&mut tx, now, now - REUSE_WATCH).await?;
-		oauth::insert_grant(&mut tx, id, grant.user_id, &grant.client_id, grant.approval, now).await?;
+		oauth::insert_grant(&mut tx, id, grant, now).await?;
 		oauth::insert_code(&mut tx, &code_hash(&code), id, &grant.redirect_uri, &grant.challenge, now + CODE_TTL).await?;
 		scope::seed(&mut tx, grant.user_id, &grant.permissions, grant.email_verified).await?;
 		tx.commit().await.wrap_err("committing a grant")?;

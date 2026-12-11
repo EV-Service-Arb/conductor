@@ -39,7 +39,7 @@ use crate::{
 	concierge::Concierge,
 	forward::{Forward, SITES_TIMEOUT},
 	http::{ApiRoute, ApiState, FRESH, Limits, USER},
-	kit::Picture,
+	kit::Payload,
 	outlets::Networks,
 	signin::Caller,
 	telegram::{self, BotName},
@@ -370,13 +370,13 @@ async fn alert(State(panel): State<Panel>, Extension(caller): Extension<Caller>,
 }
 
 /// An alert's photo.
-async fn alert_photo(State(panel): State<Panel>, State(a): State<Option<Alerting>>, Extension(caller): Extension<Caller>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<Picture<Png>> {
+async fn alert_photo(State(panel): State<Panel>, State(a): State<Option<Alerting>>, Extension(caller): Extension<Caller>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<Payload<Png>> {
 	let alert = one(&panel, &caller, id).await?;
 	let (Some(path), Some(service)) = (alert.photo, alert.rule.feed()) else {
 		return Err(Refused::NotFound.into());
 	};
 	let bytes = hub(a)?.hub.feeds.photo(service, &path).await?;
-	Ok(Picture(bytes, Png))
+	Ok(Payload(bytes, Png))
 }
 
 #[derive(Deserialize, JsonSchema)]

@@ -1028,7 +1028,11 @@ async fn legacy_answers_become_asks_and_setups_move() {
 
 	let db = TestDb::create().await;
 	let pool = db.pool().await;
-	let history = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect_with(sa_panel::store::options(db.history())).await.unwrap();
+	let history = sqlx::sqlite::SqlitePoolOptions::new()
+		.max_connections(1)
+		.connect_with(sa_panel::store::options(db.history()))
+		.await
+		.unwrap();
 	let mut conn = pool.acquire().await.unwrap();
 	sqlx::migrate!("./migrations").undo(&mut *conn, LISTINGS - 1).await.unwrap();
 	sqlx::migrate!("./history_migrations").undo(&history, LISTINGS - 1).await.unwrap();
@@ -1082,12 +1086,17 @@ async fn legacy_answers_become_asks_and_setups_move() {
 	let setup = |source: Value| json!({"target": null, "terms": ["plombier"], "shape": {"kind": "square", "side": 3}, "spacing_m": 500, "center": {"lat": 45.775, "lng": 3.085}, "off": [], "depth": 20, "source": source});
 	for sql in [
 		format!("INSERT INTO users VALUES ({ann}, 'ann@localhost', 'Ann', 1, 1)"),
-		format!("INSERT INTO areas (slug, name, country, city, mode, place, lat, lng, radius_m, created_by, created_at) VALUES ('clermont', 'Clermont', 'FR', NULL, 'point', NULL, 45.775, 3.085, 3000, {ann}, 1)"),
+		format!(
+			"INSERT INTO areas (slug, name, country, city, mode, place, lat, lng, radius_m, created_by, created_at) VALUES ('clermont', 'Clermont', 'FR', NULL, 'point', NULL, 45.775, 3.085, 3000, {ann}, 1)"
+		),
 		format!("INSERT INTO rank_scan_batches (id, by, kind, title, trade, country, created_at, cut) VALUES (1, {ann}, 'area', 'Clermont', NULL, NULL, 1, '[]')"),
 	] {
 		sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&mut *conn).await.unwrap();
 	}
-	for (id, source) in [(1, json!({"kind": "places"})), (2, json!({"kind": "maps_pack", "zoom": 15, "device": "mobile", "language": "fr"}))] {
+	for (id, source) in [
+		(1, json!({"kind": "places"})),
+		(2, json!({"kind": "maps_pack", "zoom": 15, "device": "mobile", "language": "fr"})),
+	] {
 		sqlx::query(sqlx::AssertSqlSafe(format!(
 			"INSERT INTO rank_scans (id, gmb_id, by, setup, setup_id, started_at, state, searches, rivals, spent, batch) VALUES ($1, NULL, {ann}, $2, $3, 1, 'queued', 0, 0, 0, 1)"
 		)))
@@ -1105,17 +1114,33 @@ async fn legacy_answers_become_asks_and_setups_move() {
 	let store = db.store().await;
 	let listing = AskKey::Listing(gmaps_scan_core::Listing {
 		term: "plombier".into(),
-		around: gmaps_scan_core::Around::Tile(gmaps_scan_core::grid::Bbox { lat: [45.77, 45.78], lon: [3.08, 3.09] }),
+		around: gmaps_scan_core::Around::Tile(gmaps_scan_core::grid::Bbox {
+			lat: [45.77, 45.78],
+			lon: [3.08, 3.09],
+		}),
 		language: "fr".into(),
 	});
-	let held = store.cached_query(sa_core::queries_cache::Scheme::Gop, Key::of(&listing.to_string())).await.unwrap().expect("the search held as its listing");
+	let held = store
+		.cached_query(sa_core::queries_cache::Scheme::Gop, Key::of(&listing.to_string()))
+		.await
+		.unwrap()
+		.expect("the search held as its listing");
 	let listed: Listed = serde_json::from_value(held.answer).unwrap();
 	assert_eq!(
-		(listed.places.iter().map(Listee::id).collect::<Vec<_>>(), listed.depth, listed.more, held.fetched_at.as_microsecond()),
+		(
+			listed.places.iter().map(Listee::id).collect::<Vec<_>>(),
+			listed.depth,
+			listed.more,
+			held.fetched_at.as_microsecond()
+		),
 		(vec!["A", "B"], 40, false, 10),
 		"both pages, as of its first"
 	);
-	assert_eq!(store.noted(Key::of(&listing.to_string())).await.unwrap().map(|n| n.at), Some([45.775, 3.085]), "its node beside it");
+	assert_eq!(
+		store.noted(Key::of(&listing.to_string())).await.unwrap().map(|n| n.at),
+		Some([45.775, 3.085]),
+		"its node beside it"
+	);
 	let r = Key::of(&AskKey::Place { id: "R".into() }.to_string());
 	let versions: Vec<i64> = store
 		.query_versions(sa_core::queries_cache::Scheme::Gop)
@@ -1127,7 +1152,10 @@ async fn legacy_answers_become_asks_and_setups_move() {
 		.collect();
 	assert_eq!(versions, [20, 5], "the place, latest and history alike");
 	let pool = db.pool().await;
-	let unread: Vec<(String, Option<String>)> = sqlx::query_as("SELECT request, unread FROM queries_cache_legacy ORDER BY fetched_at").fetch_all(&pool).await.unwrap();
+	let unread: Vec<(String, Option<String>)> = sqlx::query_as("SELECT request, unread FROM queries_cache_legacy ORDER BY fetched_at")
+		.fetch_all(&pool)
+		.await
+		.unwrap();
 	assert_eq!(unread.iter().map(|(_, u)| u.is_some()).collect::<Vec<_>>(), [false, false, false, true, true], "{unread:?}");
 	assert!(unread[3].1.as_deref().unwrap().contains("in the frames of []"), "{unread:?}");
 	let scans: Vec<(String, String, Option<String>)> = sqlx::query_as("SELECT setup, setup_id, via FROM rank_scans ORDER BY id").fetch_all(&pool).await.unwrap();
@@ -1145,4 +1173,15 @@ async fn legacy_answers_become_asks_and_setups_move() {
 		(&json!({"kind": "maps_pack", "zoom": 15, "device": "mobile"}), &json!("fr"), None),
 		"a Maps pack's language onto its setup"
 	);
+}
+
+#[tokio::test]
+async fn every_table_is_in_the_replicas_registry() {
+	let db = TestDb::create().await;
+	let tables: Vec<String> = sqlx::query_scalar("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+		.fetch_all(&db.pool().await)
+		.await
+		.unwrap();
+	let missing: Vec<&String> = tables.iter().filter(|t| sa_panel::store::replica::table(t).is_none()).collect();
+	assert!(missing.is_empty(), "classify each in sa_panel::store::replica::TABLES: {missing:?}");
 }

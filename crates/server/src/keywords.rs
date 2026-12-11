@@ -124,7 +124,10 @@ fn terms(b: &KeywordsIn) -> ApiResult<keywords::Terms> {
 /// `ask` bought for `owner`, or held already; with what was charged.
 async fn buy(s: &ApiState, owner: uuid::Uuid, ask: &keywords::Ask, label: &str) -> ApiResult<(Vec<VolumeDto>, Option<i64>)> {
 	let p = connected(s)?;
-	let source = p.keywords.as_ref().ok_or_else(|| Refusal::new(Code::Unavailable, "no keyword data source is configured on this server".to_owned()))?;
+	let source = p
+		.keywords
+		.as_ref()
+		.ok_or_else(|| Refusal::new(Code::Unavailable, "no keyword data source is configured on this server".to_owned()))?;
 	let (answer, charged) = s.sign_in.panel.keywords(source, owner, ask, label).await.map_err(|e| match e {
 		BuyError::Unpaid(why) => Refusal::new(Code::Unaffordable, why),
 		BuyError::Refused(why) => Refusal::new(Code::Conflict, why),

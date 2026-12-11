@@ -182,7 +182,10 @@ impl Store {
 	/// Every frame a point was asked from: each area's circle, and each scan's grid of a GBP, with its country.
 	async fn frames(&self) -> eyre::Result<Vec<(Country, [f64; 2], f64)>> {
 		let mut frames = Vec::new();
-		let areas: Vec<(String, f64, f64, i64)> = sqlx::query_as("SELECT country, lat, lng, radius_m FROM areas").fetch_all(self.pool()).await.wrap_err("reading the areas' frames")?;
+		let areas: Vec<(String, f64, f64, i64)> = sqlx::query_as("SELECT country, lat, lng, radius_m FROM areas")
+			.fetch_all(self.pool())
+			.await
+			.wrap_err("reading the areas' frames")?;
 		for (country, lat, lng, radius_m) in areas {
 			if let Ok(c) = country.parse::<Country>() {
 				// placement holds no base there: nothing was studied
@@ -206,7 +209,9 @@ impl Store {
 				(Value::String(k), _, Some(rings)) if k == "rings" => rings,
 				_ => bail!("a scan's setup of no shape: {setup}"),
 			};
-			let (Some(lat), Some(lng), Some(spacing)) = (lat, lng, spacing) else { bail!("a scan's setup of no grid: {setup}") };
+			let (Some(lat), Some(lng), Some(spacing)) = (lat, lng, spacing) else {
+				bail!("a scan's setup of no grid: {setup}")
+			};
 			frames.push((c, [lat, lng], (half + 1.) * spacing));
 		}
 		Ok(frames)
@@ -216,12 +221,10 @@ impl Store {
 	async fn setups(&self, frames: &[(Country, [f64; 2], f64)]) -> eyre::Result<()> {
 		let mut tx = self.begin_write().await?;
 		for table in ["rank_scans", "rank_scan_schedules"] {
-			let rows: Vec<(i64, String, Option<String>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-				"SELECT s.id, s.setup, g.country FROM {table} s LEFT JOIN gmbs g ON g.id = s.gmb_id"
-			)))
-			.fetch_all(&mut *tx)
-			.await
-			.wrap_err_with(|| format!("reading {table}' setups"))?;
+			let rows: Vec<(i64, String, Option<String>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT s.id, s.setup, g.country FROM {table} s LEFT JOIN gmbs g ON g.id = s.gmb_id")))
+				.fetch_all(&mut *tx)
+				.await
+				.wrap_err_with(|| format!("reading {table}' setups"))?;
 			for (id, setup, country) in rows {
 				let mut s: Value = serde_json::from_str(&setup)?;
 				if s.get("language").is_some() {
@@ -241,7 +244,9 @@ impl Store {
 								let mut of: Vec<Country> = frames.iter().filter(|(_, c, r)| distance(*c, at) <= *r).map(|(c, ..)| *c).collect();
 								of.sort_by_key(|c| c.to_string());
 								of.dedup();
-								let [c] = of[..] else { bail!("{table} {id}: an area's scan at {at:?}, in the frames of {of:?}: its language is not known") };
+								let [c] = of[..] else {
+									bail!("{table} {id}: an area's scan at {at:?}, in the frames of {of:?}: its language is not known")
+								};
 								c
 							}
 						};

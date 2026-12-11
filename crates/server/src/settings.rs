@@ -169,6 +169,9 @@ ev_lib::settings! {
 		panel_dev_sign_in: Option<String>,
 		/// The dev user's email, whichever permissions `PANEL_DEV_SIGN_IN` gives them.
 		panel_dev_sign_in_email: Option<String>,
+		/// A profile replica's link (`panel replica link`): this conductor is that account's replica, its writes
+		/// pushed to the link's upstream, every sign-in in that account (docs/ARCHITECTURE.md, Profile replica).
+		panel_upstream: Option<String>,
 		app_env: String = "development",
 	}
 }
@@ -378,7 +381,10 @@ impl Settings {
 			("DATAFORSEO_ORIGIN", set(&self.dataforseo_origin)),
 		])?
 		.map(|account: [String; 3]| -> eyre::Result<[String; 3]> {
-			bare_https_origin(Var { name: "DATAFORSEO_ORIGIN", raw: &account[2] })?;
+			bare_https_origin(Var {
+				name: "DATAFORSEO_ORIGIN",
+				raw: &account[2],
+			})?;
 			Ok(account)
 		})
 		.transpose()?;
@@ -403,9 +409,10 @@ impl Settings {
 					.ok_or_else(|| eyre::eyre!("MAPS_PACK is dataforseo, and DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD and DATAFORSEO_ORIGIN are unset"))?;
 				Some(gmaps_scan_pack::Config::DataForSeo(gmaps_scan_pack::DataForSeo { login, password, origin }))
 			}
-			Some("browser") => Some(gmaps_scan_pack::Config::Browser(
-				browser.ok_or_else(|| eyre::eyre!("MAPS_PACK is browser, and MAPS_PACK_CHROMIUM, MAPS_PACK_PROFILE and MAPS_PACK_PROXY are unset"))?,
-			)),
+			Some("browser") =>
+				Some(gmaps_scan_pack::Config::Browser(browser.ok_or_else(|| {
+					eyre::eyre!("MAPS_PACK is browser, and MAPS_PACK_CHROMIUM, MAPS_PACK_PROFILE and MAPS_PACK_PROXY are unset")
+				})?)),
 			Some(other) => eyre::bail!("MAPS_PACK is {other:?}: dataforseo or browser"),
 		}
 		.map(gmaps_scan_pack::Packs::try_from)
@@ -689,6 +696,7 @@ mod tests {
 				"PANEL_WEB_DIR",
 				"PANEL_DEV_SIGN_IN",
 				"PANEL_DEV_SIGN_IN_EMAIL",
+				"PANEL_UPSTREAM",
 				"APP_ENV"
 			]
 		);

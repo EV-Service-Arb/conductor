@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
 	api::{ApiResult, Id},
 	http::{ApiRoute, SLOW, USER},
-	kit::{Format, Image, Jpeg, PhotoDto, Picture, jpg},
+	kit::{Format, Image, Jpeg, Payload, PhotoDto, jpg},
 	signin::Caller,
 };
 
@@ -179,8 +179,8 @@ async fn set_logo(State(panel): State<Panel>, Extension(caller): Extension<Calle
 }
 
 /// A brand's logo. 404 none yet.
-async fn logo(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<Picture<Png>> {
-	Ok(Picture(panel.logo(caller.user_id, id).await??, Png))
+async fn logo(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<Payload<Png>> {
+	Ok(Payload(panel.logo(caller.user_id, id).await??, Png))
 }
 
 /// A brand's photos, newest first.
@@ -197,8 +197,8 @@ async fn add_photo(State(panel): State<Panel>, Extension(caller): Extension<Call
 }
 
 /// A photo of a brand, `{file}` being `<photo>.jpg`.
-async fn photo(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(PhotoIn { id, file }): Ids<PhotoIn>) -> ApiResult<Picture<Jpeg>> {
-	Ok(Picture(panel.kit_photo(caller.user_id, id, jpg(&file)?).await??, Jpeg))
+async fn photo(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(PhotoIn { id, file }): Ids<PhotoIn>) -> ApiResult<Payload<Jpeg>> {
+	Ok(Payload(panel.kit_photo(caller.user_id, id, jpg(&file)?).await??, Jpeg))
 }
 
 /// Labels a photo of the brand with what it shows; answers the brand's photos.

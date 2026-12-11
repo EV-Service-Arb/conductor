@@ -1441,6 +1441,7 @@ async fn a_grant_follows_concierge_not_a_session() {
 		approval: sa_wire::agent::Approval::Ask,
 		permissions: operator(),
 		email_verified: true,
+		acting_as: None,
 	};
 	let code = panel.grant(&grant, now).await.unwrap();
 	let request = sa_panel::oauth::TokenRequest {

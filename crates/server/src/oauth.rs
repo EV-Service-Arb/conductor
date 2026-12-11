@@ -10,6 +10,8 @@
 //!                       → the consent page: a form carrying the request and the CSRF token
 //! POST /mcp/authorize   CSRF (the form's), the session's own user → the grant → redirect_uri?code&state
 //!                       (the code: 60 s, once)
+//!                       [acting=<email>: a replica grant, its tokens in that account: the caller's own, or
+//!                        one they may act in (`sa:members:act_as`), lending their permissions]
 //! POST /mcp/token       authorization_code: code + verifier + client_id + redirect_uri
 //!                       refresh_token: refresh_token + client_id (rotated; presented again past
 //!                       its grace, the grant is revoked)
@@ -25,7 +27,7 @@ use axum::{
 };
 use ev_lib::api::{Body, Ids, JsonSchema, Refusal};
 use jiff::Timestamp;
-use sa_auth::Own;
+use sa_auth::{Members, Own};
 use sa_panel::{
 	Panel,
 	oauth::{Client, Connection, Grant, Pair, TokenRequest},
@@ -140,6 +142,7 @@ struct AuthorizeQuery {
 	state: Option<String>,
 	resource: Option<String>,
 	decision: Option<Decision>,
+	acting: Option<String>,
 }
 
 /// The consent page's Cancel; allowing is the form's POST.
@@ -181,6 +184,10 @@ async fn authorize(State(s): State<SignIn>, uri: Uri, headers: HeaderMap, q: Res
 			.into_response(),
 		);
 	}
+	let subject = match acting(&s, &caller, q.acting.as_deref()).await {
+		Ok(subject) => subject,
+		Err(res) => return *res,
+	};
 	let Some(csrf) = s.cookies().get(&headers, cookies::CSRF) else {
 		return bad_link();
 	};
@@ -190,6 +197,7 @@ async fn authorize(State(s): State<SignIn>, uri: Uri, headers: HeaderMap, q: Res
 		field("redirect_uri", &q.link.redirect_uri),
 		field("code_challenge", &q.link.code_challenge),
 		q.state.as_deref().map(|st| field("state", st)).unwrap_or_default(),
+		q.acting.as_deref().map(|a| field("acting", a)).unwrap_or_default(),
 		field("csrf", csrf),
 	]
 	.concat();
@@ -210,17 +218,49 @@ async fn authorize(State(s): State<SignIn>, uri: Uri, headers: HeaderMap, q: Res
 		"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
 		 <title>Connect {client_name}</title></head><body><main><h1>{client_name} wants to act as you on Service-Arb</h1>\
 		 <p>Signed in as <b>{email}</b>.</p>\
-		 <p>It will read and change what you can in the panel, until you revoke it on your account page.</p>\
+		 <p>It will read and change what you can in the panel{replica}, until you revoke it on your account page.</p>\
 		 <p>You will be returned to <code>{redirect}</code>.</p>\
 		 <form method=\"post\" action=\"{PATH}/authorize\">{fields}<fieldset><legend>Before it acts</legend>{levels}</fieldset><button>Allow</button> <a href=\"{cancel}\">Cancel</a></form>\
 		 </main></body></html>",
 		email = escape(&caller.email),
+		replica = match subject {
+			Some((id, _)) if id == caller.user_id => ", as a replica of your account".to_owned(),
+			Some((_, email)) => format!(" in <b>{}</b>'s account, as a replica of it, with your permissions but your own ones", escape(&email)),
+			None => String::new(),
+		},
 		redirect = escape(&q.link.redirect_uri),
 		cancel = escape(&format!("{here}&decision=deny")),
 	);
 	let mut res = private((StatusCode::OK, Html(body)).into_response());
 	res.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(CONSENT_CSP));
 	res
+}
+
+/// The account a replica grant's `acting` names, with its email: the caller's own, or one they may act in.
+async fn acting(s: &SignIn, caller: &Caller, email: Option<&str>) -> Result<Option<(Uuid, String)>, Box<Response>> {
+	let Some(email) = email else { return Ok(None) };
+	let refused = |message| {
+		Box::new(private(
+			Page {
+				status: StatusCode::FORBIDDEN,
+				title: "Not this account",
+				message,
+			}
+			.into_response(),
+		))
+	};
+	let subject = match s.panel.user_by_email(email).await {
+		Ok(Ok(id)) => id,
+		Ok(Err(_)) => return Err(refused("Nobody of that email has signed in to Service-Arb.")),
+		Err(e) => {
+			crate::report(&e, "finding a replica's subject");
+			return Err(Box::new(bad_link()));
+		}
+	};
+	if subject != caller.user_id && !caller.permissions.may(Members::ActAs) {
+		return Err(refused("Opening another's account needs acting as members."));
+	}
+	Ok(Some((subject, email.to_owned())))
 }
 
 /// What an MCP client's link to authorize names, carried on through the consent page.
@@ -238,6 +278,7 @@ struct ConsentForm {
 	state: Option<String>,
 	csrf: String,
 	approval: Approval,
+	acting: Option<String>,
 }
 
 /// The consent page's POST: the grant, and its code back to the client.
@@ -266,7 +307,12 @@ async fn consent(State(s): State<SignIn>, mut headers: HeaderMap, Form(f): Form<
 			.into_response(),
 		);
 	}
+	let acting_as = match acting(&s, &caller, f.acting.as_deref()).await {
+		Ok(subject) => subject.map(|(id, _)| id),
+		Err(res) => return *res,
+	};
 	let grant = Grant {
+		acting_as,
 		user_id: caller.user_id,
 		client_id: f.link.client_id,
 		redirect_uri: f.link.redirect_uri,

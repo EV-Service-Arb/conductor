@@ -2952,6 +2952,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/replica": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's slice of the conductor's database, at this build's schema: their own rows, what everyone shares, nothing secret. */
+        get: operations["slice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/replica/accepted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Agrees to write tables that do not sync: their writes stay on this machine. 409 for one that syncs. */
+        put: operations["accept"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/replica/conflicts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolves a row upstream did not take. 404 for none such. */
+        post: operations["resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/replica/head": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What this conductor is built from and at: a replica diffs its migrations with these. */
+        get: operations["head"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/replica/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A replica's rows, each applied alone as the caller's, against its base; 409 when the replica saw other migrations than this build's: it reads `/replica/head` again. */
+        post: operations["push"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/replica/section": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Every row of a section the caller's replica holds, as it is here: what it takes in place of its own. 400 for a table in no section that syncs. */
+        post: operations["section"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/replica/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What does not sync, what waits to go up, what upstream did not take. 404 on a conductor that is no replica. */
+        get: operations["state"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/scans": {
         parameters: {
             query?: never;
@@ -3413,6 +3532,9 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Accepted: {
+            tables: string[];
+        };
         /** @description `GET /assistant/chats/{id}/access`, and what its writes answer. */
         Access: {
             general: components["schemas"]["GeneralAccess"];
@@ -3673,6 +3795,27 @@ export interface components {
         };
         /** @enum {string} */
         AnswerState: "working" | "writing" | "done" | "stopped";
+        /** @description What upstream made of a pushed row. */
+        Applied: {
+            hash: string;
+            key: components["schemas"]["Value"][];
+            /** @constant */
+            outcome: "kept";
+        } | {
+            /** @constant */
+            outcome: "gone";
+        } | {
+            /** @constant */
+            outcome: "conflict";
+            theirs: string | null;
+        } | {
+            /** @constant */
+            outcome: "refused";
+            why: string;
+        } | {
+            /** @constant */
+            outcome: "waits";
+        };
         /**
          * @description What an agent does without asking its person first; each level runs what the one before it does.
          *     What neither destroys nor spends always runs.
@@ -4215,6 +4358,16 @@ export interface components {
         ConfirmEmail: {
             /** @description The mailed link's. */
             token: string;
+        };
+        /** @description A row upstream did not take. */
+        Conflict: {
+            /** @description Upstream's row is gone. */
+            gone: boolean;
+            pk: string;
+            section: string;
+            tbl: string;
+            /** @description Upstream refused it, saying why; `None`: upstream's row changed since this one's base. */
+            why: string | null;
         };
         ConnectedSites: {
             internal_reads: components["schemas"]["ReadInternalReads"];
@@ -4813,6 +4966,16 @@ export interface components {
             id: string;
             /** @description By language: shown in the reader's, typed into Google's form in the country's. */
             names: {
+                [key: string]: string;
+            };
+        };
+        /** @description What upstream is, as it answers `GET /replica/head`. */
+        Head: {
+            migrations: components["schemas"]["Migration"][];
+            /** @description The commit it was built from; `None`: a build outside Nix. */
+            rev: string | null;
+            /** @description Each table's `CREATE TABLE` as its `sqlite_schema` holds it. */
+            schema: {
                 [key: string]: string;
             };
         };
@@ -6353,6 +6516,15 @@ export interface components {
          * @enum {string}
          */
         Method: "email" | "telegram" | "discord" | "slack" | "push" | "webhook";
+        /** @description A migration as each side tells the other: what it touches, by table. */
+        Migration: {
+            /** @description Hex of sqlx's checksum of its SQL. */
+            checksum: string;
+            /** @description Every table its SQL names. */
+            tables: string[];
+            /** Format: int64 */
+            version: number;
+        };
         /** @description The model's tokens, by how its provider bills them ([`sa_wire::prices::ModelTokens`]). */
         ModelUsed: {
             /** Format: int64 */
@@ -6763,6 +6935,21 @@ export interface components {
             id: number;
             name: string;
         };
+        /** @description What a replica pushes: its rows, against upstream's migrations as it last saw them. */
+        Push: {
+            migrations: components["schemas"]["Migration"][];
+            rows: components["schemas"]["Pushed"][];
+        };
+        /** @description A row a replica sends up. */
+        Pushed: {
+            /** @description Hex of its hash as last agreed; `None`: the replica never had it from upstream. */
+            base?: string | null;
+            /** @description Its key's values; a `Rowid` table's row, its replica's own rowid. */
+            key: components["schemas"]["Value"][];
+            /** @description `None`: deleted. */
+            row?: components["schemas"]["Value"][] | null;
+            tbl: string;
+        };
         /** @description A city's circle is its people's, never sent: the grid frames it. */
         PutArea: {
             /** @description A locality's place id, from `/kit/cities`. */
@@ -7090,6 +7277,12 @@ export interface components {
             };
             pricing: components["schemas"]["SourceState"];
         };
+        Resolve2: {
+            pk: string;
+            /** @description Upstream's row replaces this one; else this one goes up again over it. */
+            take: boolean;
+            tbl: string;
+        };
         ReviewArchiveExport: {
             gmails: components["schemas"]["ExportGmail"][];
             gmbs: components["schemas"]["ExportGmb"][];
@@ -7215,6 +7408,15 @@ export interface components {
              * @description This round's, which are certain: whether a page or a quadrant is behind one is known once it is answered.
              */
             first: number;
+        };
+        Section: {
+            section: string;
+            tables: string[];
+        };
+        /** @description `POST /replica/section`. */
+        SectionAsked: {
+            /** @description A table of the section. */
+            tbl: string;
         };
         SetAlertHours: {
             /**
@@ -7670,6 +7872,22 @@ export interface components {
          * @enum {string}
          */
         State: "draft" | "verifying" | "verified" | "suspended";
+        /** @description What a person sees of a replica. */
+        State2: {
+            /** @description Of those, the ones the person agreed to write anyway. */
+            accepted: string[];
+            conflicts: components["schemas"]["Conflict"][];
+            /**
+             * Format: int64
+             * @description Rows waiting to go up.
+             */
+            pending: number;
+            /** @description The commit upstream was built from; `None`: a build outside Nix. */
+            rev: string | null;
+            /** @description Tables a migration of one side alone names, by the section they are in: their writes stay here. */
+            unsynced: components["schemas"]["Section"][];
+            upstream: string;
+        };
         /** @enum {string} */
         Status: "operational" | "closed_temporarily" | "closed_permanently";
         Step: {
@@ -8107,6 +8325,18 @@ export interface components {
             /** Format: int64 */
             tokens: number;
         };
+        /** @description A column's value as SQLite holds it. */
+        Value: "null" | {
+            /** Format: int64 */
+            integer: number;
+        } | {
+            /** Format: double */
+            real: number;
+        } | {
+            text: string;
+        } | {
+            blob: string;
+        };
         /**
          * @description - `google`: Its Cloud Billing export: a billing account's every project and service, hours behind.
          * @enum {string}
@@ -8165,6 +8395,7 @@ export interface components {
     headers: never;
     pathItems: never;
 }
+export type Accepted = components['schemas']['Accepted'];
 export type Access = components['schemas']['Access'];
 export type AccessRequest = components['schemas']['AccessRequest'];
 export type AccessRequests = components['schemas']['AccessRequests'];
@@ -8201,6 +8432,7 @@ export type AlertsUnread = components['schemas']['AlertsUnread'];
 export type Allow = components['schemas']['Allow'];
 export type Answer = components['schemas']['Answer'];
 export type AnswerState = components['schemas']['AnswerState'];
+export type Applied = components['schemas']['Applied'];
 export type Approval = components['schemas']['Approval'];
 export type Area = components['schemas']['Area'];
 export type AreaFrame = components['schemas']['AreaFrame'];
@@ -8250,6 +8482,7 @@ export type ClaudeConnect = components['schemas']['ClaudeConnect'];
 export type Closed = components['schemas']['Closed'];
 export type Column = components['schemas']['Column'];
 export type ConfirmEmail = components['schemas']['ConfirmEmail'];
+export type Conflict = components['schemas']['Conflict'];
 export type ConnectedSites = components['schemas']['ConnectedSites'];
 export type Connection = components['schemas']['Connection'];
 export type Connections = components['schemas']['Connections'];
@@ -8308,6 +8541,7 @@ export type GmbPhoto = components['schemas']['GmbPhoto'];
 export type GoneReview = components['schemas']['GoneReview'];
 export type GoogleCategories = components['schemas']['GoogleCategories'];
 export type GoogleCategory = components['schemas']['GoogleCategory'];
+export type Head = components['schemas']['Head'];
 export type HeadIn = components['schemas']['HeadIn'];
 export type Hold = components['schemas']['Hold'];
 export type Imap = components['schemas']['Imap'];
@@ -8417,6 +8651,7 @@ export type MeterTotal = components['schemas']['MeterTotal'];
 export type MeterUse = components['schemas']['MeterUse'];
 export type Meters = components['schemas']['Meters'];
 export type Method = components['schemas']['Method'];
+export type Migration = components['schemas']['Migration'];
 export type ModelUsed = components['schemas']['ModelUsed'];
 export type MultiloginToken = components['schemas']['MultiloginToken'];
 export type Multiplier = components['schemas']['Multiplier'];
@@ -8464,6 +8699,8 @@ export type PullPriced = components['schemas']['PullPriced'];
 export type PullQuote = components['schemas']['PullQuote'];
 export type Pulled = components['schemas']['Pulled'];
 export type PulledGmb = components['schemas']['PulledGmb'];
+export type Push = components['schemas']['Push'];
+export type Pushed = components['schemas']['Pushed'];
 export type PutArea = components['schemas']['PutArea'];
 export type PutKit = components['schemas']['PutKit'];
 export type Question = components['schemas']['Question'];
@@ -8495,6 +8732,7 @@ export type ReadMapOfTimestamp = components['schemas']['ReadMap_of_Timestamp'];
 export type Readiness = components['schemas']['Readiness'];
 export type Release = components['schemas']['Release'];
 export type ReportSources = components['schemas']['ReportSources'];
+export type Resolve2 = components['schemas']['Resolve2'];
 export type ReviewArchiveExport = components['schemas']['ReviewArchiveExport'];
 export type ReviewReplies = components['schemas']['ReviewReplies'];
 export type ReviewReply = components['schemas']['ReviewReply'];
@@ -8509,6 +8747,8 @@ export type ScanSource = components['schemas']['ScanSource'];
 export type ScanTarget = components['schemas']['ScanTarget'];
 export type Scope = components['schemas']['Scope'];
 export type Searches = components['schemas']['Searches'];
+export type Section = components['schemas']['Section'];
+export type SectionAsked = components['schemas']['SectionAsked'];
 export type SetAlertHours = components['schemas']['SetAlertHours'];
 export type SetBrands = components['schemas']['SetBrands'];
 export type SetBrowser = components['schemas']['SetBrowser'];
@@ -8544,6 +8784,7 @@ export type Spot = components['schemas']['Spot'];
 export type SpotInput = components['schemas']['SpotInput'];
 export type StartBrowser = components['schemas']['StartBrowser'];
 export type State = components['schemas']['State'];
+export type State2 = components['schemas']['State2'];
 export type Status = components['schemas']['Status'];
 export type Step = components['schemas']['Step'];
 export type Stop = components['schemas']['Stop'];
@@ -8578,6 +8819,7 @@ export type UnitCost = components['schemas']['UnitCost'];
 export type UnmeteredSku = components['schemas']['UnmeteredSku'];
 export type Usage = components['schemas']['Usage'];
 export type UsageDay = components['schemas']['UsageDay'];
+export type Value = components['schemas']['Value'];
 export type Vendor = components['schemas']['Vendor'];
 export type VerificationAttempt = components['schemas']['VerificationAttempt'];
 export type VerificationMethod = components['schemas']['VerificationMethod'];
@@ -35507,6 +35749,916 @@ export interface operations {
             };
         };
     };
+    slice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A SQLite file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.sqlite3": unknown;
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Accepted"];
+            };
+        };
+        responses: {
+            /** @description no content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Resolve2"];
+            };
+        };
+        responses: {
+            /** @description no content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    head: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What upstream is, as it answers `GET /replica/head`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Head"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    push: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What a replica pushes: its rows, against upstream's migrations as it last saw them. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Push"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Applied"][];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    section: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description `POST /replica/section`. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SectionAsked"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: components["schemas"]["Value"][][];
+                    };
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What a person sees of a replica. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["State2"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     rank_scans_under_way: {
         parameters: {
             query?: never;
@@ -39059,6 +40211,7 @@ export const tabValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas
 export const tierValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Tier"]> = ["info", "important", "urgent"];
 export const toldStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ToldState"]> = ["pending", "sent", "dead", "dropped"];
 export const touchPhaseValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TouchPhase"]> = ["start", "move", "end"];
+export const valueOneOf0Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Value"]> = ["null"];
 export const vendorValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Vendor"]> = ["google"];
 export const verificationMethodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VerificationMethod"]> = ["video", "call", "unknown", "code"];
 export const verificationOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VerificationOutcome"]> = ["in_review", "rejected", "offered", "failed", "verified"];
