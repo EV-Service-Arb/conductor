@@ -10,6 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
+  Count,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -159,7 +160,7 @@ export function CategoriesWindow({ gmbs }: { gmbs: readonly Gmb[] }) {
                   <th className="w-44 px-3 py-2 text-left font-semibold text-ink">{t(tradesKeys.trade, "Trade")}</th>
                   {countries.map((c) => (
                     <th key={c} className="px-3 py-2 text-left font-semibold text-ink">
-                      {c} <span className="font-normal text-ink-soft tabular-nums">{traded.filter((b) => b.country?.code === c).length}</span>
+                      {c} <Count count={traded.filter((b) => b.country?.code === c).length} />
                     </th>
                   ))}
                   <th className="w-28 px-2 py-1 text-right font-normal">

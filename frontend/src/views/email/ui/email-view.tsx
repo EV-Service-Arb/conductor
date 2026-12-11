@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Skeleton, Tabs, TabsList, TabsTrigger, ToggleGroup, ToggleGroupItem, cn, useBinding } from "@evinvest/uikit";
+import { Button, Count, Skeleton, Tabs, TabsList, TabsTrigger, ToggleGroup, ToggleGroupItem, cn, useBinding } from "@evinvest/uikit";
 import { ArrowLeft } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef } from "react";
 
@@ -97,7 +97,7 @@ function Threads({ sought, show }: { sought: Sought; show: Show }) {
             {SHOWS.map((s) => (
               <ToggleGroupItem key={s} value={s}>
                 {SHOW_NAME[s](t)}
-                {read.shown !== null && <span className="text-ink-soft tabular-nums">{shownIn(read.shown, s).length}</span>}
+                {read.shown !== null && <Count count={shownIn(read.shown, s).length} />}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge, Button, SectionLabel, Skeleton, cn, toast } from "@evinvest/uikit";
+import { Badge, Button, Count, SectionLabel, Skeleton, cn, toast } from "@evinvest/uikit";
 import { ChevronRight, Info, Link2, LocateOff, Pencil, QrCode } from "lucide-react";
 
 import { type KitAt, TARGET_NAME, categoryName, editKit, kit as kitKeys } from "@/entities/gmb";
@@ -69,7 +69,7 @@ function Desk({ kit, go }: { kit: Kit; go: (at: KitAt) => void }) {
       <Tally tally={kit.tally} className="rounded-lg border border-border p-4" />
       <section className="flex flex-col gap-1">
         <SectionLabel as="h3" className="flex items-baseline gap-2">
-          {t(kitKeys.gbps.title, "GBPs")} <span className="font-normal tabular-nums">{kit.gmbs.length}</span>
+          {t(kitKeys.gbps.title, "GBPs")} <Count count={kit.gmbs.length} />
           <span className="flex-1" />
           <span className={HINT}>{t(kitKeys.gbps.hint, "a row opens it · q in it shows its QR")}</span>
         </SectionLabel>

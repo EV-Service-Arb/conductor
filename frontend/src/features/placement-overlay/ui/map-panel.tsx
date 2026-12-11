@@ -1,7 +1,7 @@
 "use client";
 
 import { type Resource, useResource } from "@evinvest/api/react";
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, FieldLabel, IconButton, Input, NativeSelect, NativeSelectGroup, NativeSelectOption, Slider, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
+import { Button, Count, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, FieldLabel, IconButton, Input, NativeSelect, NativeSelectGroup, NativeSelectOption, Slider, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
 import { Car, ChevronRight, Crosshair, Eye, EyeOff, Flame, Grid3x3, MapPin, Settings2, SquareDashed, Store, TriangleAlert, Upload, Users, Wallet, Waves } from "lucide-react";
 import { type ComponentType, type ReactNode, useEffect, useId, useState } from "react";
 import { PANEL } from "@config";
@@ -428,7 +428,7 @@ function Tiers({ shown, trade }: { shown: readonly string[] | null; trade: Trade
               <Shown />
             </IconButton>
             <span className={cn("min-w-0 flex-1 truncate", !on && "text-ink-soft")}>
-              {tier.name} <span className="tabular-nums text-ink-soft">({tier.fetched_s.length})</span>
+              {tier.name} <Count count={tier.fetched_s.length} />
             </span>
           </div>
         );
@@ -584,7 +584,7 @@ function DataSection({ view, data, ages, notice, pulling, pullFailed, pullShort,
         </Fold>
       )}
       {trade !== null && trade.queries.length > 0 && (
-        <Fold title={t(placementKeys.queries, "Search queries · {n}", { n: trade.queries.length })}>
+        <Fold title={<>{t(placementKeys.queries, "Search queries")}<Count count={trade.queries.length} /></>}>
           {trade.queries.map((q) => (
             <span key={q.text} className="flex items-center gap-2 px-2 py-0.5">
               <span className="flex-1 truncate">{q.text}</span>
@@ -679,7 +679,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Fold({ title, open: initial = false, children }: { title: string; open?: boolean; children: ReactNode }) {
+function Fold({ title, open: initial = false, children }: { title: ReactNode; open?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(initial);
   return (
     <>

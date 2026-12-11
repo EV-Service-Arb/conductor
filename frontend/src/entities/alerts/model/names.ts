@@ -1,4 +1,5 @@
 import { Bot, Euro, Mail, Phone, Smartphone, Star, Store, Users, Webhook } from "lucide-react";
+import type { Tone } from "@evinvest/uikit";
 import type { ComponentType } from "react";
 
 import { type Cadence, type Family, type Method, type Rule, type Tier, cadenceValues, familyValues, tierValues } from "@/shared/api/schema";
@@ -28,11 +29,11 @@ export const TIER_MEANS: Named<Tier> = {
   info: (t) => t(alerts.tier.info.means, "nice to know"),
 };
 
-/** A tier's ink, its dot and the circle behind a row's icon. */
-export const TIER_LOOK: Record<Tier, { ink: string; dot: string; wash: string }> = {
-  urgent: { ink: "text-accent-error", dot: "bg-accent-error", wash: "bg-accent-error/20 text-accent-error" },
-  important: { ink: "text-accent-warn", dot: "bg-accent-warn", wash: "bg-accent-warn/20 text-accent-warn" },
-  info: { ink: "text-ink", dot: "bg-ink-soft", wash: "bg-secondary text-ink-soft" },
+/** A tier's tone, its ink, its dot and the circle behind a row's icon. */
+export const TIER_LOOK: Record<Tier, { tone: Tone; ink: string; dot: string; wash: string }> = {
+  urgent: { tone: "error", ink: "text-accent-error", dot: "bg-accent-error", wash: "bg-accent-error/20 text-accent-error" },
+  important: { tone: "warn", ink: "text-accent-warn", dot: "bg-accent-warn", wash: "bg-accent-warn/20 text-accent-warn" },
+  info: { tone: "neutral", ink: "text-ink", dot: "bg-ink-soft", wash: "bg-secondary text-ink-soft" },
 };
 
 export const FAMILY_NAME: Named<Family> = {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Badge, Button, SectionLabel, Skeleton, cn, useBinding } from "@evinvest/uikit";
+import { Badge, Button, Count, SectionLabel, Skeleton, cn, useBinding } from "@evinvest/uikit";
 import { ChevronDown, ChevronUp, QrCode } from "lucide-react";
 
 import { type KitAt, KitTargetSegment, kit as kitKeys } from "@/entities/gmb";
@@ -114,7 +114,7 @@ function Drafts({ title, hint, drafts, tags, brand, empty }: { title: string; hi
   return (
     <section className="flex flex-col gap-2">
       <SectionLabel as="h3" className="flex items-baseline gap-2">
-        {title} <span className="font-normal tabular-nums">{drafts.length}</span>
+        {title} <Count count={drafts.length} />
         <span className="flex-1" />
         <span className={HINT}>{hint}</span>
       </SectionLabel>

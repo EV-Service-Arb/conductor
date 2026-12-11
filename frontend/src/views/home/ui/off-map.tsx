@@ -1,7 +1,7 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Badge, Tooltip, TooltipContent, TooltipTrigger, cn } from "@evinvest/uikit";
+import { Count, Tooltip, TooltipContent, TooltipTrigger, cn } from "@evinvest/uikit";
 import { ArrowUp } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -124,12 +124,8 @@ function OffChip({ chip, name, tags, onShow }: { chip: Chip; name: Name; tags: T
       >
         <ArrowUp aria-hidden className="size-3.5 shrink-0 text-ink-soft" style={{ transform: `rotate(${chip.deg}deg)` }} />
         <span className="truncate">{label}</span>
-        <span className="tabular-nums text-ink-soft">{chip.members.length}</span>
-        {worst !== undefined && (
-          <Badge tone={worst} className="h-4 min-w-4 rounded-full px-1 tabular-nums">
-            {flagged}
-          </Badge>
-        )}
+        <Count count={chip.members.length} />
+        {worst !== undefined && <Count tone={worst} count={flagged} />}
       </TooltipTrigger>
       <TooltipContent className="flex flex-col gap-0.5 text-xs">
         <span className="font-medium">{t(home.offMap.title, "{name} · {n, plural, one {# GBP} other {# GBPs}}", { name: label, n: chip.members.length })}</span>

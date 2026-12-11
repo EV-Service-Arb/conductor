@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge, Button, ConfirmDialog, SectionLabel, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, type Tone, toast } from "@evinvest/uikit";
+import { Badge, Button, ConfirmDialog, Count, SectionLabel, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, type Tone, toast } from "@evinvest/uikit";
 import { ChevronDown, ExternalLink, RotateCcw, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
@@ -119,7 +119,7 @@ export function TrashWindow({ trash }: { trash: Trash }) {
             {trash.gmails.length > 0 && (
               <section className={SECTION}>
                 <SectionLabel as="h3" className="flex items-baseline gap-2">
-                  {t(trashKeys.gmails, "Gmails")} <span className="font-normal tabular-nums">{trash.gmails.length}</span>
+                  {t(trashKeys.gmails, "Gmails")} <Count count={trash.gmails.length} />
                 </SectionLabel>
                 <ul className="flex flex-col">
                   {trash.gmails.map((g) => row(`g${g.id}`, g.gmail, t(trashKeys.with, "{n} GBPs with it", { n: g.gmbs.length }), null, g.removed_at, g.purge_at, g.blocked, g.gmbs.length === 0 ? <p className="text-xs text-ink-soft">{t(trashKeys.with.none, "No GBPs went with it.")}</p> : g.gmbs.map((b) => (
@@ -137,7 +137,7 @@ export function TrashWindow({ trash }: { trash: Trash }) {
             {trash.gmbs.length > 0 && (
               <section className={SECTION}>
                 <SectionLabel as="h3" className="flex items-baseline gap-2">
-                  {t(trashKeys.gmbs, "GBPs removed on their own")} <span className="font-normal tabular-nums">{trash.gmbs.length}</span>
+                  {t(trashKeys.gmbs, "GBPs removed on their own")} <Count count={trash.gmbs.length} />
                 </SectionLabel>
                 <ul className="flex flex-col">
                   {trash.gmbs.map((b) => row(`b${b.id}`, b.name, b.gmail, { name: STATE_NAME[b.state](t), tone: STATE_TONE[b.state] }, b.removed_at, b.purge_at, b.blocked, <Facts gbp={b} />, async () => {

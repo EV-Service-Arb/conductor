@@ -2,7 +2,7 @@
 
 import { useScans } from "@/features/rank-scan";
 import { useResource } from "@evinvest/api/react";
-import { Badge, Button, NativeSelect, NativeSelectOption, Skeleton, Tabs, TabsList, TabsTrigger, cn, toast } from "@evinvest/uikit";
+import { Badge, Button, Count, NativeSelect, NativeSelectOption, Skeleton, Tabs, TabsList, TabsTrigger, cn, toast } from "@evinvest/uikit";
 import { CalendarClock, ChevronLeft, ChevronRight, Copy, ExternalLink, Globe, Hash, History, ImageIcon, Mail, MapPin, MonitorSmartphone, Phone, QrCode, RefreshCw, Star, Store, Tag, UserCog } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
@@ -78,11 +78,7 @@ function TabBadge({ tab, gmb }: { tab: Tab; gmb: Gmb }) {
   const { tags } = useGmbTags();
   const suspended = tags.archive?.get(gmb.id)?.suspended ?? 0;
   if (tab === "reviews" && suspended > 0)
-    return (
-      <Badge tone="error" title={t(gmbsKeys.tag.suspended, "{n} reviews suspended", { n: suspended })}>
-        {suspended}
-      </Badge>
-    );
+    return <Count tone="error" count={suspended} label={(n) => t(gmbsKeys.tag.suspended, "{n} reviews suspended", { n })} />;
   if (tab === "connections" && gmb.readiness !== null) return <Badge tone="neutral">{`${readyCount(gmb.readiness)}/${mustHaveValues.length}`}</Badge>;
   if (tab === "ranking") return <RankBadge gmb={gmb.id} />;
   return null;

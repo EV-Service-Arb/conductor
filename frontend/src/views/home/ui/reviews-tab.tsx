@@ -1,7 +1,7 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Button, Input, Planned, Skeleton, ToggleGroup, ToggleGroupItem, cn, toast } from "@evinvest/uikit";
+import { Button, Count, Input, Planned, Skeleton, ToggleGroup, ToggleGroupItem, cn, toast } from "@evinvest/uikit";
 import { ChevronRight, ExternalLink, RefreshCw, Search } from "lucide-react";
 import { useState } from "react";
 
@@ -126,7 +126,7 @@ function Tracked({ gbp, track, reloadTrack, asked }: { gbp: Gmb; track: Location
         <ToggleGroup type="multiple" variant="outline" size="xs" value={[...on]} onValueChange={(v) => setOn(new Set(v as Filter[]))}>
           {FILTERS.map((f) => (
             <ToggleGroupItem key={f} value={f}>
-              {filterName[f]} <span className="tabular-nums opacity-70">{everything.filter(test[f]).length}</span>
+              {filterName[f]} <Count count={everything.filter(test[f]).length} />
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
@@ -183,7 +183,7 @@ function ColumnHead({ tone, name, n, note }: { tone: string; name: string; n: nu
       <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
         <span aria-hidden className={cn("size-2 rounded-full", tone)} />
         {name}
-        <span className="font-normal text-ink-soft tabular-nums">{n}</span>
+        <Count count={n} />
       </h3>
       {note && <p className="text-xs text-ink-soft">{note}</p>}
     </div>
@@ -195,7 +195,7 @@ function Group({ tone, name, n, children }: { tone: string; name: string; n: num
     <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-xs text-ink-soft uppercase">
       <span aria-hidden className={cn("size-1.5 rounded-full", tone)} />
       {name}
-      <span className="tabular-nums">{n}</span>
+      <Count count={n} />
       <span className="flex-1" />
       {children}
     </div>

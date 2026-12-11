@@ -1,7 +1,7 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Button, SectionLabel, Skeleton } from "@evinvest/uikit";
+import { Button, Count, SectionLabel, Skeleton } from "@evinvest/uikit";
 import { Plus, QrCode } from "lucide-react";
 
 import { type KitAt, editKit, kit as kitKeys } from "@/entities/gmb";
@@ -23,7 +23,7 @@ export function KitsList({ go }: { go: (at: KitAt) => void }) {
     <nav aria-label={t(kitKeys.list, "Review kits")} className="flex flex-col gap-2 p-3">
       <div className="flex items-center gap-2 px-1">
         <SectionLabel as="h2" className="flex items-baseline gap-2 flex-1">
-          {t(kitKeys.list.title, "Kits")} <span className="font-normal tabular-nums">{kits.data.kits.length}</span>
+          {t(kitKeys.list.title, "Kits")} <Count count={kits.data.kits.length} />
         </SectionLabel>
         <Button variant="ghost" size={button("sm")} onClick={() => editKit("")}>
           <Plus aria-hidden />

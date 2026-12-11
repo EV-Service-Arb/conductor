@@ -1,7 +1,7 @@
 "use client";
 
 import { type Resource, useResource } from "@evinvest/api/react";
-import { Button, Skeleton, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
+import { Button, Count, Skeleton, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
 import { ExternalLink, ImageIcon, Mail, MonitorSmartphone, Pencil, RefreshCw, ShieldAlert, ShieldCheck, Star, Tag, Video } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 
@@ -183,11 +183,11 @@ function Log({
       <div className="flex overflow-x-auto border-b border-border px-4 py-3">
         <ToggleGroup type="single" variant="outline" size="xs" value={topic ?? "all"} onValueChange={(v) => v !== "" && setTopic(v === "all" ? null : (v as Topic))}>
           <ToggleGroupItem value="all">
-            {t(windowKeys.log.all, "All")} <span className="tabular-nums opacity-70">{read.length}</span>
+            {t(windowKeys.log.all, "All")} <Count count={read.length} />
           </ToggleGroupItem>
           {TOPICS.map((k) => (
             <ToggleGroupItem key={k} value={k}>
-              {TOPIC_NAME[k](t)} <span className="tabular-nums opacity-70">{read.filter((l) => l.topic === k).length}</span>
+              {TOPIC_NAME[k](t)} <Count count={read.filter((l) => l.topic === k).length} />
             </ToggleGroupItem>
           ))}
         </ToggleGroup>

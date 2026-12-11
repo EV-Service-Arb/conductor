@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, SectionLabel, Skeleton, Switch, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
+import { Button, Count, SectionLabel, Skeleton, Switch, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
 import { useResource } from "@evinvest/api/react";
 import { ArrowLeft, CheckCheck, ChevronRight, Inbox, Settings, SlidersHorizontal } from "lucide-react";
 import { type KeyboardEvent, useState } from "react";
@@ -117,6 +117,7 @@ function useCounts(): { inbox: AlertInbox | null; of: (family: Family) => number
 
 function Filters({ sought }: { sought: Sought }) {
   const t = useT();
+  const unread = (n: number) => t(keys.unreadCount, "{n} unread", { n });
   const { inbox, of } = useCounts();
   const n = inbox?.unread;
   const total = n === undefined ? 0 : n.urgent + n.important + n.info;
@@ -125,13 +126,13 @@ function Filters({ sought }: { sought: Sought }) {
       <button type="button" aria-pressed={sought.tier === undefined} className={ITEM} onClick={() => seek(sought, { tier: undefined })}>
         <Inbox aria-hidden className="size-4 text-ink-soft" />
         <span className="flex-1">{t(keys.filter.all, "All")}</span>
-        <Count n={total} />
+        <Count count={total} label={unread} />
       </button>
       {TIERS.map((tier) => (
         <button key={tier} type="button" aria-pressed={sought.tier === tier} className={ITEM} onClick={() => seek(sought, { tier: sought.tier === tier ? undefined : tier })}>
           <span aria-hidden className={cn("mx-1 size-2 rounded-full", TIER_LOOK[tier].dot)} />
           <span className="flex-1">{TIER_NAME[tier](t)}</span>
-          <Count n={n?.[tier] ?? 0} className={tier === "info" ? undefined : TIER_LOOK[tier].ink} />
+          <Count tone={TIER_LOOK[tier].tone} count={n?.[tier] ?? 0} label={unread} />
         </button>
       ))}
       <label className="flex items-center justify-between px-2 py-2 text-sm text-ink">
@@ -145,7 +146,7 @@ function Filters({ sought }: { sought: Sought }) {
           <button key={family} type="button" aria-pressed={sought.family === family} className={ITEM} onClick={() => seek(sought, { family: sought.family === family ? undefined : family })}>
             <Icon aria-hidden className="size-4 text-ink-soft" />
             <span className="flex-1">{FAMILY_NAME[family](t)}</span>
-            <Count n={of(family)} />
+            <Count count={of(family)} label={unread} />
           </button>
         );
       })}
@@ -154,18 +155,9 @@ function Filters({ sought }: { sought: Sought }) {
   );
 }
 
-function Count({ n, className }: { n: number; className?: string | undefined }) {
-  const t = useT();
-  if (n === 0) return null;
-  return (
-    <span className={cn("text-xs text-ink-soft tabular-nums", className)}>
-      {n} <span className="sr-only">{t(keys.unread, "unread")}</span>
-    </span>
-  );
-}
-
 function Chips({ sought }: { sought: Sought }) {
   const t = useT();
+  const unread = (n: number) => t(keys.unreadCount, "{n} unread", { n });
   const { inbox } = useCounts();
   const [more, setMore] = useState(sought.family !== undefined);
   const n = inbox?.unread;
@@ -178,7 +170,7 @@ function Chips({ sought }: { sought: Sought }) {
             <ToggleGroupItem key={tier} value={tier}>
               <span aria-hidden className={cn("size-2 rounded-full", TIER_LOOK[tier].dot)} />
               {TIER_NAME[tier](t)}
-              <Count n={n?.[tier] ?? 0} />
+              <Count tone={TIER_LOOK[tier].tone} count={n?.[tier] ?? 0} label={unread} />
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
