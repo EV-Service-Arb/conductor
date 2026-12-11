@@ -1806,6 +1806,8 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
 - **A note is in the outbox before the cursor passes it**: the page and the cursor move in one
   transaction. **So is a charge in the ledger**, and a page is taken only from where the cursor
   stands.
+- **A replica's write reaches upstream whole or not at all, against the row it pulled**: never over a row upstream
+  changed since (Profile replica).
 - **A Google answer the conductor buys is paid for once.** Every billed answer it buys, its own
   and placement's, is looked up in the queries cache before it is bought, claimed while it is
   bought and kept after; a place a search or a listing described is not asked about again. Placement's
