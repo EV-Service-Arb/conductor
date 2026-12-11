@@ -1,7 +1,7 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Button, SectionLabel, Skeleton, cn } from "@evinvest/uikit";
+import { Button, SectionLabel, Skeleton } from "@evinvest/uikit";
 import { Plus, QrCode } from "lucide-react";
 
 import { type KitAt, editKit, kit as kitKeys } from "@/entities/gmb";
