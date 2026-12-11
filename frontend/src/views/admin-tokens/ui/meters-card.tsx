@@ -187,7 +187,7 @@ function Guarded({ account: a, slices, onSaved }: { account: MeterAccount; slice
 }
 
 /** Each vendor meter this period, over every billing account and folded out per account: the vendor's own count plus ours since it, against its free units; and each account's spend against its allowance, as the guard holds it. */
-export function MetersCard({ meters: { accounts, slices, meters }, onSaved }: { meters: Meters; onSaved: () => void }) {
+export function MetersCard({ meters: { accounts, slices, meters, unmetered }, onSaved }: { meters: Meters; onSaved: () => void }) {
   const t = useT();
   const [now] = useState(Date.now);
   return (
@@ -223,6 +223,7 @@ export function MetersCard({ meters: { accounts, slices, meters }, onSaved }: { 
           {meters.map((m) => {
             const share = m.total.free === 0 ? 1 : m.total.used / m.total.free;
             const unread = m.accounts.filter((a) => a.reading === null || now - Date.parse(a.reading.synced_at) > STALE_MS);
+            const tightest = m.limits.reduce<(typeof m.limits)[number] | null>((t, l) => (t === null || l.per_day - l.today < t.per_day - t.today ? l : t), null);
             return (
               <li key={m.meter} className="py-2">
                 <details className="group flex flex-col gap-1.5">
@@ -230,6 +231,11 @@ export function MetersCard({ meters: { accounts, slices, meters }, onSaved }: { 
                     <div className="flex flex-wrap items-baseline gap-2">
                       <span className="text-sm text-ink">{m.name}</span>
                       {m.stop === "at_free" && <Badge tone="neutral">{t(tokens.meters.stops, "stops at free")}</Badge>}
+                      {tightest !== null && (
+                        <Badge tone={tightest.today >= tightest.per_day ? "error" : "neutral"}>
+                          {t(tokens.meters.limit, "capped at {perDay}/day · {today} today", { today: tightest.today.toLocaleString(), perDay: tightest.per_day.toLocaleString() })}
+                        </Badge>
+                      )}
                       {share >= 0.8 && <Badge tone={share >= 1 ? "error" : "warn"}>{t(tokens.meters.near, "{p}% of free", { p: Math.round(share * 100) })}</Badge>}
                       {unread.length > 0 && <Badge tone="warn">{t(tokens.meters.unread, "{n} not read lately", { n: unread.length })}</Badge>}
                       <span className="ml-auto text-sm tabular-nums text-ink">
@@ -239,6 +245,17 @@ export function MetersCard({ meters: { accounts, slices, meters }, onSaved }: { 
                     <Bar share={share} />
                   </summary>
                   <ul className="mt-1 flex flex-col gap-1.5 pl-3">
+                    {m.limits.map((l) => (
+                      <li key={`${l.account} ${l.project} ${l.quota}`} className="flex flex-wrap items-baseline gap-2 text-xs">
+                        <span className="text-ink">{l.account}</span>
+                        <span className="text-ink-soft">
+                          {l.project} {l.quota}
+                        </span>
+                        <span className={cn("ml-auto tabular-nums", l.today >= l.per_day ? "text-accent-error" : "text-ink-soft")}>
+                          {t(tokens.meters.limitRow, "{today} / {perDay} today, as of the guard's tick", { today: l.today.toLocaleString(), perDay: l.per_day.toLocaleString() })}
+                        </span>
+                      </li>
+                    ))}
                     {m.accounts.map((a) => {
                       const mine = a.used / m.free;
                       const stale = a.reading === null || now - Date.parse(a.reading.synced_at) > STALE_MS;
@@ -267,6 +284,28 @@ export function MetersCard({ meters: { accounts, slices, meters }, onSaved }: { 
             );
           })}
         </ul>
+        {unmetered.length > 0 && (
+          <section className="flex flex-col gap-1 text-xs">
+            <h3 className="flex items-baseline gap-2 text-sm text-ink">
+              {t(tokens.meters.unmetered, "Billed this month, no meter")}
+              <Badge tone="warn">{t(tokens.meters.unmeteredWhy, "not counted above, nor held by the guard")}</Badge>
+            </h3>
+            <ul className="flex flex-col gap-0.5 pl-3">
+              {unmetered.map((u) => (
+                <li key={`${u.account} ${u.service} ${u.sku}`} className="flex flex-wrap items-baseline gap-2">
+                  <span className="text-ink">{u.sku}</span>
+                  <span className="text-ink-soft">
+                    {u.service} · {u.account}
+                  </span>
+                  <span className="ml-auto tabular-nums text-ink">
+                    {u.units.toLocaleString()}
+                    {u.free_to !== null && ` / ${u.free_to.toLocaleString()}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </CardContent>
     </Card>
   );

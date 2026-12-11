@@ -155,8 +155,36 @@ pub struct MeterDto {
 	pub total: TotalDto,
 	/// The total `delta` at the admin's cost of a unit; `null` while its items' costs are unknown or differ.
 	pub delta_usd: Option<f64>,
-	/// In the config's order.
+	/// The accounts with an export, in the config's order.
 	pub accounts: Vec<AccountUseDto>,
+	/// The daily quotas the guard holds its requests to, at its last tick on each account.
+	pub limits: Vec<LimitDto>,
+}
+
+/// A daily quota the guard set on a project.
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+#[schemars(rename = "MeterLimit")]
+pub struct LimitDto {
+	pub account: String,
+	pub project: String,
+	/// Google's id of it.
+	pub quota: String,
+	/// What Google lets through a Pacific day.
+	pub per_day: i64,
+	/// What it counted today, as of the tick.
+	pub today: i64,
+}
+
+/// A SKU billed this month beside the meters' that no meter carries.
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+#[schemars(rename = "UnmeteredSku")]
+pub struct UnmeteredDto {
+	pub account: String,
+	pub service: String,
+	pub sku: String,
+	pub units: f64,
+	/// Where its first priced tier starts; `null`, none reached.
+	pub free_to: Option<f64>,
 }
 
 /// A billing account's spend with Google this period, as its latest readings tell.
@@ -332,6 +360,8 @@ pub struct MetersDto {
 	/// The slices a hold names, in the config's order.
 	pub slices: Vec<String>,
 	pub meters: Vec<MeterDto>,
+	/// Each account's SKUs this invoice month of the services the meters bill that none of them carries.
+	pub unmetered: Vec<UnmeteredDto>,
 }
 
 /// `GET /admin/meters/readings`: oldest first.
@@ -383,7 +413,8 @@ pub(crate) async fn meters(State(panel): State<Panel>) -> ApiResult<Json<MetersD
 	let now = Timestamp::now();
 	let prices = panel.prices().await?;
 	let mut accounts = Vec::with_capacity(panel.accounts().len());
-	for (a, bill) in panel.bills().await? {
+	let bills = panel.bills().await?;
+	for (a, bill) in &bills {
 		let spend = panel.spend(&a.name, Vendor::Google, now).await?;
 		let digest = panel.definition(a).await?.map(|d| d.digest());
 		let hold = panel.hold(&a.name).await?;
@@ -411,10 +442,51 @@ pub(crate) async fn meters(State(panel): State<Panel>) -> ApiResult<Json<MetersD
 			}),
 		});
 	}
+	let exported: Vec<&str> = bills.iter().filter(|(a, _)| a.export.is_some()).map(|(a, _)| a.name.as_str()).collect();
+	let levers = || {
+		bills
+			.iter()
+			.filter_map(|(a, b)| Some((a, b.as_ref()?.0.guard.as_ref()?)))
+			.flat_map(|(a, g)| g.iter().map(move |l| (a, l)))
+	};
+	let month = now
+		.to_zoned(jiff::tz::TimeZone::get("America/Los_Angeles").expect("bundled with jiff"))
+		.strftime("%Y%m")
+		.to_string(); // Google's invoice month
+	let tiers = || {
+		bills
+			.iter()
+			.filter_map(|(a, b)| Some((a, &b.as_ref()?.0.tiers)))
+			.flat_map(|(a, ts)| ts.iter().filter(|t| t.month == month).map(move |t| (a, t)))
+	};
+	let metered: Vec<&str> = tiers().filter(|(_, t)| ALL.iter().any(|m| m.name == t.sku)).map(|(_, t)| t.service.as_str()).collect();
+	let unmetered = tiers()
+		.filter(|(_, t)| metered.contains(&t.service.as_str()) && ALL.iter().all(|m| m.name != t.sku))
+		.map(|(a, t)| UnmeteredDto {
+			account: a.name.clone(),
+			service: t.service.clone(),
+			sku: t.sku.clone(),
+			units: t.units,
+			free_to: t.free_to,
+		})
+		.collect();
 	let meters = ALL
 		.iter()
 		.zip(panel.meters(now).await?)
 		.map(|(meter, gauges): (&'static Meter, Vec<Gauge>)| {
+			let gauges: Vec<Gauge> = gauges.into_iter().filter(|g| exported.contains(&g.account.as_str())).collect(); // nothing of ours uses one without an export
+			let limits = levers()
+				.filter_map(|(a, l)| {
+					let quota = l.lever.strip_prefix("quota: ")?.strip_prefix(meter.api)?.strip_prefix(' ')?;
+					meter.quotas.contains(&quota).then(|| LimitDto {
+						account: a.name.clone(),
+						project: l.project.clone().expect("the guard names a quota's project"),
+						quota: quota.to_owned(),
+						per_day: l.setting.expect("the guard records a quota's setting") as i64,
+						today: l.today.expect("the guard records what a quota counted"),
+					})
+				})
+				.collect();
 			let items: Vec<Item> = meter.items().collect();
 			let costs: Vec<i64> = items
 				.iter()
@@ -456,11 +528,17 @@ pub(crate) async fn meters(State(panel): State<Panel>) -> ApiResult<Json<MetersD
 						account: g.account,
 					})
 					.collect(),
+				limits,
 			}
 		})
 		.collect();
 	let slices = panel.accounts().defined_slices().iter().map(|s| s.name.clone()).collect();
-	Ok(Json(MetersDto { accounts, slices, meters }))
+	Ok(Json(MetersDto {
+		accounts,
+		slices,
+		meters,
+		unmetered,
+	}))
 }
 
 /// A Google account, by its name in the config.

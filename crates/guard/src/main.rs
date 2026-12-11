@@ -175,7 +175,8 @@ struct Real {
 	sku: String,
 	sku_id: String,
 	month: f64,           // after every credit and discount
-	today: f64,           // the same, since the Pacific day began
+	units: f64,           // used this month
+	today: f64,           // money after every credit and discount, since the Pacific day began
 	free_to: Option<f64>, // where its first priced tier starts, once reached this month
 }
 
@@ -194,7 +195,8 @@ struct Quota {
 	api: String,
 	id: String,
 	value: i64,
-	today: i64, // requests since the quota day began, off Cloud Monitoring
+	today: i64, // counted on it since the quota day began, off Cloud Monitoring
+	month: i64, // the same since the Pacific month began
 }
 
 #[derive(Debug, PartialEq)]
@@ -237,7 +239,7 @@ enum Class {
 	Free,
 	/// Under a spend cap on this billing service.
 	Capped(&'static str),
-	/// `sa_core::meters` prices it: its daily quotas pace its slice's free units and what the allowance buys.
+	/// `sa_core::meters` prices it: its daily quotas hold its meters' free units left and what the allowance buys.
 	Metered,
 	/// Daily quotas but no price: held at none.
 	Quotad,
@@ -364,7 +366,7 @@ fn plan(read: &Read) -> Vec<Result<(Vec<Row>, Vec<Act>)>> {
 				for api in apis {
 					let quoted = seen.quotas.iter().any(|q| &q.project == p && &q.api == api);
 					let c = class(api, &account.hold).unwrap_or(match () {
-						() if quoted && meters::pace(api).is_some() => Class::Metered,
+						() if quoted && meters::ALL.iter().any(|m| m.api == api) => Class::Metered,
 						() if quoted => Class::Quotad,
 						() => Class::Unheld,
 					});
@@ -380,19 +382,20 @@ fn plan(read: &Read) -> Vec<Result<(Vec<Row>, Vec<Act>)>> {
 					q.api
 				);
 			}
-			// the meters must carry each metered API's least-free SKU, or its pace lets one past its free units
+			// a SKU the meters do not carry is billed through some quota of its API, paced by that quota's meters' free units
 			for r in seen.real.iter().filter(|r| meters::ALL.iter().all(|m| m.id != r.sku_id)) {
 				let Some(free_to) = r.free_to else {
 					continue; // no priced tier reached: nothing tells its free units
 				};
 				for m in meters::ALL.iter().filter(|m| seen.real.iter().any(|o| o.service == r.service && o.sku_id == m.id)) {
-					let (free, _) = meters::pace(m.api).expect("a meter's own API");
 					ensure!(
-						free_to >= free as f64,
-						"{}: {} on {} is free to {free_to}, below the {free} {} is paced to: sa_core::meters must carry it",
+						free_to >= m.free as f64,
+						"{}: {} on {} is free to {free_to}, below the {} free of {}, which a quota of {} may be paced to: sa_core::meters must carry it",
 						seen.account,
 						r.sku,
 						r.service,
+						m.free,
+						m.name,
 						m.api
 					);
 				}
@@ -530,13 +533,37 @@ fn plan(read: &Read) -> Vec<Result<(Vec<Row>, Vec<Act>)>> {
 				}
 			}
 
-			// daily quotas: a metered API's pace its meters' least free units over 31 days, and what the slice may still
-			// spend today at their dearest list price; an unpriced one's, none
+			// daily quotas: each held to what it counted today, plus the free units its least-left meter has this month split
+			// over the projects counting on it, plus what the slice may still spend today at its meters' dearest price; one no
+			// meter is billed through, none
 			let metered: BTreeSet<(&str, &str)> = classes.iter().filter(|(_, _, c)| *c == Class::Metered).map(|(p, a, _)| (*p, *a)).collect();
+			let left_of = |m: &meters::Meter| {
+				let carrying: Vec<&Quota> = seen
+					.quotas
+					.iter()
+					.filter(|q| metered.contains(&(q.project.as_str(), q.api.as_str())) && m.api == q.api && m.quotas.contains(&q.id.as_str()))
+					.collect();
+				let exported: f64 = seen.real.iter().filter(|r| r.sku_id == m.id).map(|r| r.units).sum();
+				let counted: i64 = carrying.iter().map(|q| q.month).sum(); // shortcut: a request counting on two of its quotas is counted twice, holding it to half its free units at worst
+				let projects = carrying.iter().map(|q| q.project.as_str()).collect::<BTreeSet<_>>().len() as f64;
+				(m.free as f64 - exported.max(counted as f64)).max(0.0) / projects
+			};
+			let held: Vec<&Quota> = seen
+				.quotas
+				.iter()
+				.filter(|q| metered.contains(&(q.project.as_str(), q.api.as_str())) && meters::through(&q.api, &q.id).next().is_some())
+				.collect();
 			for q in &seen.quotas {
-				let value = match meters::pace(&q.api) {
-					Some((free, price)) if metered.contains(&(q.project.as_str(), q.api.as_str())) => {
-						let bought = match left(meters::SLICE) / metered.len() as f64 {
+				let on: Vec<&meters::Meter> = if metered.contains(&(q.project.as_str(), q.api.as_str())) {
+					meters::through(&q.api, &q.id).collect()
+				} else {
+					Vec::new()
+				};
+				let value = match on.iter().map(|m| m.price).max() {
+					None => 0,
+					Some(price) => {
+						let free = on.iter().map(|m| left_of(m)).fold(f64::INFINITY, f64::min);
+						let bought = match left(meters::SLICE) / held.len() as f64 {
 							0.0 => 0.0,
 							money =>
 								money
@@ -545,11 +572,8 @@ fn plan(read: &Read) -> Vec<Result<(Vec<Row>, Vec<Act>)>> {
 											.usd
 											.ok_or_else(|| eyre!("{}: no exchange rate in the export, to price {}'s allowance", seen.account, meters::SLICE))?),
 						};
-						let projects = metered.iter().filter(|(_, a)| *a == q.api).count() as f64; // the free units are the account's
-						let k = seen.quotas.iter().filter(|o| o.project == q.project && o.api == q.api).count() as f64; // each daily quota of the API may be spent in full
-						((free as f64 / 31.0 / projects + bought) / k).floor() as i64
+						q.today + (free + bought).floor() as i64
 					}
-					_ => 0,
 				};
 				let act = (q.value != value).then(|| Act::Quota {
 					project: q.project.clone(),
@@ -731,7 +755,8 @@ fn read(google: &Google, exports: &[String], failed: &mut Vec<eyre::Report>) -> 
 	let now = Timestamp::now();
 	let pacific = TimeZone::get(PACIFIC)?;
 	let month = now.to_zoned(pacific.clone()).strftime("%Y%m").to_string();
-	let day_began = now.to_zoned(pacific).start_of_day()?.timestamp();
+	let day_began = now.to_zoned(pacific.clone()).start_of_day()?.timestamp();
+	let month_began = now.to_zoned(pacific).first_of_month()?.start_of_day()?.timestamp();
 	let services: BTreeMap<String, String> = google
 		.list("https://cloudbilling.googleapis.com/v1/services?pageSize=5000", "services")?
 		.iter()
@@ -742,7 +767,7 @@ fn read(google: &Google, exports: &[String], failed: &mut Vec<eyre::Report>) -> 
 
 	let mut accounts = Vec::new();
 	for table in exports {
-		match seen(google, table, now, &month, day_began) {
+		match seen(google, table, now, &month, (day_began, month_began)) {
 			Ok(s) => accounts.push(s),
 			Err(e) => failed.push(e.wrap_err(table.clone())),
 		}
@@ -758,7 +783,7 @@ fn read(google: &Google, exports: &[String], failed: &mut Vec<eyre::Report>) -> 
 
 /// What a tick reads of the account exported to `table`.
 //@codestyle::skip(swappable-args)
-fn seen(google: &Google, table: &str, now: Timestamp, month: &str, day_began: Timestamp) -> Result<Seen> {
+fn seen(google: &Google, table: &str, now: Timestamp, month: &str, (day_began, month_began): (Timestamp, Timestamp)) -> Result<Seen> {
 	{
 		let (project, dataset, billing) = export(table)?;
 		let bq = BigQuery::with_token(google.token.clone(), project);
@@ -807,7 +832,7 @@ fn seen(google: &Google, table: &str, now: Timestamp, month: &str, day_began: Ti
 		let real = bq
 			.query(&format!(
 				"SELECT project.id, service.description, sku.description, sku.id, SUM(IF(invoice.month = '{month}', {net}, 0)),
-				 SUM(IF(usage_start_time >= TIMESTAMP_SECONDS({day}), {net}, 0)), MIN(IF(invoice.month = '{month}' AND price.effective_price > 0, price.tier_start_amount, NULL))
+				 SUM(IF(invoice.month = '{month}', usage.amount, 0)), SUM(IF(usage_start_time >= TIMESTAMP_SECONDS({day}), {net}, 0)), MIN(IF(invoice.month = '{month}' AND price.effective_price > 0, price.tier_start_amount, NULL))
 				 FROM `{table}` WHERE project.id IS NOT NULL AND (invoice.month = '{month}' OR usage_start_time >= TIMESTAMP_SECONDS({day})) GROUP BY 1, 2, 3, 4"
 			))?
 			.iter()
@@ -818,8 +843,9 @@ fn seen(google: &Google, table: &str, now: Timestamp, month: &str, day_began: Ti
 					sku: text(&r[2])?.to_owned(),
 					sku_id: text(&r[3])?.to_owned(),
 					month: num(&r[4])?,
-					today: num(&r[5])?,
-					free_to: if r[6].is_null() { None } else { Some(num(&r[6])?) },
+					units: num(&r[5])?,
+					today: num(&r[6])?,
+					free_to: if r[7].is_null() { None } else { Some(num(&r[7])?) },
 				})
 			})
 			.collect::<Result<_>>()?;
@@ -878,18 +904,23 @@ fn seen(google: &Google, table: &str, now: Timestamp, month: &str, day_began: Ti
 				.collect::<Result<_>>()?;
 			let open: Vec<&String> = apis.iter().filter(|api| class(api, &account.hold).is_none()).collect(); // held by their daily quotas, if any
 			if !open.is_empty() {
-				let series = google.list(
-					&format!(
-						"https://monitoring.googleapis.com/v3/projects/{p}/timeSeries?filter={}&interval.startTime={day_began}&interval.endTime={now}&aggregation.alignmentPeriod=86400s&aggregation.perSeriesAligner=ALIGN_SUM&aggregation.crossSeriesReducer=REDUCE_SUM&aggregation.groupByFields=resource.labels.service",
-						urlencode("metric.type=\"serviceruntime.googleapis.com/api/request_count\"")
-					),
-					"timeSeries",
-				)?;
-				let mut today: BTreeMap<&str, i64> = BTreeMap::new();
-				for s in &series {
-					let n = s["points"].as_array().into_iter().flatten().map(|pt| num(&pt["value"]["int64Value"])).sum::<Result<f64>>()? as i64;
-					*today.entry(text(&s["resource"]["labels"]["service"])?).or_default() += n;
-				}
+				// what each quota metric counted since `from`, by its API and metric
+				let counted = |from: Timestamp| -> Result<BTreeMap<(String, String), i64>> {
+					let mut by = BTreeMap::new();
+					for s in google.list(
+						&format!(
+							"https://monitoring.googleapis.com/v3/projects/{p}/timeSeries?filter={}&interval.startTime={from}&interval.endTime={now}&aggregation.alignmentPeriod=86400s&aggregation.perSeriesAligner=ALIGN_SUM&aggregation.crossSeriesReducer=REDUCE_SUM&aggregation.groupByFields=resource.labels.service&aggregation.groupByFields=metric.labels.quota_metric",
+							urlencode("metric.type=\"serviceruntime.googleapis.com/quota/rate/net_usage\" AND resource.type=\"consumer_quota\"")
+						),
+						"timeSeries",
+					)? {
+						let n = s["points"].as_array().into_iter().flatten().map(|pt| num(&pt["value"]["int64Value"])).sum::<Result<f64>>()? as i64;
+						*by.entry((text(&s["resource"]["labels"]["service"])?.to_owned(), text(&s["metric"]["labels"]["quota_metric"])?.to_owned()))
+							.or_default() += n;
+					}
+					Ok(by)
+				};
+				let (today, month) = (counted(day_began)?, counted(month_began)?);
 				for api in open {
 					for q in google.list(
 						&format!("https://cloudquotas.googleapis.com/v1/projects/{p}/locations/global/services/{api}/quotaInfos"),
@@ -899,6 +930,7 @@ fn seen(google: &Google, table: &str, now: Timestamp, month: &str, day_began: Ti
 							continue;
 						}
 						let id = text(&q["quotaId"])?;
+						let metric = (api.clone(), text(&q["metric"])?.to_owned());
 						if quotas.iter().any(|o: &Quota| &o.project == p && &o.api == api && o.id == id) {
 							continue; // one id over several metrics: a preference sets it once
 						}
@@ -915,7 +947,8 @@ fn seen(google: &Google, table: &str, now: Timestamp, month: &str, day_began: Ti
 							api: api.clone(),
 							id: id.to_owned(),
 							value: flat["details"]["value"].as_str().map_or(Ok(0), str::parse)?, // proto3 JSON leaves a 0 out; unlimited is -1 or i64::MAX
-							today: today.get(api.as_str()).copied().unwrap_or(0),                // no series: no request today
+							today: today.get(&metric).copied().unwrap_or(0),                     // no series: nothing counted
+							month: month.get(&metric).copied().unwrap_or(0),                     // likewise
 						});
 					}
 				}

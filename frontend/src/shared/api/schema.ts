@@ -6242,6 +6242,23 @@ export interface components {
             /** Format: int64 */
             today: number | null;
         };
+        /** @description A daily quota the guard set on a project. */
+        MeterLimit: {
+            account: string;
+            /**
+             * Format: int64
+             * @description What Google lets through a Pacific day.
+             */
+            per_day: number;
+            project: string;
+            /** @description Google's id of it. */
+            quota: string;
+            /**
+             * Format: int64
+             * @description What it counted today, as of the tick.
+             */
+            today: number;
+        };
         /** @description The vendor's count of a meter, as last read. */
         MeterReading: {
             /** @description The billing account's name. */
@@ -6290,7 +6307,7 @@ export interface components {
         };
         /** @description A meter's use this period: all accounts, and each. */
         MeterUse: {
-            /** @description In the config's order. */
+            /** @description The accounts with an export, in the config's order. */
             accounts: components["schemas"]["MeterAccountUse"][];
             /**
              * Format: double
@@ -6303,6 +6320,8 @@ export interface components {
              */
             free: number;
             items: components["schemas"]["PricedItem"][];
+            /** @description The daily quotas the guard holds its requests to, at its last tick on each account. */
+            limits: components["schemas"]["MeterLimit"][];
             /** @description Its id, `<vendor>.<name>`. */
             meter: string;
             name: string;
@@ -6320,6 +6339,8 @@ export interface components {
             meters: components["schemas"]["MeterUse"][];
             /** @description The slices a hold names, in the config's order. */
             slices: string[];
+            /** @description Each account's SKUs this invoice month of the services the meters bill that none of them carries. */
+            unmetered: components["schemas"]["UnmeteredSku"][];
         };
         /**
          * @description A network, and what of it an address is.
@@ -8061,6 +8082,19 @@ export interface components {
              */
             tokens: number;
         };
+        /** @description A SKU billed this month beside the meters' that no meter carries. */
+        UnmeteredSku: {
+            account: string;
+            /**
+             * Format: double
+             * @description Where its first priced tier starts; `null`, none reached.
+             */
+            free_to: number | null;
+            service: string;
+            sku: string;
+            /** Format: double */
+            units: number;
+        };
         /** @description `GET /tokens/usage`. */
         Usage: {
             days: components["schemas"]["UsageDay"][];
@@ -8376,6 +8410,7 @@ export type MeterApi = components['schemas']['MeterApi'];
 export type MeterCredit = components['schemas']['MeterCredit'];
 export type MeterGuard = components['schemas']['MeterGuard'];
 export type MeterLever = components['schemas']['MeterLever'];
+export type MeterLimit = components['schemas']['MeterLimit'];
 export type MeterReading = components['schemas']['MeterReading'];
 export type MeterReadings = components['schemas']['MeterReadings'];
 export type MeterTotal = components['schemas']['MeterTotal'];
@@ -8540,6 +8575,7 @@ export type Turn = components['schemas']['Turn'];
 export type TurnInput = components['schemas']['TurnInput'];
 export type TurnsWrite = components['schemas']['TurnsWrite'];
 export type UnitCost = components['schemas']['UnitCost'];
+export type UnmeteredSku = components['schemas']['UnmeteredSku'];
 export type Usage = components['schemas']['Usage'];
 export type UsageDay = components['schemas']['UsageDay'];
 export type Vendor = components['schemas']['Vendor'];

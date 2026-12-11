@@ -134,7 +134,7 @@ pub enum BrowserStart {
 #[strum(serialize_all = "snake_case")]
 pub enum ListingAsk {
 	/// Google Places Text Search, each place described (Enterprise), a page of 20 a request.
-	#[strum(message = "Google Places", props(meter = "google:4FDA-34B1-A910", unit = "request"))]
+	#[strum(message = "Google Places", props(meter = "google:E967-44BC-B44D", unit = "request"))]
 	Places,
 	/// Google Places Text Search, ids only (Essentials IDs Only), a page of 20 a request: Google bills it
 	/// nothing, so no meter counts it; the daily quota still does.

@@ -66,7 +66,7 @@ fn plan() {
 			"2027-01-13",
 			&format!(
 				r#""enabled": {{{ENABLED}}}, "gross": [{{"project": "p", "service": "C7E2-9256-1C43", "month": 40, "recent": 55}}],
-				"real": [{{"project": "p", "service": "Vertex AI", "sku": "Veo 3 video", "sku_id": "V3", "month": 0, "today": 0}}],
+				"real": [{{"project": "p", "service": "Vertex AI", "sku": "Veo 3 video", "sku_id": "V3", "month": 0, "units": 0, "today": 0}}],
 				"drawn": {{"c1": -40}}, "caps": [], "quotas": []"#
 			),
 		),
@@ -92,23 +92,26 @@ fn plan() {
 			"2026-11-01",
 			&format!(
 				r#""enabled": {{{ENABLED}}}, "gross": [{{"project": "p", "service": "C7E2-9256-1C43", "month": 40, "recent": 55}}],
-				"real": [{{"project": "p", "service": "Vertex AI", "sku": "Veo 3 video", "sku_id": "V3", "month": 0.05, "today": 0}}], "drawn": {{}},
+				"real": [{{"project": "p", "service": "Vertex AI", "sku": "Veo 3 video", "sku_id": "V3", "month": 0.05, "units": 0, "today": 0}}], "drawn": {{}},
 				"caps": [{{"name": "billingAccounts/x/budgets/v", "project": "p", "service": "C7E2-9256-1C43", "amount": 40, "state": "ENFORCED"}}], "quotas": []"#
 			),
 		),
 		replay(
 			d,
-			"a metered API at allow 0 holds every SKU through it in its free units: the least-free paces it; an unpriced quota'd API, 0",
+			"a metered API at allow 0: each quota holds what it counted today and its least-left meter's free units this month, the export's count or its own, whichever is more; a quota no meter is billed through, and an unpriced quota'd API, 0",
 			&none,
 			OWN,
 			0.0,
 			"2026-11-01",
 			r#""enabled": {"p": ["bigquery.googleapis.com", "run.googleapis.com"], "q": ["maps-backend.googleapis.com", "places.googleapis.com", "routes.googleapis.com"]},
-			"gross": [], "real": [], "drawn": {}, "caps": [], "quotas": [
-			{"project": "q", "api": "maps-backend.googleapis.com", "id": "MapLoadsPerDay", "value": -1, "today": 7},
-			{"project": "q", "api": "places.googleapis.com", "id": "SearchTextRequestPerDay", "value": -1, "today": 3},
-			{"project": "q", "api": "places.googleapis.com", "id": "GetPlaceRequestPerDay", "value": 50, "today": 9},
-			{"project": "q", "api": "routes.googleapis.com", "id": "ComputeRoutesPerDay", "value": 32, "today": 0}]"#,
+			"gross": [], "drawn": {}, "caps": [],
+			"real": [{"project": "q", "service": "Places API (New)", "sku": "Places API Place Details Enterprise", "sku_id": "2D9A-3DE0-3766", "month": 0, "units": 400, "today": 0}],
+			"quotas": [
+			{"project": "q", "api": "maps-backend.googleapis.com", "id": "BillableDefaultPerDayPerProject", "value": -1, "today": 7, "month": 2007},
+			{"project": "q", "api": "maps-backend.googleapis.com", "id": "3DBillableDefaultPerDayPerProject", "value": -1, "today": 0, "month": 0},
+			{"project": "q", "api": "places.googleapis.com", "id": "SearchTextRequestPerDayPerProject", "value": 3, "today": 3, "month": 103},
+			{"project": "q", "api": "places.googleapis.com", "id": "GetPlaceRequestPerDayPerProject", "value": 50, "today": 9, "month": 9},
+			{"project": "q", "api": "routes.googleapis.com", "id": "ComputeRoutesPerDay", "value": 32, "today": 0, "month": 0}]"#,
 		),
 		replay(
 			d,
@@ -119,9 +122,9 @@ fn plan() {
 			"2026-11-01",
 			r#""enabled": {"p": ["aiplatform.googleapis.com", "bigquery.googleapis.com", "run.googleapis.com"], "q": ["aiplatform.googleapis.com", "places.googleapis.com"]},
 			"gross": [{"project": "q", "service": "C7E2-9256-1C43", "month": 20, "recent": 25}],
-			"real": [{"project": "q", "service": "Vertex AI", "sku": "Veo 3 video", "sku_id": "V3", "month": 3, "today": 1.5},
-			{"project": "q", "service": "Places API (New)", "sku": "Places API Text Search Pro", "sku_id": "4FDA-34B1-A910", "month": 0.4, "today": 0.4}],
-			"drawn": {}, "caps": [], "quotas": [{"project": "q", "api": "places.googleapis.com", "id": "SearchTextRequestPerDay", "value": -1, "today": 12}]"#,
+			"real": [{"project": "q", "service": "Vertex AI", "sku": "Veo 3 video", "sku_id": "V3", "month": 3, "units": 0, "today": 1.5},
+			{"project": "q", "service": "Places API (New)", "sku": "Places API Text Search Pro", "sku_id": "4FDA-34B1-A910", "month": 0.4, "units": 0, "today": 0.4}],
+			"drawn": {}, "caps": [], "quotas": [{"project": "q", "api": "places.googleapis.com", "id": "SearchTextRequestPerDayPerProject", "value": -1, "today": 12, "month": 12}]"#,
 		),
 		replay(
 			d,
@@ -131,9 +134,9 @@ fn plan() {
 			0.0,
 			"2026-11-01",
 			r#""enabled": {"p": ["bigquery.googleapis.com", "run.googleapis.com"], "q": []}, "gross": [],
-			"real": [{"project": "q", "service": "Geocoding API", "sku": "Geocoding", "sku_id": "BAC8-4E68-E261", "month": 10.5, "today": 0},
-			{"project": "q", "service": "Vertex AI", "sku": "Veo 3 video", "sku_id": "V3", "month": 1.2, "today": 1.2},
-			{"project": "p", "service": "BigQuery", "sku": "Analysis", "sku_id": "BQ", "month": 0.01, "today": 0.01}],
+			"real": [{"project": "q", "service": "Geocoding API", "sku": "Geocoding", "sku_id": "BAC8-4E68-E261", "month": 10.5, "units": 0, "today": 0},
+			{"project": "q", "service": "Vertex AI", "sku": "Veo 3 video", "sku_id": "V3", "month": 1.2, "units": 0, "today": 1.2},
+			{"project": "p", "service": "BigQuery", "sku": "Analysis", "sku_id": "BQ", "month": 0.01, "units": 0, "today": 0.01}],
 			"drawn": {}, "caps": [], "quotas": []"#,
 		),
 		replay(

@@ -57,8 +57,10 @@ pub struct Meter {
 	pub id: &'static str,
 	/// As the vendor names it.
 	pub name: &'static str,
-	/// The API it is asked through, whose daily quotas pace it: Google's service name.
+	/// The API it is asked through: Google's service name.
 	pub api: &'static str,
+	/// The daily quotas of `api` a request billed to it counts on: the guard holds each to its meters' free units left.
+	pub quotas: &'static [&'static str],
 	/// Free units a period.
 	pub free: i64,
 	/// Micro-USD a unit past the free ones, the vendor's list price.
@@ -78,29 +80,28 @@ pub fn of(item: Item) -> Option<&'static Meter> {
 }
 
 macro_rules! metered {
-	($($vendor:ident $id:literal $name:literal on $api:literal, $free:literal free then $price:literal, $stop:ident;)+) => {
+	($($vendor:ident $id:literal $name:literal on $api:literal via [$($quota:literal),+], $free:literal free then $price:literal, $stop:ident;)+) => {
 		/// Every meter.
-		pub const ALL: &[Meter] = &[$(Meter { vendor: Vendor::$vendor, id: $id, name: $name, api: $api, free: $free, price: $price, stop: Stop::$stop },)+];
+		pub const ALL: &[Meter] = &[$(Meter { vendor: Vendor::$vendor, id: $id, name: $name, api: $api, quotas: &[$($quota),+], free: $free, price: $price, stop: Stop::$stop },)+];
 	};
 }
 
 // free units and list prices: developers.google.com/maps/billing-and-pricing/pricing
 metered! {
-	Google "658E-F885-E11A" "Dynamic Street View" on "maps-backend.googleapis.com", 5000 free then 14000, AtFree;
-	Google "FAF4-3B2D-51B2" "Dynamic Maps" on "maps-backend.googleapis.com", 10000 free then 7000, Never;
-	Google "4ED6-464A-2AFC" "Places API Place Details Pro" on "places.googleapis.com", 5000 free then 17000, Never;
-	Google "4FDA-34B1-A910" "Places API Text Search Pro" on "places.googleapis.com", 5000 free then 32000, Never;
-	Google "4EF4-B17C-B31A" "Autocomplete Requests" on "places.googleapis.com", 10000 free then 2830, Never;
-	Google "BAC8-4E68-E261" "Geocoding" on "geocoding-backend.googleapis.com", 10000 free then 5000, Never;
-	Google "2D9A-3DE0-3766" "Places API Place Details Enterprise" on "places.googleapis.com", 1000 free then 20000, Never;
-	Google "DCD1-FE97-8C71" "Places API Place Details Photos" on "places.googleapis.com", 1000 free then 7000, Never;
+	Google "658E-F885-E11A" "Dynamic Street View" on "maps-backend.googleapis.com" via ["BillableDefaultPerDayPerProject"], 5000 free then 14000, AtFree;
+	Google "FAF4-3B2D-51B2" "Dynamic Maps" on "maps-backend.googleapis.com" via ["BillableDefaultPerDayPerProject"], 10000 free then 7000, Never;
+	Google "4ED6-464A-2AFC" "Places API Place Details Pro" on "places.googleapis.com" via ["GetPlaceRequestPerDayPerProject"], 5000 free then 17000, Never;
+	Google "2D9A-3DE0-3766" "Places API Place Details Enterprise" on "places.googleapis.com" via ["GetPlaceRequestPerDayPerProject"], 1000 free then 20000, Never;
+	Google "DCD1-FE97-8C71" "Places API Place Details Photos" on "places.googleapis.com" via ["GetPhotoMediaRequestPerDayPerProject"], 1000 free then 7000, Never;
+	Google "4FDA-34B1-A910" "Places API Text Search Pro" on "places.googleapis.com" via ["SearchTextRequestPerDayPerProject"], 5000 free then 32000, Never;
+	Google "E967-44BC-B44D" "Places API Text Search Enterprise" on "places.googleapis.com" via ["SearchTextRequestPerDayPerProject"], 1000 free then 35000, Never;
+	Google "4EF4-B17C-B31A" "Autocomplete Requests" on "places.googleapis.com" via ["AutocompletePlacesRequestPerDayPerProject"], 10000 free then 2830, Never;
+	Google "BAC8-4E68-E261" "Geocoding" on "geocoding-backend.googleapis.com" via ["BillableDefaultPerDayPerProject", "V4GeocodeLocationPerDayPerProject"], 10000 free then 5000, Never;
 }
 
-/// How every meter on `api` paces it a month: their least free units, and their dearest list price
-/// past them (micro-USD); `None`, no meter is on it. A request through `api` may be any of its SKUs.
-pub fn pace(api: &str) -> Option<(i64, i64)> {
-	let on = || ALL.iter().filter(|m| m.api == api);
-	Some((on().map(|m| m.free).min()?, on().map(|m| m.price).max()?))
+/// The meters a request counting on `api`'s daily quota `quota` may be billed to: any of them, as its field mask picks.
+pub fn through(api: &str, quota: &str) -> impl Iterator<Item = &'static Meter> {
+	ALL.iter().filter(move |m| m.api == api && m.quotas.contains(&quota))
 }
 
 impl fmt::Display for Meter {

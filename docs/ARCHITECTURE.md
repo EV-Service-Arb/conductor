@@ -1223,9 +1223,11 @@ free        the guard's `FREE`: Google's own that bill nothing   none
 capped      its billing service is one Google spend-caps        a spend cap: this month's gross + its share of the
             (`CAPPABLE`: Vertex AI, Gemini API, Cloud Run,        credits left + what its slices may still spend today
             Cloud Run functions, each with its API)
-metered     `sa_core::meters` prices it, and it has daily quotas  each daily quota: its meters' least free units over
-                                                                 31 days, split over the projects it is on, + what
-                                                                 `maps` may still spend today at their dearest price
+metered     `sa_core::meters` prices it, and it has daily quotas  each daily quota: what it counted today + its meters'
+                                                                 least free units left this month, split over the
+                                                                 projects counting on them, + what `maps` may still
+                                                                 spend today at their dearest price; one no meter is
+                                                                 billed through, 0
 quota'd     project-wide daily quotas, no meter                  each daily quota at 0: no price turns money into requests
 else        –                                                    disabled
 ```
@@ -1237,9 +1239,11 @@ BigQuery; BigQuery on each export's project): each enabled there and not free mu
 `unguarded`, or the tick errors before it acts. `unguarded` is the account's, so naming an API
 leaves it alone on every project the account bills. The **backstop** unlinks billing from every
 project a slice spent real money in past its day's or its month's allowance by 0.10, hours late.
-A metered API's pace holds every SKU through it in its free units: the meters must carry its
-least-free SKU, and a SKU of a metered billing service whose priced tier starts below its API's
-pace stops the tick. Each tick lands in `<export dataset>.guard`, with the definition's digest,
+A quota's meters (`Meter::quotas`) are every SKU a request counting on it may bill, as its field
+mask picks; a SKU the meters do not carry, of a service they bill, whose priced tier starts below
+a meter's free units there stops the tick. What a meter used is the more of the export's count and
+its quotas' own off Cloud Monitoring, which is minutes behind: a quota stops at its free units
+within a tick, not hours late. Each tick lands in `<export dataset>.guard`, with the definition's digest,
 which the next read of the bill brings back: the admin's meters card and sa-meters show each
 slice's day and month, its levers, the APIs spending with no lever and those disabled, and
 whether it holds the definition the conductor publishes now. To add an account: its *Standard usage cost* export

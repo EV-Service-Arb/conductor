@@ -8640,6 +8640,39 @@
         ],
         "type": "object"
       },
+      "MeterLimit": {
+        "description": "A daily quota the guard set on a project.",
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "per_day": {
+            "description": "What Google lets through a Pacific day.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "project": {
+            "type": "string"
+          },
+          "quota": {
+            "description": "Google's id of it.",
+            "type": "string"
+          },
+          "today": {
+            "description": "What it counted today, as of the tick.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account",
+          "project",
+          "quota",
+          "per_day",
+          "today"
+        ],
+        "type": "object"
+      },
       "MeterReading": {
         "description": "The vendor's count of a meter, as last read.",
         "properties": {
@@ -8747,7 +8780,7 @@
         "description": "A meter's use this period: all accounts, and each.",
         "properties": {
           "accounts": {
-            "description": "In the config's order.",
+            "description": "The accounts with an export, in the config's order.",
             "items": {
               "$ref": "#/components/schemas/MeterAccountUse"
             },
@@ -8769,6 +8802,13 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/PricedItem"
+            },
+            "type": "array"
+          },
+          "limits": {
+            "description": "The daily quotas the guard holds its requests to, at its last tick on each account.",
+            "items": {
+              "$ref": "#/components/schemas/MeterLimit"
             },
             "type": "array"
           },
@@ -8807,7 +8847,8 @@
           "period_end",
           "total",
           "delta_usd",
-          "accounts"
+          "accounts",
+          "limits"
         ],
         "type": "object"
       },
@@ -8833,12 +8874,20 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "unmetered": {
+            "description": "Each account's SKUs this invoice month of the services the meters bill that none of them carries.",
+            "items": {
+              "$ref": "#/components/schemas/UnmeteredSku"
+            },
+            "type": "array"
           }
         },
         "required": [
           "accounts",
           "slices",
-          "meters"
+          "meters",
+          "unmetered"
         ],
         "type": "object"
       },
@@ -13975,6 +14024,40 @@
           "tokens",
           "set_by",
           "set_at"
+        ],
+        "type": "object"
+      },
+      "UnmeteredSku": {
+        "description": "A SKU billed this month beside the meters' that no meter carries.",
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "free_to": {
+            "description": "Where its first priced tier starts; `null`, none reached.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "service": {
+            "type": "string"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "units": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "account",
+          "service",
+          "sku",
+          "units",
+          "free_to"
         ],
         "type": "object"
       },
