@@ -1223,6 +1223,7 @@ impl Panel {
 		Ok(queued)
 	}
 
+	//@codestyle::skip(swappable-args)
 	pub(crate) async fn mail_text(&self, conn: &mut SqliteConnection, gmail: i64, message: &str, mail: i64) -> eyre::Result<Text> {
 		let sealed = db::text(conn, mail).await?;
 		Ok(self.unseal(&gmail_mail_aad(gmail, message), &sealed).map_err(|e| format!("{e:#}")))

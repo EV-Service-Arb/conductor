@@ -44,6 +44,7 @@ fn probe(what: &str) {
 		"open" => drop(std::fs::File::open("/etc/hostname")),
 		"socket" => drop(std::net::UdpSocket::bind("127.0.0.1:0")),
 		"ptrace" => {
+			// SAFETY: PTRACE_TRACEME reads no memory; the probe wants the syscall refused, not its result
 			unsafe { libc::ptrace(libc::PTRACE_TRACEME, 0, 0, 0) }; // the probe's one syscall
 		}
 		"nothing" => {}

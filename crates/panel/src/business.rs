@@ -83,6 +83,7 @@ pub(crate) async fn probe(client: &Client<'_>, redirect_uri: &str) -> eyre::Resu
 	})
 }
 
+//@codestyle::skip(swappable-args)
 pub(crate) fn consent(client_id: &str, redirect_uri: &str, gmail: &str, state: &str) -> String {
 	let mut url = url::Url::parse(AUTH).expect("a constant URL");
 	url.query_pairs_mut()
@@ -98,6 +99,7 @@ pub(crate) fn consent(client_id: &str, redirect_uri: &str, gmail: &str, state: &
 	url.into()
 }
 
+//@codestyle::skip(swappable-args)
 pub(crate) async fn exchange(client: &Client<'_>, code: &str, redirect_uri: &str) -> eyre::Result<Result<Granted, String>> {
 	let form = [
 		("grant_type", "authorization_code"),

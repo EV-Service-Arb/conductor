@@ -203,6 +203,7 @@ impl Panel {
 		Ok(())
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// `user`'s GBP `gmb` (`name`) read at an ATRP of `now_atrp` by scan `scan`, `was` the run before.
 	#[expect(clippy::too_many_arguments, reason = "each is said")]
 	pub(crate) async fn tell_rank_drop(&self, tx: &mut SqliteConnection, user: Uuid, gmb: i64, name: &str, scan: i64, was: f64, now_atrp: f64, now: Timestamp) -> eyre::Result<()> {
@@ -219,9 +220,10 @@ impl Panel {
 		Ok(())
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// `user`'s scheduled scan of GBP `gmb` (`name`) went wrong (`what`: the scan's or the schedule's
 	/// id, as `scan:<id>` or `schedule:<id>`), and why.
-	pub(crate) async fn tell_rank_scan_failed(&self, tx: &mut SqliteConnection, user: Uuid, gmb: i64, name: &str, what: &str, why: &str, now: Timestamp) -> eyre::Result<()> {
+	pub(crate) async fn tell_rank_scan_failed(&self, tx: &mut SqliteConnection, user: Uuid, (gmb, name): (i64, &str), what: &str, why: &str, now: Timestamp) -> eyre::Result<()> {
 		let mut said = text(&format!("A scheduled rank scan of {} stopped\n", one_line(name, MAX_NAME)));
 		said.code(&one_line(why, QUOTE));
 		let telling = Telling {
@@ -233,6 +235,7 @@ impl Panel {
 		Ok(())
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// `user`'s cloud phone, its use `id` in `service`'s feed, ran until they could not afford a minute more.
 	pub(crate) async fn tell_phone_stopped(&self, tx: &mut SqliteConnection, user: Uuid, service: &str, id: i64, balance: i64, now: Timestamp) -> eyre::Result<()> {
 		let said = format!("Your cloud phone stopped: {balance} tokens left\nIt runs no longer than your balance affords.");
@@ -279,6 +282,7 @@ impl Panel {
 		tx.commit().await.wrap_err("committing an assistant's wait over")
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// `user`'s answer `answer` in chat `chat` ended proposing `what`, after they may have left it.
 	pub async fn alerts_assistant_waits(&self, user: Uuid, chat: Uuid, answer: &str, what: &str, now: Timestamp) -> eyre::Result<()> {
 		let mut said = text("The assistant waits for you to agree\n");

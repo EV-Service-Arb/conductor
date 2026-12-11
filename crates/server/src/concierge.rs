@@ -310,6 +310,7 @@ pub async fn follow(panel: Panel, concierge: Concierge, stop: tokio::sync::watch
 /// while pages come full. Nothing under dev sign-in.
 pub async fn catch_up(panel: &Panel, concierge: &Concierge) -> eyre::Result<()> {
 	let Backend::Grpc(g) = &concierge.backend else { return Ok(()) };
+	//LOOP: until a page comes short
 	loop {
 		let (told, next) = g.scope_page(panel.concierge_cursor(Stream::ScopeEvents).await?).await.map_err(|e| eyre::eyre!(e))?;
 		let full = told.len() >= PAGE as usize;
@@ -318,6 +319,7 @@ pub async fn catch_up(panel: &Panel, concierge: &Concierge) -> eyre::Result<()> 
 			break;
 		}
 	}
+	//LOOP: until a page comes short
 	loop {
 		let (events, next) = g.lifecycle_page(panel.concierge_cursor(Stream::UserLifecycle).await?).await.map_err(|e| eyre::eyre!(e))?;
 		let full = events.len() >= PAGE as usize;

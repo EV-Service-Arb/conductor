@@ -41,7 +41,7 @@ impl Key {
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Body {
-	/// [`gmaps_scan_core::keywords`]' form, the trade's name among them at weight 1.
+	/// [`gmaps_scan_core::keywords()`]' form, the trade's name among them at weight 1.
 	pub keywords: Vec<Keyword>,
 	/// In the order they are entered into Google's form: a competitor tier each.
 	pub additional: Vec<Additional>,

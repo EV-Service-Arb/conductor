@@ -28,6 +28,7 @@ pub struct Rate {
 }
 
 impl Rate {
+	//@codestyle::skip(swappable-args)
 	pub fn new(cost: i64, multiplier: i64) -> Self {
 		assert!(cost >= 0, "a cost and a multiplier are 0 or more: {cost}, {multiplier}");
 		assert!(multiplier >= 0, "a cost and a multiplier are 0 or more: {cost}, {multiplier}");

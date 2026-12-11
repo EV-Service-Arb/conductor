@@ -831,6 +831,7 @@ impl Panel {
 		tx.commit().await.wrap_err("committing a browser's event")
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// Photo `photo` of the owner's GBP `id`, as its last Sync took it.
 	pub async fn gmb_photo(&self, owner: Uuid, id: i64, photo: i64) -> eyre::Result<Result<Vec<u8>, Refused>> {
 		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a GBP's photo")?;

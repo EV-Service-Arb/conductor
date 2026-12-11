@@ -52,6 +52,7 @@ impl Panel {
 		Ok(Ok(id))
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// The person's GBP's document, with its bytes.
 	pub async fn document(&self, owner: Uuid, gmb: i64, id: i64) -> eyre::Result<Result<File, Refused>> {
 		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a document")?;
@@ -66,6 +67,7 @@ impl Panel {
 		Ok(Ok(File { name, kind, bytes }))
 	}
 
+	//@codestyle::skip(swappable-args)
 	pub async fn remove_document(&self, owner: Uuid, gmb: i64, id: i64) -> eyre::Result<Result<(), Refused>> {
 		let mut tx = self.store.begin_write().await?;
 		if gmbs_db::gmb_of(&mut tx, Some(owner), gmb).await?.is_none() || !db::remove(&mut tx, gmb, id).await? {

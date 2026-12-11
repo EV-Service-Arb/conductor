@@ -317,6 +317,7 @@ pub async fn silence(conn: &mut SqliteConnection, id: i64) -> eyre::Result<()> {
 /// Counts a link about to be mailed to the address, unless the user had `per_user` mailed within the
 /// hour, or the address was mailed `per_address` within the day: its row, for [`uncount_proof`];
 /// `None`: it may not be.
+//@codestyle::skip(swappable-args)
 pub async fn count_proof(conn: &mut SqliteConnection, user: Uuid, address_tag: &[u8; 32], per_user: i64, per_address: i64, now: Timestamp) -> eyre::Result<Option<i64>> {
 	let hours = |n| to_db(now - jiff::SignedDuration::from_hours(n));
 	sqlx::query("DELETE FROM alert_proofs WHERE at <= $1")

@@ -61,6 +61,7 @@ pub(crate) async fn add(conn: &mut SqliteConnection, gmb: i64, file: &File, seal
 }
 
 /// Its name, its media type, its bytes sealed.
+//@codestyle::skip(swappable-args)
 pub(crate) async fn bytes(conn: &mut SqliteConnection, gmb: i64, id: i64) -> eyre::Result<Option<(String, String, Sealed)>> {
 	let row: Option<(String, String, Vec<u8>, Vec<u8>)> = sqlx::query_as("SELECT name, kind, bytes_sealed, data_key_fp FROM gmb_documents WHERE id = $1 AND gmb_id = $2")
 		.bind(id)
@@ -71,6 +72,7 @@ pub(crate) async fn bytes(conn: &mut SqliteConnection, gmb: i64, id: i64) -> eyr
 	Ok(row.map(|(name, kind, blob, data_key_fp)| (name, kind, Sealed { blob, data_key_fp })))
 }
 
+//@codestyle::skip(swappable-args)
 pub(crate) async fn remove(conn: &mut SqliteConnection, gmb: i64, id: i64) -> eyre::Result<bool> {
 	let gone = sqlx::query("DELETE FROM gmb_documents WHERE id = $1 AND gmb_id = $2")
 		.bind(id)

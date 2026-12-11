@@ -124,12 +124,14 @@ pub trait Feeds: Sync {
 pub trait Outlets: Sync {
 	/// Sends `message` to `to`: what its network calls it there, where it says.
 	fn send_to(&self, to: &Address, message: &Message) -> impl Future<Output = Result<String, Failure>> + Send;
+	//@codestyle::skip(swappable-args)
 	/// Replaces a Telegram message's text and buttons (none: the keyboard is removed).
 	fn edit(&self, chat: i64, message_id: i64, text: &Rendered, buttons: &[(String, String)]) -> impl Future<Output = Result<(), Failure>> + Send;
 	/// Answers a Telegram button's press, with a short notice the user sees.
 	fn answer(&self, callback: &CallbackId, text: &str) -> impl Future<Output = Result<(), Failure>> + Send;
 	/// Telegram's `getChat`: `chat` is `@name` or a numeric id.
 	fn chat(&self, chat: &str) -> impl Future<Output = Result<ChatInfo, Failure>> + Send;
+	//@codestyle::skip(swappable-args)
 	/// Whether `user` administers `chat` on Telegram.
 	fn is_admin(&self, chat: i64, user: i64) -> impl Future<Output = Result<bool, Failure>> + Send;
 }
@@ -673,6 +675,7 @@ impl Panel {
 		db::remove(&mut conn, user, destination).await
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// A destination of the user's at `address`, already proved theirs; a browser's was whoever's
 	/// subscribed there before.
 	pub(crate) async fn alerts_add(&self, user: Uuid, permissions: &PermissionSet, display: &str, address: &Address, title: &str, now: Timestamp) -> eyre::Result<Result<i64, Refused>> {
@@ -700,6 +703,7 @@ impl Panel {
 		Ok(Ok(id))
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// The user's own `address`, which concierge verified, a destination of theirs: once, so one they
 	/// removed stays so.
 	pub async fn alerts_start_mail(&self, user: Uuid, permissions: &PermissionSet, display: &str, address: &str, now: Timestamp) -> eyre::Result<()> {

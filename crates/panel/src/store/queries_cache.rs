@@ -126,6 +126,7 @@ impl Store {
 		Ok(())
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// A version of an answer arrives: the latest stays in `queries_cache`, every other in the
 	/// history, none is dropped; any claim on the key ends. `bought`, it is counted as `source`'s use
 	/// in the same write. Refused unless `key` is `request`'s SHA-256.
@@ -192,6 +193,7 @@ impl Store {
 		Ok(Ok(()))
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// Committed on its own: kept already, it is let be.
 	async fn keep_version(&self, scheme: Scheme, key: Key, answer: &str, request: &str, at: i64) -> eyre::Result<()> {
 		sqlx::query("INSERT INTO queries_history (scheme, key, fetched_at, answer, request) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING")

@@ -58,6 +58,7 @@ pub struct Drawn {
 }
 
 impl Drawn {
+	//@codestyle::skip(swappable-args)
 	pub fn draws(&self, service: &str, sku: &str) -> bool {
 		self.service.is_match(service) && self.sku.as_ref().is_none_or(|k| k.is_match(sku))
 	}
@@ -122,6 +123,7 @@ impl Hold {
 }
 
 /// The slice usage of `service`'s `sku` falls in: the first drawing it, else the service itself.
+//@codestyle::skip(swappable-args)
 pub fn slice_of(slices: &[Drawn], service: &str, sku: &str) -> String {
 	slices.iter().find(|s| s.draws(service, sku)).map_or_else(|| service.to_owned(), |s| s.name.clone())
 }

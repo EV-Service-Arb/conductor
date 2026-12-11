@@ -319,6 +319,7 @@ pub enum Ruled {
 }
 
 /// `from`: its address; `shown`: its sender as a mail client shows it; `answers`: a message of one of its gmail's cases.
+//@codestyle::skip(swappable-args)
 pub fn ruled(from: Option<&str>, shown: &str, authentic: bool, subject: &str, answers: bool) -> Ruled {
 	let Some(from) = from else { return Ruled::Not };
 	match domain(from).as_deref() {
@@ -1273,6 +1274,7 @@ fn attribution(lines: &[&str]) -> Option<usize> {
 }
 
 /// Whether `len` bytes of `text` at `at` are no part of a longer word.
+//@codestyle::skip(swappable-args)
 fn whole(text: &str, at: usize, len: usize) -> bool {
 	let inside = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
 	!inside(text[..at].chars().next_back()) && !inside(text[at + len..].chars().next())

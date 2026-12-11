@@ -167,6 +167,7 @@ struct Session {
 impl Session {
 	/// `command`'s untagged responses and its tagged status; `verb` names it in errors, never its
 	/// arguments (LOGIN's are the credentials).
+	//@codestyle::skip(swappable-args)
 	async fn run(&mut self, command: &str, verb: &str) -> eyre::Result<(Vec<Untagged>, String)> {
 		self.tag += 1;
 		let tag = format!("t{} ", self.tag);
@@ -188,6 +189,7 @@ impl Session {
 	}
 
 	/// [`Self::run`], its status OK.
+	//@codestyle::skip(swappable-args)
 	async fn ok(&mut self, command: &str, verb: &str) -> eyre::Result<Vec<Untagged>> {
 		let (untagged, status) = self.run(command, verb).await?;
 		eyre::ensure!(status.starts_with("OK"), "{verb}: {status}");

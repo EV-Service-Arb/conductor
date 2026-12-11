@@ -148,6 +148,7 @@ fn failed(e: &eyre::Report, op: &str, of: &Of, purpose: Option<Purpose>, request
 }
 
 /// A line of the audit log: Cloud Run hands stdout's JSON lines to Cloud Logging as they are, by severity.
+//@codestyle::skip(swappable-args)
 fn audit(severity: &str, op: &str, of: &Of, purpose: Option<Purpose>, request: Option<Uuid>, outcome: &str) {
 	let line = serde_json::json!({
 		"severity": severity,

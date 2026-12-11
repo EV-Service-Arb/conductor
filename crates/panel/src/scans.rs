@@ -226,6 +226,7 @@ impl Run {
 		Ok(())
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// Cell (`term`, `point`) answered, kept with what was bought so far.
 	pub async fn answered(&self, term: usize, point: usize, answer: &Answer) -> eyre::Result<()> {
 		let mut tx = self.panel.store.begin_write().await?;
@@ -234,6 +235,7 @@ impl Run {
 		tx.commit().await.wrap_err("committing a rank scan's cell")
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// Cell (`term`, `point`) refused by Google, and why.
 	pub async fn refused(&self, term: usize, point: usize, why: &str) -> eyre::Result<()> {
 		let mut tx = self.panel.store.begin_write().await?;
@@ -273,7 +275,7 @@ impl Run {
 		match state {
 			State::Failed => {
 				let why = why.expect("a failed scan says why");
-				self.panel.tell_rank_scan_failed(tx, s.by, s.gmb_id, &name, &format!("scan:{}", self.scan), why, now).await
+				self.panel.tell_rank_scan_failed(tx, s.by, (s.gmb_id, &name), &format!("scan:{}", self.scan), why, now).await
 			}
 			State::Done | State::Partial => {
 				let (Some(drop_by), Some(target)) = (s.drop_by, &s.setup.target) else { return Ok(()) };
@@ -496,7 +498,7 @@ impl Panel {
 			};
 			if let Some(why) = stopped {
 				db::stop_schedule(&mut tx, s.id, &why, now).await?;
-				self.tell_rank_scan_failed(&mut tx, s.by, s.gmb_id, &name, &format!("schedule:{}", s.id), &why, now).await?;
+				self.tell_rank_scan_failed(&mut tx, s.by, (s.gmb_id, &name), &format!("schedule:{}", s.id), &why, now).await?;
 				continue;
 			}
 			db::insert(&mut tx, Some(s.gmb_id), s.by, &s.setup, s.via, Some(s.id), None, now).await?;

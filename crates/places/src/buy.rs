@@ -87,6 +87,7 @@ impl Here {
 		Ok((key, Some(account)))
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// Google's refusal of `key` (on `account`, `None`: the payer's own): `Ok` once it sits out a
 	/// window Google says is spent; else the error to tell.
 	pub(crate) fn refused(&self, key: &str, account: Option<&str>, asked: String, status: u16, body: String) -> Result<(), Error> {

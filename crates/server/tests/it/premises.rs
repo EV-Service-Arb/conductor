@@ -49,7 +49,7 @@ async fn a_premises_is_its_owners_and_an_import_adds_it_once() {
 	};
 	assert!(matches!(p.set_premises(other, held.id, renamed).await.unwrap(), Err(Refused::NotFound)));
 	assert!(matches!(p.delete_premises(other, held.id).await.unwrap(), Err(Refused::NotFound)));
-	assert_eq!(p.premises(owner).await.unwrap(), [held.clone()], "untouched by another");
+	assert_eq!(p.premises(owner).await.unwrap(), std::slice::from_ref(&held), "untouched by another");
 
 	let blank = Spec { name: "  ".to_owned(), ..vifnet() };
 	assert!(matches!(p.add_premises(owner, blank, now).await.unwrap(), Err(Refused::Invalid(_))));

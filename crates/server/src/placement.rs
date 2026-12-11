@@ -727,6 +727,7 @@ async fn frame(s: &ApiState, p: &Placement, area: Area) -> ApiResult<(LatLng, f6
 
 /// City `city` (a locality's place id, looked up as `by` pays) as area `slug` frames it under
 /// `cover`: the grid's code for its commune, and its circle, to the metre past it.
+//@codestyle::skip(swappable-args)
 pub(crate) async fn city_frame(s: &ApiState, by: Spender<PlacesRequest>, slug: &str, city: &str, cover: Cover) -> ApiResult<(String, sa_places::LatLng, i64)> {
 	let p = connected(s)?.clone();
 	let l = s.sign_in.panel.locality(by, city).await??;

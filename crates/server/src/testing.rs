@@ -142,6 +142,7 @@ pub fn listings(origin: &str) -> gmaps_scan_listing::Listings {
 	.expect("a stand-in's origin")
 }
 
+//@codestyle::skip(no-tokio-spawn)
 pub fn sandbox() -> Sandbox {
 	let exe = std::env::current_exe().expect("the test's own binary");
 	let panel = exe
@@ -151,7 +152,6 @@ pub fn sandbox() -> Sandbox {
 		.join("panel");
 	let sandbox = Sandbox::new(panel);
 	let driven = sandbox.clone();
-	//@codestyle::skip(no-tokio-spawn)
 	tokio::spawn(async move {
 		let (_stop, stopped) = tokio::sync::watch::channel(false);
 		driven.run(stopped).await;
@@ -376,6 +376,7 @@ pub async fn mcp_grant(app: &Router, approval: &str) -> Granted {
 }
 
 /// What `/mcp/token` answers a refresh of `refresh` by `client_id`.
+//@codestyle::skip(swappable-args)
 pub async fn mcp_refresh(app: &Router, client_id: &str, refresh: &str) -> (StatusCode, serde_json::Value) {
 	let form = url::form_urlencoded::Serializer::new(String::new())
 		.extend_pairs([("grant_type", "refresh_token"), ("client_id", client_id), ("refresh_token", refresh)])

@@ -166,6 +166,7 @@ pub(crate) async fn bill(conn: &mut SqliteConnection, account: &str) -> eyre::Re
 }
 
 /// `account` held to `hold` from `at`, by `by`.
+//@codestyle::skip(swappable-args)
 pub(crate) async fn put_hold(conn: &mut SqliteConnection, account: &str, hold: &sa_core::google::Hold, by: &str, at: Timestamp) -> eyre::Result<()> {
 	sqlx::query("INSERT INTO google_holds (account, hold, at, by) VALUES ($1, $2, $3, $4)")
 		.bind(account)

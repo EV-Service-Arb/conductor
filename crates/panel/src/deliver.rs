@@ -281,6 +281,7 @@ impl<O: Outlets, C: Refresher + Directory, F: Feeds> Hub<O, C, F> {
 		Ok(url)
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// A destination of the user's at `address`, once a test went out there: a refusal stores nothing.
 	pub async fn add(&self, user: Uuid, permissions: &PermissionSet, display: &str, address: &Address, title: &str, now: Timestamp) -> eyre::Result<Result<i64, Refused>> {
 		if let Err(r) = self.send_test(user, address, now).await? {
@@ -289,6 +290,7 @@ impl<O: Outlets, C: Refresher + Directory, F: Feeds> Hub<O, C, F> {
 		self.panel.alerts_add(user, permissions, display, address, title, now).await
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// Mails `address` the link that makes it a destination of the user's, on the settings page at
 	/// `page`, a path.
 	pub async fn prove_email(&self, user: Uuid, address: &str, page: &str, now: Timestamp) -> eyre::Result<Result<(), Refused>> {

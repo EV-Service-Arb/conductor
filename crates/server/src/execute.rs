@@ -41,6 +41,7 @@ pub struct Sandbox(Arc<Inner>);
 impl Sandbox {
 	/// Sessions whose workers are `exe` (this binary: `current_exe`, or a test's `CARGO_BIN_EXE_panel`).
 	pub fn new(exe: PathBuf) -> Self {
+		//UNBOUNDED: sent from sync code under a std lock; one entry per session, which the sandbox caps
 		let (started, to_drive) = mpsc::unbounded_channel();
 		Self(Arc::new(Inner {
 			exe,
@@ -198,6 +199,7 @@ impl Sandbox {
 			.kill_on_drop(true)
 			.spawn()
 			.map_err(|e| format!("the sandbox's worker did not start: {e}"))?;
+		//UNBOUNDED: sent from sync code under a std lock; one entry per cell a person runs
 		let (orders, received) = mpsc::unbounded_channel();
 		let s = Arc::new(Session {
 			state: Mutex::new(State {

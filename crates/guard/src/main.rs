@@ -273,6 +273,7 @@ struct Row {
 }
 
 impl Row {
+	//@codestyle::skip(swappable-args)
 	fn lever(account: &str, category: Option<String>, project: &str, lever: String) -> Self {
 		Self {
 			account: account.to_owned(),
@@ -638,6 +639,7 @@ impl Google {
 		call(self.client.get(url).bearer_auth(&self.token)).wrap_err_with(|| url.to_owned())
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// Every item under `key` of a paged list.
 	fn list(&self, url: &str, key: &str) -> Result<Vec<Value>> {
 		let mut out = Vec::new();
@@ -755,6 +757,7 @@ fn read(google: &Google, exports: &[String], failed: &mut Vec<eyre::Report>) -> 
 }
 
 /// What a tick reads of the account exported to `table`.
+//@codestyle::skip(swappable-args)
 fn seen(google: &Google, table: &str, now: Timestamp, month: &str, day_began: Timestamp) -> Result<Seen> {
 	{
 		let (project, dataset, billing) = export(table)?;

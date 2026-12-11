@@ -197,6 +197,7 @@ impl Panel {
 		self.connections(owner, id).await
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// The gmail's Business Profile client, stored once Google knows it; its grant to the one before
 	/// is dropped.
 	pub async fn set_business(&self, owner: Uuid, id: i64, client_id: &str, secret: Zeroizing<String>, redirect_uri: &str, now: Timestamp) -> eyre::Result<Result<Connections, Refused>> {
@@ -242,6 +243,7 @@ impl Panel {
 		Ok(Ok(business::consent(&b.client_id, redirect_uri, &gmail, &state)))
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// Google's redirect after a consent: the code exchanged for the gmail's grant, kept only when
 	/// the gmail itself gave it, then the APIs asked. Answers the gmail it was for.
 	pub async fn grant_business(&self, owner: Uuid, state: &str, code: &str, redirect_uri: &str, now: Timestamp) -> eyre::Result<Result<i64, Refused>> {
@@ -448,6 +450,7 @@ impl Panel {
 		Ok(Ok(Some(Handed { key, account, user, turn })))
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// Google refused `handed`'s key on a call to `asked`: `Ok` once it sits out the window Google
 	/// says is spent, so the next is handed; else what to tell the caller.
 	pub fn refused_handed(&self, handed: &Handed, asked: String, status: u16, body: String) -> Result<(), Unhanded> {

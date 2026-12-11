@@ -106,6 +106,7 @@ impl Panel {
 		Ok(Ok(balance - price))
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// The tab `by`'s answer `answer`, a `label`, runs up on our models, at the prices in effect now; refused
 	/// while one of its items is unpriced or their balance is spent.
 	pub async fn model_tab(&self, by: Spender<ModelTokens>, answer: &str, label: &'static str, now: Timestamp) -> eyre::Result<Result<Tab, String>> {

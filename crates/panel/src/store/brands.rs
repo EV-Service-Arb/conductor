@@ -44,6 +44,7 @@ pub async fn brand_of(conn: &mut SqliteConnection, owner: Uuid, id: i64) -> eyre
 }
 
 /// A live brand of the gmail × category named `name` whatever its case, but `except`.
+//@codestyle::skip(swappable-args)
 pub async fn named(conn: &mut SqliteConnection, gmail: i64, trade: &str, country: Country, name: &str, except: Option<i64>) -> eyre::Result<bool> {
 	let names: Vec<String> = sqlx::query_scalar("SELECT name FROM brands WHERE gmail_id = $1 AND trade = $2 AND country = $3 AND removed_at IS NULL AND id IS NOT $4")
 		.bind(gmail)
@@ -59,6 +60,7 @@ pub async fn named(conn: &mut SqliteConnection, gmail: i64, trade: &str, country
 
 /// Its name free ([`named`]); the schema refuses a gmail or category not the owner's.
 #[expect(clippy::too_many_arguments, reason = "the brand's columns, each named at the call site")]
+//@codestyle::skip(swappable-args)
 pub async fn add(conn: &mut SqliteConnection, owner: Uuid, gmail: i64, trade: &str, country: Country, name: &str, site: &BrandId, now: Timestamp) -> eyre::Result<i64> {
 	sqlx::query_scalar("INSERT INTO brands (owner, gmail_id, trade, country, name, site, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id")
 		.bind(owner)

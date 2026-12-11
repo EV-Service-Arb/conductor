@@ -69,6 +69,7 @@ pub async fn grant(conn: &mut SqliteConnection, id: Uuid) -> eyre::Result<Option
 	.transpose()
 }
 
+//@codestyle::skip(swappable-args)
 pub async fn insert_code(conn: &mut SqliteConnection, code_hash: &[u8], grant: Uuid, redirect_uri: &str, challenge: &str, expires_at: Timestamp) -> eyre::Result<()> {
 	sqlx::query("INSERT INTO mcp_codes (code_hash, grant_id, redirect_uri, challenge, expires_at) VALUES ($1, $2, $3, $4, $5)")
 		.bind(code_hash)

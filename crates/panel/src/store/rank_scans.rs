@@ -41,7 +41,16 @@ type CellRow = (i64, i64, Option<String>, Option<i64>, Option<String>);
 
 /// Of a GBP (`gmb_id`), or of an area in `batch`; a run of `schedule`, or of `batch`.
 #[expect(clippy::too_many_arguments, reason = "each is the scan's")]
-pub(crate) async fn insert(conn: &mut SqliteConnection, gmb_id: Option<i64>, by: Uuid, setup: &Setup, via: Option<Via>, schedule: Option<i64>, batch: Option<i64>, now: Timestamp) -> eyre::Result<i64> {
+pub(crate) async fn insert(
+	conn: &mut SqliteConnection,
+	gmb_id: Option<i64>,
+	by: Uuid,
+	setup: &Setup,
+	via: Option<Via>,
+	schedule: Option<i64>,
+	batch: Option<i64>,
+	now: Timestamp,
+) -> eyre::Result<i64> {
 	sqlx::query_scalar(
 		"INSERT INTO rank_scans (gmb_id, by, setup, setup_id, via, started_at, state, searches, rivals, spent, schedule, batch) VALUES ($1, $2, $3, $4, $5, $6, 'queued', 0, 0, 0, $7, $8) RETURNING id",
 	)
@@ -115,6 +124,7 @@ pub(crate) async fn cells(conn: &mut SqliteConnection, scan: i64) -> eyre::Resul
 }
 
 /// A cell answered, over a refusal it held.
+//@codestyle::skip(swappable-args)
 pub(crate) async fn answered(conn: &mut SqliteConnection, scan: i64, term: usize, point: usize, answer: &Answer) -> eyre::Result<()> {
 	let at = Timestamp::from_second(i64::try_from(answer.fetched_s)?)?;
 	sqlx::query("INSERT OR REPLACE INTO rank_scan_cells (scan, term, point, ids, fetched_at, refused) VALUES ($1, $2, $3, $4, $5, NULL)")
@@ -129,6 +139,7 @@ pub(crate) async fn answered(conn: &mut SqliteConnection, scan: i64, term: usize
 	Ok(())
 }
 
+//@codestyle::skip(swappable-args)
 pub(crate) async fn refused(conn: &mut SqliteConnection, scan: i64, term: usize, point: usize, why: &str) -> eyre::Result<()> {
 	sqlx::query("INSERT OR REPLACE INTO rank_scan_cells (scan, term, point, ids, fetched_at, refused) VALUES ($1, $2, $3, NULL, NULL, $4)")
 		.bind(scan)
@@ -151,6 +162,7 @@ pub(crate) async fn unrefuse(conn: &mut SqliteConnection, scan: i64) -> eyre::Re
 	Ok(())
 }
 
+//@codestyle::skip(swappable-args)
 pub(crate) async fn bought(conn: &mut SqliteConnection, scan: i64, searches: i64, rivals: i64, spent: i64) -> eyre::Result<()> {
 	sqlx::query("UPDATE rank_scans SET searches = $2, rivals = $3, spent = $4 WHERE id = $1")
 		.bind(scan)
@@ -177,6 +189,7 @@ pub(crate) async fn set_state(conn: &mut SqliteConnection, scan: i64, state: Sta
 }
 
 /// Schedule `schedule`'s run that ended last before `scan` began, done or partial.
+//@codestyle::skip(swappable-args)
 pub(crate) async fn run_before(conn: &mut SqliteConnection, schedule: i64, scan: i64) -> eyre::Result<Option<Scan>> {
 	let row: Option<ScanRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
 		"{SCAN} WHERE s.schedule = $1 AND s.id < $2 AND s.state IN ('done', 'partial') ORDER BY s.started_at DESC, s.id DESC LIMIT 1"
@@ -213,19 +226,21 @@ pub(crate) async fn drops(conn: &mut SqliteConnection, owner: Uuid) -> eyre::Res
 }
 
 pub(crate) async fn insert_schedule(conn: &mut SqliteConnection, s: &Schedule) -> eyre::Result<i64> {
-	sqlx::query_scalar("INSERT INTO rank_scan_schedules (gmb_id, by, setup, setup_id, via, every_days, drop_by, created_at, next_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id")
-		.bind(s.gmb_id)
-		.bind(s.by)
-		.bind(serde_json::to_string(&s.setup)?)
-		.bind(s.setup.id())
-		.bind(s.via.map(<&str>::from))
-		.bind(i64::from(s.every_days))
-		.bind(s.drop_by)
-		.bind(to_db(s.created_at))
-		.bind(to_db(s.next_at))
-		.fetch_one(&mut *conn)
-		.await
-		.wrap_err("writing a rank scan schedule")
+	sqlx::query_scalar(
+		"INSERT INTO rank_scan_schedules (gmb_id, by, setup, setup_id, via, every_days, drop_by, created_at, next_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id",
+	)
+	.bind(s.gmb_id)
+	.bind(s.by)
+	.bind(serde_json::to_string(&s.setup)?)
+	.bind(s.setup.id())
+	.bind(s.via.map(<&str>::from))
+	.bind(i64::from(s.every_days))
+	.bind(s.drop_by)
+	.bind(to_db(s.created_at))
+	.bind(to_db(s.next_at))
+	.fetch_one(&mut *conn)
+	.await
+	.wrap_err("writing a rank scan schedule")
 }
 
 pub(crate) async fn schedule(conn: &mut SqliteConnection, id: i64) -> eyre::Result<Option<Schedule>> {

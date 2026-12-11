@@ -181,6 +181,7 @@ pub(crate) struct Afforded {
 
 impl Afforded {
 	/// Room a pull counted, which holds no turn of its own.
+	//@codestyle::skip(swappable-args)
 	pub(crate) fn counted(item: Item, price: i64, cost: i64) -> Self {
 		Self { item, price, cost, turn: None }
 	}

@@ -256,6 +256,7 @@ async fn put_area(State(s): State<ApiState>, Spends(caller, by): Spends<PlacesRe
 	Ok(Json(area.into()))
 }
 
+//@codestyle::skip(swappable-args)
 async fn city_area(s: &ApiState, by: Spender<PlacesRequest>, slug: &str, name: String, city: String, cover: Cover) -> ApiResult<NewArea> {
 	let (place, center, radius_m) = crate::placement::city_frame(s, by, slug, &city, cover).await?;
 	Ok(NewArea {

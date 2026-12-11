@@ -164,6 +164,7 @@ pub(crate) async fn released_as(conn: &mut SqliteConnection, version: i64) -> ey
 
 /// A new listing, released by [`add_release`] in the same transaction.
 #[allow(clippy::too_many_arguments)] // a listing's own columns
+//@codestyle::skip(swappable-args)
 pub(crate) async fn add_listing(
 	conn: &mut SqliteConnection,
 	author: Uuid,
@@ -189,6 +190,7 @@ pub(crate) async fn add_listing(
 
 /// Listing `listing`'s next version, releasing category version `version`; the schema refuses one of
 /// another trade or country, or on a withdrawn listing.
+//@codestyle::skip(swappable-args)
 pub(crate) async fn add_release(conn: &mut SqliteConnection, listing: i64, version: i64, notes: &str, now: Timestamp) -> eyre::Result<Released> {
 	let row: ReleasedRow = sqlx::query_as(
 		"INSERT INTO listing_versions (listing, n, version, notes, published_at) \
@@ -250,6 +252,7 @@ pub(crate) async fn seen_by(conn: &mut SqliteConnection, user: Uuid) -> eyre::Re
 }
 
 /// A study published on listing version `on`; `false`: published already.
+//@codestyle::skip(swappable-args)
 pub(crate) async fn add_study(conn: &mut SqliteConnection, sha: &str, definition: &str, on: i64, author: Uuid, title: &str, now: Timestamp) -> eyre::Result<bool> {
 	let done = sqlx::query("INSERT INTO published_studies (sha, definition, listing_version, author, title, at) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (sha) DO NOTHING")
 		.bind(sha)

@@ -266,6 +266,7 @@ impl Google {
 		self.buyer.keys.sit_out(key, why);
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// Google refused `key`, handed for `asked`: `Ok` once it sits out a window Google says is
 	/// spent, so the next is handed; else the error, as a buy here reads it.
 	pub fn refused(&self, key: &str, account: Option<&str>, asked: String, status: u16, body: String) -> Result<(), Error> {

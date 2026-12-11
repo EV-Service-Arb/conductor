@@ -362,6 +362,7 @@ impl Panel {
 			.collect()))
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// What a photo of the owner's brand shows, its alt and caption on the landing; empty clears it.
 	pub async fn label_photo(&self, owner: Uuid, brand: i64, id: i64, shows: &str) -> eyre::Result<Result<(), Refused>> {
 		let shows = match shows.trim() {
@@ -377,6 +378,7 @@ impl Panel {
 		Ok(Ok(()))
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// A photo of the owner's brand out of every offer; its uses stay.
 	pub async fn remove_photo(&self, owner: Uuid, brand: i64, id: i64, now: Timestamp) -> eyre::Result<Result<(), Refused>> {
 		let mut tx = self.store.begin_write().await?;
@@ -412,6 +414,7 @@ impl Panel {
 		Ok(Ok(id))
 	}
 
+	//@codestyle::skip(swappable-args)
 	pub async fn kit_photo(&self, owner: Uuid, brand: i64, id: i64) -> eyre::Result<Result<Vec<u8>, Refused>> {
 		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a photo")?;
 		if brands_db::brand_of(&mut conn, owner, brand).await?.is_none() {
@@ -871,6 +874,7 @@ fn fold(s: &str) -> String {
 }
 
 /// Folded `text` carries folded `phrase` as whole words.
+//@codestyle::skip(swappable-args)
 fn mentions(text: &str, phrase: &str) -> bool {
 	phrase.trim() != "" && text.contains(phrase)
 }

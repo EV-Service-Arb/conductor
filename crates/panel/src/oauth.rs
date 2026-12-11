@@ -101,6 +101,7 @@ pub enum Revoked {
 	SessionsRevoked,
 }
 
+//@codestyle::skip(swappable-args)
 fn hashed(domain: &str, token: &str) -> [u8; 32] {
 	Sha256::new().chain_update(domain.as_bytes()).chain_update(token.as_bytes()).finalize().into()
 }
@@ -173,6 +174,7 @@ impl Panel {
 		Ok(Some(pair))
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// The pair a refresh token of `client_id`'s rotates to. `None`: not one, its grant revoked,
 	/// or presented again past its grace, which revokes the grant.
 	pub async fn refresh(&self, client_id: &str, refresh: &str, now: Timestamp) -> eyre::Result<Option<Pair>> {

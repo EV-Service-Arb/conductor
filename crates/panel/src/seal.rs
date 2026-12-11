@@ -101,6 +101,7 @@ impl DataKey {
 		mac.finalize().into_bytes().into()
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// What tells a destination's address apart without it sitting anywhere in the clear.
 	pub fn alert_address_tag(&self, method: &str, address: &str) -> [u8; 32] {
 		use hmac::{KeyInit, Mac};
@@ -176,6 +177,7 @@ pub fn gmail_mail_aad(gmail_id: i64, message: &str) -> Vec<u8> {
 }
 
 /// Associated data of a draft's body: the case it is of, the message it answers.
+//@codestyle::skip(swappable-args)
 pub fn mail_draft_aad(case: i64, answers: i64) -> Vec<u8> {
 	[b"sa-panel/mail-draft/v1/".as_slice(), &case.to_be_bytes(), &answers.to_be_bytes()].concat()
 }

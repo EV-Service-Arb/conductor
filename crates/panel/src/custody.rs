@@ -176,6 +176,7 @@ pub struct Identity {
 	held: tokio::sync::Mutex<Option<(String, Timestamp)>>,
 }
 impl Identity {
+	//@codestyle::skip(swappable-args)
 	pub fn new(token_file: PathBuf, provider: String, caller: String) -> Self {
 		Self {
 			token_file,

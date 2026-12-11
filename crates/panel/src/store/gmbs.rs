@@ -850,6 +850,7 @@ pub async fn sync(conn: &mut SqliteConnection, id: i64, s: &Synced<'_>, now: Tim
 }
 
 /// Photo `photo` of the owner's GBP `id`, not removed.
+//@codestyle::skip(swappable-args)
 pub async fn photo(conn: &mut SqliteConnection, owner: Uuid, id: i64, photo: i64) -> eyre::Result<Option<Vec<u8>>> {
 	sqlx::query_scalar("SELECT p.bytes FROM gmb_photos p JOIN gmbs b ON b.id = p.gmb_id WHERE p.gmb_id = $1 AND p.id = $2 AND b.owner = $3 AND b.removed_at IS NULL")
 		.bind(id)

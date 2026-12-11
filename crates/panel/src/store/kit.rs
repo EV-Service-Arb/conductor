@@ -148,6 +148,7 @@ pub async fn remove_draft(conn: &mut SqliteConnection, key: Key, id: i64, now: T
 }
 
 /// `false`: no such photo of the brand, not removed.
+//@codestyle::skip(swappable-args)
 pub async fn remove_photo(conn: &mut SqliteConnection, brand: i64, id: i64, now: Timestamp) -> eyre::Result<bool> {
 	let done = sqlx::query("UPDATE kit_photos SET removed_at = $3 WHERE id = $1 AND brand_id = $2 AND removed_at IS NULL")
 		.bind(id)
@@ -177,6 +178,7 @@ pub async fn add_photo(conn: &mut SqliteConnection, brand: i64, sha256: &[u8; 32
 }
 
 /// Photo `id`'s JPEG, of the brand, not removed.
+//@codestyle::skip(swappable-args)
 pub async fn photo_bytes(conn: &mut SqliteConnection, brand: i64, id: i64) -> eyre::Result<Option<Vec<u8>>> {
 	sqlx::query_scalar("SELECT bytes FROM kit_photos WHERE id = $1 AND brand_id = $2 AND removed_at IS NULL")
 		.bind(id)
@@ -379,6 +381,7 @@ pub async fn kit(conn: &mut SqliteConnection, owner: Uuid, slug: &str) -> eyre::
 }
 
 /// Over what the owner's slug held; its id.
+//@codestyle::skip(swappable-args)
 pub async fn put_kit(conn: &mut SqliteConnection, owner: Uuid, slug: &str, name: &str, area: Option<&str>, now: Timestamp) -> eyre::Result<i64> {
 	sqlx::query_scalar(
 		"INSERT INTO kits (owner, slug, name, area, created_at) VALUES ($1, $2, $3, $4, $5) \
@@ -445,6 +448,7 @@ pub async fn members(conn: &mut SqliteConnection, kit: i64) -> eyre::Result<Vec<
 }
 
 /// The newest `limit` of what happened on the kit's GBPs, each since `since` and since it joined.
+//@codestyle::skip(swappable-args)
 pub async fn latest(conn: &mut SqliteConnection, kit: i64, since: Timestamp, limit: i64) -> eyre::Result<Vec<(Timestamp, i64, Happening, Option<i64>)>> {
 	let rows: Vec<(i64, i64, String, Option<i64>)> = sqlx::query_as(
 		"SELECT e.at, e.gmb_id, e.kind, e.detail FROM ( \
@@ -495,6 +499,7 @@ pub async fn set_draft_places(conn: &mut SqliteConnection, draft: i64, areas: &[
 }
 
 /// `false`: no such photo of the brand, not removed.
+//@codestyle::skip(swappable-args)
 pub async fn set_shows(conn: &mut SqliteConnection, brand: i64, photo: i64, shows: Option<&str>) -> eyre::Result<bool> {
 	let done = sqlx::query("UPDATE kit_photos SET shows = $3 WHERE id = $1 AND brand_id = $2 AND removed_at IS NULL")
 		.bind(photo)

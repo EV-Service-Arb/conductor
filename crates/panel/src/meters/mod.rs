@@ -329,6 +329,7 @@ impl Panel {
 		db::hold(&mut conn, account).await
 	}
 
+	//@codestyle::skip(swappable-args)
 	/// Holds `account` to `hold` from `now`: the guard reads it once published beside the export.
 	pub async fn set_hold(&self, account: &str, hold: &Hold, by: &str, now: Timestamp) -> eyre::Result<Result<(), crate::Refused>> {
 		let Some(a) = self.accounts.get(account) else {

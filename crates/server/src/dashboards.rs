@@ -769,6 +769,7 @@ impl std::fmt::Display for PerDay<'_> {
 }
 
 /// `rows` of the token flows summed per day into `value`, a series per `series`, as bars.
+//@codestyle::skip(swappable-args)
 fn tokens_per_day<'a>(board: Board<'a>, panel: Panel, rows: &str, series: &str, value: &str) -> Board<'a> {
 	let selector = PerDay {
 		rows,

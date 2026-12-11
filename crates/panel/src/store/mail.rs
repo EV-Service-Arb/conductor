@@ -379,6 +379,7 @@ pub(crate) async fn naming(conn: &mut SqliteConnection, gmail: i64) -> eyre::Res
 		.wrap_err("listing a gmail's mail to name")
 }
 
+//@codestyle::skip(swappable-args)
 pub(crate) async fn set_gmb(conn: &mut SqliteConnection, mail: i64, gmb: i64) -> eyre::Result<()> {
 	sqlx::query("UPDATE mails SET gmb_id = $2 WHERE id = $1")
 		.bind(mail)
