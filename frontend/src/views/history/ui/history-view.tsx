@@ -1,6 +1,6 @@
 "use client";
 
-import { Skeleton } from "@evinvest/uikit";
+import { Button, Skeleton } from "@evinvest/uikit";
 
 import { useGmails, useSelection } from "@/entities/gmb";
 import { FleetLog, GbpLog } from "@/features/gbp-log";
@@ -19,9 +19,9 @@ export function HistoryView({ gmb }: { gmb: number | null }) {
         <header className="flex items-baseline gap-3 px-4 pt-5 pb-1">
           <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-ink">{gmb === null ? t(history.changes, "Changes") : (of?.name ?? `GBP ${gmb}`)}</h1>
           {gmb !== null && (
-            <ViewLink to={{ view: "review_archive.mine.gmb", params: { gmb } }} className="shrink-0 text-sm text-ink-soft hover:text-ink">
-              {t(history.reviews, "Reviews")}
-            </ViewLink>
+            <Button asChild variant="link" size="sm">
+              <ViewLink to={{ view: "review_archive.mine.gmb", params: { gmb } }}>{t(history.reviews, "Reviews")}</ViewLink>
+            </Button>
           )}
         </header>
         {gmb !== null ? <GbpLog key={gmb} gmb={gmb} /> : selection === null ? <Skeleton className="m-4 h-64" /> : <FleetLog gmbs={selection.selected.map((l) => l.gmb)} />}

@@ -34,15 +34,15 @@ export function BrandWindow({ trade, brand, gmbs, gmails }: { trade: GoogleCateg
             <span className="truncate">{brand.name}</span>
           </h2>
           <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-ink-soft tabular-nums">
-            <button type="button" onClick={() => openWindow({ kind: "account", gmail: brand.gmail_id, tab: "connections" })} className="flex items-center gap-1 rounded outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring">
-              <Mail aria-hidden className="size-3.5" />
+            <Button variant="link" size="sm" onClick={() => openWindow({ kind: "account", gmail: brand.gmail_id, tab: "connections" })}>
+              <Mail aria-hidden />
               {gmail?.gmail}
-            </button>
+            </Button>
             <span aria-hidden>·</span>
-            <button type="button" onClick={() => openWindow({ kind: "trade", trade: trade.id, country: brand.country })} className="flex items-center gap-1 rounded outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring">
-              <Tag aria-hidden className="size-3.5" />
+            <Button variant="link" size="sm" onClick={() => openWindow({ kind: "trade", trade: trade.id, country: brand.country })}>
+              <Tag aria-hidden />
               {category}
-            </button>
+            </Button>
             <span aria-hidden>·</span>
             {t(brandKeys.gbpsCount, "{gbps} GBPs", { gbps: held.length })}
           </p>

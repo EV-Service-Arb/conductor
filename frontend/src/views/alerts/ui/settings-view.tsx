@@ -314,11 +314,11 @@ function RuleRow({ rule: r, busy, act }: { rule: AlertRule; busy: boolean; act: 
         {hint !== undefined && <span className="block text-xs text-ink-soft">{hint(t)}</span>}
       </label>
       {changed ? (
-        <button type="button" disabled={busy} onClick={() => set(null)} className="inline-flex items-center gap-1 rounded-sm text-xs text-ink-soft outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring">
-          <Undo2 aria-hidden className="size-3" />
+        <Button variant="link" size="xs" disabled={busy} onClick={() => set(null)}>
+          <Undo2 aria-hidden />
           <span className="sr-only">{t(keys.rules.reset, "Back to")}</span>
           {usual}
-        </button>
+        </Button>
       ) : (
         <span className="text-xs text-ink-faint">{t(keys.rules.default, "default")}</span>
       )}

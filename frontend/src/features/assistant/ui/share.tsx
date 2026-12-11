@@ -9,6 +9,10 @@ import {
   CommandGroup,
   CommandItem,
   CommandList,
+  IconButton,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -109,21 +113,20 @@ function Invite({ chat, access, onInvited }: { chat: string; access: Access; onI
           } else if (e.key === "Backspace" && search === "" && picked.length > 0) setPicked((p) => p.slice(0, -1));
         }}
       >
-        <div className="flex min-h-8 flex-wrap items-center gap-1 rounded-md border border-border px-1.5 py-1 focus-within:ring-2 focus-within:ring-ring">
-          {picked.map((p) => (
-            <span key={p.id} className="inline-flex h-6 items-center gap-1 rounded-chip bg-hover pr-0.5 pl-2 text-body-s text-ink">
-              {p.name}
-              <button
-                type="button"
-                aria-label={t(assistant.share.unpick, "Remove {name}", { name: p.name })}
-                onClick={() => setPicked((x) => x.filter((y) => y.id !== p.id))}
-                className="rounded-sm p-0.5 text-ink-faint outline-none hover:bg-card hover:text-ink focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <X aria-hidden className="size-3" />
-              </button>
-            </span>
-          ))}
-          <input
+        <InputGroup>
+          {picked.length > 0 && (
+            <InputGroupAddon align="block-start" className="flex-wrap">
+              {picked.map((p) => (
+                <span key={p.id} className="inline-flex h-6 items-center gap-1 rounded-chip bg-hover pr-0.5 pl-2 text-body-s text-ink">
+                  {p.name}
+                  <IconButton size="sm" aria-label={t(assistant.share.unpick, "Remove {name}", { name: p.name })} onClick={() => setPicked((x) => x.filter((y) => y.id !== p.id))}>
+                    <X aria-hidden />
+                  </IconButton>
+                </span>
+              ))}
+            </InputGroupAddon>
+          )}
+          <InputGroupInput
             type="text"
             role="combobox"
             aria-expanded={picking}
@@ -132,9 +135,8 @@ function Invite({ chat, access, onInvited }: { chat: string; access: Access; onI
             placeholder={picked.length === 0 ? t(assistant.share.invite, "Search by name or email") : undefined}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="h-6 min-w-24 flex-1 bg-transparent px-1 text-body-s text-ink outline-none placeholder:text-ink-faint"
           />
-        </div>
+        </InputGroup>
         {picking && (found.length > 0 || query !== "") && (
           <CommandList id={list} className="absolute inset-x-0 top-full z-10 mt-1 max-h-60 rounded-xl border border-border bg-popover p-1 shadow-overlay">
             {found.length > 0 && (
@@ -157,7 +159,7 @@ function Invite({ chat, access, onInvited }: { chat: string; access: Access; onI
           </CommandList>
         )}
       </Command>
-      <Button size="sm" disabled={picked.length === 0 || sending} onClick={share}>
+      <Button disabled={picked.length === 0 || sending} onClick={share}>
         {t(assistant.share.send, "Share")}
       </Button>
     </div>

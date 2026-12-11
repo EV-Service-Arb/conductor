@@ -156,19 +156,19 @@ function Listed({ listing: l, versions, studies, reload }: { listing: Listing; v
           <Badges listing={l} />
         </h2>
         <p className="text-sm text-ink-soft">
-          <button type="button" onClick={() => openWindow({ kind: "trade", trade: l.trade.id, country: l.country })} className="rounded outline-none hover:text-ink hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+          <Button variant="link" size="sm" onClick={() => openWindow({ kind: "trade", trade: l.trade.id, country: l.country })}>
             {categoryName(l.trade, l.country, locale)}
-          </button>
+          </Button>
           {" · "}
           {t(tradesKeys.library.by, "by {author}, {at}", { author: l.author, at: formatDateTime(l.created_at, locale) })}
           {" · "}
           {t(tradesKeys.library.usedBy, "used by {n}", { n: l.used_by })}
         </p>
         {l.forked_from !== null && (
-          <button type="button" onClick={() => openWindow({ kind: "library", listing: l.forked_from! })} className="flex items-center gap-1 self-start rounded text-xs text-ink-soft outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring">
-            <GitFork aria-hidden className="size-3" />
+          <Button variant="link" size="xs" className="self-start" onClick={() => openWindow({ kind: "library", listing: l.forked_from! })}>
+            <GitFork aria-hidden />
             {t(tradesKeys.library.forkedFrom, "forked from listing {id}", { id: l.forked_from })}
-          </button>
+          </Button>
         )}
         {l.about !== "" && <p className="text-sm text-ink">{l.about}</p>}
         <span className="flex flex-wrap items-center gap-2 pt-2">

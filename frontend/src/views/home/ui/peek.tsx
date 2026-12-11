@@ -46,14 +46,16 @@ export function Peek({ listed, onClose, className }: { listed: Listed; onClose: 
         {(gmb.phone || gmb.website || gmb.hours.length > 0) && (
           <div className="flex flex-col gap-0.5 text-xs text-ink-soft">
             {gmb.phone && (
-              <a href={`tel:${gmb.phone}`} className="hover:text-ink">
-                {gmb.phone}
-              </a>
+              <Button asChild variant="link" size="xs" className="self-start">
+                <a href={`tel:${gmb.phone}`}>{gmb.phone}</a>
+              </Button>
             )}
             {gmb.website && /^https?:\/\//.test(gmb.website) && (
-              <a href={gmb.website} target="_blank" rel="noreferrer" className="truncate hover:text-ink">
-                {gmb.website}
-              </a>
+              <Button asChild variant="link" size="xs" className="max-w-full self-start">
+                <a href={gmb.website} target="_blank" rel="noreferrer">
+                  <span className="truncate">{gmb.website}</span>
+                </a>
+              </Button>
             )}
             {gmb.hours.length > 0 && (
               <details>

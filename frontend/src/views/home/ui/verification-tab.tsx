@@ -68,9 +68,9 @@ export function VerificationTab({ listed: { gmb, gmail } }: { listed: Listed }) 
           <section className="flex flex-col gap-2 rounded-lg border border-border px-4 py-3">
             <h3 className="flex items-baseline gap-2 text-sm font-semibold text-ink">
               {t(windowKeys.verification.kit, "Verification kit")}
-              <button type="button" onClick={() => openWindow({ kind: "gbp", gmb: gmb.id, tab: "connections" })} className="text-xs font-normal text-ink-soft hover:text-ink">
+              <Button variant="link" size="xs" onClick={() => openWindow({ kind: "gbp", gmb: gmb.id, tab: "connections" })}>
                 {t(windowKeys.verification.kit.in, "in Connections")}
-              </button>
+              </Button>
             </h3>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
               {kit.map(([label, value]) => (

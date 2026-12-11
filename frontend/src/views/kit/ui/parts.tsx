@@ -82,15 +82,10 @@ export function Dots({ went, of, title }: { went: number; of: number; title?: st
   );
 }
 
-export function Chip({ children, tone, onRemove }: { children: React.ReactNode; tone?: "place" | "warn"; onRemove?: () => void }) {
+export function Chip({ children, tone }: { children: React.ReactNode; tone?: "place" | "warn" }) {
   return (
     <span className={cn("inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs", tone === "place" ? "bg-accent-warn/15 text-accent-warn" : tone === "warn" ? "text-accent-warn" : "bg-hover text-ink-soft")}>
       {children}
-      {onRemove && (
-        <button type="button" onClick={onRemove} className="text-ink-soft hover:text-ink" aria-label="×">
-          ×
-        </button>
-      )}
     </span>
   );
 }

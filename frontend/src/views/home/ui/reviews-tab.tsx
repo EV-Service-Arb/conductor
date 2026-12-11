@@ -229,10 +229,12 @@ function Asked({ c }: { c: MailCase | undefined }) {
   const t = useT();
   if (c === undefined) return null;
   return (
-    <ViewLink to={{ view: "email", params: { case: c.id } }} className="flex items-center gap-1 rounded-sm font-sans text-xs text-ink-soft whitespace-nowrap normal-case outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring">
-      {t(windowKeys.reviews.case, "Their case")}
-      <ChevronRight aria-hidden className="size-3" />
-    </ViewLink>
+    <Button asChild variant="link" size="xs" className="font-sans normal-case">
+      <ViewLink to={{ view: "email", params: { case: c.id } }}>
+        {t(windowKeys.reviews.case, "Their case")}
+        <ChevronRight aria-hidden />
+      </ViewLink>
+    </Button>
   );
 }
 
@@ -245,9 +247,9 @@ function List({ cards, replies, compact = false, all, onAll, gmb, reload, track 
         <Card key={c.review.id} card={c} replies={replies} compact={compact} gmb={gmb} reload={reload} track={track} />
       ))}
       {shown.length < cards.length && (
-        <button type="button" onClick={onAll} className="self-start text-xs text-ink-soft hover:text-ink">
+        <Button variant="link" size="xs" className="self-start" onClick={onAll}>
           {t(windowKeys.reviews.more, "+ {n} more", { n: cards.length - shown.length })}
-        </button>
+        </Button>
       )}
     </>
   );
@@ -307,10 +309,12 @@ function Card({ card: { review: r, reinstatement }, replies, compact, gmb, reloa
       {drafted && <ReplyDraft replies={replies!} review={r} />}
       <footer className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
         {r.capture_url !== null ? (
-          <a href={`/api/review_archive${r.capture_url}`} target="_blank" rel="noreferrer" className="flex items-center gap-1 hover:text-ink">
-            {t(windowKeys.reviews.snapshot, "Snapshot")}
-            <ExternalLink aria-hidden className="size-3" />
-          </a>
+          <Button asChild variant="link" size="xs">
+            <a href={`/api/review_archive${r.capture_url}`} target="_blank" rel="noreferrer">
+              {t(windowKeys.reviews.snapshot, "Snapshot")}
+              <ExternalLink aria-hidden />
+            </a>
+          </Button>
         ) : (
           r.capture_pending && <span>{t(windowKeys.reviews.snapshotPending, "snapshot pending")}</span>
         )}
@@ -367,10 +371,12 @@ function Stats({ track, runs, gmb, board, now }: { track: LocationSummary; runs:
         {t(windowKeys.reviews.stats, "Stats")}
         <span className="text-xs font-normal text-ink-soft">{t(windowKeys.reviews.statsPeriod, "30 d")}</span>
         <span className="flex-1" />
-        <a href={grafana} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs font-normal text-ink-soft hover:text-ink">
-          Grafana
-          <ExternalLink aria-hidden className="size-3" />
-        </a>
+        <Button asChild variant="link" size="xs">
+          <a href={grafana} target="_blank" rel="noreferrer">
+            Grafana
+            <ExternalLink aria-hidden />
+          </a>
+        </Button>
       </h3>
       <div className="grid grid-cols-2 gap-2">
         {tiles.map(([name, n]) => (

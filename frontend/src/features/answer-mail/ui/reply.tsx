@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, ConfirmDialog, Input, Spinner, Textarea, cn, useBinding, useUndo } from "@evinvest/uikit";
+import { Button, ConfirmDialog, IconButton, Input, Spinner, Textarea, cn, useBinding, useUndo } from "@evinvest/uikit";
 import { PenLine, RotateCcw, Send, X } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 
@@ -218,9 +218,9 @@ function Chip({ name, size, onRemove }: { name: string; size: number; onRemove?:
       <span className="truncate">{name}</span>
       <span className="shrink-0 text-ink-soft tabular-nums">{fileSize(size)}</span>
       {onRemove && (
-        <button type="button" aria-label={t(mail.files.remove, "Take {name} off", { name })} onClick={onRemove} className="rounded-sm p-0.5 text-ink-soft outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring">
-          <X aria-hidden className="size-3" />
-        </button>
+        <IconButton size="sm" aria-label={t(mail.files.remove, "Take {name} off", { name })} onClick={onRemove}>
+          <X aria-hidden />
+        </IconButton>
       )}
     </span>
   );

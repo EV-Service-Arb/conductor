@@ -352,9 +352,9 @@ function Chip({ title, onRemove, removeLabel, children }: { title?: string; onRe
   return (
     <span title={title} className="inline-flex h-6 max-w-full items-center gap-1 rounded-chip border border-border bg-background pr-0.5 pl-1.5 text-body-s text-ink">
       {children}
-      <button type="button" aria-label={removeLabel} onClick={onRemove} className="ml-0.5 shrink-0 rounded-sm p-0.5 text-ink-faint outline-none hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-ring">
-        <X aria-hidden className="size-3" />
-      </button>
+      <IconButton size="sm" aria-label={removeLabel} onClick={onRemove}>
+        <X aria-hidden />
+      </IconButton>
     </span>
   );
 }

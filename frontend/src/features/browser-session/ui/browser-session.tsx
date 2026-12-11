@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Input, Settled, Skeleton, StatusDot, buttonVariants, cn, toast } from "@evinvest/uikit";
+import { Button, IconButton, Input, Settled, Skeleton, StatusDot, buttonVariants, cn, toast } from "@evinvest/uikit";
 import { ArrowLeft, ArrowRight, Hand, Plus, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
@@ -292,9 +292,9 @@ function Chrome({ page, phone, send }: { page: Page; phone: boolean; send: (fram
             <button type="button" role="tab" aria-selected={tab.id === page.active} title={tab.url} className="min-w-0 truncate outline-none focus-visible:underline" onClick={() => send({ type: "activate", id: tab.id })}>
               {tab.title || tab.url}
             </button>
-            <button type="button" aria-label={t(browserKeys.closeTab, "Close {title}", { title: tab.title || tab.url })} className="shrink-0 rounded text-ink-soft hover:text-ink" onClick={() => send({ type: "close_tab", id: tab.id })}>
-              <X aria-hidden className="size-3" />
-            </button>
+            <IconButton size="sm" aria-label={t(browserKeys.closeTab, "Close {title}", { title: tab.title || tab.url })} onClick={() => send({ type: "close_tab", id: tab.id })}>
+              <X aria-hidden />
+            </IconButton>
           </span>
         ))}
         <Button variant="ghost" size={button("sm")} icon aria-label={t(browserKeys.newTab, "New tab")} title={t(browserKeys.newTab, "New tab")} onClick={() => send({ type: "new_tab" })}>

@@ -187,10 +187,12 @@ function Retier({ alert }: { alert: Alert }) {
     <section className="space-y-2 border-t border-border pt-4">
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-medium text-ink">{t(keys.retier, "Change when this reaches me")}</h3>
-        <ViewLink to={{ view: "alert_settings", params: {} }} open={() => openWindow({ kind: "alerts", at: { settings: true } })} className="inline-flex items-center gap-1 text-sm text-ink-soft hover:text-ink">
-          {t(keys.settings, "Settings")}
-          <ChevronRight aria-hidden className="size-4" />
-        </ViewLink>
+        <Button asChild variant="link" size="sm">
+          <ViewLink to={{ view: "alert_settings", params: {} }} open={() => openWindow({ kind: "alerts", at: { settings: true } })}>
+            {t(keys.settings, "Settings")}
+            <ChevronRight aria-hidden />
+          </ViewLink>
+        </Button>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-sm text-ink-soft">{t(keys.retier.are, "{rule} are", { rule: RULE_NAME[rule.rule](t) })}</span>

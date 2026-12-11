@@ -181,7 +181,7 @@ function Rows({ drawn, own, near, members, toggle, selectAll }: { drawn: Drawn |
   return (
     <div className="flex flex-col gap-1 border-t border-border px-4 py-3">
       {drawn !== null && (
-        <Group title={drawn.city !== null ? t(kitKeys.edit.inCity, "In {city}", { city: drawn.city.name }) : t(kitKeys.edit.inCircle, "In the circle")} n={inside.length} aside={unticked.length > 0 && <button type="button" onClick={() => selectAll(unticked)} className="text-xs text-ink-soft hover:text-ink">{t(kitKeys.edit.selectAll, "select all")}</button>}>
+        <Group title={drawn.city !== null ? t(kitKeys.edit.inCity, "In {city}", { city: drawn.city.name }) : t(kitKeys.edit.inCircle, "In the circle")} n={inside.length} aside={unticked.length > 0 && <Button variant="link" size="xs" onClick={() => selectAll(unticked)}>{t(kitKeys.edit.selectAll, "select all")}</Button>}>
           {inside.length === 0 && <p className="py-2 text-sm text-ink-soft">{t(kitKeys.edit.noneInside, "None of your GBPs is in it.")}</p>}
           {inside.map((p) => <Row key={p.g.id} gmb={p.g} d={p.d} on={members.has(p.g.id)} toggle={toggle} />)}
         </Group>

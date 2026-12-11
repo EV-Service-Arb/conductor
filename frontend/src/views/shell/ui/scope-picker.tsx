@@ -1,6 +1,6 @@
 "use client";
 
-import { IconButton, Popover, PopoverContent, PopoverTrigger, SectionLabel, Switch, cn } from "@evinvest/uikit";
+import { Button, IconButton, Popover, PopoverContent, PopoverTrigger, SectionLabel, Switch, cn } from "@evinvest/uikit";
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, ListFilter, Plug, Plus, Settings, X } from "lucide-react";
 import { type MouseEvent, useEffect, useState } from "react";
 
@@ -310,18 +310,19 @@ function Matrix({ all, gmbs, trades, picked, onSettings }: { all: readonly Gmb[]
 function ManageCategories({ onOpened }: { onOpened: () => void }) {
   const t = useT();
   return (
-    <button
-      type="button"
+    <Button
+      variant="link"
+      size="xs"
       onClick={() => {
         onOpened();
         openWindow({ kind: "categories" });
       }}
       title={t(scopeKeys.categories.manage, "Manage categories")}
-      className="flex items-center gap-1 rounded p-0.5 tracking-wide uppercase outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring"
+      className="tracking-wide uppercase"
     >
       {t(scopeKeys.categories, "Categories")}
-      <Settings aria-hidden className="size-3.5" />
-    </button>
+      <Settings aria-hidden />
+    </Button>
   );
 }
 

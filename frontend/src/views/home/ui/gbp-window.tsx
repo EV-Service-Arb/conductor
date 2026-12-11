@@ -145,18 +145,18 @@ const leads = (tab: Tab, { gmb }: Listed) => tab === "profile" || tab === gmb.ta
 function Split({ k, listed, page }: { k: Key; listed: Listed; page: boolean }) {
   const other = k.tab === "profile" ? "log" : k.tab;
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,36rem)_minmax(0,1fr)] divide-x divide-border">
+    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,36rem)_minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]">
+      <h3 className="flex items-center gap-2 border-b border-border px-4 text-sm font-semibold text-ink">
+        {TAB_ICON.profile}
+        <TabLabel tab="profile" />
+      </h3>
+      <div className="flex border-b border-l border-border py-0.5">
+        <GbpTabs k={{ ...k, tab: other }} gmb={listed.gmb} except="profile" />
+      </div>
       <section className="flex min-h-0 flex-col overflow-y-auto">
-        <h3 className="flex items-center gap-2 border-b border-border px-4 py-2 text-sm font-semibold text-ink">
-          {TAB_ICON.profile}
-          <TabLabel tab="profile" />
-        </h3>
         <Profile listed={listed} />
       </section>
-      <section className="flex min-h-0 flex-col overflow-y-auto">
-        <div className="flex h-10 border-b border-border">
-          <GbpTabs k={{ ...k, tab: other }} gmb={listed.gmb} except="profile" />
-        </div>
+      <section className="flex min-h-0 flex-col overflow-y-auto border-l border-border">
         <TabBody tab={other} first={leads(k.tab, listed)} listed={listed} page={page} />
       </section>
     </div>
@@ -167,7 +167,7 @@ function Tabbed({ k, listed, page }: { k: Key; listed: Listed; page: boolean }) 
   return (
     <div className="flex min-h-0 flex-col">
       {page && (
-        <div className="flex h-10 shrink-0 overflow-x-auto border-b border-border">
+        <div className="flex shrink-0 border-b border-border py-0.5">
           <GbpTabs k={k} gmb={listed.gmb} />
         </div>
       )}
@@ -253,10 +253,12 @@ function LocationHeader({ k, listed: { gmb, gmail }, page }: { k: Key; listed: L
         {k.tab !== "verification" && k.tab !== "appeal" && <StateNote gmb={gmb.id} />}
         <span className="flex-1" />
         {gmb.place_id !== null && (
-          <a href={`https://www.google.com/maps/place/?q=place_id:${gmb.place_id}`} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs text-ink-soft hover:text-ink">
-            {t(windowKeys.header.maps, "Maps")}
-            <ExternalLink aria-hidden className="size-3" />
-          </a>
+          <Button asChild variant="link" size="xs">
+            <a href={`https://www.google.com/maps/place/?q=place_id:${gmb.place_id}`} target="_blank" rel="noreferrer">
+              {t(windowKeys.header.maps, "Maps")}
+              <ExternalLink aria-hidden />
+            </a>
+          </Button>
         )}
         <InViewPager k={k} />
       </div>
@@ -399,7 +401,7 @@ function Profile({ listed }: { listed: Listed }) {
           icon={<Globe aria-hidden />}
           value={gmb.website && <Website url={gmb.website} />}
           note={[site && t(windowKeys.profile.site, "its site · {n} leads in 7 days", { n: site.leads_7d })]}
-          action={gmb.website !== null && /^https?:\/\//.test(gmb.website) && <a href={gmb.website} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs text-ink-soft hover:text-ink">{t(windowKeys.profile.openSite, "Open")}<ExternalLink aria-hidden className="size-3" /></a>}
+          action={gmb.website !== null && /^https?:\/\//.test(gmb.website) && <Button asChild variant="link" size="xs"><a href={gmb.website} target="_blank" rel="noreferrer">{t(windowKeys.profile.openSite, "Open")}<ExternalLink aria-hidden /></a></Button>}
         />
         <Fact icon={<Hash aria-hidden />} value={gmb.place_id && <span className="font-mono text-xs">{gmb.place_id}</span>} action={gmb.place_id && <CopyButton text={gmb.place_id} />} />
       </dl>
@@ -523,9 +525,9 @@ function Fact({ icon, value, note = [], action }: { icon: ReactNode; value: Reac
 
 function Go({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="shrink-0 rounded text-xs text-ink-soft outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring">
+    <Button variant="link" size="xs" onClick={onClick}>
       {label} →
-    </button>
+    </Button>
   );
 }
 

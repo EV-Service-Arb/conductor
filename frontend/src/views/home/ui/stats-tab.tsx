@@ -1,7 +1,7 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Planned, Skeleton, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
+import { Button, Planned, Skeleton, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
 import { ExternalLink, TrendingDown, TrendingUp } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -80,10 +80,12 @@ export function StatsTab({ listed }: { listed: Listed }) {
         </ToggleGroup>
         <span className="text-xs text-ink-soft">{t(windowKeys.stats.versus, "vs previous {n} d", { n: days })}</span>
         <span className="flex-1" />
-        <a href={board} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs text-ink-soft hover:text-ink">
-          {t(windowKeys.stats.grafana, "Open in Grafana")}
-          <ExternalLink aria-hidden className="size-3" />
-        </a>
+        <Button asChild variant="link" size="xs">
+          <a href={board} target="_blank" rel="noreferrer">
+            {t(windowKeys.stats.grafana, "Open in Grafana")}
+            <ExternalLink aria-hidden />
+          </a>
+        </Button>
       </div>
       <div className="grid items-start gap-4 @3xl:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="flex min-w-0 flex-col gap-4">
@@ -127,9 +129,9 @@ function Asked({ gmb, now }: { gmb: number; now: number }) {
     <section className="flex flex-col gap-2 rounded-panel border border-border p-3">
       <header className="flex items-baseline justify-between gap-3">
         <h3 className="text-sm font-semibold text-ink">{t(windowKeys.stats.asked, "Asked of Google")}</h3>
-        <ViewLink to={{ view: "email", params: { show: "stats" } }} className="text-xs text-ink-soft underline-offset-2 hover:text-ink hover:underline">
-          {t(windowKeys.stats.askedAll, "Every GBP, and the wording")}
-        </ViewLink>
+        <Button asChild variant="link" size="xs">
+          <ViewLink to={{ view: "email", params: { show: "stats" } }}>{t(windowKeys.stats.askedAll, "Every GBP, and the wording")}</ViewLink>
+        </Button>
       </header>
       <ul className="flex flex-col gap-1.5">
         {read.data.pursuits.map((p) => (
@@ -260,9 +262,11 @@ function Changes({ gmb, since, now }: { gmb: number; since: number; now: number 
         {[...groups].map(([key, { first, n }]) => (
           <li key={key} className="flex items-baseline gap-2 text-sm">
             <span className="min-w-0 flex-1 text-ink">{first.title(n)}</span>
-            <ViewLink to={inLog(first.at)} title={t(windowKeys.stats.inLog, "In the log")} className="shrink-0 text-xs text-ink-soft underline-offset-2 hover:text-ink hover:underline">
-              <time dateTime={first.at}>{ago(first.at, locale)}</time>
-            </ViewLink>
+            <Button asChild variant="link" size="xs">
+              <ViewLink to={inLog(first.at)} title={t(windowKeys.stats.inLog, "In the log")}>
+                <time dateTime={first.at}>{ago(first.at, locale)}</time>
+              </ViewLink>
+            </Button>
           </li>
         ))}
       </ol>

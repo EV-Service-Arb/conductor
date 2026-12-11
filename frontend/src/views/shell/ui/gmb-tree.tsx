@@ -318,9 +318,9 @@ function SetTrade({ gmbs, onSet }: { gmbs: Gmb[]; onSet: () => void }) {
 
 function HeadAction({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="rounded px-1 text-xs font-normal tracking-normal normal-case outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring">
+    <Button variant="link" size="xs" onClick={onClick} className="font-normal tracking-normal normal-case">
       {children}
-    </button>
+    </Button>
   );
 }
 

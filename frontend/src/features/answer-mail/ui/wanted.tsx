@@ -89,9 +89,9 @@ function Item({ w, c, onChanged, of }: { w: MailWanted; c: MailCase; onChanged: 
               {by === undefined ? (
                 w.document === null && <span className="text-xs text-ink-soft">{t(mail.wanted.bare, "without a file")}</span>
               ) : (
-                <button type="button" onClick={() => void saveDocument(of!.gmb.id, by.id).catch((e: unknown) => notifyFailure(e, t))} className="max-w-full truncate rounded-sm text-xs text-ink-soft underline outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring">
-                  {by.name}
-                </button>
+                <Button variant="link" size="xs" className="max-w-full" onClick={() => void saveDocument(of!.gmb.id, by.id).catch((e: unknown) => notifyFailure(e, t))}>
+                  <span className="truncate">{by.name}</span>
+                </Button>
               )}
               <Button variant="ghost" size={button("xs")} disabled={busy} onClick={() => void give(false)}>
                 {t(mail.wanted.undo, "Take back")}

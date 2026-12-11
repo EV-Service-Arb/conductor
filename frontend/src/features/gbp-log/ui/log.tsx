@@ -1,7 +1,7 @@
 "use client";
 
 import { type Resource, useResource } from "@evinvest/api/react";
-import { Skeleton, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
+import { Button, Skeleton, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
 import { ExternalLink, ImageIcon, Mail, MonitorSmartphone, Pencil, RefreshCw, ShieldAlert, ShieldCheck, Star, Tag, Video } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 
@@ -212,9 +212,9 @@ function Log({
         </section>
       ))}
       {older && (
-        <button type="button" disabled={busy} onClick={() => void more()} className="py-4 text-sm text-ink-soft hover:text-ink disabled:opacity-50">
+        <Button variant="link" size="sm" className="my-2 self-center" disabled={busy} onClick={() => void more()}>
           {t(windowKeys.log.earlier, "Earlier ↓")}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -347,10 +347,10 @@ function Email({ e, gmail }: { e: Extract<LoggedDto, { kind: "email" }>; gmail: 
       detail={[e.sent ? t(windowKeys.log.emailTo, "to {who}", { who }) : t(windowKeys.log.emailFrom, "from {who}", { who }), e.sent_by !== null && sentBy(e.sent_by, t), formatDateTime(e.date, locale), e.of_gmail ? t(windowKeys.log.ofGmail, "the gmail's, {gmail}", { gmail: gmail ?? "" }) : null].filter(Boolean).join(" · ")}
     >
       {e.snippet && <p className="line-clamp-2 text-xs text-ink-soft">{e.snippet}</p>}
-      <button type="button" disabled={thread.opening !== null} onClick={open} className="flex items-center gap-1 self-start text-xs text-ink-soft hover:text-ink disabled:opacity-50">
-        <ExternalLink className="size-3" />
+      <Button variant="link" size="xs" className="self-start" disabled={thread.opening !== null} onClick={open}>
+        <ExternalLink aria-hidden />
         {t(windowKeys.log.openThread, "Open thread")}
-      </button>
+      </Button>
     </Row>
   );
 }
@@ -359,9 +359,9 @@ function Archive({ e }: { e: GmbEvent }) {
   const gmb = e.gmb;
   const t = useT();
   const reviews = (
-    <ViewLink to={{ view: "review_archive.mine.gmb", params: { gmb } }} className="shrink-0 text-xs text-ink-soft hover:text-ink">
-      {t(windowKeys.profile.reviews, "Reviews")}
-    </ViewLink>
+    <Button asChild variant="link" size="xs">
+      <ViewLink to={{ view: "review_archive.mine.gmb", params: { gmb } }}>{t(windowKeys.profile.reviews, "Reviews")}</ViewLink>
+    </Button>
   );
   if (e.kind === "scan_failed") return <Row mark={<Mark tone="warn" icon={<ShieldAlert />} />} title={t(windowKeys.log.scanFailed, "A scan of its reviews failed")} detail={e.error} />;
   const who = [e.rating !== null && `★${e.rating}`, e.author].filter(Boolean).join(" ");
@@ -386,8 +386,10 @@ function Archive({ e }: { e: GmbEvent }) {
 /** The GBP a line of many GBPs' is of: its history a click away. */
 function GbpOf({ gmb, id }: { gmb: Gmb | undefined; id: number }) {
   return (
-    <ViewLink to={{ view: "history_gbp", params: { gmb: id } }} className="self-start truncate text-xs font-medium text-ink-soft hover:text-ink">
-      {gmb?.name ?? `GBP ${id}`}
-    </ViewLink>
+    <Button asChild variant="link" size="xs" className="max-w-full self-start">
+      <ViewLink to={{ view: "history_gbp", params: { gmb: id } }}>
+        <span className="truncate">{gmb?.name ?? `GBP ${id}`}</span>
+      </ViewLink>
+    </Button>
   );
 }

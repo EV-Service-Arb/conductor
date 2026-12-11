@@ -94,37 +94,31 @@ export function CategoryTab({ category, here, page }: { category: Category; here
         );
     }
   };
-  const strip = (tiles: readonly Tile[], value: Tile) => (
-    <div className="flex h-10 shrink-0 overflow-x-auto border-b border-border">
-      <Tabs value={value} onValueChange={(v) => setTile(v as Tile)} className="min-w-0 flex-1 justify-center">
-        <TabsList aria-label={t(tradesKeys.tiles, "Sections")} className="max-w-full overflow-x-auto">
-          {tiles.map((x) => (
-            <TabsTrigger key={x} value={x} className="flex-none">
-              {label[x]}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
-    </div>
+  const strip = (tiles: readonly Tile[], value: Tile, className?: string) => (
+    <Tabs value={value} onValueChange={(v) => setTile(v as Tile)} className={cn("shrink-0 justify-center border-b border-border py-0.5", className)}>
+      <TabsList aria-label={t(tradesKeys.tiles, "Sections")} className="max-w-full overflow-x-auto">
+        {tiles.map((x) => (
+          <TabsTrigger key={x} value={x} className="flex-none">
+            {label[x]}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
   );
   const right: Tile = tile === "overview" ? "definition" : tile;
   return (
     <div ref={setBox} className="flex min-h-0 flex-1 flex-col">
       <Head category={category} onHistory={() => setTile("history")} />
       {wide ? (
-        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,36rem)_minmax(0,1fr)] divide-x divide-border">
-          <section className="flex min-h-0 flex-col overflow-y-auto">
-            <h3 className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4 text-sm font-semibold text-ink [&_svg]:size-4">
-              {label.overview}
-              <span className="flex-1" />
-              <span className="text-xs font-normal text-ink-soft">{t(tradesKeys.overview.what, "what holds {category} now", { category: categoryName(category.trade, category.country, locale) })}</span>
-            </h3>
-            {body("overview")}
-          </section>
-          <section className="flex min-h-0 flex-col overflow-y-auto">
-            {strip(["definition", "history", "kit"], right)}
-            {body(right)}
-          </section>
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,36rem)_minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]">
+          <h3 className="flex items-center gap-2 border-b border-border px-4 text-sm font-semibold text-ink [&_svg]:size-4">
+            {label.overview}
+            <span className="flex-1" />
+            <span className="text-xs font-normal text-ink-soft">{t(tradesKeys.overview.what, "what holds {category} now", { category: categoryName(category.trade, category.country, locale) })}</span>
+          </h3>
+          {strip(["definition", "history", "kit"], right, "border-l")}
+          <section className="flex min-h-0 flex-col overflow-y-auto">{body("overview")}</section>
+          <section className="flex min-h-0 flex-col overflow-y-auto border-l border-border">{body(right)}</section>
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
@@ -160,14 +154,14 @@ function Head({ category, onHistory }: { category: Category; onHistory: () => vo
     <div className="flex flex-col gap-2 border-b border-border px-6 py-2">
       <span className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-ink-soft">{t(tradesKeys.head, "Head")}</span>
-        <button type="button" onClick={onHistory} className="rounded font-mono text-xs text-ink-soft outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring">
+        <Button variant="link" size="xs" onClick={onHistory} className="font-mono">
           {t(tradesKeys.head.at, "v{id} · {at}", { id: category.head.id, at: formatDateTime(category.head.at, locale) })}
-        </button>
+        </Button>
         <HeadBadges category={category} />
         {lineage !== null && (
-          <button type="button" onClick={() => openWindow({ kind: "library", listing: lineage.listing })} className="rounded text-xs text-ink-soft underline-offset-2 outline-none hover:text-ink hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+          <Button variant="link" size="xs" onClick={() => openWindow({ kind: "library", listing: lineage.listing })}>
             {t(tradesKeys.head.listingOpen, "its listing ↗")}
-          </button>
+          </Button>
         )}
         <span className="flex-1" />
         <Button variant="outline" size={button("sm")} onClick={() => setPublishing(true)}>
@@ -745,9 +739,9 @@ function Chips({ values, set, clean, label, placeholder, mono }: { values: reado
         {values.map((v) => (
           <span key={v} className={cn("flex items-center gap-1 rounded-md bg-hover py-0.5 pr-1 pl-2 text-xs text-ink", mono === true && "font-mono")}>
             {v}
-            <button type="button" aria-label={t(tradesKeys.excluded.remove, "Remove {value}", { value: v })} onClick={() => set(values.filter((x) => x !== v))} className="rounded text-ink-soft outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring">
-              <X aria-hidden className="size-3" />
-            </button>
+            <IconButton size="sm" aria-label={t(tradesKeys.excluded.remove, "Remove {value}", { value: v })} onClick={() => set(values.filter((x) => x !== v))}>
+              <X aria-hidden />
+            </IconButton>
           </span>
         ))}
         <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={placeholder} aria-label={label} className={cn("min-w-32 flex-1 bg-transparent px-1 py-0.5 text-xs text-ink outline-none placeholder:text-ink-faint", mono === true && "font-mono")} />

@@ -290,9 +290,9 @@ function AreasEditor({ areas, onSave }: { areas: string[]; onSave: (areas: strin
           {areas.map((a) => (
             <span key={a} className="flex items-center gap-1 rounded-full border border-border py-0.5 pr-1 pl-2 text-xs text-ink">
               {a}
-              <button type="button" aria-label={t(launch.areas.remove, "Remove {area}", { area: a })} onClick={() => void write(areas.filter((x) => x !== a))} className="rounded-full text-ink-soft hover:text-ink">
-                <X aria-hidden className="size-3" />
-              </button>
+              <IconButton size="sm" aria-label={t(launch.areas.remove, "Remove {area}", { area: a })} onClick={() => void write(areas.filter((x) => x !== a))}>
+                <X aria-hidden />
+              </IconButton>
             </span>
           ))}
         </span>

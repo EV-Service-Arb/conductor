@@ -55,9 +55,9 @@ export function TradeWindow({ trade, country: tab, categories, gmbs, page }: { t
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <h2 className="flex min-w-0 items-center gap-2 text-lg font-semibold text-ink">
             <Tag aria-hidden className="size-4 shrink-0 text-ink-soft" />
-            <button type="button" onClick={() => openWindow({ kind: "categories" })} className="shrink-0 rounded font-medium text-ink-soft outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring">
+            <Button variant="link" size="lg" onClick={() => openWindow({ kind: "categories" })}>
               {t(scopeKeys.categories, "Categories")}
-            </button>
+            </Button>
             <span aria-hidden className="text-ink-soft/60">
               /
             </span>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Command, CommandEmpty, CommandInput, CommandItem, CommandList, Popover, PopoverContent, PopoverTrigger, cn } from "@evinvest/uikit";
+import { Button, Command, CommandEmpty, CommandInput, CommandItem, CommandList, IconButton, Popover, PopoverContent, PopoverTrigger, cn } from "@evinvest/uikit";
 import { ChevronLeft, ChevronRight, GripVertical, Plus, X } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 
@@ -73,13 +73,13 @@ export function GoogleCategories({ country, lang, trade, additional, setAddition
             <span className="font-mono text-ink-soft tabular-nums">{i + 1}</span>
             <span className="px-0.5">{googleName(g, locale)}</span>
             <ChipButton label={t(trades.google.additional.earlier, "Move {category} earlier", { category: googleName(g, locale) })} disabled={i === 0} onClick={() => move(i, i - 1)}>
-              <ChevronLeft aria-hidden className="size-3" />
+              <ChevronLeft aria-hidden />
             </ChipButton>
             <ChipButton label={t(trades.google.additional.later, "Move {category} later", { category: googleName(g, locale) })} disabled={i === additional.length - 1} onClick={() => move(i, i + 1)}>
-              <ChevronRight aria-hidden className="size-3" />
+              <ChevronRight aria-hidden />
             </ChipButton>
             <ChipButton label={t(trades.google.additional.remove, "Remove {category}", { category: googleName(g, locale) })} onClick={() => setAdditional(additional.filter((a) => a.google.id !== g.id))}>
-              <X aria-hidden className="size-3" />
+              <X aria-hidden />
             </ChipButton>
           </li>
         ))}
@@ -108,19 +108,8 @@ export function GoogleCategories({ country, lang, trade, additional, setAddition
   );
 }
 
-function ChipButton({ label, disabled, onClick, children }: { label: string; disabled?: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      disabled={disabled ?? false}
-      onClick={onClick}
-      className="rounded-full p-0.5 text-ink-soft outline-none enabled:hover:bg-hover enabled:hover:text-ink disabled:opacity-30 focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      {children}
-    </button>
-  );
+function ChipButton({ label, ...props }: { label: string; disabled?: boolean; onClick: () => void; children: ReactNode }) {
+  return <IconButton size="sm" aria-label={label} tooltip={label} {...props} />;
 }
 
 function Picker({ country, lang, exclude, onPick, children }: { country: Country; lang: string; exclude: ReadonlySet<string>; onPick: (g: GoogleCategory) => void; children: ReactNode }) {
