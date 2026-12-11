@@ -1,7 +1,7 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Badge, Button, Input, NativeSelect, NativeSelectOption, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
+import { Badge, Button, Input, NativeSelect, NativeSelectOption, SectionLabel, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
 import { GitFork, Map as MapIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
@@ -27,8 +27,6 @@ const SORT_NAME = {
   recent: (t) => t(tradesKeys.library.sort.recent, "Recent"),
   used: (t) => t(tradesKeys.library.sort.used, "Most used"),
 } satisfies Record<Sort, (t: T) => string>;
-
-const SECTION_HEAD = "flex items-baseline gap-2 text-xs font-semibold tracking-wide text-ink-soft uppercase";
 
 /** The library: everyone's released category versions as listings, the standard ones curated; a listing's versions, definition, studies and use beside the list. */
 export function LibraryWindow({ listing, page }: { listing: number | null; page: boolean }) {
@@ -94,7 +92,7 @@ function Row({ listing: l, picked }: { listing: Listing; picked: boolean }) {
   const t = useT();
   const locale = useLocale();
   return (
-    <button type="button" aria-pressed={picked} onClick={() => openWindow({ kind: "library", listing: l.id })} className={cn("flex w-full flex-col gap-0.5 px-4 py-2 text-left outline-none hover:bg-hover/50 focus-visible:ring-2 focus-visible:ring-ring", picked && "bg-hover")}>
+    <button type="button" aria-pressed={picked} onClick={() => openWindow({ kind: "library", listing: l.id })} className={cn("flex w-full flex-col gap-0.5 px-4 py-2 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring", picked && "bg-selected")}>
       <span className="flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{l.title}</span>
         <Badges listing={l} />
@@ -256,7 +254,7 @@ function Listed({ listing: l, versions, studies, reload }: { listing: Listing; v
 function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <h3 className={SECTION_HEAD}>{title}</h3>
+      <SectionLabel as="h3" className="flex items-baseline gap-2">{title}</SectionLabel>
       {children}
     </section>
   );

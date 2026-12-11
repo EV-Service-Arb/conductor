@@ -1,7 +1,7 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Badge, Button, Skeleton, cn, useBinding } from "@evinvest/uikit";
+import { Badge, Button, SectionLabel, Skeleton, cn, useBinding } from "@evinvest/uikit";
 import { ChevronDown, ChevronUp, QrCode } from "lucide-react";
 
 import { type KitAt, KitTargetSegment, kit as kitKeys } from "@/entities/gmb";
@@ -14,7 +14,7 @@ import { Qr } from "@/shared/ui/qr";
 import { useButtonSize } from "@/shared/ui/touch";
 
 import { sinceOf, usePeriod } from "../model/kit";
-import { Chip, HINT, PeriodPicker, SECTION_HEAD, Tally, Thumb } from "./parts";
+import { Chip, HINT, PeriodPicker, Tally, Thumb } from "./parts";
 import { useKit } from "./use-kit";
 
 /** A GBP of a kit (13m, 13o): where its QR leads, what its pool offers here now, what went here, and its tally; ↑↓ through the kit, q its QR. */
@@ -69,11 +69,11 @@ function Member({ slug, members, at, go, onSet }: { slug: string; members: reado
       {res.status === "ok" && (
         <>
           <section className="flex flex-col gap-2">
-            <h3 className={SECTION_HEAD}>
+            <SectionLabel as="h3" className="flex items-baseline gap-2">
               {t(kitKeys.qrOpens, "The QR opens")}
               <span className="flex-1" />
               {res.data.page !== null && <span className={cn(HINT, "font-mono")}>{res.data.page}</span>}
-            </h3>
+            </SectionLabel>
             <KitTargetSegment gmb={g.id} kit={res.data} onSet={() => (res.reload(), onSet())} />
             {res.data.url !== null && (
               <div className="hidden items-center gap-4 pt-2 md:flex">
@@ -85,7 +85,7 @@ function Member({ slug, members, at, go, onSet }: { slug: string; members: reado
           {cat === null ? <p className="text-sm text-ink-soft">{t(kitKeys.gmb.noCategory, "No category: nothing to offer but Google's form.")}</p> : <Offered drafts={res.data.drafts} cat={cat} brand={res.data.brand?.id ?? null} />}
           <section className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
-              <h3 className={cn(SECTION_HEAD, "flex-1")}>{t(kitKeys.tally.title, "Collected")}</h3>
+              <SectionLabel as="h3" className="flex items-baseline gap-2 flex-1">{t(kitKeys.tally.title, "Collected")}</SectionLabel>
               <PeriodPicker />
             </div>
             <Tally tally={res.data.tally} />
@@ -113,11 +113,11 @@ function Drafts({ title, hint, drafts, tags, brand, empty }: { title: string; hi
   const t = useT();
   return (
     <section className="flex flex-col gap-2">
-      <h3 className={SECTION_HEAD}>
+      <SectionLabel as="h3" className="flex items-baseline gap-2">
         {title} <span className="font-normal tabular-nums">{drafts.length}</span>
         <span className="flex-1" />
         <span className={HINT}>{hint}</span>
-      </h3>
+      </SectionLabel>
       {drafts.length === 0 && empty !== undefined && <p className="text-sm text-ink-soft">{empty}</p>}
       <ul className="flex flex-col divide-y divide-border border-y border-border">
         {drafts.map((d) => {

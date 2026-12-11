@@ -1,6 +1,6 @@
 "use client";
 
-import { cn, useDismissableLayer } from "@evinvest/uikit";
+import { IconButton, cn, useDismissableLayer } from "@evinvest/uikit";
 import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -44,20 +44,21 @@ export function FindPlace({ map }: { map: google.maps.Map }) {
 
   return createPortal(
     <div className="relative">
-      <button
+      <IconButton
         ref={button}
-        type="button"
+        variant="outline"
+        size="touch"
         aria-expanded={open}
         aria-label={t(find, "Find a place")}
         title={t(find, "Find a place")}
         onClick={() => setOpen(!open)}
-        className={cn("flex size-10 items-center justify-center rounded-sm bg-card text-ink shadow-overlay ring-1 ring-border transition-colors hover:bg-muted", open && "bg-muted ring-ring")}
+        className={cn("bg-popover shadow-overlay", open && "border-ring")}
       >
-        <Search aria-hidden className="size-5" />
-      </button>
+        <Search aria-hidden />
+      </IconButton>
       {open && (
         <div ref={layer} className="absolute top-0 right-full mr-2 w-80 max-w-[70vw]">
-          <SuggestSearch autoFocus placeholder={t(find.placeholder, "An address, a town or a business")} none={t(find.none, "No place found.")} ask={placesLike} onPick={(s) => void go(s.place_id)} className="bg-card shadow-overlay" />
+          <SuggestSearch autoFocus placeholder={t(find.placeholder, "An address, a town or a business")} none={t(find.none, "No place found.")} ask={placesLike} onPick={(s) => void go(s.place_id)} className="bg-popover shadow-overlay" />
         </div>
       )}
     </div>,

@@ -61,7 +61,7 @@ export function CaseRow({ c, of, current, to }: { c: MailCase; of: string; curre
       to={to}
       data-case={c.id}
       aria-current={current || undefined}
-      className={cn("flex flex-col gap-0.5 rounded-md px-2.5 py-2 outline-none hover:bg-hover/50 focus-visible:ring-2 focus-visible:ring-ring", current && "bg-hover")}
+      className={cn("flex flex-col gap-0.5 rounded-md px-2.5 py-2 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring", current && "bg-hover")}
     >
       <span className="flex min-w-0 items-center gap-2">
         <span className={cn("min-w-0 flex-1 truncate text-sm", ink, !over(c) && "font-medium")}>{of}</span>
@@ -84,7 +84,7 @@ export function MailLines({ lines }: { lines: readonly MailLine[] }) {
     <ol className="flex flex-col divide-y divide-border">
       {lines.map((l) => (
         <li key={l.id}>
-          <ViewLink to={{ view: "email", params: { case: l.case_id } }} className="flex min-w-0 items-center gap-2 rounded-md py-2 outline-none hover:bg-hover/40 focus-visible:ring-2 focus-visible:ring-ring">
+          <ViewLink to={{ view: "email", params: { case: l.case_id } }} className="flex min-w-0 items-center gap-2 rounded-md py-2 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring">
             <span className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                 {l.kind !== null ? <Badge tone={KIND_TONE[l.kind] ?? "neutral"}>{KIND_NAME[l.kind](t)}</Badge> : <Badge tone="neutral">{l.who === "us" ? WHO_NAME.us(t) : t(mail.message.unread, "Not read")}</Badge>}

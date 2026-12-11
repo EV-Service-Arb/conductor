@@ -55,13 +55,13 @@ export function Header({
   };
   const history = (
     <History current={chat?.id ?? null} onOpen={onOpen}>
-      <IconButton size="sm" aria-label={t(assistant.history, "Chat history")} tooltip={t(assistant.history, "Chat history")} className="size-6 aria-expanded:bg-active">
+      <IconButton size="sm" aria-label={t(assistant.history, "Chat history")} tooltip={t(assistant.history, "Chat history")} className="aria-expanded:bg-active">
         <ChevronDown />
       </IconButton>
     </History>
   );
   return (
-    <header className={cn("flex h-11 shrink-0 items-center gap-0.5 px-2", full && "h-12 px-3")}>
+    <header className={cn("flex h-(--control-h-touch) shrink-0 items-center gap-0.5 px-2", full && "h-(--control-h-xl) px-3")}>
       {!full && (
         <span className="mr-1 flex size-6 shrink-0 items-center justify-center rounded-full bg-hover">
           <Bot aria-hidden className="size-3.5 text-ink-mid" />
@@ -73,7 +73,8 @@ export function Header({
           autoFocus
           defaultValue={chat.title ?? ""}
           aria-label={t(assistant.rename, "Rename")}
-          className="h-7 min-w-0 flex-1"
+          size="sm"
+          className="min-w-0 flex-1"
           onFocus={(e) => e.currentTarget.select()}
           onBlur={(e) => rename(e.currentTarget.value)}
           onKeyDown={(e) => {
@@ -237,7 +238,7 @@ export function ContextCard({ turns }: { turns: readonly Turn[] }) {
 function Touched({ turns }: { turns: readonly Turn[] }) {
   const t = useT();
   const { locations, read } = touched(turns);
-  const row = "flex h-8 items-center gap-2 rounded-md px-2 text-body-s text-ink outline-none hover:bg-hover focus-visible:bg-hover";
+  const row = "flex h-(--control-h-sm) items-center gap-2 rounded-md px-2 text-body-s text-ink outline-none hover:bg-hover focus-visible:bg-hover";
   return (
     <>
       {locations.length > 0 && (

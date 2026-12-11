@@ -1,6 +1,6 @@
 "use client";
 
-import { Card, CardContent, CardHeader, CardTitle, Field, FieldDescription, FieldError, FieldLabel, Input, Skeleton, useUndo } from "@evinvest/uikit";
+import { Card, CardContent, CardHeader, Field, FieldDescription, FieldError, FieldLabel, Input, SectionLabel, Skeleton, useUndo } from "@evinvest/uikit";
 import { useId, useState } from "react";
 
 import { mail, setMailSetting, useMailSettings } from "@/entities/mail";
@@ -50,7 +50,7 @@ export function Settings() {
       {CARDS.map(({ title, of }) => (
         <Card key={of[0]} className="gap-3 py-4">
           <CardHeader className="px-4">
-            <CardTitle className="text-xs font-medium uppercase tracking-wide text-ink-soft">{title(t)}</CardTitle>
+            <SectionLabel>{title(t)}</SectionLabel>
           </CardHeader>
           <CardContent className="flex flex-col gap-4 px-4">
             {of.map((s) => (

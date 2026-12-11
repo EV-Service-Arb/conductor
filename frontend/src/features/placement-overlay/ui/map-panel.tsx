@@ -1,7 +1,7 @@
 "use client";
 
 import { type Resource, useResource } from "@evinvest/api/react";
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, FieldLabel, Input, NativeSelect, NativeSelectGroup, NativeSelectOption, Slider, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, FieldLabel, IconButton, Input, NativeSelect, NativeSelectGroup, NativeSelectOption, Slider, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
 import { Car, ChevronRight, Crosshair, Eye, EyeOff, Flame, Grid3x3, MapPin, Settings2, SquareDashed, Store, TriangleAlert, Upload, Users, Wallet, Waves } from "lucide-react";
 import { type ComponentType, type ReactNode, useEffect, useId, useState } from "react";
 import { PANEL } from "@config";
@@ -424,9 +424,9 @@ function Tiers({ shown, trade }: { shown: readonly string[] | null; trade: Trade
         const Shown = on ? Eye : EyeOff;
         return (
           <div key={tier.name} className="flex items-center gap-2 px-2 py-0.5">
-            <button type="button" aria-pressed={on} aria-label={t(placementKeys.tier.show, "Show {tier}", { tier: tier.name })} onClick={() => toggle(tier.name)} className="text-ink-soft hover:text-ink">
-              <Shown className="size-4" />
-            </button>
+            <IconButton size="sm" aria-pressed={on} aria-label={t(placementKeys.tier.show, "Show {tier}", { tier: tier.name })} onClick={() => toggle(tier.name)}>
+              <Shown />
+            </IconButton>
             <span className={cn("min-w-0 flex-1 truncate", !on && "text-ink-soft")}>
               {tier.name} <span className="tabular-nums text-ink-soft">({tier.fetched_s.length})</span>
             </span>

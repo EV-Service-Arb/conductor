@@ -33,7 +33,7 @@ function Chip({ gmb, trade: gcid }: { gmb: Gmb; trade: string }) {
       onClick={() => openWindow({ kind: "trade", trade: gcid, country })}
       title={t(windowKeys.category.open, "Open its trade")}
       className={cn(
-        "shrink-0 rounded-full border px-2 py-0.5 text-xs outline-none hover:bg-hover/50 focus-visible:ring-2 focus-visible:ring-ring",
+        "shrink-0 rounded-full border px-2 py-0.5 text-xs outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring",
         placed.status === "set_up" ? "border-border text-ink" : "border-accent-warn/40 text-accent-warn",
       )}
     >

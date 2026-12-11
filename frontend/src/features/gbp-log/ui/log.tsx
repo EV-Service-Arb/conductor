@@ -1,7 +1,7 @@
 "use client";
 
 import { type Resource, useResource } from "@evinvest/api/react";
-import { Skeleton, cn } from "@evinvest/uikit";
+import { Skeleton, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
 import { ExternalLink, ImageIcon, Mail, MonitorSmartphone, Pencil, RefreshCw, ShieldAlert, ShieldCheck, Star, Tag, Video } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 
@@ -175,21 +175,22 @@ function Log({
       setBusy(false);
     }
   };
-  const chip = (on: boolean) => cn("flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring", on ? "border-ink bg-ink text-background" : "border-border text-ink hover:bg-hover");
   // newest first: the first line at or before it is the one it names
   const target = focus === null ? undefined : shown.find((l) => Date.parse(l.at) <= Date.parse(focus))?.key;
   return (
     <div ref={box} className="flex flex-col">
       {focus !== null && <Reach key={focus} box={box} target={target ?? null} more={target === undefined && older && !busy ? more : null} />}
-      <div className="flex gap-1.5 overflow-x-auto border-b border-border px-4 py-3">
-        <button type="button" className={chip(topic === null)} onClick={() => setTopic(null)}>
-          {t(windowKeys.log.all, "All")} <span className="tabular-nums opacity-70">{read.length}</span>
-        </button>
-        {TOPICS.map((k) => (
-          <button key={k} type="button" className={chip(topic === k)} onClick={() => setTopic(k)}>
-            {TOPIC_NAME[k](t)} <span className="tabular-nums opacity-70">{read.filter((l) => l.topic === k).length}</span>
-          </button>
-        ))}
+      <div className="flex overflow-x-auto border-b border-border px-4 py-3">
+        <ToggleGroup type="single" variant="outline" size="xs" value={topic ?? "all"} onValueChange={(v) => v !== "" && setTopic(v === "all" ? null : (v as Topic))}>
+          <ToggleGroupItem value="all">
+            {t(windowKeys.log.all, "All")} <span className="tabular-nums opacity-70">{read.length}</span>
+          </ToggleGroupItem>
+          {TOPICS.map((k) => (
+            <ToggleGroupItem key={k} value={k}>
+              {TOPIC_NAME[k](t)} <span className="tabular-nums opacity-70">{read.filter((l) => l.topic === k).length}</span>
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
       </div>
       {shown.length === 0 && <p className="px-5 py-6 text-sm text-ink-soft">{topic === "emails" ? t(windowKeys.log.noEmails, "No emails with Google: they are read from the gmail's inbox once its IMAP is set.") : t(windowKeys.log.none, "Nothing logged yet.")}</p>}
       {[...days].map(([day, ls]) => (

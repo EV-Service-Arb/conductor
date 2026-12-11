@@ -157,7 +157,7 @@ function Invite({ chat, access, onInvited }: { chat: string; access: Access; onI
           </CommandList>
         )}
       </Command>
-      <Button size="sm" className="h-8" disabled={picked.length === 0 || sending} onClick={share}>
+      <Button size="sm" disabled={picked.length === 0 || sending} onClick={share}>
         {t(assistant.share.send, "Share")}
       </Button>
     </div>

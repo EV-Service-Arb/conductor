@@ -1,4 +1,4 @@
-import { cn, toast } from "@evinvest/uikit";
+import { IconButton, cn, toast } from "@evinvest/uikit";
 import { LoaderCircle, LocateFixed } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -53,16 +53,17 @@ export function Locate({ map }: { map: google.maps.Map }) {
   };
 
   return createPortal(
-    <button
-      type="button"
+    <IconButton
+      variant="outline"
+      size="touch"
       disabled={busy}
       aria-label={t(locate, "Centre on my location")}
       title={t(locate, "Centre on my location")}
       onClick={find}
-      className={cn("flex size-10 items-center justify-center rounded-sm bg-card text-ink shadow-overlay ring-1 ring-border transition-colors hover:bg-muted", busy && "cursor-progress")}
+      className={cn("bg-popover shadow-overlay", busy && "cursor-progress")}
     >
-      {busy ? <LoaderCircle aria-hidden className="size-5 animate-spin" /> : <LocateFixed aria-hidden className="size-5" />}
-    </button>,
+      {busy ? <LoaderCircle aria-hidden className="animate-spin" /> : <LocateFixed aria-hidden />}
+    </IconButton>,
     box,
   );
 }

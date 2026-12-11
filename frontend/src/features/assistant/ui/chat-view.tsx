@@ -200,7 +200,7 @@ function ChatBody({ id, display, onOpen, onHide, read }: Surface & { id: string 
             }}
           />
         ) : (
-          <p className="flex h-11 items-center justify-center gap-2 rounded-2xl bg-secondary text-body-s text-ink-soft">
+          <p className="flex h-(--control-h-touch) items-center justify-center gap-2 rounded-2xl bg-secondary text-body-s text-ink-soft">
             <Eye aria-hidden className="size-4" />
             {t(assistant.viewOnly, "View only · shared by {name}", { name: chat!.owner.name })}
           </p>
@@ -329,7 +329,7 @@ function Empty({ subject, onAsk }: { subject: Listed | null; onAsk: (text: strin
             type="button"
             role="menuitem"
             onClick={() => onAsk(q)}
-            className="flex h-8 items-center gap-2.5 rounded-md px-2 text-left text-body-s text-ink outline-none hover:bg-hover focus-visible:bg-hover"
+            className="flex h-(--control-h-sm) items-center gap-2.5 rounded-md px-2 text-left text-body-s text-ink outline-none hover:bg-hover focus-visible:bg-hover"
           >
             <CornerDownRight aria-hidden className="size-4 shrink-0 text-ink-soft" />
             <span className="truncate">{q}</span>

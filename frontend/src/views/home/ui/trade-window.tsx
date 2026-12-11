@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
   NativeSelect,
   NativeSelectOption,
+  SectionLabel,
   buttonVariants,
   cn,
 } from "@evinvest/uikit";
@@ -144,11 +145,11 @@ export function CategoriesWindow({ gmbs }: { gmbs: readonly Gmb[] }) {
     <div className="flex flex-col gap-6 p-6">
         <p className="-mt-2 text-sm text-ink-soft tabular-nums">{t(categoriesKeys.counts, "{trades} trades · {countries} countries · {held} of {of} GBPs hold one", { trades: trades.length, countries: countries.length, held: traded.length, of: gmbs.length })}</p>
         <section className={SECTION}>
-          <h3 className={SECTION_HEAD}>
+          <SectionLabel as="h3" className="flex items-baseline gap-2">
             {t(categoriesKeys.trades, "Trades")}
             <span className="flex-1" />
             <span className="font-normal tracking-normal normal-case">{t(categoriesKeys.how, "a cell opens that country's tab")}</span>
-          </h3>
+          </SectionLabel>
           {trades.length === 0 ? (
             <p className="text-sm text-ink-soft">{t(categoriesKeys.none, "No trades yet: set one up below.")}</p>
           ) : (
@@ -186,7 +187,7 @@ export function CategoriesWindow({ gmbs }: { gmbs: readonly Gmb[] }) {
                   const held = gmbs.filter((b) => b.trade === tr.id);
                   const where = new Set(held.flatMap((b) => (b.country === null ? [] : [b.country.code]))).size;
                   return (
-                    <tr key={tr.id} className="hover:bg-hover/30 [&>*]:border-t [&>*]:border-border">
+                    <tr key={tr.id} className="hover:bg-hover [&>*]:border-t [&>*]:border-border">
                       <th className="px-3 py-1 text-left font-normal">
                         <button
                           type="button"
@@ -243,7 +244,7 @@ export function CategoriesWindow({ gmbs }: { gmbs: readonly Gmb[] }) {
         </section>
         {untraded > 0 && (
           <section className={SECTION}>
-            <h3 className={SECTION_HEAD}>{t(tradesKeys.none, "No trade")}</h3>
+            <SectionLabel as="h3" className="flex items-baseline gap-2">{t(tradesKeys.none, "No trade")}</SectionLabel>
             <p className="flex flex-wrap items-center gap-3 text-sm text-ink">
               <span className="min-w-0 flex-1">{t(categoriesKeys.untraded, "{n} GBPs hold no trade: no category keywords to rank on, no Google category on Launch.", { n: untraded })}</span>
               <Button variant="outline" size={button("sm")} onClick={() => setOnly("no_category")}>
@@ -363,7 +364,7 @@ function NotSetUp({ trade, country, waiting }: { trade: GoogleCategory; country:
       {listings.status === "error" && <p className="text-xs text-accent-error">{failureText(listings.failure, t)}</p>}
       {listings.status === "ok" && listings.data.listings.length > 0 && (
         <section className="flex w-full flex-col gap-1">
-          <h4 className={SECTION_HEAD}>{t(tradesKeys.window.listings, "Or start off a listing")}</h4>
+          <SectionLabel as="h4" className="flex items-baseline gap-2">{t(tradesKeys.window.listings, "Or start off a listing")}</SectionLabel>
           <ul className="flex flex-col divide-y divide-border">
             {listings.data.listings.map((l) => (
               <li key={l.id} className="flex items-center gap-3 py-1.5 text-sm">
@@ -385,4 +386,3 @@ function NotSetUp({ trade, country, waiting }: { trade: GoogleCategory; country:
 }
 
 const SECTION = "flex flex-col gap-2";
-const SECTION_HEAD = "flex items-baseline gap-2 text-xs font-semibold tracking-wide text-ink-soft uppercase";

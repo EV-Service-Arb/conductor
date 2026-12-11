@@ -93,7 +93,7 @@ export function AlertRow({ alert, within = {}, current = false, buttons = true, 
   const read = alert.read_at !== null;
   const opened: WinKey = { kind: "alerts", at: { ...within, open: alert.id } };
   return (
-    <div data-alert={alert.id} className={cn("relative rounded-md px-2.5 py-2 hover:bg-hover/50", alert.tier === "urgent" && !read && "bg-tint-error-wash hover:bg-tint-error-fill", current && "bg-hover")}>
+    <div data-alert={alert.id} className={cn("relative rounded-md px-2.5 py-2 hover:bg-hover", alert.tier === "urgent" && !read && "bg-tint-error-wash hover:bg-tint-error-fill", current && "bg-hover")}>
       <div className="flex gap-2.5">
         <AlertMark alert={alert} />
         <div className="min-w-0 flex-1">

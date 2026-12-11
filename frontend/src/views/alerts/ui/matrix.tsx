@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Checkbox, ConfirmDialog, Input, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn, toast } from "@evinvest/uikit";
+import { Button, Checkbox, ConfirmDialog, IconButton, Input, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn, toast } from "@evinvest/uikit";
 import { Bell, ChevronDown, ChevronRight, Plus, Send, Trash2, X } from "lucide-react";
 import { type ComponentType, type ReactNode, useId, useState } from "react";
 
@@ -10,7 +10,7 @@ import { AddDestination } from "@/features/add-destination";
 import { api, ok } from "@/shared/api";
 import { type Alerts, type Cadence, type Destination, type Filter, type Gmails, type Rule, type Tier, ruleValues } from "@/shared/api/schema";
 import { type T, useLocale, useT } from "@/shared/i18n";
-import { useControlSize } from "@/shared/ui/touch";
+import { useButtonSize, useControlSize } from "@/shared/ui/touch";
 
 import type { Act } from "./settings-view";
 
@@ -103,16 +103,15 @@ function Place({ destination: d, alerts, daily, busy, act }: { destination: Dest
   return (
     <div>
       <div className={ROW}>
-        <button
-          type="button"
+        <IconButton
+          size="sm"
           aria-expanded={open}
           aria-controls={body}
           aria-label={t(keys.more, "{name}: more", { name })}
           onClick={() => setOpen(!open)}
-          className="flex size-6 items-center justify-center rounded-sm text-ink-soft outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <ChevronRight aria-hidden className={cn("size-4 transition-transform", open && "rotate-90")} />
-        </button>
+          <ChevronRight aria-hidden className={cn("transition-transform", open && "rotate-90")} />
+        </IconButton>
         <Icon of={METHOD_ICON[d.method]} dead={d.dead !== null} />
         <div className="flex min-w-0 items-center gap-2">
           <Name title={name} what={summary(d, t)} dead={d.dead === null ? undefined : t(keys.dead, "Nothing reaches it: {why}. Fix it, then Test.", { why: d.dead })} className="flex-1" />
@@ -239,6 +238,7 @@ function Facets({ data, filter, busy, onChange }: { data: Gmails; filter: Filter
 
 function Facet<Id extends string | number>({ label, options, picked, busy, onChange }: { label: string; options: readonly { id: Id; name: string }[]; picked: readonly Id[]; busy: boolean; onChange: (ids: Id[]) => void }) {
   const t = useT();
+  const button = useButtonSize();
   const search = useId();
   const [open, setOpen] = useState(false);
   const [find, setFind] = useState("");
@@ -259,14 +259,11 @@ function Facet<Id extends string | number>({ label, options, picked, busy, onCha
     <>
       <span className="text-sm text-ink-soft">{label}</span>
       <Popover open={open} onOpenChange={toggle}>
-        <PopoverTrigger
-          type="button"
-          disabled={busy || options.length === 0}
-          aria-label={label}
-          className="flex h-8 min-w-0 items-center gap-2 rounded-md border border-border bg-secondary px-2.5 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 max-md:h-11"
-        >
-          <span className="min-w-0 flex-1 truncate text-left">{picked.length === 0 ? t(keys.facet.any, "Any of {n}", { n: options.length }) : names.join(", ")}</span>
-          <ChevronDown aria-hidden className="size-4 shrink-0 text-ink-soft" />
+        <PopoverTrigger asChild>
+          <Button variant="outline" size={button("sm")} disabled={busy || options.length === 0} aria-label={label} className="min-w-0">
+            <span className="min-w-0 flex-1 truncate text-left">{picked.length === 0 ? t(keys.facet.any, "Any of {n}", { n: options.length }) : names.join(", ")}</span>
+            <ChevronDown aria-hidden className="text-ink-soft" />
+          </Button>
         </PopoverTrigger>
         <PopoverContent align="start" className="flex max-h-80 w-72 flex-col gap-1 p-1.5">
           {options.length > 8 && <Input id={search} size="sm" value={find} placeholder={t(keys.facet.find, "Find")} aria-label={t(keys.facet.find, "Find")} onChange={(e) => setFind(e.target.value)} />}

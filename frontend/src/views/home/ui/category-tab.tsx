@@ -1,7 +1,7 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Button, Input, NativeSelect, NativeSelectOption, Slider, Tabs, TabsList, TabsTrigger, Textarea, cn } from "@evinvest/uikit";
+import { Button, IconButton, Input, NativeSelect, NativeSelectOption, SectionLabel, Slider, Tabs, TabsList, TabsTrigger, Textarea, cn } from "@evinvest/uikit";
 import { History as HistoryIcon, LayoutGrid, Lock, Map as MapIcon, Plus, Settings2, Upload, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
@@ -23,7 +23,6 @@ import { useSplit } from "./split";
 
 const MAX_KEYWORDS = 50;
 const SECTION = "flex flex-col gap-2";
-const SECTION_HEAD = "flex items-baseline gap-2 text-xs font-semibold tracking-wide text-ink-soft uppercase";
 const HINT = "font-normal tracking-normal normal-case";
 /** STATE_TONE's, as a fill. */
 const FILL: Record<State, string> = { verified: "bg-positive", verifying: "bg-accent-warn", suspended: "bg-accent-error", draft: "bg-ink-soft" };
@@ -320,14 +319,14 @@ function Overview({ category, here, areas }: { category: Category; here: readonl
       </section>
 
       <section className="flex flex-col">
-        <h3 className={cn(SECTION_HEAD, "pb-2")}>
+        <SectionLabel as="h3" className="flex items-baseline gap-2 pb-2">
           {t(tradesKeys.overview.brands, "Brands")}
           <span className="flex-1" />
           <span className={HINT}>{t(tradesKeys.overview.brands.what, "name, logo and site its GBPs show")}</span>
-        </h3>
+        </SectionLabel>
         {mine !== null && mine.length === 0 && brandless.length === 0 && <p className="text-sm text-ink-soft">{t(tradesKeys.overview.brands.none, "No brand yet: a GBP's Profile names one.")}</p>}
         {(mine ?? []).map((b) => (
-          <button key={b.id} type="button" onClick={() => openWindow({ kind: "brand", brand: b.id })} className={cn(row, "hover:bg-hover/40")}>
+          <button key={b.id} type="button" onClick={() => openWindow({ kind: "brand", brand: b.id })} className={cn(row, "hover:bg-hover")}>
             <BrandMark brand={b} className="size-8" />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-sm font-medium text-ink">{b.name}</span>
@@ -349,11 +348,11 @@ function Overview({ category, here, areas }: { category: Category; here: readonl
       </section>
 
       <section className="flex flex-col">
-        <h3 className={cn(SECTION_HEAD, "pb-2")}>
+        <SectionLabel as="h3" className="flex items-baseline gap-2 pb-2">
           {t(tradesKeys.overview.areas, "Areas")}
           <span className="flex-1" />
           <span className={HINT}>{t(tradesKeys.overview.areas.what, "where its GBPs are · the map opens on its study")}</span>
-        </h3>
+        </SectionLabel>
         {areas !== null && areas.length === 0 && <p className="text-sm text-ink-soft">{t(tradesKeys.overview.areas.none, "None of its GBPs or your premises stands in an area yet: draw one on the map.")}</p>}
         {(areas ?? []).map((a) => (
           <AreaRow key={a.slug} category={category} area={a} />
@@ -465,11 +464,11 @@ function Definition({ category, areas, base, draft, staged, setDraft }: { catego
         <div className="flex flex-col gap-6">
           <Heading title={t(tradesKeys.definition.google, "To Google")} what={t(tradesKeys.definition.google.what, "What its GBPs are filed under and scanned on.")} />
           <section className={SECTION}>
-            <h4 className={SECTION_HEAD}>
+            <SectionLabel as="h4" className="flex items-baseline gap-2">
               {t(tradesKeys.google.categories, "Google categories")}
               <span className="flex-1" />
               <span className={HINT}>{t(tradesKeys.google.where, "typed into Google's form in {lang}", { lang })}</span>
-            </h4>
+            </SectionLabel>
             <p className="text-sm text-ink">{t(tradesKeys.google.primaryIs, "Primary: {trade}, the trade itself", { trade: googleName(trade, locale) })}</p>
             <GoogleCategories country={country} lang={head.lang} trade={trade} additional={draft.additional} setAdditional={(additional) => change({ additional })} />
           </section>
@@ -610,18 +609,18 @@ function Keywords({ lang, primary, keywords, set }: { lang: string; primary: str
   const [typed, setTyped] = useState("");
   return (
     <section className={SECTION}>
-      <h4 className={SECTION_HEAD}>
+      <SectionLabel as="h4" className="flex items-baseline gap-2">
         {t(tradesKeys.keywords.weight, "Keywords · weight")}
         <span className="flex-1" />
         <span className={cn(HINT, "font-mono tabular-nums")}>
           {lang} · {keywords.length} / {MAX_KEYWORDS}
         </span>
-      </h4>
+      </SectionLabel>
       <ul className="flex flex-col divide-y divide-border">
         {keywords.map((k) => {
           const reference = k.text === primary;
           return (
-            <li key={k.text} className={cn("flex h-8 items-center gap-3 text-sm", k.weight === null && "bg-accent-warn/5")}>
+            <li key={k.text} className={cn("flex h-(--control-h-sm) items-center gap-3 text-sm", k.weight === null && "bg-accent-warn/5")}>
               <span className={cn("min-w-0 flex-1 truncate", k.weight === null ? "text-accent-warn" : "text-ink")}>
                 {k.text}
                 {reference && <span className="ml-2 text-xs text-ink-soft">{t(tradesKeys.keywords.reference, "the primary's name · the reference")}</span>}
@@ -631,9 +630,9 @@ function Keywords({ lang, primary, keywords, set }: { lang: string; primary: str
               {reference ? (
                 <span className="size-4" />
               ) : (
-                <button type="button" aria-label={t(tradesKeys.keywords.remove, "Remove {keyword}", { keyword: k.text })} onClick={() => set(keywords.filter((x) => x.text !== k.text))} className="rounded text-ink-soft outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring">
-                  <X aria-hidden className="size-4" />
-                </button>
+                <IconButton size="sm" aria-label={t(tradesKeys.keywords.remove, "Remove {keyword}", { keyword: k.text })} onClick={() => set(keywords.filter((x) => x.text !== k.text))}>
+                  <X aria-hidden />
+                </IconButton>
               )}
             </li>
           );
@@ -660,11 +659,11 @@ function Competitors({ trade, additional, set, over, count }: { trade: GoogleCat
   const locale = useLocale();
   return (
     <section className={SECTION}>
-      <h4 className={SECTION_HEAD}>
+      <SectionLabel as="h4" className="flex items-baseline gap-2">
         {t(tradesKeys.competitors, "Competitors")}
         <span className="flex-1" />
         <span className={HINT}>{t(tradesKeys.competitors.what, "one tier per Google category")}</span>
-      </h4>
+      </SectionLabel>
       <div className="flex items-center gap-2 text-xs text-ink-soft">{over}</div>
       <ol className="flex flex-col divide-y divide-border">
         <TierRow n={1} name={googleName(trade, locale)} kind={t(tradesKeys.competitors.primary, "primary")} what={t(tradesKeys.competitors.primary.what, "what searching its name or a keyword finds")}>
@@ -703,12 +702,12 @@ function ExcludedEditor({ excluded, set, count }: { excluded: Excluded; set: (e:
   const t = useT();
   return (
     <section className={SECTION}>
-      <h4 className={SECTION_HEAD}>
+      <SectionLabel as="h4" className="flex items-baseline gap-2">
         {t(tradesKeys.excluded, "Excluded")}
         <span className="flex-1" />
         <span className={HINT}>{t(tradesKeys.excluded.what, "never a competitor: checked before any tier")}</span>
         {count}
-      </h4>
+      </SectionLabel>
       <Chips
         values={excluded.words}
         set={(words) => set({ ...excluded, words })}
@@ -762,14 +761,13 @@ function DemandEditor({ demand, set }: { demand: Demand | null; set: (d: Demand 
   const t = useT();
   const size = useControlSize();
   const button = useButtonSize();
-  const field = "h-7 min-w-0 rounded-md border border-border bg-transparent px-2 font-mono text-xs text-ink outline-none focus-visible:ring-2 focus-visible:ring-ring";
   return (
     <section className={SECTION}>
-      <h4 className={SECTION_HEAD}>
+      <SectionLabel as="h4" className="flex items-baseline gap-2">
         {t(tradesKeys.demand, "Demand")}
         <span className="flex-1" />
         <span className={HINT}>{t(tradesKeys.demand.what, "per cell of the country's grid")}</span>
-      </h4>
+      </SectionLabel>
       {demand === null ? (
         <span className="flex items-center gap-3">
           <span className="flex-1 text-sm text-ink-soft">{t(tradesKeys.demand.none, "No demand surface.")}</span>
@@ -784,9 +782,9 @@ function DemandEditor({ demand, set }: { demand: Demand | null; set: (d: Demand 
           <span className="text-xs text-ink-soft">{t(tradesKeys.demand.columns, "Derived columns, in order: what the expression reads beside the grid's")}</span>
           {demand.columns.map((c, i) => (
             <span key={i} className="flex items-center gap-1.5">
-              <input value={c.name} onChange={(e) => set({ ...demand, columns: demand.columns.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} aria-label={t(tradesKeys.demand.column.name, "Column name")} placeholder="old_share" className={cn(field, "w-32")} />
+              <Input value={c.name} onChange={(e) => set({ ...demand, columns: demand.columns.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} aria-label={t(tradesKeys.demand.column.name, "Column name")} placeholder="old_share" size="sm" className="w-32 font-mono" />
               <span className="text-ink-soft">=</span>
-              <input value={c.expr} onChange={(e) => set({ ...demand, columns: demand.columns.map((x, j) => (j === i ? { ...x, expr: e.target.value } : x)) })} aria-label={t(tradesKeys.demand.column.expr, "Column expression")} className={cn(field, "flex-1")} />
+              <Input value={c.expr} onChange={(e) => set({ ...demand, columns: demand.columns.map((x, j) => (j === i ? { ...x, expr: e.target.value } : x)) })} aria-label={t(tradesKeys.demand.column.expr, "Column expression")} size="sm" className="flex-1 font-mono" />
               <Remove label={t(tradesKeys.demand.column.remove, "Remove column {name}", { name: c.name })} onClick={() => set({ ...demand, columns: demand.columns.filter((_, j) => j !== i) })} />
             </span>
           ))}
@@ -796,7 +794,7 @@ function DemandEditor({ demand, set }: { demand: Demand | null; set: (d: Demand 
             return (
               <span key={i} className="flex flex-col gap-1 rounded-md border border-border p-2">
                 <span className="flex items-center gap-1.5">
-                  <input value={l.name} onChange={(e) => edit({ name: e.target.value })} aria-label={t(tradesKeys.demand.layer.name, "Layer name")} placeholder={t(tradesKeys.demand.layer.name, "Layer name")} className={cn(field, "flex-1 font-sans")} />
+                  <Input value={l.name} onChange={(e) => edit({ name: e.target.value })} aria-label={t(tradesKeys.demand.layer.name, "Layer name")} placeholder={t(tradesKeys.demand.layer.name, "Layer name")} size="sm" className="flex-1" />
                   <NativeSelect size="sm" value={l.scale} onChange={(e) => edit({ scale: e.currentTarget.value as (typeof scaleValues)[number] })} aria-label={t(tradesKeys.demand.layer.scale, "Scale")}>
                     {scaleValues.map((s) => (
                       <NativeSelectOption key={s} value={s}>
@@ -806,8 +804,8 @@ function DemandEditor({ demand, set }: { demand: Demand | null; set: (d: Demand 
                   </NativeSelect>
                   <Remove label={t(tradesKeys.demand.layer.remove, "Remove layer {name}", { name: l.name })} onClick={() => set({ ...demand, layers: demand.layers.filter((_, j) => j !== i) })} />
                 </span>
-                <input value={l.expr} onChange={(e) => edit({ expr: e.target.value })} aria-label={t(tradesKeys.demand.layer.expr, "Layer expression")} className={field} />
-                <input value={l.note} onChange={(e) => edit({ note: e.target.value })} aria-label={t(tradesKeys.demand.layer.note, "Note")} placeholder={t(tradesKeys.demand.layer.note, "Note")} className={cn(field, "font-sans")} />
+                <Input value={l.expr} onChange={(e) => edit({ expr: e.target.value })} aria-label={t(tradesKeys.demand.layer.expr, "Layer expression")} size="sm" className="font-mono" />
+                <Input value={l.note} onChange={(e) => edit({ note: e.target.value })} aria-label={t(tradesKeys.demand.layer.note, "Note")} placeholder={t(tradesKeys.demand.layer.note, "Note")} size="sm" />
               </span>
             );
           })}
@@ -833,8 +831,8 @@ function DemandEditor({ demand, set }: { demand: Demand | null; set: (d: Demand 
 
 function Remove({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} className="rounded p-1 text-ink-soft outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring">
-      <X aria-hidden className="size-3.5" />
-    </button>
+    <IconButton size="sm" aria-label={label} tooltip={label} onClick={onClick}>
+      <X aria-hidden />
+    </IconButton>
   );
 }

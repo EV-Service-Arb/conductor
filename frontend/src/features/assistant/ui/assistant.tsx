@@ -51,7 +51,7 @@ export function Assistant() {
       <section
         aria-label={t(assistant, "Assistant")}
         onKeyDown={(e) => hideOnEscape(e, fold)}
-        className="absolute right-3.5 bottom-3.5 z-30 flex h-125 w-112 flex-col overflow-hidden rounded-t-3xl rounded-b-4xl bg-card shadow-overlay ring-1 ring-border"
+        className="absolute right-3.5 bottom-3.5 z-30 flex h-125 w-112 flex-col overflow-hidden rounded-t-3xl rounded-b-4xl bg-popover shadow-overlay ring-1 ring-border"
       >
         {view}
       </section>

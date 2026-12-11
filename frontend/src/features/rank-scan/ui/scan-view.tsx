@@ -394,7 +394,7 @@ function AtPoint({ loaded, pt, term, byId, target }: { loaded: Loaded; pt: numbe
             {ids.slice(0, 20).map((id, i) => {
               const p = byId.get(id);
               return (
-                <li key={id} className={cn("flex gap-2 px-1 py-0.5", id === target && "rounded bg-primary/15 font-semibold")}>
+                <li key={id} className={cn("flex gap-2 px-1 py-0.5", id === target && "rounded bg-selected font-semibold")}>
                   <span className="w-5 text-right tabular-nums text-ink-soft">{i + 1}</span>
                   <span className="min-w-0 flex-1 truncate" title={p === undefined ? t(scanKeys.unknown, "Its details are not held") : undefined}>
                     {p?.name ?? id}

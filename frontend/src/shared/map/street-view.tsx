@@ -1,4 +1,4 @@
-import { cn, toast } from "@evinvest/uikit";
+import { IconButton, cn, toast } from "@evinvest/uikit";
 import { PersonStanding } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -74,8 +74,9 @@ export function StreetView({ map, account, spend }: { map: google.maps.Map; acco
 
   return createPortal(
     <>
-      <button
-        type="button"
+      <IconButton
+        variant="outline"
+        size="touch"
         aria-pressed={shown}
         aria-label={t(streetView, "Street View: where it is; drag onto the map to open it")}
         title={t(streetView, "Street View: where it is; drag onto the map to open it")}
@@ -100,13 +101,10 @@ export function StreetView({ map, account, spend }: { map: google.maps.Map; acco
             { once: true },
           );
         }}
-        className={cn(
-          "flex size-10 cursor-grab touch-none items-center justify-center rounded-sm bg-card shadow-overlay ring-1 ring-border transition-colors hover:bg-muted",
-          shown && "bg-muted ring-ring",
-        )}
+        className={cn("cursor-grab touch-none bg-popover shadow-overlay", shown && "border-ring")}
       >
-        <PersonStanding aria-hidden className="size-6" color={PEGMAN} strokeWidth={2.75} />
-      </button>
+        <PersonStanding aria-hidden color={PEGMAN} strokeWidth={2.75} />
+      </IconButton>
       {held !== null &&
         createPortal(
           <PersonStanding aria-hidden className="pointer-events-none fixed z-50 size-8 -translate-x-1/2 -translate-y-full drop-shadow" color={PEGMAN} strokeWidth={2.75} style={{ left: held.x, top: held.y }} />,

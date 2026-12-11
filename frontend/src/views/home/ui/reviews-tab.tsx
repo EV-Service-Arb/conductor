@@ -1,7 +1,7 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Button, Input, Planned, Skeleton, cn, toast } from "@evinvest/uikit";
+import { Button, Input, Planned, Skeleton, ToggleGroup, ToggleGroupItem, cn, toast } from "@evinvest/uikit";
 import { ChevronRight, ExternalLink, RefreshCw, Search } from "lucide-react";
 import { useState } from "react";
 
@@ -111,7 +111,6 @@ function Tracked({ gbp, track, reloadTrack, asked }: { gbp: Gmb; track: Location
       reloadTrack();
     });
   const scanBlocked = track.scan !== null ? t(windowKeys.reviews.scanBusy, "A scan is already under way") : undefined;
-  const chip = (active: boolean) => cn("flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring", active ? "border-ink bg-ink text-background" : "border-border text-ink hover:bg-hover");
   const dot = track.last_run_status === "ok" ? "bg-positive" : track.last_run_status === "partial" ? "bg-accent-warn" : "bg-accent-error";
   return (
     <div className="@container flex flex-col gap-4 p-5">
@@ -122,13 +121,15 @@ function Tracked({ gbp, track, reloadTrack, asked }: { gbp: Gmb; track: Location
         </span>
         <span className="relative">
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-soft" />
-          <Input className="h-7 w-44 pl-8" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t(windowKeys.reviews.search, "Text or author")} aria-label={t(windowKeys.reviews.search, "Text or author")} />
+          <Input size="sm" className="w-44 pl-8" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t(windowKeys.reviews.search, "Text or author")} aria-label={t(windowKeys.reviews.search, "Text or author")} />
         </span>
-        {FILTERS.map((f) => (
-          <button key={f} type="button" aria-pressed={on.has(f)} className={chip(on.has(f))} onClick={() => setOn(on.has(f) ? new Set([...on].filter((x) => x !== f)) : new Set([...on, f]))}>
-            {filterName[f]} <span className="tabular-nums opacity-70">{everything.filter(test[f]).length}</span>
-          </button>
-        ))}
+        <ToggleGroup type="multiple" variant="outline" size="xs" value={[...on]} onValueChange={(v) => setOn(new Set(v as Filter[]))}>
+          {FILTERS.map((f) => (
+            <ToggleGroupItem key={f} value={f}>
+              {filterName[f]} <span className="tabular-nums opacity-70">{everything.filter(test[f]).length}</span>
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
         <span className="flex-1" />
         {track.last_run_at !== null && track.last_run_status !== null && (
           <span className="flex items-center gap-1.5 text-xs text-ink-soft" title={track.last_run_error ?? undefined}>

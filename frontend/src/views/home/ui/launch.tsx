@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Input, NativeSelect, NativeSelectOption, Planned, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
+import { Button, IconButton, Input, NativeSelect, NativeSelectOption, Planned, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
 import { Check, Copy, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
@@ -242,9 +242,9 @@ function MustRow({ n, label, ready, value, editor, why, failed }: { n: number; l
         </span>
       )}
       {ready && (open ? (
-        <button type="button" onClick={() => setOpen(false)} aria-label={t(launch.fold, "Fold")} title={t(launch.fold, "Fold")} className="mt-0.5 text-ink-soft outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring">
-          <X aria-hidden className="size-4" />
-        </button>
+        <IconButton size="sm" onClick={() => setOpen(false)} aria-label={t(launch.fold, "Fold")} tooltip={t(launch.fold, "Fold")}>
+          <X aria-hidden />
+        </IconButton>
       ) : (
         <Check aria-label={t(launch.isReady, "Ready")} className="mt-0.5 size-4 shrink-0 text-positive" />
       ))}

@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Card, CardContent, CardHeader, CardTitle, NativeSelect, NativeSelectOption, Skeleton } from "@evinvest/uikit";
+import { Button, Card, CardContent, CardHeader, NativeSelect, NativeSelectOption, SectionLabel, Skeleton } from "@evinvest/uikit";
 import { useResource } from "@evinvest/api/react";
 
 import { api, ok } from "@/shared/api";
@@ -32,7 +32,7 @@ export function ConnectionsCard() {
   return (
     <Card className="gap-3 py-4">
       <CardHeader className="px-4">
-        <CardTitle className="text-xs font-medium uppercase tracking-wide text-ink-soft">{t(account.connections, "Connected apps")}</CardTitle>
+        <SectionLabel>{t(account.connections, "Connected apps")}</SectionLabel>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 px-4">
         {held.status !== "ok" ? (

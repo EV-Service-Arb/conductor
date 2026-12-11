@@ -1,7 +1,7 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Button, Skeleton, cn } from "@evinvest/uikit";
+import { Button, SectionLabel, Skeleton, cn } from "@evinvest/uikit";
 import { Plus, QrCode } from "lucide-react";
 
 import { type KitAt, editKit, kit as kitKeys } from "@/entities/gmb";
@@ -10,7 +10,7 @@ import { useT } from "@/shared/i18n";
 import { ErrorState } from "@/shared/ui/error-state";
 import { useButtonSize } from "@/shared/ui/touch";
 
-import { SECTION_HEAD } from "./parts";
+import {  } from "./parts";
 
 /** The caller's kits: one opens, `New` draws one on the map. */
 export function KitsList({ go }: { go: (at: KitAt) => void }) {
@@ -22,9 +22,9 @@ export function KitsList({ go }: { go: (at: KitAt) => void }) {
   return (
     <nav aria-label={t(kitKeys.list, "Review kits")} className="flex flex-col gap-2 p-3">
       <div className="flex items-center gap-2 px-1">
-        <h2 className={cn(SECTION_HEAD, "flex-1")}>
+        <SectionLabel as="h2" className="flex items-baseline gap-2 flex-1">
           {t(kitKeys.list.title, "Kits")} <span className="font-normal tabular-nums">{kits.data.kits.length}</span>
-        </h2>
+        </SectionLabel>
         <Button variant="ghost" size={button("sm")} onClick={() => editKit("")}>
           <Plus aria-hidden />
           {t(kitKeys.list.new, "New")}

@@ -9,7 +9,6 @@ import { useT } from "@/shared/i18n";
 
 import { PERIODS, type Period, setPeriod, usePeriod } from "../model/kit";
 
-export const SECTION_HEAD = "flex items-baseline gap-2 text-xs font-semibold tracking-wide text-ink-soft uppercase";
 export const HINT = "font-normal tracking-normal normal-case";
 
 export const BLOCK_NAME = {

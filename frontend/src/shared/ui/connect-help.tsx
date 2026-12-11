@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Popover, PopoverContent, PopoverTrigger, ScrollArea } from "@evinvest/uikit";
+import { Button, IconButton, Popover, PopoverContent, PopoverTrigger, ScrollArea } from "@evinvest/uikit";
 import { CircleHelp, Copy } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -53,9 +53,9 @@ export function Copyable({ value }: { value: string }) {
   return (
     <span className="inline-flex max-w-full items-center gap-1 align-middle">
       <code className="truncate rounded bg-muted px-1 font-mono text-xs">{value}</code>
-      <button type="button" aria-label={t(account.help.copy, "Copy")} className="text-ink-soft hover:text-ink" onClick={() => void navigator.clipboard.writeText(value)}>
-        <Copy aria-hidden className="size-3.5" />
-      </button>
+      <IconButton size="sm" aria-label={t(account.help.copy, "Copy")} onClick={() => void navigator.clipboard.writeText(value)}>
+        <Copy aria-hidden />
+      </IconButton>
     </span>
   );
 }

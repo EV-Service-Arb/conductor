@@ -107,7 +107,7 @@ function Back({ sought }: { sought: Sought }) {
   );
 }
 
-const ITEM = "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm text-ink outline-none hover:bg-hover/50 focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-hover";
+const ITEM = "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm text-ink outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-hover";
 
 function useCounts(): { inbox: AlertInbox | null; of: (family: Family) => number } {
   const unread = useUnread();
@@ -164,8 +164,6 @@ function Count({ n, className }: { n: number; className?: string | undefined }) 
   );
 }
 
-const CHIP = "inline-flex min-h-9 shrink-0 items-center gap-2 rounded-full border border-border px-3 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-hover";
-
 function Chips({ sought }: { sought: Sought }) {
   const t = useT();
   const { inbox } = useCounts();
@@ -173,23 +171,23 @@ function Chips({ sought }: { sought: Sought }) {
   const n = inbox?.unread;
   return (
     <div className="flex flex-col gap-2 border-b border-border px-3 py-2.5 @5xl:hidden">
-      <div className="flex gap-2 overflow-x-auto">
-        <button type="button" aria-pressed={sought.tier === undefined} className={CHIP} onClick={() => seek(sought, { tier: undefined })}>
-          {t(keys.filter.all, "All")}
-        </button>
-        {TIERS.map((tier) => (
-          <button key={tier} type="button" aria-pressed={sought.tier === tier} className={CHIP} onClick={() => seek(sought, { tier: sought.tier === tier ? undefined : tier })}>
-            <span aria-hidden className={cn("size-2 rounded-full", TIER_LOOK[tier].dot)} />
-            {TIER_NAME[tier](t)}
-            <Count n={n?.[tier] ?? 0} />
-          </button>
-        ))}
+      <div className="flex overflow-x-auto">
+        <ToggleGroup type="single" variant="outline" value={sought.tier ?? "all"} onValueChange={(v) => seek(sought, { tier: v === "" || v === "all" ? undefined : (v as Tier) })}>
+          <ToggleGroupItem value="all">{t(keys.filter.all, "All")}</ToggleGroupItem>
+          {TIERS.map((tier) => (
+            <ToggleGroupItem key={tier} value={tier}>
+              <span aria-hidden className={cn("size-2 rounded-full", TIER_LOOK[tier].dot)} />
+              {TIER_NAME[tier](t)}
+              <Count n={n?.[tier] ?? 0} />
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
       </div>
       <div className="flex items-center gap-3">
-        <button type="button" aria-expanded={more} className={CHIP} onClick={() => setMore(!more)}>
-          <SlidersHorizontal aria-hidden className="size-4" />
+        <Button variant="outline" aria-expanded={more} onClick={() => setMore(!more)}>
+          <SlidersHorizontal aria-hidden />
           {t(keys.filters, "Filters")}
-        </button>
+        </Button>
         <label className="flex items-center gap-2 text-sm text-ink-soft">
           {t(keys.unreadOnly, "Unread only")}
           <Switch checked={sought.unread} onCheckedChange={(unread) => seek(sought, { unread })} />

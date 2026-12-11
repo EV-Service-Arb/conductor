@@ -291,7 +291,7 @@ function Message({ m, opened, reload }: { m: MailMessage; opened: boolean; reloa
   return (
     <li className="relative flex flex-col border-l border-border pl-4">
       <span aria-hidden className={cn("absolute top-3 -left-1 size-2 rounded-full", m.sent ? "bg-accent-info" : opened ? "bg-accent-warn" : "bg-ink-soft")} />
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-sm py-1 text-left text-sm outline-none hover:bg-hover/40 focus-visible:ring-2 focus-visible:ring-ring">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-sm py-1 text-left text-sm outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring">
         <time dateTime={m.at} title={formatDateTime(m.at, locale)} className="w-24 shrink-0 font-mono text-xs whitespace-nowrap text-ink-soft tabular-nums">
           {when(m.at, locale, now)}
         </time>

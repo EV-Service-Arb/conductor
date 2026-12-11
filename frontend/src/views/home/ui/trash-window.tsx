@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge, Button, ConfirmDialog, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, type Tone, toast } from "@evinvest/uikit";
+import { Badge, Button, ConfirmDialog, SectionLabel, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, type Tone, toast } from "@evinvest/uikit";
 import { ChevronDown, ExternalLink, RotateCcw, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
@@ -15,7 +15,6 @@ import { useButtonSize, useControlSize } from "@/shared/ui/touch";
 const DAY_MS = 86_400_000;
 const KEEP_DAYS = [1, 7, 30, 90] as const; // as the server accepts
 const SECTION = "flex flex-col gap-2";
-const SECTION_HEAD = "flex items-baseline gap-2 text-xs font-semibold tracking-wide text-ink-soft uppercase";
 
 function days(from: string, to: string): number {
   const d = (Date.parse(to) - Date.parse(from)) / DAY_MS;
@@ -73,7 +72,7 @@ export function TrashWindow({ trash }: { trash: Trash }) {
     }
   };
   const row = (key: string, primary: string, secondary: string | null, badge: { name: string; tone: Tone } | null, removed: string, purge: string | null, blocked: string | null, details: ReactNode, restore: () => Promise<void>, erase: () => Promise<void>) => (
-    <li key={key} className="flex flex-col gap-2 rounded-md px-2 py-2 hover:bg-hover/50">
+    <li key={key} className="flex flex-col gap-2 rounded-md px-2 py-2 hover:bg-hover">
       <div className="flex items-start gap-3">
       <button type="button" className="flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 text-left" aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)}>
         <p className="flex items-center gap-2 text-sm">
@@ -117,9 +116,9 @@ export function TrashWindow({ trash }: { trash: Trash }) {
           <>
             {trash.gmails.length > 0 && (
               <section className={SECTION}>
-                <h3 className={SECTION_HEAD}>
+                <SectionLabel as="h3" className="flex items-baseline gap-2">
                   {t(trashKeys.gmails, "Gmails")} <span className="font-normal tabular-nums">{trash.gmails.length}</span>
-                </h3>
+                </SectionLabel>
                 <ul className="flex flex-col">
                   {trash.gmails.map((g) => row(`g${g.id}`, g.gmail, t(trashKeys.with, "{n} GBPs with it", { n: g.gmbs.length }), null, g.removed_at, g.purge_at, g.blocked, g.gmbs.length === 0 ? <p className="text-xs text-ink-soft">{t(trashKeys.with.none, "No GBPs went with it.")}</p> : g.gmbs.map((b) => (
                     <div key={b.id} className="flex flex-col gap-1">
@@ -135,9 +134,9 @@ export function TrashWindow({ trash }: { trash: Trash }) {
             )}
             {trash.gmbs.length > 0 && (
               <section className={SECTION}>
-                <h3 className={SECTION_HEAD}>
+                <SectionLabel as="h3" className="flex items-baseline gap-2">
                   {t(trashKeys.gmbs, "GBPs removed on their own")} <span className="font-normal tabular-nums">{trash.gmbs.length}</span>
-                </h3>
+                </SectionLabel>
                 <ul className="flex flex-col">
                   {trash.gmbs.map((b) => row(`b${b.id}`, b.name, b.gmail, { name: STATE_NAME[b.state](t), tone: STATE_TONE[b.state] }, b.removed_at, b.purge_at, b.blocked, <Facts gbp={b} />, async () => {
                     await ok(api.POST("/trash/gmbs/{id}/restore", { params: { path: { id: b.id } } }));

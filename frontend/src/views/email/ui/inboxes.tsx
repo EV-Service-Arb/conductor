@@ -41,7 +41,7 @@ function Fold({ title, icon, children }: { title: string; icon: string; children
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 items-center gap-3 px-3 py-2 text-left text-sm text-ink outline-none hover:bg-hover/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 items-center gap-3 px-3 py-2 text-left text-sm text-ink outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
         <MailX aria-hidden className={icon} />
         <span className="min-w-0 flex-1 break-words">{title}</span>
         <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-ink-soft", open && "rotate-180")} />

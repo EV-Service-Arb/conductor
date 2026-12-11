@@ -1,7 +1,7 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Planned, Skeleton, cn } from "@evinvest/uikit";
+import { Planned, Skeleton, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
 import { ExternalLink, TrendingDown, TrendingUp } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -68,17 +68,16 @@ export function StatsTab({ listed }: { listed: Listed }) {
   const live = archive?.live_30d.slice(-Math.min(days, REVIEWS_DAYS)) ?? null;
   const collected = live?.flatMap((d) => (d === null ? [] : [d.live])) ?? [];
   const board = `/grafana/a/evmain-tilers-app/d/ra-location?var-gmb=${gmb}`;
-  const chip = (on: boolean) => cn("rounded-md px-2.5 py-0.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring", on ? "bg-hover text-ink" : "text-ink-soft hover:text-ink");
   return (
     <div className="@container flex flex-col gap-4 p-5">
       <div className="flex items-center gap-3">
-        <div role="group" className="flex rounded-lg border border-border p-0.5">
+        <ToggleGroup type="single" variant="outline" size="xs" role="group" value={String(days)} onValueChange={(v) => v !== "" && setDays(Number(v) as Period)}>
           {PERIODS.map((p) => (
-            <button key={p} type="button" aria-pressed={days === p} className={chip(days === p)} onClick={() => setDays(p)}>
+            <ToggleGroupItem key={p} value={String(p)}>
               {t(windowKeys.stats.days, "{n} d", { n: p })}
-            </button>
+            </ToggleGroupItem>
           ))}
-        </div>
+        </ToggleGroup>
         <span className="text-xs text-ink-soft">{t(windowKeys.stats.versus, "vs previous {n} d", { n: days })}</span>
         <span className="flex-1" />
         <a href={board} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs text-ink-soft hover:text-ink">

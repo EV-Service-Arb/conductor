@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge, Button, Skeleton, cn, toast } from "@evinvest/uikit";
+import { Badge, Button, SectionLabel, Skeleton, cn, toast } from "@evinvest/uikit";
 import { ChevronRight, Info, Link2, LocateOff, Pencil, QrCode } from "lucide-react";
 
 import { type KitAt, TARGET_NAME, categoryName, editKit, kit as kitKeys } from "@/entities/gmb";
@@ -13,7 +13,7 @@ import { ErrorState } from "@/shared/ui/error-state";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize } from "@/shared/ui/touch";
 
-import { BLOCK_NAME, HINT, PeriodPicker, SECTION_HEAD, Tally } from "./parts";
+import { BLOCK_NAME, HINT, PeriodPicker, Tally } from "./parts";
 import { useKit } from "./use-kit";
 
 const HAPPENED = {
@@ -68,11 +68,11 @@ function Desk({ kit, go }: { kit: Kit; go: (at: KitAt) => void }) {
       <Header kit={kit} />
       <Tally tally={kit.tally} className="rounded-lg border border-border p-4" />
       <section className="flex flex-col gap-1">
-        <h3 className={SECTION_HEAD}>
+        <SectionLabel as="h3" className="flex items-baseline gap-2">
           {t(kitKeys.gbps.title, "GBPs")} <span className="font-normal tabular-nums">{kit.gmbs.length}</span>
           <span className="flex-1" />
           <span className={HINT}>{t(kitKeys.gbps.hint, "a row opens it · q in it shows its QR")}</span>
-        </h3>
+        </SectionLabel>
         <div className="overflow-x-auto">
         <table className="w-full min-w-xl text-sm">
           <thead className="text-xs text-ink-soft">
@@ -115,10 +115,10 @@ function Desk({ kit, go }: { kit: Kit; go: (at: KitAt) => void }) {
       </section>
       {kit.pools.length > 0 && (
         <section className="flex flex-col gap-2">
-          <h3 className={SECTION_HEAD}>
+          <SectionLabel as="h3" className="flex items-baseline gap-2">
             {t(kitKeys.pools, "Pools")}
             <span className={HINT}>{t(kitKeys.pools.hint, "what the GBPs draw from · each draft and photo once per GBP")}</span>
-          </h3>
+          </SectionLabel>
           <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-2">
             {kit.pools.map((p) => (
               <button key={`${p.trade.id}.${p.country}`} type="button" onClick={() => go({ kit: kit.slug, pool: `${p.trade.id}.${p.country}` })} className="flex flex-col gap-1 rounded-lg border border-border p-3 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring">
@@ -168,10 +168,10 @@ function Latest({ latest, name }: { latest: readonly KitEvent[]; name: Map<numbe
   const locale = useLocale();
   return (
     <section className="flex flex-col gap-1">
-      <h3 className={SECTION_HEAD}>
+      <SectionLabel as="h3" className="flex items-baseline gap-2">
         {t(kitKeys.latest, "Latest")}
         <span className={HINT}>{t(kitKeys.latest.hint, "every scan, copy and review, newest first")}</span>
-      </h3>
+      </SectionLabel>
       <ul className="flex flex-col gap-0.5 text-sm">
         {latest.map((e, i) => (
           <li key={i} className={cn("flex gap-3", (e.kind === "posted" || e.kind === "reviewed") && "text-positive", e.kind === "gone" && "text-accent-error")}>
@@ -227,7 +227,7 @@ function Phone({ kit, go }: { kit: Kit; go: (at: KitAt) => void }) {
         )}
       </header>
       <Tally tally={kit.tally} />
-      <h2 className={SECTION_HEAD}>{at !== null ? t(kitKeys.phone.nearest, "Nearest first") : t(kitKeys.phone.order, "In the kit's order")}</h2>
+      <SectionLabel as="h2" className="flex items-baseline gap-2">{at !== null ? t(kitKeys.phone.nearest, "Nearest first") : t(kitKeys.phone.order, "In the kit's order")}</SectionLabel>
       <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border">
         {rows.map(({ g, m }) => (
           <li key={g.id} className={cn("flex items-center", g.url === null && "opacity-50")}>

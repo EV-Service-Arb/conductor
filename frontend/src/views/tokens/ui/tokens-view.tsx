@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Card, CardContent, CardHeader, CardTitle, PageFrame, Skeleton } from "@evinvest/uikit";
+import { Button, Card, CardContent, CardHeader, PageFrame, SectionLabel, Skeleton } from "@evinvest/uikit";
 import { useState } from "react";
 
 import { useMe } from "@/entities/session";
@@ -102,7 +102,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   return (
     <Card className="gap-3 py-4">
       <CardHeader className="px-4">
-        <CardTitle className="text-xs font-medium uppercase tracking-wide text-ink-soft">{title}</CardTitle>
+        <SectionLabel>{title}</SectionLabel>
       </CardHeader>
       <CardContent className="flex flex-col gap-2 px-4">{children}</CardContent>
     </Card>

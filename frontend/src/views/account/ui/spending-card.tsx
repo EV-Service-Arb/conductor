@@ -1,6 +1,6 @@
 "use client";
 
-import { Card, CardContent, CardHeader, CardTitle, Input, Skeleton } from "@evinvest/uikit";
+import { Card, CardContent, CardHeader, Input, SectionLabel, Skeleton } from "@evinvest/uikit";
 import { useState } from "react";
 
 import { tokens as keys, useTokens } from "@/entities/tokens";
@@ -16,7 +16,7 @@ export function SpendingCard() {
   return (
     <Card className="gap-3 py-4">
       <CardHeader className="px-4">
-        <CardTitle className="text-xs font-medium uppercase tracking-wide text-ink-soft">{t(keys.spending, "Spending")}</CardTitle>
+        <SectionLabel>{t(keys.spending, "Spending")}</SectionLabel>
       </CardHeader>
       <CardContent className="px-4">{held.status === "ok" ? <ConfirmAbove set={held.data.confirm_above} onSet={held.reload} /> : <Skeleton className="h-9 w-full" />}</CardContent>
     </Card>

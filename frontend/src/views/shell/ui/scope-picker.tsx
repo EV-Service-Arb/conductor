@@ -1,6 +1,6 @@
 "use client";
 
-import { Popover, PopoverContent, PopoverTrigger, Switch, cn } from "@evinvest/uikit";
+import { IconButton, Popover, PopoverContent, PopoverTrigger, SectionLabel, Switch, cn } from "@evinvest/uikit";
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, ListFilter, Plug, Plus, Settings, X } from "lucide-react";
 import { type MouseEvent, useEffect, useState } from "react";
 
@@ -12,7 +12,7 @@ import { api, ok } from "@/shared/api";
 import { type Country, type Gmail, type Gmails, type Gmb, countryValues } from "@/shared/api/schema";
 import { useLocale, useT, account } from "@/shared/i18n";
 
-import { HEADING, ON_HOVER, ROW, Remove, ResetSelection } from "./outline-parts";
+import { ON_HOVER, ROW, Remove, ResetSelection } from "./outline-parts";
 
 const same = (a: Pattern, b: Pattern) => a.trade === b.trade && a.country === b.country;
 /** Shift, Ctrl or Cmd: a click adds to what is picked rather than replacing it. */
@@ -76,7 +76,7 @@ export function ScopePicker({ data, selection, onFlip, onChanged }: { data: Gmai
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <div className="mx-0.5 flex items-center rounded-md border border-border pr-1 hover:bg-hover/50">
+      <div className="mx-0.5 flex items-center rounded-md border border-border pr-1 hover:bg-hover">
         <PopoverTrigger className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 py-2 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <ListFilter aria-hidden className="size-4 text-ink-soft" />
           <span className="min-w-0 flex-1 truncate text-left">{summary}</span>
@@ -86,7 +86,7 @@ export function ScopePicker({ data, selection, onFlip, onChanged }: { data: Gmai
         {chosen !== null && <ResetSelection />}
       </div>
       <PopoverContent align="start" className="max-h-[80svh] w-96 overflow-y-auto p-1.5">
-        <div className={HEADING}>
+        <SectionLabel as="div" className="flex items-center gap-1 px-2 pt-2 pb-1">
           <ManageCategories onOpened={() => setOpen(false)} />
           <span className="flex-1" />
           {known !== null && (
@@ -94,17 +94,17 @@ export function ScopePicker({ data, selection, onFlip, onChanged }: { data: Gmai
               {t(scopeKeys.categories.counts, "{trades} trades · {countries} countries", { trades: known.length, countries: new Set(known.flatMap((tr) => tr.setUp)).size })}
             </span>
           )}
-        </div>
+        </SectionLabel>
         {known !== null && <Matrix all={data.gmbs} gmbs={data.gmbs.filter(byGmail)} trades={known} picked={scope.categories} onSettings={openSettings} />}
         <p className="px-2 pt-1 text-xs text-ink-soft">{t(scopeKeys.matrix.how, "Click scopes · Shift-click adds")}</p>
         {data.gmbs.some((b) => b.trade === null) && <p className="px-2 text-xs text-ink-soft">{t(scopeKeys.matrix.untraded, "{n} GBPs have no trade → the outline's No category chip", { n: data.gmbs.filter((b) => b.trade === null).length })}</p>}
-        <div className={cn(HEADING, "mt-1 border-t border-border pt-2")}>
+        <SectionLabel as="div" className="flex items-center gap-1 px-2 pt-2 pb-1 mt-1 border-t border-border pt-2">
           {t(scopeKeys.gmails, "Managing gmails")}
           <span className="flex-1" />
           <span className={cn(META, "tabular-nums")}>
             {scope.categories === null ? t(gmbsKeys.scope.counts, "{gmails} · {gmbs} GMBs", { gmails: gmails.length, gmbs: data.gmbs.length }) : t(scopeKeys.gmails.holding, "{n} of {of} hold it", { n: holding.length, of: gmails.length })}
           </span>
-        </div>
+        </SectionLabel>
         <button
           type="button"
           onClick={() => chooseGmailScope(null)}
@@ -126,15 +126,14 @@ export function ScopePicker({ data, selection, onFlip, onChanged }: { data: Gmai
             return (
               <li key={g.id} className={cn(scope.categories !== null && inScope === 0 && !picked && "opacity-40")}>
                 <div className={cn(ROW, (picked || (edited && full)) && PICKED, edited && k > 0 && !full && COVERED)}>
-                  <button
-                    type="button"
+                  <IconButton
+                    size="sm"
                     onClick={() => unfold(g.id)}
                     aria-expanded={unfolded}
                     aria-label={(unfolded ? t(gmbsKeys.collapse, "Hide {gmail}'s GMBs", { gmail: g.gmail }) : t(gmbsKeys.expand, "Show {gmail}'s GMBs", { gmail: g.gmail }))}
-                    className="rounded p-1 text-ink-soft outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <ChevronRight aria-hidden className={cn("size-3.5 transition-transform", unfolded && "rotate-90")} />
-                  </button>
+                    <ChevronRight aria-hidden className={cn("transition-transform", unfolded && "rotate-90")} />
+                  </IconButton>
                   <button
                     type="button"
                     onClick={() => pickGmail(g)}
@@ -172,7 +171,7 @@ export function ScopePicker({ data, selection, onFlip, onChanged }: { data: Gmai
                             aria-pressed={one}
                             title={b.address ? `${b.name}\n${b.address}` : b.name}
                             className={cn(
-                              "flex w-full items-center gap-1 rounded-md py-1 pr-1 pl-2 text-left text-sm outline-none hover:bg-hover/50 focus-visible:ring-2 focus-visible:ring-ring",
+                              "flex w-full items-center gap-1 rounded-md py-1 pr-1 pl-2 text-left text-sm outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring",
                               one && PICKED,
                               b.enabled ? "text-ink" : "text-ink-soft",
                               !byCategory(b) && "opacity-40",
@@ -217,7 +216,7 @@ function Matrix({ all, gmbs, trades, picked, onSettings }: { all: readonly Gmb[]
   };
   const state = (p: Pattern) => (picked?.some((q) => same(q, p)) ? PICKED : null);
   const count = (trade: string, country: Country | "*") => gmbs.filter((b) => inCategories(b, [{ trade, country }])).length;
-  const box = "h-7 rounded-md text-xs tabular-nums outline-none hover:bg-hover/60 focus-visible:ring-2 focus-visible:ring-ring";
+  const box = "h-7 rounded-md text-xs tabular-nums outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring";
   const settings = (label: string, open: () => void, className: string) => (
     <button type="button" aria-label={label} title={label} onClick={open} className={cn("items-center justify-center rounded text-ink-soft outline-none hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-ring", className)}>
       <ArrowUpRight aria-hidden className="size-3" />
@@ -331,18 +330,17 @@ function OpenAccount({ gmail, onOpened }: { gmail: Gmail; onOpened: () => void }
   const t = useT();
   const label = t(account.open, "Connections of {gmail}", { gmail: gmail.gmail });
   return (
-    <button
-      type="button"
+    <IconButton
+      size="sm"
       onClick={() => {
         onOpened();
         openWindow({ kind: "account", gmail: gmail.id, tab: "connections" });
       }}
       aria-label={label}
-      title={label}
-      className="flex items-center justify-center rounded text-ink-soft outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring"
+      tooltip={label}
     >
-      <Plug aria-hidden className="size-3.5" />
-    </button>
+      <Plug aria-hidden />
+    </IconButton>
   );
 }
 
@@ -409,11 +407,11 @@ function Brands({ data, onOpened }: { data: Gmails; onOpened: () => void }) {
   };
   return (
     <>
-      <div className={cn(HEADING, "mt-1 border-t border-border pt-2")}>
+      <SectionLabel as="div" className="flex items-center gap-1 px-2 pt-2 pb-1 mt-1 border-t border-border pt-2">
         {t(brandKeys.scope, "Brands")}
         <span className="flex-1" />
         <span className={META}>{t(brandKeys.scope.what, "one gmail's, in one category")}</span>
-      </div>
+      </SectionLabel>
       {shown.length > 0 && (
         <button type="button" onClick={() => chooseBrandScope(null)} aria-pressed={scope.brands === null} className={cn(ROW, "w-full py-1.5 pl-2", scope.brands === null && PICKED)}>
           <span className="flex-1 text-left">{t(brandKeys.scope.all, "Any brand, or none")}</span>
@@ -432,18 +430,17 @@ function Brands({ data, onOpened }: { data: Gmails; onOpened: () => void }) {
                 </span>
               </button>
               <span className={cn("flex items-center", ON_HOVER)}>
-                <button
-                  type="button"
+                <IconButton
+                  size="sm"
                   aria-label={t(brandKeys.open, "Open {brand}", { brand: b.name })}
-                  title={t(brandKeys.open, "Open {brand}", { brand: b.name })}
+                  tooltip={t(brandKeys.open, "Open {brand}", { brand: b.name })}
                   onClick={() => {
                     onOpened();
                     openWindow({ kind: "brand", brand: b.id });
                   }}
-                  className="rounded p-1 text-ink-soft outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <ArrowUpRight aria-hidden className="size-3.5" />
-                </button>
+                  <ArrowUpRight aria-hidden />
+                </IconButton>
               </span>
               <span className="text-xs text-ink-soft tabular-nums">{b.gmbs}</span>
             </li>

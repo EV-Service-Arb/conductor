@@ -102,7 +102,7 @@ function Shown({ alert, told, reload }: { alert: Alert; told: readonly Told[]; r
         const of = gmbs.find((b) => b.id === gmb);
         return (
           of !== undefined && (
-            <button key={gmb} type="button" onClick={() => openWindow({ kind: "gbp", gmb, tab: "profile" })} className="flex items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-left outline-none hover:bg-hover/50 focus-visible:ring-2 focus-visible:ring-ring">
+            <button key={gmb} type="button" onClick={() => openWindow({ kind: "gbp", gmb, tab: "profile" })} className="flex items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring">
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-ink">{of.name}</span>
                 {of.address !== null && <span className="block truncate text-xs text-ink-soft">{of.address}</span>}

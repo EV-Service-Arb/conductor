@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Input, NativeSelect, NativeSelectOption, cn } from "@evinvest/uikit";
+import { Button, Input, NativeSelect, NativeSelectOption, RadioGroup, RadioGroupItem, cn } from "@evinvest/uikit";
 import { useEffect, useState } from "react";
 
 import type { RankScanAlerts, RankScanSchedule, Setup, Via } from "@/shared/api/schema";
@@ -100,16 +100,20 @@ function Repeat({ gmb, setup, via, scheduled, onMade }: { gmb: number; setup: Se
             </NativeSelectOption>
           ))}
         </NativeSelect>
-        <label className="flex items-center gap-1 text-xs">
-          <input type="radio" name="alerts" checked={alerts === "off"} onChange={() => setAlerts("off")} />
-          {t(scanKeys.alerts.offPick, "No alerts")}
-        </label>
-        <label className="flex items-center gap-1 text-xs">
-          <input type="radio" name="alerts" checked={alerts === "drop"} onChange={() => setAlerts("drop")} />
-          {t(scanKeys.alerts.dropPick, "Alert when ATRP is worse by")}
+        <RadioGroup value={alerts ?? ""} onValueChange={(v) => setAlerts(v as "off" | "drop")} className="flex items-center gap-2">
+          <label className="flex items-center gap-1 text-xs">
+            <RadioGroupItem value="off" />
+            {t(scanKeys.alerts.offPick, "No alerts")}
+          </label>
+          <label className="flex items-center gap-1 text-xs">
+            <RadioGroupItem value="drop" />
+            {t(scanKeys.alerts.dropPick, "Alert when ATRP is worse by")}
+          </label>
+        </RadioGroup>
+        <span className="flex items-center gap-1 text-xs">
           <Input size={size} type="number" min={0.1} step={0.5} value={places} onChange={(e) => (setPlaces(e.target.value), setAlerts("drop"))} className="w-16 tabular-nums" />
           {t(scanKeys.alerts.places, "places")}
-        </label>
+        </span>
       </div>
       {cost !== null && <p className="text-xs text-ink-soft tabular-nums">{t(scanKeys.paced.run, "{run} tokens a run: {week} a week, {month} a month", { run: run!, ...cost })}</p>}
       <Button

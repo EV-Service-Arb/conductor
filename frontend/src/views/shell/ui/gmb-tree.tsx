@@ -1,6 +1,6 @@
 "use client";
 
-import { toast, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, InputGroup, InputGroupAddon, InputGroupInput, Skeleton, Switch, cn } from "@evinvest/uikit";
+import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, InputGroup, InputGroupAddon, InputGroupInput, SectionLabel, Skeleton, Switch, cn, toast } from "@evinvest/uikit";
 import { CircleMinus, CirclePlus, Link2, Mail, Pencil, RefreshCw, Search, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
@@ -21,7 +21,7 @@ import { ErrorState } from "@/shared/ui/error-state";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize } from "@/shared/ui/touch";
 
-import { HEADING, ROW, ResetSelection, useRemove } from "./outline-parts";
+import { ROW, ResetSelection, useRemove } from "./outline-parts";
 import { ScopePicker } from "./scope-picker";
 
 const SUBHEADING = "flex items-center gap-1 px-2 pt-1.5 pb-0.5 text-xs text-ink-soft";
@@ -130,7 +130,7 @@ export function GmbTree({ onNavigate }: { onNavigate?: () => void }) {
               onClick={() => setOnly(only === i ? null : i)}
               className={cn(
                 "rounded-full border px-2 py-0.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                only === i ? "border-ink bg-ink text-background" : "border-border hover:bg-hover/50",
+                only === i ? "border-ink bg-ink text-background" : "border-border hover:bg-hover",
                 only !== i && TONE_TEXT[ISSUE_TONE[i]],
               )}
             >
@@ -143,7 +143,7 @@ export function GmbTree({ onNavigate }: { onNavigate?: () => void }) {
               to={{ view: "email", params: cases.length === 1 ? { case: cases[0]!.id } : {} }}
               onClick={() => onNavigate?.()}
               title={t(gmbsKeys.unplaced, "Google's mail to {gmail}, its GBP not known", { gmail: g.gmail })}
-              className="flex max-w-full items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs text-accent-error outline-none hover:bg-hover/50 focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex max-w-full items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs text-accent-error outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Mail aria-hidden className="size-3 shrink-0" />
               <span className="truncate">{g.gmail}</span>
@@ -289,11 +289,11 @@ function Group({
       }}
       className={cn("rounded-md transition-colors", className, over && "bg-hover/40 ring-1 ring-ring")}
     >
-      <h3 className={HEADING}>
+      <SectionLabel as="h3" className="flex items-center gap-1 px-2 pt-2 pb-1">
         {heading} <span className="tabular-nums">{count}</span>
         <span className="flex-1" />
         {action}
-      </h3>
+      </SectionLabel>
       {count === 0 ? <p className="px-2 py-1.5 text-xs text-ink-soft">{empty}</p> : children}
     </section>
   );

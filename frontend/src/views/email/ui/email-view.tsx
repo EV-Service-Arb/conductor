@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Skeleton, Tabs, TabsList, TabsTrigger, cn, useBinding } from "@evinvest/uikit";
+import { Button, Skeleton, Tabs, TabsList, TabsTrigger, ToggleGroup, ToggleGroupItem, cn, useBinding } from "@evinvest/uikit";
 import { ArrowLeft } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef } from "react";
 
@@ -64,7 +64,6 @@ const NOTHING: Record<Show, (t: T) => string> = {
   all: (t) => t(mail.nothing.all, "No mail from Google yet"),
 };
 
-const CHIP = "inline-flex min-h-9 shrink-0 items-center gap-2 rounded-full border border-border px-3 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-hover";
 
 /** The view at `show`, a case of it open or none. */
 const threads = (show: Show, c?: number) => ({ view: "email", params: { ...(show !== "needs_you" && { show }), ...(c !== undefined && { case: c }) } }) as const;
@@ -93,13 +92,15 @@ function Threads({ sought, show }: { sought: Sought; show: Show }) {
   return (
     <div className="flex min-h-0 flex-1">
       <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col @3xl:max-w-80 @3xl:border-r @3xl:border-border @5xl:max-w-110", opened !== undefined && "@max-3xl:hidden")}>
-        <div role="group" aria-label={t(mail.show, "Threads listed")} className="flex gap-2 overflow-x-auto border-b border-border px-3 py-2.5">
-          {SHOWS.map((s) => (
-            <button key={s} type="button" aria-pressed={s === show} className={CHIP} onClick={() => go(threads(s), "replace")}>
-              {SHOW_NAME[s](t)}
-              {read.shown !== null && <span className="text-ink-soft tabular-nums">{shownIn(read.shown, s).length}</span>}
-            </button>
-          ))}
+        <div className="flex overflow-x-auto border-b border-border px-3 py-2.5">
+          <ToggleGroup type="single" variant="outline" role="group" aria-label={t(mail.show, "Threads listed")} value={show} onValueChange={(v) => go(threads(v === "" ? show : (v as Show)), "replace")}>
+            {SHOWS.map((s) => (
+              <ToggleGroupItem key={s} value={s}>
+                {SHOW_NAME[s](t)}
+                {read.shown !== null && <span className="text-ink-soft tabular-nums">{shownIn(read.shown, s).length}</span>}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           <Inboxes />

@@ -49,7 +49,7 @@ export function GmbNote({ gmb, className }: { gmb: number; className?: string })
         e.stopPropagation();
         e.currentTarget.blur();
       }}
-      className={cn("field-sizing-content max-h-40 min-h-0 resize-none border-transparent bg-transparent px-1 py-0.5 text-sm shadow-none hover:bg-hover/50 focus-visible:border-border focus-visible:bg-hover/50", className)}
+      className={cn("field-sizing-content max-h-40 min-h-0 resize-none border-transparent bg-transparent px-1 py-0.5 text-sm shadow-none hover:bg-hover focus-visible:border-border focus-visible:bg-hover", className)}
     />
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, ConfirmDialog, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Input, cn, toast } from "@evinvest/uikit";
+import { Button, ConfirmDialog, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Input, SectionLabel, cn, toast } from "@evinvest/uikit";
 import { Ellipsis, ImagePlus, ListFilter, Mail, MapPin, Plus, Tag, Trash2, Upload as UploadIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -14,7 +14,6 @@ import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize, useControlSize } from "@/shared/ui/touch";
 
 const SECTION = "flex flex-col gap-2";
-const SECTION_HEAD = "flex items-baseline gap-2 text-xs font-semibold tracking-wide text-ink-soft uppercase";
 const HINT = "font-normal tracking-normal normal-case";
 
 /** A brand's window: what every GBP of it shares, its photos, its GBPs; it sits under one gmail and one category. */
@@ -58,11 +57,11 @@ export function BrandWindow({ trade, brand, gmbs, gmails }: { trade: GoogleCateg
         <Identity brand={brand} example={held[0]?.name} />
         <Photos brand={brand} category={category} />
         <section className={SECTION}>
-          <h3 className={SECTION_HEAD}>
+          <SectionLabel as="h3" className="flex items-baseline gap-2">
             {t(brandKeys.gbps, "GBPs")} <span className="font-normal tabular-nums">· {held.length}</span>
             <span className="flex-1" />
             <span className={HINT}>{t(brandKeys.gbps.whose, "{gmail}'s {category} GBPs", { gmail: gmail?.gmail ?? "", category })}</span>
-          </h3>
+          </SectionLabel>
           {held.length === 0 ? (
             <p className="text-sm text-ink-soft">{t(brandKeys.gbps.none, "No GBP holds it yet.")}</p>
           ) : (
@@ -148,11 +147,11 @@ function Identity({ brand, example }: { brand: Brand; example: string | undefine
   };
   return (
     <section className={SECTION}>
-      <h3 className={SECTION_HEAD}>
+      <SectionLabel as="h3" className="flex items-baseline gap-2">
         {t(brandKeys.identity, "Identity")}
         <span className="flex-1" />
         <span className={HINT}>{t(brandKeys.identity.what, "what every GBP of it shares")}</span>
-      </h3>
+      </SectionLabel>
       <div className="flex items-center gap-4">
         <BrandMark brand={brand} className="size-14 text-2xl" />
         <span className="flex min-w-0 flex-1 flex-col">
@@ -222,11 +221,11 @@ function Photos({ brand, category }: { brand: Brand; category: string }) {
   const list = photos.status === "ok" ? [...photos.data.photos].sort((a, b) => a.uses - b.uses) : [];
   return (
     <section className={SECTION}>
-      <h3 className={SECTION_HEAD}>
+      <SectionLabel as="h3" className="flex items-baseline gap-2">
         {t(kit.photos, "Photos")} <span className="font-normal tabular-nums">· {list.length}</span>
         <span className="flex-1" />
         <span className={HINT}>{t(brandKeys.photos.order, "least used first · a GBP gets each at most once")}</span>
-      </h3>
+      </SectionLabel>
       <ul className="flex flex-wrap gap-2">
         <Upload brand={brand.id} reload={reload} />
         {list.map((p) => (

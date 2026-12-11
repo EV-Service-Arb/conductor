@@ -1,7 +1,7 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Button, ConfirmDialog, Skeleton, Textarea, cn } from "@evinvest/uikit";
+import { Button, ConfirmDialog, SectionLabel, Skeleton, Textarea, cn } from "@evinvest/uikit";
 import { MapPin, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -14,7 +14,7 @@ import { failureText } from "@/shared/ui/failure-text";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize } from "@/shared/ui/touch";
 
-import { Chip, Dots, HINT, SECTION_HEAD } from "./parts";
+import { Chip, Dots, HINT } from "./parts";
 
 const leastUsed = <X extends { uses: number }>(xs: readonly X[]) => [...xs].sort((a, b) => a.uses - b.uses);
 
@@ -93,11 +93,11 @@ function Drafts({ pool, cat, places, went, of }: { pool: Pool; cat: Cat; places:
           {placed.map((p) => chip(filter !== null && filter !== "untagged" && "place" in filter && filter.place === p, `${places.find((a) => a.slug === p)?.name ?? p} ${pool.drafts.filter((d) => d.places.includes(p)).length}`, () => setFilter({ place: p }), true))}
           {chip(filter === "untagged", t(kitKeys.pool.untagged, "no tag {n}", { n: pool.drafts.filter((d) => d.keywords.length === 0 && d.places.length === 0).length }), () => setFilter("untagged"))}
         </div>
-        <h3 className={SECTION_HEAD}>
+        <SectionLabel as="h3" className="flex items-baseline gap-2">
           {t(kitKeys.pool.leastUsed, "Least used first")}
           <span className="flex-1" />
           {of > 0 && <span className={HINT}>{t(kitKeys.pool.dots, "dots: this kit's {n} GBPs, filled = went there", { n: of })}</span>}
-        </h3>
+        </SectionLabel>
         {pool.unmentioned.length > 0 && <p className="text-xs text-accent-warn">{t(kitKeys.pool.unmentioned, "no draft mentions: {k}", { k: pool.unmentioned.join(", ") })}</p>}
         {pool.drafts.length === 0 && <p className="text-sm text-ink-soft">{t(kitKeys.drafts.none, "No drafts yet: a reviewer's page offers Google's form alone.")}</p>}
         <ul className="flex flex-col gap-2">
@@ -176,7 +176,7 @@ function DraftEditor({ cat, draft, keywords, places, onDone }: { cat: Cat; draft
       }}
     >
       <div className="flex items-baseline gap-2">
-        <h3 className={cn(SECTION_HEAD, "flex-1")}>{draft === null ? t(kitKeys.pool.newDraft, "A new draft") : t(kitKeys.pool.draft, "Draft #{id} · {n} uses", { id: draft.id, n: draft.uses })}</h3>
+        <SectionLabel as="h3" className="flex items-baseline gap-2 flex-1">{draft === null ? t(kitKeys.pool.newDraft, "A new draft") : t(kitKeys.pool.draft, "Draft #{id} · {n} uses", { id: draft.id, n: draft.uses })}</SectionLabel>
         {draft !== null && <Remove cat={cat} id={draft.id} title={t(kitKeys.drafts.remove, "Remove the draft")} onDone={onDone} />}
       </div>
       <Textarea autoFocus rows={4} value={text} disabled={copied} onChange={(e) => setText(e.target.value)} placeholder={t(kitKeys.drafts.placeholder, "A review as a customer would write it, in the country's language")} aria-label={t(kitKeys.drafts.text, "The draft's text")} />

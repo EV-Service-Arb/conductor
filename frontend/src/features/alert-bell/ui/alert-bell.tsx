@@ -191,7 +191,7 @@ function Groups({ inbox, onOpen }: { inbox: AlertInbox; onOpen: () => void }) {
               to={pageOf(unreadOf(tier))}
               open={() => openWindow(unreadOf(tier))}
               onClick={onOpen}
-              className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm outline-none hover:bg-hover/50 focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span aria-hidden className={cn("size-2 rounded-full", TIER_LOOK[tier].dot)} />
               <span className={TIER_LOOK[tier].ink}>{TIER_NAME[tier](t)}</span>

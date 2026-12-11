@@ -54,7 +54,7 @@ function Row({ c, gmb, autos, open, onToggle }: { c: MailCase; gmb: number; auto
   const others = gmails.status === "ok" ? gmbsOf(c).filter((id) => id !== gmb).map((id) => gmails.data.gmbs.find((g) => g.id === id)?.name ?? t(windowKeys.mail.gone, "one in the trash")) : [];
   return (
     <li className="flex flex-col">
-      <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-w-0 items-start gap-2 rounded-md py-2 text-left outline-none hover:bg-hover/40 focus-visible:ring-2 focus-visible:ring-ring">
+      <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-w-0 items-start gap-2 rounded-md py-2 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <TopicBadge topic={c.topic} />

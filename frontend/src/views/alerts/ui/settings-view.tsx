@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, Switch, cn, toast } from "@evinvest/uikit";
+import { Button, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, Switch, cn, toast } from "@evinvest/uikit";
 import { ArrowLeft, BellOff, CalendarClock, ChevronRight, Globe, Info, Moon, Undo2 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
@@ -248,14 +248,14 @@ function HoursBar({ hours: set, busy, act }: { hours: AlertHours | null; busy: b
         <TimeSelect value={hours.daily} label={t(keys.daily, "Daily message at")} disabled={busy} onChange={(daily) => change({ daily })} />
       </Hour>
       <Hour icon={Globe} title={t(keys.tz, "Time zone")} hint={t(keys.tz.now, "{time} there now.", { time: now.toLocaleTimeString(locale, { timeZone: hours.tz, hour: "2-digit", minute: "2-digit" }) })}>
-        <input
+        <Input
+          size={size}
           list={zone}
           defaultValue={hours.tz}
           key={hours.tz}
           disabled={busy}
           aria-label={t(keys.tz, "Time zone")}
           onChange={(e) => zones.includes(e.target.value) && e.target.value !== hours.tz && change({ tz: e.target.value })}
-          className="h-9 w-full rounded-md border border-border bg-secondary px-3 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-12"
         />
         <datalist id={zone}>
           {zones.map((z) => (

@@ -110,7 +110,8 @@ function Chats({ current, onOpen }: { current: string | null; onOpen: (id: strin
           value={filter}
           placeholder={t(assistant.history.search, "Type to search")}
           aria-label={t(assistant.history.search, "Type to search")}
-          className="h-8 border-0 bg-transparent pr-7 shadow-none focus-visible:ring-0"
+          size="sm"
+          className="border-0 bg-transparent pr-7 shadow-none focus-visible:ring-0"
           onChange={(e) => {
             setFilter(e.target.value);
             setActive(0);
@@ -144,7 +145,7 @@ function Chats({ current, onOpen }: { current: string | null; onOpen: (id: strin
                   autoFocus
                   defaultValue={c.title ?? ""}
                   aria-label={t(assistant.rename, "Rename")}
-                  className="h-8"
+                  size="sm"
                   onFocus={(e) => e.currentTarget.select()}
                   onBlur={(e) => rename(c, e.currentTarget.value)}
                   onKeyDown={(e) => {
@@ -162,7 +163,7 @@ function Chats({ current, onOpen }: { current: string | null; onOpen: (id: strin
                   aria-current={c.id === current ? "true" : undefined}
                   onMouseMove={() => setActive(i)}
                   onClick={() => onOpen(c.id)}
-                  className={cn("group/row flex h-8 cursor-pointer items-center gap-2 rounded-md pr-1 pl-2 text-body-s text-ink", i === active && "bg-hover", c.id === current && "font-medium")}
+                  className={cn("group/row flex h-(--control-h-sm) cursor-pointer items-center gap-2 rounded-md pr-1 pl-2 text-body-s text-ink", i === active && "bg-hover", c.id === current && "font-medium")}
                 >
                   {c.shared ? <Users aria-hidden className="size-4 shrink-0 text-ink-soft" /> : <MessageCircle aria-hidden className="size-4 shrink-0 text-ink-soft" />}
                   <span className="min-w-0 flex-1 truncate">{c.title ?? t(assistant.newChat, "New chat")}</span>
@@ -171,7 +172,6 @@ function Chats({ current, onOpen }: { current: string | null; onOpen: (id: strin
                       size="sm"
                       aria-label={t(assistant.unarchive, "Unarchive")}
                       tooltip={t(assistant.unarchive, "Unarchive")}
-                      className="size-6"
                       onClick={(e) => {
                         e.stopPropagation();
                         void ok(api.PUT("/assistant/chats/{id}/archived", { params: { path: { id: c.id } }, body: { on: false } })).then(changed, (err: unknown) => notifyFailure(err, t));
@@ -215,7 +215,7 @@ function RowMenu({ chat, onRename }: { chat: ChatSummary; onRename: () => void }
       <span className={cn("text-caption text-ink-faint group-hover/row:hidden", open && "hidden")}>{age(chat.updated_at, locale)}</span>
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
-          <IconButton size="sm" aria-label={t(assistant.more, "More")} className={cn("hidden size-6 group-hover/row:inline-flex hover:bg-active aria-expanded:bg-active", open && "inline-flex")} onClick={(e) => e.stopPropagation()}>
+          <IconButton size="sm" aria-label={t(assistant.more, "More")} className={cn("hidden group-hover/row:inline-flex hover:bg-active aria-expanded:bg-active", open && "inline-flex")} onClick={(e) => e.stopPropagation()}>
             <Ellipsis />
           </IconButton>
         </DropdownMenuTrigger>
