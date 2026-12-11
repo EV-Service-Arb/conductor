@@ -151,10 +151,12 @@ function GbpLink({ gbp }: { gbp: Gmb }) {
   const first = gbp.tabs[0];
   if (first === undefined) throw new Error(`GBP ${gbp.id} has no tabs`);
   return (
-    <ViewLink data-gbp to={pageOf({ kind: "gbp", gmb: gbp.id, tab: first.tab })} className="flex min-w-0 items-center gap-1 rounded-sm text-ink outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-      <span className="truncate">{gbp.name}</span>
-      <ChevronRight aria-hidden className="size-3.5 shrink-0" />
-    </ViewLink>
+    <Button asChild variant="link" size="sm" className="min-w-0 shrink">
+      <ViewLink data-gbp to={pageOf({ kind: "gbp", gmb: gbp.id, tab: first.tab })}>
+        <span className="truncate">{gbp.name}</span>
+        <ChevronRight aria-hidden />
+      </ViewLink>
+    </Button>
   );
 }
 

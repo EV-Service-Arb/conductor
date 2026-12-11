@@ -1,6 +1,6 @@
 "use client";
 
-import { toast } from "@evinvest/uikit";
+import { Button, toast } from "@evinvest/uikit";
 import { useEffect, useRef } from "react";
 
 import { alerts as keys, lines, resubscribe, useAlerts, useNamedGmbs, useUnread } from "@/entities/alerts";
@@ -49,9 +49,11 @@ function useToasts() {
 function ToastLink({ alert, title }: { alert: Alert; title: string }) {
   const opened: WinKey = { kind: "alerts", at: { open: alert.id } };
   return (
-    <ViewLink to={pageOf(opened)} open={() => openWindow(opened)} className="hover:underline">
-      {title}
-    </ViewLink>
+    <Button asChild variant="link" size="sm">
+      <ViewLink to={pageOf(opened)} open={() => openWindow(opened)}>
+        {title}
+      </ViewLink>
+    </Button>
   );
 }
 

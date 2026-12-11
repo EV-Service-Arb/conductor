@@ -1,6 +1,6 @@
 "use client";
 
-import { StatusItem, useSection } from "@evinvest/uikit";
+import { Button, StatusItem, useSection } from "@evinvest/uikit";
 
 import { useT } from "@/shared/i18n";
 import { ViewLink, go } from "@/shared/lib/location";
@@ -24,21 +24,25 @@ export function RunningScans() {
   return (
     <>
       {alone.map(({ scan, gmb, quoted }) => (
-        <ViewLink key={scan.id} to={{ view: "home", params: { gmb: scan.gmb_id!, tab: "ranking" } }} className="rounded outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-          <StatusItem tone="neutral">{t(scanKeys.status, "Rank scan · {gmb} {n}/{of} · {spent} of {quoted} tokens", { gmb, n: scan.cells, of: scan.of, spent: scan.spent, quoted })}</StatusItem>
-        </ViewLink>
+        <Button key={scan.id} asChild variant="link" size="xs">
+          <ViewLink to={{ view: "home", params: { gmb: scan.gmb_id!, tab: "ranking" } }}>
+            <StatusItem tone="neutral">{t(scanKeys.status, "Rank scan · {gmb} {n}/{of} · {spent} of {quoted} tokens", { gmb, n: scan.cells, of: scan.of, spent: scan.spent, quoted })}</StatusItem>
+          </ViewLink>
+        </Button>
       ))}
       {[...batches].map(([batch, of]) => (
-        <ViewLink key={`b${batch}`} to={{ view: "home", params: { scans: `b${batch}` } }} className="rounded outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-          <StatusItem tone="neutral">
-            {t(scanKeys.status.batch, "Rank scans · {title} · {n} under way · {spent} of {quoted} tokens", {
-              title: of[0]!.batch!,
-              n: of.length,
-              spent: of.reduce((a, x) => a + x.scan.spent, 0),
-              quoted: of.reduce((a, x) => a + x.quoted, 0),
-            })}
-          </StatusItem>
-        </ViewLink>
+        <Button key={`b${batch}`} asChild variant="link" size="xs">
+          <ViewLink to={{ view: "home", params: { scans: `b${batch}` } }}>
+            <StatusItem tone="neutral">
+              {t(scanKeys.status.batch, "Rank scans · {title} · {n} under way · {spent} of {quoted} tokens", {
+                title: of[0]!.batch!,
+                n: of.length,
+                spent: of.reduce((a, x) => a + x.scan.spent, 0),
+                quoted: of.reduce((a, x) => a + x.quoted, 0),
+              })}
+            </StatusItem>
+          </ViewLink>
+        </Button>
       ))}
     </>
   );

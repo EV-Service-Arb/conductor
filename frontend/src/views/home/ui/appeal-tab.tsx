@@ -97,9 +97,11 @@ function Decision({ l }: { l: MailLine }) {
   const locale = useLocale();
   return (
     <>
-      <ViewLink to={{ view: "email", params: { case: l.case_id } }} className="rounded-sm text-sm font-medium text-ink outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-        {l.summary} · {formatDateTime(l.at, locale)}
-      </ViewLink>
+      <Button asChild variant="link" size="sm" className="self-start">
+        <ViewLink to={{ view: "email", params: { case: l.case_id } }}>
+          {l.summary} · {formatDateTime(l.at, locale)}
+        </ViewLink>
+      </Button>
       {l.reasons.map((r) => (
         <p key={r} className="text-sm break-words text-accent-error">
           “{r}”
@@ -143,9 +145,9 @@ function Documents({ gmb }: { gmb: Gmb }) {
           {documents.data.documents.map((d) => (
             <li key={d.id} className="flex items-center gap-2 py-1.5">
               <span className="flex min-w-0 flex-1 flex-col">
-                <button type="button" onClick={() => void saveDocument(gmb.id, d.id).catch((e: unknown) => notifyFailure(e, t))} className="max-w-full self-start truncate rounded-sm text-sm text-ink outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-                  {d.name}
-                </button>
+                <Button variant="link" size="sm" className="max-w-full self-start" onClick={() => void saveDocument(gmb.id, d.id).catch((e: unknown) => notifyFailure(e, t))}>
+                  <span className="truncate">{d.name}</span>
+                </Button>
                 <span className="truncate text-xs text-ink-soft">{[d.given_for, fileSize(d.size), formatDateTime(d.added_at, locale)].filter(Boolean).join(" · ")}</span>
               </span>
               <Button variant="ghost" size={button("sm")} icon aria-label={t(windowKeys.appeal.documents.remove, "Remove {name}", { name: d.name })} onClick={() => setRemoving(d)}>

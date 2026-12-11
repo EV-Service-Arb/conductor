@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@evinvest/uikit";
 import { Archive, Camera, CameraOff, ChevronRight } from "lucide-react";
 
 import { mail } from "@/entities/mail";
@@ -19,11 +20,13 @@ export function Gone({ gone, gmb }: { gone: MailGone; gmb: number | null }) {
           {gone.state === "unknown" ? t(mail.gone, "Missing reviews") : gone.more ? t(mail.gone.atLeast, "At least {n} reviews missing", { n: gone.reviews.length }) : t(mail.gone.n, "{n} reviews missing", { n: gone.reviews.length })}
         </h3>
         {gmb !== null && (
-          <ViewLink to={{ view: "review_archive.mine.gmb", params: { gmb } }} className="flex items-center gap-1 rounded-sm text-sm text-ink outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-            <Archive aria-hidden className="size-4 text-ink-soft" />
-            {t(mail.gone.archive, "Its reviews in the archive")}
-            <ChevronRight aria-hidden className="size-3.5" />
-          </ViewLink>
+          <Button asChild variant="link" size="sm">
+            <ViewLink to={{ view: "review_archive.mine.gmb", params: { gmb } }}>
+              <Archive aria-hidden />
+              {t(mail.gone.archive, "Its reviews in the archive")}
+              <ChevronRight aria-hidden />
+            </ViewLink>
+          </Button>
         )}
       </header>
       {gone.state === "unknown" ? (
@@ -50,9 +53,11 @@ function Review({ r }: { r: Extract<MailGone, { state: "read" }>["reviews"][numb
         {r.author_url === null ? (
           <span className="text-ink">{r.author}</span>
         ) : (
-          <a href={r.author_url} target="_blank" rel="noreferrer" className="text-ink hover:underline">
-            {r.author}
-          </a>
+          <Button asChild variant="link" size="sm">
+            <a href={r.author_url} target="_blank" rel="noreferrer">
+              {r.author}
+            </a>
+          </Button>
         )}
         <span className="text-xs text-ink-soft tabular-nums">{r.rating === null ? t(mail.gone.unrated, "no stars") : `★${r.rating}`}</span>
         <span className="text-xs text-ink-soft" title={formatDateTime(r.gone_at, locale)}>

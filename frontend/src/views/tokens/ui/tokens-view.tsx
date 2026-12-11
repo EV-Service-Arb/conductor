@@ -49,9 +49,9 @@ export function TokensView() {
       width="content"
       actions={
         mayOpen(VIEWS, "admin_tokens", me.permissions) && (
-          <ViewLink className="text-sm text-ink hover:underline" to={{ view: "admin_tokens", params: {} }}>
-            {t(tokensKeys.admin, "All balances")}
-          </ViewLink>
+          <Button asChild variant="link" size="sm">
+            <ViewLink to={{ view: "admin_tokens", params: {} }}>{t(tokensKeys.admin, "All balances")}</ViewLink>
+          </Button>
         )
       }
     >

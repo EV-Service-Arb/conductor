@@ -1,6 +1,6 @@
 "use client";
 
-import { StatusItem } from "@evinvest/uikit";
+import { Button, StatusItem } from "@evinvest/uikit";
 
 import { useGmails, browser } from "@/entities/gmb";
 import { api } from "@/shared/api";
@@ -21,8 +21,10 @@ function Running({ gmail }: { gmail: Gmail }) {
   const connections = useResource(api, "/gmails/{id}/connections", { params: { path: { id: gmail.id } }, keep: true });
   if (connections.status !== "ok" || connections.data.browser?.running == null) return null;
   return (
-    <ViewLink to={{ view: "home", params: { account: gmail.id, tab: "browser" } }} className="rounded outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-      <StatusItem tone="positive">{t(browser.status, "Browser · {gmail}", { gmail: gmail.gmail })}</StatusItem>
-    </ViewLink>
+    <Button asChild variant="link" size="xs">
+      <ViewLink to={{ view: "home", params: { account: gmail.id, tab: "browser" } }}>
+        <StatusItem tone="positive">{t(browser.status, "Browser · {gmail}", { gmail: gmail.gmail })}</StatusItem>
+      </ViewLink>
+    </Button>
   );
 }

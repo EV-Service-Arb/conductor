@@ -170,9 +170,9 @@ function Asking({
               <a href={switchAccountPath(here)}>{t(access.switch, "Use a different account")}</a>
             </Button>
             {continueTo !== null && (
-              <a className="py-2 text-center text-sm text-ink-soft hover:underline" href={`${continueTo}${continueTo.includes("?") ? "&" : "?"}decision=deny`}>
-                {t(access.cancel, "Cancel and return to Claude Code")}
-              </a>
+              <Button asChild variant="link" size="sm">
+                <a href={`${continueTo}${continueTo.includes("?") ? "&" : "?"}decision=deny`}>{t(access.cancel, "Cancel and return to Claude Code")}</a>
+              </Button>
             )}
           </div>
         </CardContent>

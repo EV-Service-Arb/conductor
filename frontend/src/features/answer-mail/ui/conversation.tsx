@@ -1,7 +1,7 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Skeleton } from "@evinvest/uikit";
+import { Button, Skeleton } from "@evinvest/uikit";
 import { ChevronRight } from "lucide-react";
 
 import { useNow } from "@/entities/alerts";
@@ -47,10 +47,12 @@ export function Conversation({ id }: { id: number }) {
       <Likely c={c} onChanged={read.reload} />
       <Wanted c={c} onChanged={read.reload} />
       {goes(c) && c.draft !== null ? <Held draft={c.draft} {...reply} /> : <Reply {...reply} />}
-      <ViewLink to={{ view: "email", params: { case: c.id } }} className="flex items-center gap-1 self-start rounded-sm text-sm text-ink outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-        {t(mail.conversation.whole, "The whole thread")}
-        <ChevronRight aria-hidden className="size-3.5" />
-      </ViewLink>
+      <Button asChild variant="link" size="sm" className="self-start">
+        <ViewLink to={{ view: "email", params: { case: c.id } }}>
+          {t(mail.conversation.whole, "The whole thread")}
+          <ChevronRight aria-hidden />
+        </ViewLink>
+      </Button>
     </div>
   );
 }

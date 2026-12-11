@@ -1,6 +1,6 @@
 "use client";
 
-import { Card, CardContent, CardHeader, PageFrame, SectionLabel, Skeleton } from "@evinvest/uikit";
+import { Button, Card, CardContent, CardHeader, PageFrame, SectionLabel, Skeleton } from "@evinvest/uikit";
 
 import { openWindow } from "@/entities/gmb";
 import { useMe } from "@/entities/session";
@@ -36,9 +36,11 @@ export function UsageView() {
       <Access />
       <UsageCard />
       <Section title={t(account.integrations, "Integrations")}>
-        <ViewLink className="text-sm text-ink hover:underline" to={{ view: "alert_settings", params: {} }} open={() => openWindow({ kind: "alerts", at: { settings: true } })}>
-          {t(account.alerts, "Alerts")}
-        </ViewLink>
+        <Button asChild variant="link" size="sm" className="self-start">
+          <ViewLink to={{ view: "alert_settings", params: {} }} open={() => openWindow({ kind: "alerts", at: { settings: true } })}>
+            {t(account.alerts, "Alerts")}
+          </ViewLink>
+        </Button>
         <p className="text-sm text-ink-soft">{t(account.alerts.hint, "Where your alerts go, and how soon: your Telegram, email, phone, channels.")}</p>
       </Section>
     </PageFrame>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Settled, Skeleton, cn } from "@evinvest/uikit";
+import { Settled, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger, cn } from "@evinvest/uikit";
 import { Mail } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 
@@ -33,24 +33,21 @@ export function AccountWindow({ gmail, tab, connection, gbps }: { gmail: Gmail; 
           <p className="text-sm text-ink-soft tabular-nums">{t(account.gbps, "{n} GBP", { n: gbps })}</p>
         </div>
       </header>
-      <nav role="tablist" aria-label={gmail.gmail} className="flex items-center gap-1 border-b border-border px-6 pt-3">
-        {gmail.tabs.map((k) => (
-          <button
-            key={k}
-            type="button"
-            role="tab"
-            aria-selected={k === tab}
-            onClick={() => openWindow({ kind: "account", gmail: gmail.id, tab: k })}
-            className={cn("-mb-px border-b-2 px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring", k === tab ? "border-ink text-ink" : "border-transparent text-ink-soft hover:text-ink")}
-          >
-            {TAB_NAME[k](t)}
-          </button>
-        ))}
-      </nav>
-      <div role="tabpanel" className="p-6">
-        {tab === "connections" && <Connections gmail={gmail} picked={connection} />}
-        {tab === "browser" && <BrowserSession gmail={gmail} gmb={null} />}
-      </div>
+      <Tabs value={tab} onValueChange={(k) => openWindow({ kind: "account", gmail: gmail.id, tab: k as Tab })} className="px-6 pt-3">
+        <TabsList aria-label={gmail.gmail}>
+          {gmail.tabs.map((k) => (
+            <TabsTrigger key={k} value={k}>
+              {TAB_NAME[k](t)}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value="connections" className="py-3">
+          <Connections gmail={gmail} picked={connection} />
+        </TabsContent>
+        <TabsContent value="browser" className="py-3">
+          <BrowserSession gmail={gmail} gmb={null} />
+        </TabsContent>
+      </Tabs>
     </section>
   );
 }

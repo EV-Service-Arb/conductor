@@ -17,6 +17,10 @@ import {
   NativeSelect,
   NativeSelectOption,
   SectionLabel,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
   buttonVariants,
   cn,
 } from "@evinvest/uikit";
@@ -74,54 +78,50 @@ export function TradeWindow({ trade, country: tab, categories, gmbs, page }: { t
         </Button>
         {category !== undefined && <More category={category} holders={here.length} />}
       </header>
-      <nav role="tablist" aria-label={t(tradesKeys.window.countries, "Countries")} className="flex items-center gap-1 border-b border-border px-6 pt-3">
-        {tabs.map((c) => {
-          const setUp = categories.some((k) => k.country === c);
-          const n = held.filter((b) => b.country?.code === c).length;
-          return (
-            <button
-              key={c}
-              type="button"
-              role="tab"
-              aria-selected={c === tab}
-              onClick={() => openWindow({ kind: "trade", trade: trade.id, country: c })}
-              className={cn(
-                "-mb-px flex items-center gap-2 border-b-2 px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                c === tab ? "border-ink text-ink" : "border-transparent text-ink-soft hover:text-ink",
-              )}
-            >
-              {c}
-              <span className={cn("rounded px-1.5 font-mono text-xs tabular-nums", setUp ? "bg-hover" : "bg-accent-warn/15 text-accent-warn")}>
-                {setUp ? n : t(tradesKeys.window.tab.notSetUp, "{n} · not set up", { n })}
-              </span>
-            </button>
-          );
-        })}
-        {rest.length > 0 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger className="-mb-px flex items-center gap-1 border-b-2 border-transparent px-3 py-2 text-sm text-ink-soft outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring">
-              <Plus aria-hidden className="size-3.5" />
-              {t(tradesKeys.window.country, "Country")}
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              {rest.map((c) => (
-                <DropdownMenuItem key={c} onClick={() => openWindow({ kind: "trade", trade: trade.id, country: c })}>
-                  {c}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </nav>
-      <div role="tabpanel" className="flex min-h-0 flex-1 flex-col">
+      <Tabs value={tab ?? ""} onValueChange={(c) => openWindow({ kind: "trade", trade: trade.id, country: c as Country })} className="min-h-0 flex-1 pt-3">
+        <div className="flex items-center gap-2 px-6">
+          {tabs.length > 0 && (
+            <TabsList aria-label={t(tradesKeys.window.countries, "Countries")}>
+              {tabs.map((c) => {
+                const setUp = categories.some((k) => k.country === c);
+                const n = held.filter((b) => b.country?.code === c).length;
+                return (
+                  <TabsTrigger key={c} value={c}>
+                    {c}
+                    <span className={cn("rounded px-1.5 font-mono text-xs tabular-nums", setUp ? "bg-hover" : "bg-accent-warn/15 text-accent-warn")}>
+                      {setUp ? n : t(tradesKeys.window.tab.notSetUp, "{n} · not set up", { n })}
+                    </span>
+                  </TabsTrigger>
+                );
+              })}
+            </TabsList>
+          )}
+          {rest.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size={button("sm")}>
+                  <Plus aria-hidden />
+                  {t(tradesKeys.window.country, "Country")}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                {rest.map((c) => (
+                  <DropdownMenuItem key={c} onClick={() => openWindow({ kind: "trade", trade: trade.id, country: c })}>
+                    {c}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
         {tab === null ? (
           <p className="p-6 text-sm text-ink-soft">{t(tradesKeys.window.pickCountry, "Not set up anywhere yet: add a country.")}</p>
-        ) : category === undefined ? (
-          <NotSetUp trade={trade} country={tab} waiting={here.length} />
         ) : (
-          <CategoryTab key={`${trade.id}.${tab}`} category={category} here={here} page={page} />
+          <TabsContent value={tab} className="flex min-h-0 flex-col">
+            {category === undefined ? <NotSetUp trade={trade} country={tab} waiting={here.length} /> : <CategoryTab key={`${trade.id}.${tab}`} category={category} here={here} page={page} />}
+          </TabsContent>
         )}
-      </div>
+      </Tabs>
     </section>
   );
 }
@@ -368,9 +368,11 @@ function NotSetUp({ trade, country, waiting }: { trade: GoogleCategory; country:
           <ul className="flex flex-col divide-y divide-border">
             {listings.data.listings.map((l) => (
               <li key={l.id} className="flex items-center gap-3 py-1.5 text-sm">
-                <button type="button" onClick={() => openWindow({ kind: "library", listing: l.id })} className="min-w-0 flex-1 truncate rounded text-left text-ink outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-                  {l.title} <span className="text-xs text-ink-soft">v{l.latest.n} · {l.author}</span>
-                </button>
+                <Button variant="link" size="sm" className="min-w-0 flex-1 justify-start" onClick={() => openWindow({ kind: "library", listing: l.id })}>
+                  <span className="truncate">
+                    {l.title} <span className="text-xs text-ink-soft">v{l.latest.n} · {l.author}</span>
+                  </span>
+                </Button>
                 {l.standard_rank !== null && <span className="text-xs text-ink-soft">{t(tradesKeys.library.standard, "standard")}</span>}
                 <Button variant="outline" size={button("sm")} onClick={() => adopting.adopt(l, l.latest, () => undefined)}>
                   {t(tradesKeys.library.use, "Use")}

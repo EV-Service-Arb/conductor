@@ -29,10 +29,12 @@ function Facts({ gbp }: { gbp: Pick<TrashedGbp, "place_id" | "address" | "phone"
     [
       t(trashKeys.place, "Place"),
       gbp.place_id === null ? null : (
-        <a className="inline-flex items-center gap-1 break-all text-accent hover:underline" href={`https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(gbp.place_id)}`} target="_blank" rel="noreferrer">
-          {gbp.place_id}
-          <ExternalLink aria-hidden className="size-3 shrink-0" />
-        </a>
+        <Button asChild variant="link" size="sm" className="max-w-full">
+          <a href={`https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(gbp.place_id)}`} target="_blank" rel="noreferrer">
+            <span className="truncate">{gbp.place_id}</span>
+            <ExternalLink aria-hidden />
+          </a>
+        </Button>
       ),
     ],
     [t(trashKeys.address, "Address"), gbp.address],

@@ -37,9 +37,11 @@ export function VerificationTab({ listed: { gmb, gmail } }: { listed: Listed }) 
           {word === null && t(windowKeys.verification.banner.none, "Nothing from Google yet")}
           {word != null &&
             ("who" in word ? (
-              <ViewLink to={{ view: "email", params: { case: word.case_id } }} className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-                {t(windowKeys.verification.banner.email, "Google wrote: {said} · {ago}", { said: word.summary ?? word.subject ?? t(windowKeys.log.noSubject, "(no subject)"), ago: ago(word.at, locale) })}
-              </ViewLink>
+              <Button asChild variant="link" size="sm" className="max-w-full">
+                <ViewLink to={{ view: "email", params: { case: word.case_id } }}>
+                  <span className="truncate">{t(windowKeys.verification.banner.email, "Google wrote: {said} · {ago}", { said: word.summary ?? word.subject ?? t(windowKeys.log.noSubject, "(no subject)"), ago: ago(word.at, locale) })}</span>
+                </ViewLink>
+              </Button>
             ) : (
               t(windowKeys.verification.banner.state, "{from} → {to} · {ago}", { from: STATE_NAME[word.from](t), to: STATE_NAME[word.to](t), ago: ago(word.at, locale) })
             ))}
@@ -131,10 +133,12 @@ function FromGoogle({ mail: { attempts, cases, lines }, gmail }: { mail: GmbMail
           ))}
           {nameless[0] !== undefined && (
             <li>
-              <ViewLink to={{ view: "email", params: nameless.length === 1 ? { case: nameless[0].id } : {} }} className="flex items-center gap-1 rounded-sm py-2.5 text-sm text-ink outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-                {t(windowKeys.verification.attempts.nameless, "{n} of {gmail} name no GBP", { n: nameless.length, gmail: gmail!.gmail })}
-                <ChevronRight aria-hidden className="size-3.5 text-ink-soft" />
-              </ViewLink>
+              <Button asChild variant="link" size="sm" className="my-1.5">
+                <ViewLink to={{ view: "email", params: nameless.length === 1 ? { case: nameless[0].id } : {} }}>
+                  {t(windowKeys.verification.attempts.nameless, "{n} of {gmail} name no GBP", { n: nameless.length, gmail: gmail!.gmail })}
+                  <ChevronRight aria-hidden />
+                </ViewLink>
+              </Button>
             </li>
           )}
         </ol>
@@ -196,9 +200,11 @@ function Attempt({ a }: { a: VerificationAttempt }) {
     <li className="flex items-start gap-3 py-2.5">
       <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-ink-soft" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <ViewLink to={{ view: "email", params: { case: a.case_id } }} className="rounded-sm text-sm text-ink outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-          {METHOD_NAME[a.method](t)} · {formatDateTime(a.at, locale)}
-        </ViewLink>
+        <Button asChild variant="link" size="sm" className="self-start">
+          <ViewLink to={{ view: "email", params: { case: a.case_id } }}>
+            {METHOD_NAME[a.method](t)} · {formatDateTime(a.at, locale)}
+          </ViewLink>
+        </Button>
         {a.reasons.length === 0 && <p className="text-xs text-ink-soft">{a.summary}</p>}
         {a.reasons.map((r) => (
           <p key={r} className="text-xs break-words text-accent-error">

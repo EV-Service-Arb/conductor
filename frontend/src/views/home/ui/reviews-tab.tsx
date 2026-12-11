@@ -289,9 +289,11 @@ function Card({ card: { review: r, reinstatement }, replies, compact, gmb, reloa
     <article className="flex flex-col gap-1.5 rounded-lg border border-border p-3">
       <header className="flex items-baseline gap-2 text-sm">
         {r.author_url !== null ? (
-          <a href={r.author_url} target="_blank" rel="noreferrer" className="min-w-0 truncate font-medium text-ink hover:underline">
-            {r.author}
-          </a>
+          <Button asChild variant="link" size="sm" className="min-w-0 shrink">
+            <a href={r.author_url} target="_blank" rel="noreferrer">
+              <span className="truncate">{r.author}</span>
+            </a>
+          </Button>
         ) : (
           <span className="min-w-0 truncate font-medium text-ink">{r.author}</span>
         )}
