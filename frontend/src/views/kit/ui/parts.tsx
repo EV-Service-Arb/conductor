@@ -61,6 +61,11 @@ export function Tally({ tally, className }: { tally: KitTally; className?: strin
         ))}
       </dl>
       {tally.other_reviews > 0 && <p className="text-xs text-ink-soft">{t(kitKeys.tally.other, "+{n} reviews not from drafts", { n: tally.other_reviews })}</p>}
+      {tally.jobs_done > 0 && (
+        <p className="text-xs text-ink-soft">
+          {t(kitKeys.tally.jobs, "{done} jobs done · {asked} asked · {reviews} reviews from jobs", { done: tally.jobs_done, asked: tally.jobs_asked, reviews: tally.job_reviews })}
+        </p>
+      )}
     </div>
   );
 }

@@ -878,6 +878,7 @@ DELETE /gmbs/{id}/documents/{document}
 GET    /gmbs/{id}/kit
 PUT    /gmbs/{id}/kit
 POST   /gmbs/{id}/kit/shown
+GET    /jobs/{brand}/{lead}/review           its worker or its GBP's owner
 GET    /kits
 GET    /kits/{slug}
 PUT    /kits/{slug}
@@ -905,6 +906,8 @@ GET    /placement/study/postal              study:read, slow
 POST   /placement/tiers                     study:read, slow
 GET    /placement/study/quote               study:spend, slow
 POST   /placement/study/pull                study:spend, fresh, slow
+GET    /placement/study/postal              study:read, slow
+GET    /placement/studies/{sha}/postal      study:read, slow
 GET    /placement/studies/{sha}             study:read, slow
 GET    /placement/studies/{sha}/postal      study:read, slow
 GET    /placement/studies/{sha}/quote       study:spend, slow
@@ -1595,6 +1598,9 @@ conductor /api/v1 (session)                conductor /api/kit/v1 (in-cluster, as
               └──────────── kit_* tables ─────────────┘
 conductor ── GET /api/conductor/places (Conductor), kept 60 s ──▶ sites: GBP ↔ (brand, slug)
 conductor ── GET /api/conductor/reviews (Conductor), followed ──▶ review_archive: reviews seen, gone, back
+conductor ── GET /api/conductor/jobs (Conductor), followed 2 s ──▶ sites: a lead's job, its GBP and worker
+worker's phone (sites' jobs, in the shell) ── sa:review-request ──▶ host ── GET /jobs/{brand}/{lead}/review
+  ◀── sa:review {url} ── the GBP's QR url &job=<tag>: the job's worker or the GBP's owner only
 ```
 
 ```text
@@ -1614,6 +1620,7 @@ a review of g first seen at s (review_archive's feed) → kit_posted, decided on
   the oldest copy (draft d on g at t) not matched yet, t ≤ s ≤ t + 14 d,
   carrying ≥ ½ of d's words (≥ 3 letters, folded)  → on Google from d; else a review not from drafts
   after: only its gone_at follows the feed
+a job's: a review whose copy was made on a view opened from job j's link → j, and j's current worker
 ```
 
 - **A use is the copy**, not the post: a copy never posted still keeps the draft off g.
@@ -1905,8 +1912,9 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   with a 404). `/cabinet` is held, and `/grafana` without Grafana: JSON 404s. `/_next/static/*` is `immutable`
   for a year, everything else `no-cache`; every page carries a CSP whose `script-src` admits
   this origin, the export's inline scripts by the hashes `serve` takes at boot, the platform's
-  element directories, Turnstile and Maps JS (`web.rs`), Trusted Types enforced, violations
-  to `POST /api/csp`; a document of the origin without a policy of its own runs no script, Grafana
+  element directories, Turnstile and Maps JS (`web.rs`), Trusted Types enforced with named policies only (no
+  `default`, none created twice; the export is webpack-built because Turbopack's chunk loader assigns
+  `script.src` as a string), violations to `POST /api/csp`; a document of the origin without a policy of its own runs no script, Grafana
   sets its own (docs/spec/wallet.md); every answer `Referrer-Policy:
   strict-origin-when-cross-origin` (Maps JS checks its referrer-restricted key by the origin).
 - **Grafana's memory.** ~340 MB at its peak, ~185 of it its binary's pages, and its Infinity plugin

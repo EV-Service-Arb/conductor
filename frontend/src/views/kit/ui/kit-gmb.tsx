@@ -89,6 +89,28 @@ function Member({ slug, members, at, go, onSet }: { slug: string; members: reado
               <PeriodPicker />
             </div>
             <Tally tally={res.data.tally} />
+            {res.data.workers.length > 0 && (
+              <table className="text-sm">
+                <thead className="text-xs text-ink-soft">
+                  <tr>
+                    <th className="text-left font-normal">{t(kitKeys.workers, "Worker")}</th>
+                    <th className="text-right font-normal">{t(kitKeys.workers.done, "done")}</th>
+                    <th className="text-right font-normal">{t(kitKeys.workers.asked, "asked")}</th>
+                    <th className="text-right font-normal">{t(kitKeys.workers.reviews, "reviews")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {res.data.workers.map((w) => (
+                    <tr key={w.sub}>
+                      <td className="truncate text-ink">{w.name ?? w.sub}</td>
+                      <td className="text-right font-mono tabular-nums">{w.done}</td>
+                      <td className="text-right font-mono tabular-nums">{w.asked}</td>
+                      <td className="text-right font-mono text-positive tabular-nums">{w.reviews}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </section>
         </>
       )}

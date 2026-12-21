@@ -2000,6 +2000,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs/{brand}/{lead}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The link that asks job (`brand`, `lead`)'s customer for a review, for its worker or its GBP's owner.
+         * @description 404 anyone else, or a job sites' feed has not brought yet.
+         */
+        get: operations["job_review"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/keywords/ideas": {
         parameters: {
             query?: never;
@@ -5014,6 +5034,8 @@ export interface components {
             target: components["schemas"]["KitTarget"] | null;
             /** @description What its QR encodes; `null` while off. */
             url: string | null;
+            /** @description What each worker's jobs on it brought over the period. */
+            workers: components["schemas"]["WorkerYield"][];
         };
         /** @description `GET /gmbs/{id}/mail`. */
         GmbMail: {
@@ -5126,6 +5148,10 @@ export interface components {
         };
         Invite: {
             users: string[];
+        };
+        /** @description A job's review link: `url` the GBP's QR's, tagged with the job; `null` without a review page. */
+        JobReview: {
+            url: string | null;
         };
         /** @enum {string} */
         KeyedSourceKind: "site" | "review_archive" | "gbp" | "posthog" | "sheet" | "telephony" | "bot";
@@ -5380,6 +5406,18 @@ export interface components {
              * @description Of those, gone off it.
              */
             gone: number;
+            /**
+             * Format: int64
+             * @description Reviews from a copy made on a job's link.
+             */
+            job_reviews: number;
+            /**
+             * Format: int64
+             * @description Jobs whose review link was opened.
+             */
+            jobs_asked: number;
+            /** Format: int64 */
+            jobs_done: number;
             /**
              * Format: int64
              * @description Reviews from a copy on Google.
@@ -8631,6 +8669,21 @@ export interface components {
          * @enum {string}
          */
         Why: "edit" | "adopt" | "update" | "revert";
+        WorkerYield: {
+            /**
+             * Format: int64
+             * @description Jobs whose review link was opened.
+             */
+            asked: number;
+            /** Format: int64 */
+            done: number;
+            /** @description `null`: they never signed in here. */
+            name: string | null;
+            /** Format: int64 */
+            reviews: number;
+            /** Format: uuid */
+            sub: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -8787,6 +8840,7 @@ export type Hold = components['schemas']['Hold'];
 export type Imap = components['schemas']['Imap'];
 export type InternalReads = components['schemas']['InternalReads'];
 export type Invite = components['schemas']['Invite'];
+export type JobReview = components['schemas']['JobReview'];
 export type KeyedSourceKind = components['schemas']['KeyedSourceKind'];
 export type Keyword = components['schemas']['Keyword'];
 export type KeywordIdea = components['schemas']['KeywordIdea'];
@@ -9079,6 +9133,7 @@ export type Via = components['schemas']['Via'];
 export type Viewport = components['schemas']['Viewport'];
 export type Wallet = components['schemas']['Wallet'];
 export type Why = components['schemas']['Why'];
+export type WorkerYield = components['schemas']['WorkerYield'];
 export type $defs = Record<string, never>;
 export interface operations {
     request_access: {
@@ -26982,6 +27037,137 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GoogleCategories"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    job_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand: components["schemas"]["BrandId"];
+                lead: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A job's review link: `url` the GBP's QR's, tagged with the job; `null` without a review page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobReview"];
                 };
             };
             /** @description `bad_request` */

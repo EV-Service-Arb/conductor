@@ -438,10 +438,12 @@ impl Settings {
 			("DATAFORSEO_ORIGIN", set(&self.dataforseo_origin)),
 		])?
 		.map(|account: [String; 3]| -> eyre::Result<[String; 3]> {
-			bare_https_origin(Var {
-				name: "DATAFORSEO_ORIGIN",
-				raw: &account[2],
-			})?;
+			if self.app_env == "production" {
+				bare_https_origin(Var {
+					name: "DATAFORSEO_ORIGIN",
+					raw: &account[2],
+				})?;
+			}
 			Ok(account)
 		})
 		.transpose()?;

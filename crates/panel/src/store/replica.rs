@@ -357,6 +357,18 @@ pub const TABLES: &[Table] = &[
 		},
 	},
 	Table {
+		name: "jobs_cursor",
+		section: "Review kit",
+		class: Class::Prod,
+	},
+	Table {
+		name: "jobs_followed",
+		section: "Review kit",
+		class: Class::Referenced {
+			own: "gmb_id IN (SELECT id FROM gmbs WHERE owner = ?1)",
+		},
+	},
+	Table {
 		name: "kit_posted_cursor",
 		section: "Review kit",
 		class: Class::Prod,

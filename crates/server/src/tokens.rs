@@ -41,7 +41,7 @@ use crate::{
 const LEDGER_PAGE: i64 = 200;
 
 /// Charges asked of review_archive at once.
-const PAGE: usize = 500;
+pub(crate) const PAGE: usize = 500;
 
 /// A page is asked for this often while review_archive has no more.
 const FOLLOW_EVERY: Duration = Duration::from_secs(10);
@@ -700,21 +700,21 @@ pub(crate) async fn token_flows(State(panel): State<Panel>, Params(q): Params<Fl
 
 // ── review_archive, in `serve` ──────────────────────────────────────────────────────────
 
-/// How a pass with review_archive went.
+/// How a pass with a service went.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Pass {
-	/// That many charges or reviews taken; the snapshot pushed.
+pub(crate) enum Pass {
+	/// That many charges, reviews or jobs taken; the snapshot pushed.
 	Done(usize),
 	/// Tokens are not open: the import has not run.
 	Closed,
-	/// review_archive answered 404: it is not cut over to the conductor's tokens yet.
+	/// The service answered 404: it does not serve the conductor this yet.
 	NotCutOver,
 }
 
 /// `pass` until `shutdown`: again at once after a full page, else after `every` or
 /// as soon as `early` resolves; a closed or absent counterpart is said once and looked at again
 /// after LOOK_AGAIN (or `early`); a failure is reported and tried again after a growing wait.
-async fn repeat<F, Fut, E, EFut>(what: &'static str, every: Duration, early: E, mut shutdown: watch::Receiver<bool>, pass: F)
+pub(crate) async fn repeat<F, Fut, E, EFut>(what: &'static str, every: Duration, early: E, mut shutdown: watch::Receiver<bool>, pass: F)
 where
 	F: Fn() -> Fut,
 	Fut: Future<Output = eyre::Result<Pass>>,

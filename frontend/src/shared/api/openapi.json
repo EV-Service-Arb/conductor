@@ -4177,6 +4177,13 @@
               "string",
               "null"
             ]
+          },
+          "workers": {
+            "description": "What each worker's jobs on it brought over the period.",
+            "items": {
+              "$ref": "#/components/schemas/WorkerYield"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -4185,7 +4192,8 @@
           "page",
           "brand",
           "drafts",
-          "tally"
+          "tally",
+          "workers"
         ],
         "type": "object"
       },
@@ -4495,6 +4503,21 @@
         },
         "required": [
           "users"
+        ],
+        "type": "object"
+      },
+      "JobReview": {
+        "description": "A job's review link: `url` the GBP's QR's, tagged with the job; `null` without a review page.",
+        "properties": {
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "url"
         ],
         "type": "object"
       },
@@ -5322,6 +5345,20 @@
             "format": "int64",
             "type": "integer"
           },
+          "job_reviews": {
+            "description": "Reviews from a copy made on a job's link.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "jobs_asked": {
+            "description": "Jobs whose review link was opened.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "jobs_done": {
+            "format": "int64",
+            "type": "integer"
+          },
           "on_google": {
             "description": "Reviews from a copy on Google.",
             "format": "int64",
@@ -5360,7 +5397,10 @@
           "photos_saved",
           "on_google",
           "gone",
-          "other_reviews"
+          "other_reviews",
+          "jobs_done",
+          "jobs_asked",
+          "job_reviews"
         ],
         "type": "object"
       },
@@ -14922,6 +14962,42 @@
           "revert"
         ],
         "type": "string"
+      },
+      "WorkerYield": {
+        "properties": {
+          "asked": {
+            "description": "Jobs whose review link was opened.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "done": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "`null`: they never signed in here.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviews": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sub": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sub",
+          "name",
+          "done",
+          "asked",
+          "reviews"
+        ],
+        "type": "object"
       }
     }
   },
@@ -38935,6 +39011,186 @@
         "summary": "Google's categories in a country, named in its language and the front end's.",
         "tags": [
           "gmbs"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        }
+      }
+    },
+    "/jobs/{brand}/{lead}/review": {
+      "get": {
+        "description": "404 anyone else, or a job sites' feed has not brought yet.",
+        "operationId": "job_review",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brand",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/BrandId"
+            },
+            "style": "simple"
+          },
+          {
+            "in": "path",
+            "name": "lead",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobReview"
+                }
+              }
+            },
+            "description": "A job's review link: `url` the GBP's QR's, tagged with the job; `null` without a review page."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "The link that asks job (`brand`, `lead`)'s customer for a review, for its worker or its GBP's owner.",
+        "tags": [
+          "kit"
         ],
         "x-errors": {
           "another_country": 422,

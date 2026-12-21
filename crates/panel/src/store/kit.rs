@@ -217,16 +217,27 @@ pub async fn set_target(conn: &mut SqliteConnection, gmb: i64, target: Option<(T
 	Ok(())
 }
 
-/// `kit`: the kit whose QR it was opened from.
+/// `kit`: the kit whose QR it was opened from; `job`: the job's link.
 #[expect(clippy::too_many_arguments, reason = "the view's columns, each named at the call site")]
-pub async fn add_view(conn: &mut SqliteConnection, view: Uuid, gmb: i64, qr: bool, kit: Option<i64>, now: Timestamp, leased_until: Timestamp, drafts: &[i64]) -> eyre::Result<()> {
-	sqlx::query("INSERT INTO kit_views (id, gmb_id, qr, at, leased_until, kit_id) VALUES ($1, $2, $3, $4, $5, $6)")
+pub async fn add_view(
+	conn: &mut SqliteConnection,
+	view: Uuid,
+	gmb: i64,
+	qr: bool,
+	kit: Option<i64>,
+	job: Option<&str>,
+	now: Timestamp,
+	leased_until: Timestamp,
+	drafts: &[i64],
+) -> eyre::Result<()> {
+	sqlx::query("INSERT INTO kit_views (id, gmb_id, qr, at, leased_until, kit_id, job_tag) VALUES ($1, $2, $3, $4, $5, $6, $7)")
 		.bind(view)
 		.bind(gmb)
 		.bind(qr)
 		.bind(to_db(now))
 		.bind(to_db(leased_until))
 		.bind(kit)
+		.bind(job)
 		.execute(&mut *conn)
 		.await
 		.wrap_err("adding a view")?;
@@ -311,8 +322,8 @@ pub async fn shown(conn: &mut SqliteConnection, gmb: i64, kit: Option<i64>, now:
 
 /// Since `since`: QRs shown, views from a scan, views in all, copies, photos saved, reviews from a
 /// copy posted, those gone, reviews from no copy.
-pub async fn funnel(conn: &mut SqliteConnection, gmb: i64, since: Timestamp) -> eyre::Result<[i64; 8]> {
-	let row: (i64, i64, i64, i64, i64, i64, i64, i64) = sqlx::query_as(
+pub async fn funnel(conn: &mut SqliteConnection, gmb: i64, since: Timestamp) -> eyre::Result<[i64; 11]> {
+	let row: (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) = sqlx::query_as(
 		"SELECT (SELECT COUNT(*) FROM kit_shown WHERE gmb_id = $1 AND at >= $2), \
 		 (SELECT COUNT(*) FROM kit_views WHERE gmb_id = $1 AND at >= $2 AND qr = 1), \
 		 (SELECT COUNT(*) FROM kit_views WHERE gmb_id = $1 AND at >= $2), \
@@ -320,14 +331,98 @@ pub async fn funnel(conn: &mut SqliteConnection, gmb: i64, since: Timestamp) -> 
 		 (SELECT COUNT(*) FROM kit_photo_uses WHERE gmb_id = $1 AND at >= $2), \
 		 (SELECT COUNT(*) FROM kit_posted WHERE gmb_id = $1 AND first_seen >= $2 AND draft_id IS NOT NULL), \
 		 (SELECT COUNT(*) FROM kit_posted WHERE gmb_id = $1 AND gone_at >= $2 AND draft_id IS NOT NULL), \
-		 (SELECT COUNT(*) FROM kit_posted WHERE gmb_id = $1 AND first_seen >= $2 AND draft_id IS NULL)",
+		 (SELECT COUNT(*) FROM kit_posted WHERE gmb_id = $1 AND first_seen >= $2 AND draft_id IS NULL), \
+		 (SELECT COUNT(*) FROM jobs_followed WHERE gmb_id = $1 AND status = 'done' AND done_at >= $2), \
+		 (SELECT COUNT(DISTINCT job_tag) FROM kit_views WHERE gmb_id = $1 AND at >= $2), \
+		 (SELECT COUNT(*) FROM kit_posted p JOIN kit_uses u ON u.draft_id = p.draft_id AND u.gmb_id = p.gmb_id JOIN kit_views v ON v.id = u.view_id \
+		  WHERE p.gmb_id = $1 AND p.first_seen >= $2 AND v.job_tag IS NOT NULL)",
 	)
 	.bind(gmb)
 	.bind(to_db(since))
 	.fetch_one(&mut *conn)
 	.await
 	.wrap_err("counting a kit's funnel")?;
-	Ok([row.0, row.1, row.2, row.3, row.4, row.5, row.6, row.7])
+	Ok([row.0, row.1, row.2, row.3, row.4, row.5, row.6, row.7, row.8, row.9, row.10])
+}
+
+/// Per worker of `gmb`'s jobs, since `since`: their name if they signed in here, jobs done,
+/// jobs whose link was opened, reviews from those; a worker with none of the three left out.
+pub async fn worker_yields(conn: &mut SqliteConnection, gmb: i64, since: Timestamp) -> eyre::Result<Vec<(Uuid, Option<String>, i64, i64, i64)>> {
+	sqlx::query_as(
+		"WITH asked AS (SELECT DISTINCT v.job_tag AS tag FROM kit_views v WHERE v.gmb_id = $1 AND v.at >= $2 AND v.job_tag IS NOT NULL), \
+		 reviewed AS (SELECT v.job_tag AS tag FROM kit_posted p JOIN kit_uses u ON u.draft_id = p.draft_id AND u.gmb_id = p.gmb_id \
+		  JOIN kit_views v ON v.id = u.view_id WHERE p.gmb_id = $1 AND p.first_seen >= $2 AND v.job_tag IS NOT NULL), \
+		 per AS (SELECT j.worker_sub AS sub, \
+		  SUM(j.status = 'done' AND j.done_at >= $2) AS done, \
+		  SUM(j.tag IN (SELECT tag FROM asked)) AS asked, \
+		  (SELECT COUNT(*) FROM reviewed r JOIN jobs_followed j2 ON j2.tag = r.tag WHERE j2.worker_sub = j.worker_sub) AS reviews \
+		  FROM jobs_followed j WHERE j.gmb_id = $1 AND j.worker_sub IS NOT NULL GROUP BY j.worker_sub) \
+		 SELECT per.sub, u.name, per.done, per.asked, per.reviews FROM per LEFT JOIN users u ON u.user_id = per.sub \
+		 WHERE per.done + per.asked + per.reviews > 0 ORDER BY per.done DESC, per.sub",
+	)
+	.bind(gmb)
+	.bind(to_db(since))
+	.fetch_all(&mut *conn)
+	.await
+	.wrap_err("counting a GBP's jobs per worker")
+}
+
+/// Where sites' next page of jobs starts.
+pub async fn jobs_cursor(conn: &mut SqliteConnection) -> eyre::Result<i64> {
+	sqlx::query_scalar("SELECT after FROM jobs_cursor WHERE id = 1")
+		.fetch_one(&mut *conn)
+		.await
+		.wrap_err("reading the jobs' cursor")
+}
+
+/// `moved.start` → `moved.end`; `false` when the cursor is not at the start.
+pub async fn move_jobs_cursor(conn: &mut SqliteConnection, moved: std::ops::Range<i64>) -> eyre::Result<bool> {
+	let done = sqlx::query("UPDATE jobs_cursor SET after = $2 WHERE id = 1 AND after = $1")
+		.bind(moved.start)
+		.bind(moved.end)
+		.execute(&mut *conn)
+		.await
+		.wrap_err("moving the jobs' cursor")?;
+	Ok(done.rows_affected() == 1)
+}
+
+/// `j` as it now stands; `tag` is its link's only when it is new.
+pub async fn follow_job(conn: &mut SqliteConnection, j: &sa_wire::feeds::Job, tag: &str) -> eyre::Result<()> {
+	sqlx::query(
+		"INSERT INTO jobs_followed (brand_id, lead_id, gmb_id, worker_sub, status, done_at, tag) VALUES ($1, $2, $3, $4, $5, $6, $7) \
+		 ON CONFLICT (brand_id, lead_id) DO UPDATE SET gmb_id = excluded.gmb_id, worker_sub = excluded.worker_sub, status = excluded.status, done_at = excluded.done_at",
+	)
+	.bind(j.brand.as_str())
+	.bind(&j.lead)
+	.bind(j.gmb)
+	.bind(j.worker.as_ref().and_then(|w| w.sub))
+	.bind(j.status.as_ref())
+	.bind(j.done_at.map(to_db))
+	.bind(tag)
+	.execute(&mut *conn)
+	.await
+	.wrap_err_with(|| format!("following job {} of {}", j.lead, j.brand))?;
+	Ok(())
+}
+
+/// A followed job: its GBP, its worker's sub and its link's tag.
+pub async fn job(conn: &mut SqliteConnection, brand: &str, lead: &str) -> eyre::Result<Option<(Option<i64>, Option<Uuid>, String)>> {
+	sqlx::query_as("SELECT gmb_id, worker_sub, tag FROM jobs_followed WHERE brand_id = $1 AND lead_id = $2")
+		.bind(brand)
+		.bind(lead)
+		.fetch_optional(&mut *conn)
+		.await
+		.wrap_err("looking a job up")
+}
+
+/// Whether `tag` is the link of one of `gmb`'s jobs.
+pub async fn job_of(conn: &mut SqliteConnection, gmb: i64, tag: &str) -> eyre::Result<bool> {
+	sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM jobs_followed WHERE gmb_id = $1 AND tag = $2)")
+		.bind(gmb)
+		.bind(tag)
+		.fetch_one(&mut *conn)
+		.await
+		.wrap_err("looking a job's link up")
 }
 
 /// What a reviewer's page or the archive saw on a GBP, newest first.

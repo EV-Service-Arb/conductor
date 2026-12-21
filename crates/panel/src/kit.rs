@@ -149,6 +149,28 @@ pub struct Kit {
 	/// are what a reviewer is shown now.
 	pub drafts: Vec<Ranked>,
 	pub funnel: Funnel,
+	pub workers: Vec<WorkerYield>,
+}
+
+/// What a worker's jobs on a GBP brought over a period.
+#[derive(Clone, Debug)]
+pub struct WorkerYield {
+	pub sub: Uuid,
+	/// Theirs here, once they signed in.
+	pub name: Option<String>,
+	pub done: i64,
+	/// Jobs whose review link was opened.
+	pub asked: i64,
+	pub reviews: i64,
+}
+
+/// What a job's review link is made of.
+#[derive(Clone, Debug)]
+pub struct JobReview {
+	pub gmb: Option<i64>,
+	pub tag: String,
+	pub target: Option<Target>,
+	pub review_uri: Option<String>,
 }
 
 /// What a GBP collected over a period; zero over none.
@@ -165,10 +187,15 @@ pub struct Funnel {
 	pub gone: i64,
 	/// Reviews from no copy.
 	pub other_reviews: i64,
+	pub jobs_done: i64,
+	/// Jobs whose review link was opened.
+	pub jobs_asked: i64,
+	/// Reviews from a copy made on a job's link.
+	pub job_reviews: i64,
 }
 
-impl From<[i64; 8]> for Funnel {
-	fn from([shown, scanned, opened, copied, photos_saved, on_google, gone, other_reviews]: [i64; 8]) -> Self {
+impl From<[i64; 11]> for Funnel {
+	fn from([shown, scanned, opened, copied, photos_saved, on_google, gone, other_reviews, jobs_done, jobs_asked, job_reviews]: [i64; 11]) -> Self {
 		Self {
 			shown,
 			scanned,
@@ -178,6 +205,9 @@ impl From<[i64; 8]> for Funnel {
 			on_google,
 			gone,
 			other_reviews,
+			jobs_done,
+			jobs_asked,
+			job_reviews,
 		}
 	}
 }
@@ -192,6 +222,9 @@ impl std::ops::AddAssign for Funnel {
 		self.on_google += o.on_google;
 		self.gone += o.gone;
 		self.other_reviews += o.other_reviews;
+		self.jobs_done += o.jobs_done;
+		self.jobs_asked += o.jobs_asked;
+		self.job_reviews += o.job_reviews;
 	}
 }
 
@@ -442,6 +475,37 @@ impl Panel {
 			brand,
 			drafts,
 			funnel: db::funnel(&mut conn, gmb, since).await?.into(),
+			workers: db::worker_yields(&mut conn, gmb, since)
+				.await?
+				.into_iter()
+				.map(|(sub, name, done, asked, reviews)| WorkerYield { sub, name, done, asked, reviews })
+				.collect(),
+		}))
+	}
+
+	/// Job (`brand`, `lead`)'s review link, for its worker or its GBP's owner: `NotFound` for
+	/// anyone else, and before the job is followed.
+	pub async fn job_review(&self, caller: Uuid, brand: &str, lead: &str) -> eyre::Result<Result<JobReview, Refused>> {
+		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a job's review")?;
+		let Some((gmb, worker, tag)) = db::job(&mut conn, brand, lead).await? else {
+			return Ok(Err(Refused::NotFound));
+		};
+		let owns = match gmb {
+			Some(g) => gmbs_db::gmb_of(&mut conn, Some(caller), g).await?.is_some(),
+			None => false,
+		};
+		if !owns && worker != Some(caller) {
+			return Ok(Err(Refused::NotFound));
+		}
+		let target = match gmb {
+			Some(g) => db::target(&mut conn, g).await?,
+			None => None,
+		};
+		Ok(Ok(JobReview {
+			gmb,
+			tag,
+			target: target.as_ref().map(|t| t.0),
+			review_uri: target.map(|t| t.1),
 		}))
 	}
 
@@ -496,7 +560,7 @@ impl Panel {
 	/// A reviewer opened GBP `gmb`'s page, from kit `kit`'s QR if given (removed or not, its owner's
 	/// GBP's): a view, holding the drafts it is offered for [`LEASE`]. `NotFound` while the kit is
 	/// off.
-	pub async fn kit_offer(&self, gmb: i64, qr: bool, kit: Option<i64>, now: Timestamp) -> eyre::Result<Result<Offer, Refused>> {
+	pub async fn kit_offer(&self, gmb: i64, qr: bool, kit: Option<i64>, job: Option<&str>, now: Timestamp) -> eyre::Result<Result<Offer, Refused>> {
 		let mut tx = self.store.begin_write().await?;
 		let Some(g) = gmbs_db::gmb_of(&mut tx, None, gmb).await? else {
 			return Ok(Err(Refused::NotFound));
@@ -508,6 +572,11 @@ impl Panel {
 			if gmbs_db::gmb_of(&mut tx, Some(owner), gmb).await?.is_none() {
 				return Ok(Err(Refused::NotFound));
 			}
+		}
+		if let Some(tag) = job
+			&& !db::job_of(&mut tx, gmb, tag).await?
+		{
+			return Ok(Err(Refused::NotFound));
 		}
 		let Some((target, review_uri)) = db::target(&mut tx, gmb).await? else {
 			return Ok(Err(Refused::NotFound));
@@ -527,7 +596,7 @@ impl Panel {
 		// none left for this GBP: nothing to copy, so straight to Google's form
 		let target = if drafts.is_empty() { Target::Google } else { target };
 		let view = Uuid::now_v7();
-		db::add_view(&mut tx, view, gmb, qr, kit, now, now + LEASE, &drafts.iter().map(|d| d.id).collect::<Vec<_>>()).await?;
+		db::add_view(&mut tx, view, gmb, qr, kit, job, now, now + LEASE, &drafts.iter().map(|d| d.id).collect::<Vec<_>>()).await?;
 		tx.commit().await.wrap_err("committing a view")?;
 		Ok(Ok(Offer {
 			target,
@@ -706,6 +775,35 @@ impl Panel {
 	}
 
 	/// Where review_archive's next page of reviews starts.
+	pub async fn jobs_after(&self) -> eyre::Result<i64> {
+		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for the jobs' cursor")?;
+		db::jobs_cursor(&mut conn).await
+	}
+
+	/// A page of sites' jobs, asked for after `after`, and the cursor moved to its `next`, in one
+	/// write transaction. How many were taken.
+	pub async fn take_jobs(&self, page: sa_wire::feeds::JobPage, after: i64) -> eyre::Result<usize> {
+		let last = page.jobs.last().map_or(after, |j| j.seq);
+		eyre::ensure!(page.next == last, "sites answered next {} for a page of jobs ending at {last}", page.next);
+		let mut prev = after;
+		for j in &page.jobs {
+			eyre::ensure!(j.seq > prev, "job {} after {prev}: seqs ascend past the cursor", j.seq);
+			prev = j.seq;
+		}
+		if page.jobs.is_empty() {
+			return Ok(0);
+		}
+		let mut tx = self.store.begin_write().await?;
+		eyre::ensure!(db::move_jobs_cursor(&mut tx, after..last).await?, "a page of jobs after {after}, the cursor elsewhere");
+		for j in &page.jobs {
+			// the random tail of a v7: the tag rides in a link a customer is sent
+			let tag = &Uuid::now_v7().simple().to_string()[20..];
+			db::follow_job(&mut tx, j, tag).await?;
+		}
+		tx.commit().await.wrap_err("committing a page of jobs")?;
+		Ok(page.jobs.len())
+	}
+
 	pub async fn reviews_after(&self) -> eyre::Result<i64> {
 		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for the reviews' cursor")?;
 		db::posted_cursor(&mut conn).await

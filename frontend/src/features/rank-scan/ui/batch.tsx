@@ -3,7 +3,7 @@
 import { Button, Checkbox, Input, Skeleton, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
 import { useEffect, useMemo, useState } from "react";
 
-import { LANG, categoryName, openWindow, useCategories, useGmails } from "@/entities/gmb";
+import { LANG, categoryName, openWindow, saveArea, useCategories, useGmails } from "@/entities/gmb";
 import { usd } from "@/entities/tokens";
 import { api, ok, sites } from "@/shared/api";
 import type { Gmb, LatLng, RankScan, RankScanBatch, RankScanCut, Setup } from "@/shared/api/schema";
@@ -13,7 +13,7 @@ import { ErrorState } from "@/shared/ui/error-state";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize, useControlSize } from "@/shared/ui/touch";
 
-import { M_PER_MI, VIA_NAME, type Via, drawScan, milesIn, pointsOf, quoteScan, readOf, SCAN_STATE, scanKeys, startBatch, useBatch, useBatches, useScanRead, useScanSources } from "../model/scan";
+import { M_PER_MI, VIA_NAME, type Via, drawScan, metresBetween, milesIn, pointsOf, quoteScan, readOf, SCAN_STATE, scanKeys, startBatch, useBatch, useBatches, useScanRead, useScanSources } from "../model/scan";
 
 type Source = { kind: "listing" } | { kind: "maps_pack"; zoom: number | null; device: "mobile" | "desktop" | null };
 
@@ -39,8 +39,9 @@ const DAY = 24 * 3600 * 1000;
 /** The study shown on the map (`shown`, by identity), and its demand under points. */
 export type Demand = { shown: unknown; demandAt: (points: readonly LatLng[]) => Promise<number[] | null> };
 
-export function ScansWindow({ at, demand }: { at: string; demand: Demand | null }) {
-  if (at.startsWith("b")) return <BatchRead id={Number(at.slice(1))} />;
+/** `study`: the map panel opened on the area (a slug) saved from a scan's grid. */
+export function ScansWindow({ at, demand, study }: { at: string; demand: Demand | null; study: (area: string) => void }) {
+  if (at.startsWith("b")) return <BatchRead id={Number(at.slice(1))} study={study} />;
   if (at === "area") return <AreaLauncher />;
   if (at.startsWith("pins:")) return <BatchLauncher kind="pins" ids={at.slice(5).split(",").map(Number)} category={null} demand={demand} />;
   if (at.startsWith("cat:")) {
@@ -459,7 +460,7 @@ function AreaLauncher() {
  * A batch read (09f2): each GBP's figures, and the medians over the terms all its GBPs' scans share; an area's,
  * the rivals that rank there, with what to do next.
  */
-function BatchRead({ id }: { id: number }) {
+function BatchRead({ id, study }: { id: number; study: (area: string) => void }) {
   const t = useT();
   const read = useBatch(id);
   if (read.status === "loading") return <Skeleton className="m-5 h-32" />;
@@ -508,7 +509,7 @@ function BatchRead({ id }: { id: number }) {
           <Later batch={b} />
         </>
       )}
-      {b.kind === "area" && b.scans[0] !== undefined && <AreaRead scan={b.scans[0]} />}
+      {b.kind === "area" && b.scans[0] !== undefined && <AreaRead scan={b.scans[0]} study={study} />}
     </div>
   );
 }
@@ -537,8 +538,9 @@ function Later({ batch }: { batch: RankScanBatch }) {
 }
 
 /** An area's scan: who ranks there, most in the top 3 first, and the way on from it. */
-function AreaRead({ scan }: { scan: RankScan }) {
+function AreaRead({ scan, study }: { scan: RankScan; study: (area: string) => void }) {
   const t = useT();
+  const [saving, setSaving] = useState(false);
   const read = useScanRead(scan.id);
   const [rivals, setRivals] = useState<{ name: string; solv: number | null; found: number; answered: number }[] | null>(null);
   const data = read.status === "ok" ? read.data : null;
@@ -575,6 +577,25 @@ function AreaRead({ scan }: { scan: RankScan }) {
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" onClick={() => openWindow({ kind: "add", at: {} })}>
           {t(scanKeys.area.add, "Add a GBP here")}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={saving}
+          onClick={() => {
+            setSaving(true);
+            // the circle holding every point and its cell: placement studies circles, a grid is a square of points
+            void pointsOf(scan.setup)
+              .then(({ points }) => {
+                const radius_m = Math.ceil(Math.max(...points.map((p) => metresBetween(scan.setup.center, p))) + scan.setup.spacing_m / 2);
+                const km = Number((radius_m / 1000).toFixed(1));
+                return saveArea({ mode: "point", center: scan.setup.center, radius_m, city: null, area: { name: t(scanKeys.area.studyName, "Scan {id} × {km} km", { id: scan.id, km }), slug: `scan-${scan.id}`, saved: false } });
+              })
+              .then(study, (e: unknown) => notifyFailure(e, t))
+              .finally(() => setSaving(false));
+          }}
+        >
+          {t(scanKeys.area.study, "Study this area")}
         </Button>
       </div>
     </div>
