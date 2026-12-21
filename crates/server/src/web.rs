@@ -47,7 +47,7 @@ const SCRIPT_SOURCES: &str = "https://evinvest.ltd/mfe/concierge/ https://evinve
 
 /// The Trusted Types policies a page may create, each its element's or library's own: none is a pass-through
 /// 'default', and none may be created twice.
-const POLICIES: &str = "panel-mfe evinvest-mfe concierge-turnstile sites-wallet-bundle banking-remote-element tilers-react nextjs#bundler @googlemaps/js-api-loader google-maps-api-loader";
+const POLICIES: &str = "panel-mfe evinvest-mfe concierge-turnstile sites-wallet-bundle banking-remote-element tilers-react nextjs#bundler @googlemaps/js-api-loader google-maps-api-loader google-maps-api#html lit-html";
 
 /// Where a violation is reported.
 const REPORTS: &str = "/api/csp";

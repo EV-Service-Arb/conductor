@@ -21,7 +21,7 @@ const INDEX: &str = r#"<html><script src="/_next/static/chunks/app-3f2a.js" asyn
 const CSP: &str = "script-src 'self' 'sha256-MtNathcL7FFo76nJ83KzxKslrQM9BY73dB09RyHWaLo=' 'wasm-unsafe-eval' https://evinvest.ltd/mfe/concierge/ \
 	https://evinvest.ltd/mfe/banking/ https://challenges.cloudflare.com https://maps.googleapis.com; worker-src 'self' blob:; \
 	object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; require-trusted-types-for 'script'; \
-	trusted-types panel-mfe evinvest-mfe concierge-turnstile sites-wallet-bundle banking-remote-element tilers-react nextjs#bundler @googlemaps/js-api-loader google-maps-api-loader; report-uri /api/csp";
+	trusted-types panel-mfe evinvest-mfe concierge-turnstile sites-wallet-bundle banking-remote-element tilers-react nextjs#bundler @googlemaps/js-api-loader google-maps-api-loader google-maps-api#html lit-html; report-uri /api/csp";
 
 /// A scratch directory holding `web/` (a stand-in export) and, beside it, a file the server
 /// must never hand out.
