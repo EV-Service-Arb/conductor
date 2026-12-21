@@ -394,9 +394,7 @@ impl Forward {
 
 	async fn pass(&self, route: &Route, req: Request, principal: Option<Principal>) -> Response {
 		let rest = &req.uri().path()[route.prefix.len()..];
-		// decoded as a service might, so no route reaches above its upstream prefix
-		let decoded = rest.to_ascii_lowercase().replace("%2e", ".").replace("%2f", "/").replace("%5c", "/").replace('\\', "/");
-		if decoded.split('/').any(|s| s == "." || s == "..") {
+		if escapes(rest) {
 			return Refusal::new(Code::BadRequest, "not a forwardable path").into_response();
 		}
 		let upstream_path = format!("{}{rest}", route.upstream);
@@ -584,6 +582,34 @@ pub(crate) fn user(caller: Caller, service: Service) -> User {
 		permissions: caller.permissions.iter().filter(|p| p.starts_with(service.prefix())).collect(),
 		actor: caller.actor,
 	}
+}
+
+/// Whether `path`, decoded as a service might, has a dot segment: it would reach above its prefix.
+pub(crate) fn escapes(path: &str) -> bool {
+	let decoded = path.to_ascii_lowercase().replace("%2e", ".").replace("%2f", "/").replace("%5c", "/").replace('\\', "/");
+	decoded.split('/').any(|s| s == "." || s == "..")
+}
+
+/// On a profile replica, each prefix is upstream's own, under the link's account: signed in here first where the
+/// forward would be (docs/ARCHITECTURE.md, Profile replica).
+pub(crate) fn upstream_routes(sign_in: SignIn) -> Router {
+	let mut router = Router::new();
+	for r in &ROUTES {
+		router = router.route(r.prefix, any(replicated)).route(&format!("{}/{{*rest}}", r.prefix), any(replicated));
+	}
+	router.with_state(sign_in)
+}
+
+async fn replicated(State(s): State<SignIn>, req: Request) -> Response {
+	let route = ROUTES.iter().find(|r| Path::from(*r).covers(req.uri().path())).expect("mounted under one of ROUTES");
+	if route.gate == Gate::Session {
+		let write = !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
+		let freshness = if write { Freshness::Fresh } else { Freshness::Cached };
+		if let Err(r) = signin::caller_of(&s, req.method(), req.headers(), freshness).await {
+			return signin::refused(&s, r);
+		}
+	}
+	crate::replica::proxy(&s.panel, "", req).await
 }
 
 pub(crate) fn strip(headers: &mut HeaderMap, names: &[&str]) {

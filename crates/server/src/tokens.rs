@@ -32,7 +32,7 @@ use uuid::Uuid;
 use crate::{
 	api::{ApiResult, Code},
 	forward::Services,
-	http::{ApiRoute, FRESH, USER},
+	http::{ApiRoute, FRESH, USER, upstream},
 	signin::Caller,
 };
 
@@ -336,18 +336,18 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 	use Method as M;
 	let admin = USER.needs(Tokens::Grant);
 	vec![
-		ApiRoute::new(M::GET, "/tokens", USER, tokens),
-		ApiRoute::new(M::GET, "/tokens/ledger", USER, ledger),
-		ApiRoute::new(M::GET, "/tokens/usage", USER, token_usage),
-		ApiRoute::new(M::POST, "/tokens/claim", USER.needs(Own::Payments), claim_tokens),
+		upstream(ApiRoute::new(M::GET, "/tokens", USER, tokens)),
+		upstream(ApiRoute::new(M::GET, "/tokens/ledger", USER, ledger)),
+		upstream(ApiRoute::new(M::GET, "/tokens/usage", USER, token_usage)),
+		upstream(ApiRoute::new(M::POST, "/tokens/claim", USER.needs(Own::Payments), claim_tokens)),
 		ApiRoute::new(M::PUT, "/tokens/settings", USER.needs(Own::Payments), set_spending),
-		ApiRoute::new(M::GET, "/admin/tokens", admin, token_holders),
+		upstream(ApiRoute::new(M::GET, "/admin/tokens", admin, token_holders)),
 		// Tokens must not be handed out on a permission revoked a moment ago.
-		ApiRoute::new(M::POST, "/admin/tokens/{user_id}", FRESH.needs(Tokens::Grant), change_balance),
-		ApiRoute::new(M::GET, "/admin/tokens/prices", admin, token_prices),
+		upstream(ApiRoute::new(M::POST, "/admin/tokens/{user_id}", FRESH.needs(Tokens::Grant), change_balance)),
+		upstream(ApiRoute::new(M::GET, "/admin/tokens/prices", admin, token_prices)),
 		// A price is what every request on the shared keys charges.
-		ApiRoute::new(M::PUT, "/admin/tokens/prices", FRESH.needs(Tokens::Grant), set_token_prices),
-		ApiRoute::new(M::GET, "/admin/tokens/flows", admin, token_flows),
+		upstream(ApiRoute::new(M::PUT, "/admin/tokens/prices", FRESH.needs(Tokens::Grant), set_token_prices)),
+		upstream(ApiRoute::new(M::GET, "/admin/tokens/flows", admin, token_flows)),
 	]
 }
 

@@ -48,7 +48,15 @@ impl Upstream {
 			origin: link.origin,
 			subject: link.subject,
 			file,
-			http: reqwest::Client::builder().timeout(Duration::from_secs(300)).build().wrap_err("an HTTP client")?,
+			// what the replica passes through is passed as it came, encoded or not
+			http: reqwest::Client::builder()
+				.timeout(Duration::from_secs(300))
+				.no_gzip()
+				.no_brotli()
+				.no_deflate()
+				.no_zstd()
+				.build()
+				.wrap_err("an HTTP client")?,
 			access: Mutex::new(None),
 		})
 	}
@@ -92,6 +100,11 @@ impl Upstream {
 
 	async fn send(&self, req: reqwest::RequestBuilder) -> eyre::Result<reqwest::Response> {
 		req.bearer_auth(self.access().await?).send().await.wrap_err("asking upstream")
+	}
+
+	/// `method path_and_query` of upstream as the link's account, its headers and body the caller's to add.
+	pub async fn to(&self, method: reqwest::Method, path_and_query: &str) -> eyre::Result<reqwest::RequestBuilder> {
+		Ok(self.http.request(method, self.origin.join(path_and_query)?).bearer_auth(self.access().await?))
 	}
 
 	pub async fn get(&self, path: &str) -> eyre::Result<reqwest::Response> {

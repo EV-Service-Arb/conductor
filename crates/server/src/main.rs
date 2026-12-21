@@ -312,6 +312,10 @@ async fn run(cli: Cli, settings: Settings, dev_sign_in: Option<settings::DevSign
 					})?),
 			};
 			let forward = settings.forward()?.map(Services::new);
+			eyre::ensure!(
+				forward.is_none() || settings.panel_upstream.is_none(),
+				"a profile replica's services are upstream's: PANEL_UPSTREAM takes no forward (PANEL_ASSERTION_KEY and the services' URLs)"
+			);
 			let networks = AlertSettings {
 				telegram: settings.telegram()?,
 				smtp: settings.smtp()?,
@@ -694,8 +698,11 @@ async fn serve(
 				upstream.run(replicating.store(), stopped.clone()).await;
 			}
 		};
+		// a replica's scans and schedules are upstream's: its rows go up, and upstream's worker runs them
 		let scans = async {
-			if let (panel, Some(placement)) = scanner {
+			if let (panel, Some(placement)) = scanner
+				&& panel.upstream().is_none()
+			{
 				sa_server::scans::run(panel, placement, stopped.clone()).await;
 			}
 		};

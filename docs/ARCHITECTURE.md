@@ -700,6 +700,10 @@ prod: `nix run .#dev -- --profile <email>` (docs/LOCAL.md). The dev conductor is
   The outbox is in the replica's database: every `.#dev` start pushes every profile's first.
 - **Drift is per table.** A table a migration of one side alone names (or one both have with other SQL) does not sync:
   writing it is refused until the person agrees, then stays on the machine, uncaptured. The UI names it by section.
+- **What only upstream holds is upstream's answer.** An `/api/v1` row whose rows are Prod or Money class, or a
+  worker's (`http::upstream`: mail, a gmail's connections and browser, the person's models, tokens, alerts' destinations,
+  rank scans, meters, sources), and the services' prefixes are sent to upstream's same path under the link's bearer,
+  once this side's gate passed. Upstream answers as the subject; a replica runs no scan worker and no schedule.
 - **A buy is upstream's.** "No buy on credit" holds against upstream's balance alone, so a replica buys nothing until
   upstream holds a buy for it.
 

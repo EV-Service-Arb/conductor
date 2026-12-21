@@ -142,7 +142,8 @@ pulling review_archive's dashboards into it.
 you hold `sa:members:act_as` (then you sign in as yourself, viewing as them, your own permissions lent). Its state is
 `.local/profiles/<email>/`; it implies `--no-peers`. The first run opens the browser once on prod's consent page (prod's
 sign-in) and keeps the grant in `upstream` (0600), then pulls the profile's slice (`panel replica link`, `pull`;
-`SA_UPSTREAM` names another prod). Nothing secret comes down: a gmail's mail, inbox, browser and keys stay prod's.
+`SA_UPSTREAM` names another prod). Nothing secret comes down: a gmail's mail, inbox, browser and keys stay prod's, and the page reaches them, the
+services' pages and rank scans through the link, as prod answers them.
 
 What is written there goes up by itself (a row only added at once, the rest after 30 s quiet); every run first pushes
 every profile's leftovers (`panel replica drain`), and `--reset` of a profile with rows not yet up is refused. A table
