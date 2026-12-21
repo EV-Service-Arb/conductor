@@ -45,6 +45,7 @@
         };
         headlessShell = browser_manipulation.packages.${system}.headless-shell;
         localEnv = {
+          PROTOC = "${pkgs.protobuf}/bin/protoc"; # evbanking_contracts' build
           SA_PORT_RANGE = "${toString SA_PORT_RANGE.from}-${toString SA_PORT_RANGE.to}";
           PANEL_BIND = "127.0.0.1:${local 0}";
           PANEL_WEB_PORT = local 1; # the front end's `npm run dev`
@@ -192,7 +193,8 @@
           version = manifest.version;
           src = pureSrc;
           cargoBuildFlags = [ "-p" "sa_server" ];
-          nativeBuildInputs = with pkgs; [ pkg-config ];
+          nativeBuildInputs = with pkgs; [ pkg-config protobuf ];
+          PROTOC = "${pkgs.protobuf}/bin/protoc"; # evbanking_contracts' build
           # ev_lib's `sentry` turns on reqwest's native-tls, which is OpenSSL on Linux
           # (Security.framework on Darwin, which needs nothing here).
           buildInputs = lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.openssl ];

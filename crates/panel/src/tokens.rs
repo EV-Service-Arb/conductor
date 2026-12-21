@@ -360,7 +360,7 @@ impl Panel {
 			return Ok(0);
 		}
 		let mut rooms = BTreeMap::new();
-		for p in page.charges.iter().filter(|c| !c.kick_back).flat_map(|c| &c.payers) {
+		for p in page.charges.iter().flat_map(|c| &c.payers) {
 			if !rooms.contains_key(p) {
 				// r[impl wallet.automated]
 				rooms.insert(*p, self.room(Wallet { user: *p, start: Start::Automation }).await?);
@@ -376,12 +376,7 @@ impl Panel {
 			let mut reaches = Vec::with_capacity(c.payers.len());
 			for p in &c.payers {
 				eyre::ensure!(users::exists(&mut tx, *p).await?, "charge {}: payer {p} is no user here", c.id);
-				// a charge owed back at once is the house's: credits alone, never a wallet
-				let reach = match c.kick_back {
-					true => db::renewed(&mut tx, *p, now, &self.renewal).await?,
-					false => rooms[p].reach(&mut tx, &self.renewal, now).await?.total(),
-				};
-				reaches.push((*p, reach));
+				reaches.push((*p, rooms[p].reach(&mut tx, &self.renewal, now).await?.total()));
 			}
 			let label = Charged {
 				service: REVIEW_ARCHIVE.to_owned(),
@@ -397,28 +392,17 @@ impl Panel {
 			}
 			for (p, n) in paid {
 				let cost = cost.map(|cost| (cost * n).div_euclid(spent));
-				if c.kick_back {
-					let entry = Entry {
-						at: c.at,
-						delta: -n,
-						kind: Kind::Charge,
-						charged: Some(label.clone()),
-						cost,
-						by: None,
-						note: None,
-					};
-					db::append(&mut tx, p, &entry).await?;
-					if n > 0 {
-						db::owe(&mut tx, p, c.at, n, &Owed::Charge(label.clone())).await?;
-						owed.insert(p);
-					}
-					continue;
-				}
 				let spend = Spend {
 					at: c.at,
 					label: label.clone(),
 					cost,
 				};
+				if c.kick_back {
+					if rooms[&p].kick_back(&mut tx, &self.renewal, n, spend).await? > 0 {
+						owed.insert(p);
+					}
+					continue;
+				}
 				let charged = rooms[&p].spend_up_to(&mut tx, &self.renewal, n, spend).await?;
 				assert_eq!(charged, n, "split within each payer's reach");
 			}

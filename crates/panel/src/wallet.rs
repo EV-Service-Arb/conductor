@@ -23,7 +23,7 @@ pub use crate::store::tokens::Charged as Label;
 use crate::{
 	Panel,
 	store::{
-		tokens::{self as ledger, Entry, Kind},
+		tokens::{self as ledger, Entry, Kind, Owed},
 		wallet as db,
 	},
 };
@@ -35,6 +35,8 @@ pub trait Bank: std::fmt::Debug + Send + Sync {
 	/// `subject`'s money as a charge would see it now; `None`: no live mandate of theirs for SA.
 	fn balance<'a>(&'a self, subject: &'a str) -> Pending<'a, Result<Option<Balance>, BankError>>;
 	fn charge<'a>(&'a self, debit: &'a Debit) -> Pending<'a, Result<Charged, BankError>>;
+	/// `debit`, charged, given back whole to SA's compartment: its payout's id there.
+	fn refund<'a>(&'a self, debit: &'a Debit) -> Pending<'a, Result<String, BankError>>;
 	/// Where a person grants SA the mandate its charges stand on.
 	fn mandate_url(&self) -> Pending<'_, Result<String, BankError>>;
 	/// A token's worth, in millionths of a dollar, as SA's unit.
@@ -126,15 +128,24 @@ impl Room {
 		if reach.total() < price {
 			return Ok(Err(self.short(&reach, price)));
 		}
-		self.take(tx, &reach, price, spend).await.map(Ok)
+		self.take(tx, &reach, price, spend, false).await.map(Ok)
 	}
 
 	/// What is spent after the fact: as much of `price` as reaches, the rest the house's. What was charged.
 	pub(crate) async fn spend_up_to(&self, tx: &mut SqliteConnection, renewal: &Renewal, price: i64, spend: Spend) -> eyre::Result<i64> {
 		let reach = self.reach(tx, renewal, spend.at).await?;
 		let charged = price.min(reach.total());
-		self.take(tx, &reach, charged, spend).await?;
+		self.take(tx, &reach, charged, spend, false).await?;
 		Ok(charged)
+	}
+
+	/// What failed to deliver, spent as [`Self::spend_up_to`] and owed back whole: its credits as a kick-back, its
+	/// debit refunded by banking once charged. What of it was credits.
+	pub(crate) async fn kick_back(&self, tx: &mut SqliteConnection, renewal: &Renewal, price: i64, spend: Spend) -> eyre::Result<i64> {
+		let reach = self.reach(tx, renewal, spend.at).await?;
+		let charged = price.min(reach.total());
+		self.take(tx, &reach, charged, spend, true).await?;
+		Ok(charged.min(reach.credits))
 	}
 
 	/// Why `need` is past `reach`.
@@ -150,14 +161,17 @@ impl Room {
 		Short { need, credits: reach.credits, why }
 	}
 
-	/// `price` within `reach`, credits first: what was left within it.
-	async fn take(&self, tx: &mut SqliteConnection, reach: &Reach, price: i64, spend: Spend) -> eyre::Result<i64> {
+	/// `price` within `reach`, credits first, owed back whole when `back`: what was left within it.
+	async fn take(&self, tx: &mut SqliteConnection, reach: &Reach, price: i64, spend: Spend, back: bool) -> eyre::Result<i64> {
 		assert!(price <= reach.total(), "{price} taken past reach {}", reach.total());
 		if price == 0 {
 			return Ok(reach.total());
 		}
 		let credits = price.min(reach.credits);
 		let memo: String = spend.label.label.as_deref().unwrap_or(&spend.label.key).chars().take(140).collect();
+		if back && credits > 0 {
+			ledger::owe(tx, self.wallet.user, spend.at, credits, &Owed::Charge(spend.label.clone())).await?;
+		}
 		let entry = Entry {
 			at: spend.at,
 			delta: -credits,
@@ -177,6 +191,7 @@ impl Room {
 				by_person: self.wallet.start == Start::Person,
 				memo: &memo,
 				at: spend.at,
+				refund: back,
 			};
 			db::debit(tx, &debit).await?;
 		}
@@ -352,6 +367,32 @@ impl Panel {
 				self.tell_spilled(&mut tx, d.user, d.id, c.spilled, now).await?;
 			}
 			tx.commit().await.wrap_err("committing banking's answer to a debit")?;
+		}
+		Ok(())
+	}
+
+	/// Every debit owed back that banking charged and has not refunded, refunded. One banking does not answer
+	/// waits for the next call.
+	pub async fn send_refunds(&self) -> eyre::Result<()> {
+		let unrefunded = {
+			let mut conn = self.store.pool().acquire().await.wrap_err("a connection for refunds to send")?;
+			db::unrefunded(&mut conn).await?
+		};
+		let Some(bank) = self.bank.as_ref() else {
+			eyre::ensure!(unrefunded.is_empty(), "debits to refund, and no bank to refund them");
+			return Ok(());
+		};
+		for d in unrefunded {
+			let payout_id = match bank.refund(&d).await {
+				Ok(id) => id,
+				Err(BankError::Unavailable(e)) => {
+					tracing::warn!(debit = %d.id, error = format!("{e:#}"), "banking unanswered: the refund is sent again");
+					return Ok(());
+				}
+				Err(e @ BankError::Refused(_)) => return Err(eyre::eyre!(e).wrap_err(format!("refunding debit {} it charged", d.id))),
+			};
+			let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a refund's answer")?;
+			db::refunded(&mut conn, d.id, &payout_id, Timestamp::now()).await?;
 		}
 		Ok(())
 	}

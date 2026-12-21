@@ -26,7 +26,7 @@ use crate::{
 	bought::{Afforded, BuyError, listing_item},
 	store::{
 		self,
-		tokens::{self as ledger, Charged, Entry, Kind, Owed},
+		tokens::{self as ledger, Charged},
 	},
 	tokens::is_open,
 	wallet::{Reach, Room, Spend},
@@ -94,8 +94,7 @@ impl Pull {
 		Ok(since)
 	}
 
-	/// What study `sha`'s pull bought, charged; one that failed is the house's: charged to credits alone,
-	/// all of it owed back, so it never reaches a wallet.
+	/// What study `sha`'s pull bought, charged; one that failed is owed back whole.
 	pub async fn paid(self, sha: &str, end: End) -> eyre::Result<()> {
 		let Self {
 			panel,
@@ -127,23 +126,7 @@ impl Pull {
 		};
 		let at = Timestamp::now();
 		let charged = match end {
-			End::Failed => {
-				let credits = ledger::renewed(&mut tx, user, at, &panel.renewal).await?.min(price);
-				let entry = Entry {
-					at,
-					delta: -credits,
-					kind: Kind::Charge,
-					charged: Some(label.clone()),
-					cost: Some(cost),
-					by: None,
-					note: None,
-				};
-				ledger::append(&mut tx, user, &entry).await?;
-				if credits > 0 {
-					ledger::owe(&mut tx, user, at, credits, &Owed::Charge(label)).await?;
-				}
-				credits
-			}
+			End::Failed => room.kick_back(&mut tx, &panel.renewal, price, Spend { at, label, cost: Some(cost) }).await?,
 			End::Whole | End::Short => room.spend_up_to(&mut tx, &panel.renewal, price, Spend { at, label, cost: Some(cost) }).await?,
 		};
 		tx.commit().await.wrap_err("committing a pull's charge")?;

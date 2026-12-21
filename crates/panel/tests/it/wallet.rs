@@ -1,5 +1,6 @@
 //! Only an action a person starts draws on their wallet past what is allocated to SA, and they are told
-//! it did; anything else spends only what is allocated (docs/spec/wallet.md).
+//! it did; anything else spends only what is allocated (docs/spec/wallet.md). What fails to deliver comes back
+//! where it was taken from.
 
 use std::sync::Arc;
 
@@ -16,7 +17,8 @@ use sa_panel::{
 	tokens::{Change, User},
 };
 use sa_wire::{
-	prices::{Item, PhoneTime, Start},
+	prices::{Item, PhoneTime, Start, WalkStep},
+	tokens::{Charge, ChargePage},
 	usage::{UsagePage, Used},
 };
 use uuid::Uuid;
@@ -117,4 +119,46 @@ async fn a_persons_own_action_draws_past_the_allocation_and_says_so_and_an_autom
 	let said: Vec<_> = told(own).await.unwrap().into_iter().filter(|a| a.rule == Rule::Spilled).map(|a| a.text.text).collect();
 	assert_eq!(said, [format!("Nothing left allocated to SA: drew {} from your balance", Usd(MINUTE - credits - 10_000))]);
 	assert!(told(run).await.unwrap().iter().all(|a| a.rule != Rule::Spilled));
+}
+
+#[tokio::test]
+async fn what_fails_to_deliver_comes_back_its_credits_as_a_kick_back_its_debit_refunded_by_banking() {
+	let db = TestDb::create().await;
+	let bank = Arc::new(FakeBank::default());
+	let p = opened(&db, bank.clone()).await;
+	let open = 7_000;
+	priced(&p, &[(WalkStep::Open.into(), open / 1000)]).await;
+	let who = person(&p, &bank, 10_000, 1).await;
+	let credits = 2_000;
+	p.change_balance(who, Change::Set { n: credits, note: None }, "admin@localhost", Timestamp::now())
+		.await
+		.unwrap()
+		.unwrap();
+
+	let failed = Charge {
+		id: 1,
+		key: "run:1".to_owned(),
+		payers: vec![who],
+		used: [(Item::from(WalkStep::Open), 1)].into(),
+		kick_back: true,
+		label: "Plomberie Dupont".to_owned(),
+		at: Timestamp::now(),
+	};
+	p.take_charges(ChargePage { charges: vec![failed], next: 1 }, 0, Timestamp::now()).await.unwrap();
+	p.send_debits().await.unwrap();
+	p.send_refunds().await.unwrap();
+	p.send_refunds().await.unwrap();
+
+	let refunded: Vec<_> = bank.refunded().into_iter().map(|d| (d.user, d.usd_micros)).collect();
+	assert_eq!(refunded, [(who, open - credits)], "the debit, once");
+	let admin: PermissionSet = SA_ADMIN.members.iter().copied().collect();
+	let said: Vec<_> = p
+		.alerts_inbox(who, &admin, &Sought::default())
+		.await
+		.unwrap()
+		.into_iter()
+		.filter(|a| a.rule == Rule::Kickback)
+		.map(|a| a.text.text)
+		.collect();
+	assert_eq!(said, [format!("{} of credits back: a walk failed\nPlomberie Dupont", Usd(credits))]);
 }

@@ -9,6 +9,8 @@ use uuid::Uuid;
 use super::{from_db, to_db};
 use crate::wallet::{Charged, Debit};
 
+type Row = (Uuid, Uuid, Option<String>, i64, bool, String);
+
 /// What banking is asked to charge, as written.
 pub(crate) struct New<'a> {
 	pub user: Uuid,
@@ -17,12 +19,14 @@ pub(crate) struct New<'a> {
 	pub by_person: bool,
 	pub memo: &'a str,
 	pub at: Timestamp,
+	/// Owed back whole: refunded once charged.
+	pub refund: bool,
 }
 
 pub(crate) async fn debit(conn: &mut SqliteConnection, d: &New<'_>) -> eyre::Result<Uuid> {
 	assert!(d.usd_micros > 0, "a debit is of something: {}", d.usd_micros);
 	let id = Uuid::now_v7();
-	sqlx::query("INSERT INTO debits (id, user_id, ledger_id, usd_micros, by_person, memo, at) VALUES ($1, $2, $3, $4, $5, $6, $7)")
+	sqlx::query("INSERT INTO debits (id, user_id, ledger_id, usd_micros, by_person, memo, at, refund) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)")
 		.bind(id)
 		.bind(d.user)
 		.bind(d.ledger_id)
@@ -30,6 +34,7 @@ pub(crate) async fn debit(conn: &mut SqliteConnection, d: &New<'_>) -> eyre::Res
 		.bind(d.by_person)
 		.bind(d.memo)
 		.bind(to_db(d.at))
+		.bind(d.refund)
 		.execute(&mut *conn)
 		.await
 		.wrap_err("writing a debit")?;
@@ -49,13 +54,29 @@ pub(crate) async fn uncounted(conn: &mut SqliteConnection, user: Uuid, read_at: 
 
 /// Every debit banking has not answered, oldest first, with whom it charges there.
 pub(crate) async fn unanswered(conn: &mut SqliteConnection) -> eyre::Result<Vec<Debit>> {
-	let rows: Vec<(Uuid, Uuid, Option<String>, i64, bool, String)> = sqlx::query_as(
+	let rows: Vec<Row> = sqlx::query_as(
 		"SELECT d.id, d.user_id, s.auth_subject, d.usd_micros, d.by_person, d.memo FROM debits d \
 		 LEFT JOIN scope_users s USING (user_id) WHERE d.answered_at IS NULL ORDER BY d.at",
 	)
 	.fetch_all(&mut *conn)
 	.await
 	.wrap_err("reading debits to send")?;
+	listed(rows)
+}
+
+/// Every debit owed back that banking charged and has not refunded, oldest first.
+pub(crate) async fn unrefunded(conn: &mut SqliteConnection) -> eyre::Result<Vec<Debit>> {
+	let rows: Vec<Row> = sqlx::query_as(
+		"SELECT d.id, d.user_id, s.auth_subject, d.usd_micros, d.by_person, d.memo FROM debits d \
+		 LEFT JOIN scope_users s USING (user_id) WHERE d.refund AND d.charge_id IS NOT NULL AND d.refunded_at IS NULL ORDER BY d.at",
+	)
+	.fetch_all(&mut *conn)
+	.await
+	.wrap_err("reading debits to refund")?;
+	listed(rows)
+}
+
+fn listed(rows: Vec<Row>) -> eyre::Result<Vec<Debit>> {
 	rows.into_iter()
 		.map(|(id, user, subject, usd_micros, by_person, memo)| {
 			Ok(Debit {
@@ -86,6 +107,19 @@ pub(crate) async fn answered(conn: &mut SqliteConnection, id: Uuid, answer: Resu
 		.await
 		.wrap_err("writing banking's answer to a debit")?;
 	eyre::ensure!(done.rows_affected() == 1, "debit {id} answered twice");
+	Ok(())
+}
+
+/// Banking's payout refunding debit `id`.
+pub(crate) async fn refunded(conn: &mut SqliteConnection, id: Uuid, payout_id: &str, at: Timestamp) -> eyre::Result<()> {
+	let done = sqlx::query("UPDATE debits SET refunded_at = $2, payout_id = $3 WHERE id = $1 AND refund AND charge_id IS NOT NULL AND refunded_at IS NULL")
+		.bind(id)
+		.bind(to_db(at))
+		.bind(payout_id)
+		.execute(&mut *conn)
+		.await
+		.wrap_err("writing banking's refund of a debit")?;
+	eyre::ensure!(done.rows_affected() == 1, "debit {id} refunded twice, or never charged");
 	Ok(())
 }
 

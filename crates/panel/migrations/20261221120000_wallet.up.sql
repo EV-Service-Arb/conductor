@@ -40,7 +40,7 @@ END;
 INSERT INTO token_rates (usd_micros, set_by, set_at) VALUES (1000, 'init', CAST(unixepoch('subsec') * 1000000 AS INTEGER));
 
 -- What of a charge falls on the person's wallet: in the write of its ledger row, then sent to banking's Charge
--- under its id until banking answers.
+-- under its id until banking answers. One owed back (`refund`) is then refunded by banking's Payout, once.
 CREATE TABLE debits (
 	id BLOB PRIMARY KEY CHECK (length(id) = 16),
 	user_id BLOB NOT NULL REFERENCES users (user_id),
@@ -53,18 +53,27 @@ CREATE TABLE debits (
 	charge_id TEXT,
 	spilled INTEGER CHECK (spilled >= 0),
 	refused TEXT,
+	refund INTEGER NOT NULL CHECK (refund IN (0, 1)),
+	refunded_at INTEGER,
+	payout_id TEXT,
+	CHECK ((refunded_at IS NULL) = (payout_id IS NULL)),
+	CHECK (refunded_at IS NULL OR (refund AND charge_id IS NOT NULL)),
 	CHECK ((answered_at IS NULL) = (charge_id IS NULL AND refused IS NULL)),
 	CHECK ((charge_id IS NULL) = (spilled IS NULL)),
 	CHECK (charge_id IS NULL OR refused IS NULL)
 ) STRICT;
 
 CREATE INDEX debits_unanswered ON debits (user_id) WHERE answered_at IS NULL;
+CREATE INDEX debits_unrefunded ON debits (at) WHERE refund AND charge_id IS NOT NULL AND refunded_at IS NULL;
 
 CREATE TRIGGER debits_answered_once BEFORE UPDATE ON debits
 WHEN NEW.id IS NOT OLD.id OR NEW.user_id IS NOT OLD.user_id OR NEW.ledger_id IS NOT OLD.ledger_id OR NEW.usd_micros IS NOT OLD.usd_micros
-	OR NEW.by_person IS NOT OLD.by_person OR NEW.memo IS NOT OLD.memo OR NEW.at IS NOT OLD.at OR OLD.answered_at IS NOT NULL
+	OR NEW.by_person IS NOT OLD.by_person OR NEW.memo IS NOT OLD.memo OR NEW.at IS NOT OLD.at OR NEW.refund IS NOT OLD.refund
+	OR (OLD.answered_at IS NOT NULL AND (NEW.answered_at IS NOT OLD.answered_at OR NEW.charge_id IS NOT OLD.charge_id
+		OR NEW.spilled IS NOT OLD.spilled OR NEW.refused IS NOT OLD.refused))
+	OR OLD.refunded_at IS NOT NULL
 BEGIN
-	SELECT RAISE(ABORT, 'a debit is only answered, once: UPDATE refused');
+	SELECT RAISE(ABORT, 'a debit is only answered, then refunded, once each: UPDATE refused');
 END;
 
 CREATE TRIGGER debits_no_delete BEFORE DELETE ON debits

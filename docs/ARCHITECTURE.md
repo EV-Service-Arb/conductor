@@ -133,7 +133,7 @@ crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`;
                          the runner; the viewer's socket, the relay between it and a browser's devtools, a
                          phone's passed through
   src/tokens.rs          /api/v1/tokens, /api/v1/admin/tokens, /api/v1/wallet/mandate; review_archive followed and told
-  src/banking.rs         banking's ScopeLedger (scope sa): SA's unit, a person's wallet, the debits sent
+  src/banking.rs         banking's ScopeLedger (scope sa, evbanking_contracts): SA's unit, a person's wallet, the debits sent and refunded
   src/trash.rs           /api/v1/trash; the hourly purge
   src/usage.rs           /api/v1/map/load, /api/v1/admin/usage; the services' usage feeds followed
   src/meters.rs          /api/v1/admin/meters{,/readings,/bill,/accounts/{name}/hold}; each account's definition
@@ -1194,7 +1194,10 @@ the session's own request is the person's; a bearer, an agent unconfirmed, a sch
 (`Used.start`), a walk's charge are not. A person with no mandate is asked once, at the spend that needs
 it (`GET /wallet/mandate`: banking's grant page; its caps `MANDATE_CAP_PER_OP`, `MANDATE_CAP_24H`).
 review_archive's walks charge after the fact, cut at what credits and the allocation reach; the
-conductor's buys charge at the buy, refused past what the person reaches.
+conductor's buys charge at the buy, refused past what the person reaches. What fails to deliver (a failed
+walk, a failed pull) is charged the same way and owed back where it was taken from: its credits as a
+kick-back, its debit, once charged, by banking's `Payout` (`PAYOUT_REASON_REFUND`, from `conductor:spent`
+into their compartment; banking returns a spilled part to main).
 
 **Who pays a Places request** about a GBP or a gmail: its gmail's own Maps key, then its owner's
 other gmails' keys, free; then the Google accounts' Places keys (below) at the admin's price per
@@ -1442,7 +1445,7 @@ follow (10 s)   GET review_archive /api/conductor/charges?after=<cursor>&limit=5
                 payers (subs) renewed, what it `used` priced (each item's cost when the run ended,
                 its multiplier now) and split over them within their credits and allocations, a
                 `charge` row each (service, key `run:<id>`, label), what a failed walk owes back
-                as kick-backs (credits only: a walk failing at once draws no wallet), the cursor
+                back (a kick-back, a refund), the cursor
                 moved; an unknown sub fails the page, the cursor stays
 push (a change, a page, 60 s)
                 PUT review_archive /api/conductor/gmbs (Conductor), an `sa_wire::gbp::Snapshot`: every GBP that ever had a place
@@ -1877,7 +1880,7 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   released is released for good.** `token_ledger`, `token_rates`, `gmb_events`, `category_versions`,
   `category_moves`, `listing_versions` and `published_studies` refuse UPDATE and DELETE (a
   published study and a listing get `withdrawn_at` once, a listing its curated rank); gmails and GBPs get `removed_at`, which a restore
-  clears until `purged_at`, set once; kick-backs only `claimed_at`, once; a debit only banking's answer, once.
+  clears until `purged_at`, set once; kick-backs only `claimed_at`, once; a debit only banking's answer, then its refund, once each.
 - **A GBP with a place is tracked in review_archive; it is walked only while Verified.** The
   snapshot carries every GBP with a place, its state and country; the archive derives the track.
 - **Two files, migrated on open.** `PANEL_DB_PATH` names the panel's (`/data/panel.db` in the

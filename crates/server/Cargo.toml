@@ -27,6 +27,7 @@ base64.workspace = true
 clap.workspace = true
 color-eyre.workspace = true
 ev_lib = { workspace = true, features = ["settings", "error_monitoring", "api", "api_ws"] }
+evbanking_contracts.workspace = true
 eyre.workspace = true
 futures.workspace = true
 getrandom.workspace = true

@@ -39,6 +39,7 @@ pub async fn priced(panel: &Panel, items: &[(sa_wire::prices::Item, i64)]) {
 pub struct FakeBank {
 	wallets: std::sync::Mutex<std::collections::BTreeMap<String, crate::wallet::Balance>>,
 	charged: std::sync::Mutex<Vec<(crate::wallet::Debit, i64)>>,
+	refunded: std::sync::Mutex<Vec<crate::wallet::Debit>>,
 }
 
 impl FakeBank {
@@ -51,6 +52,11 @@ impl FakeBank {
 			left_24h: 300_000_000,
 		};
 		self.wallets.lock().expect("never poisoned").insert(subject.to_owned(), b);
+	}
+
+	/// Every debit refunded, in order.
+	pub fn refunded(&self) -> Vec<crate::wallet::Debit> {
+		self.refunded.lock().expect("never poisoned").clone()
 	}
 
 	/// Every debit charged, with what it spilled, in order.
@@ -81,6 +87,16 @@ impl crate::wallet::Bank for FakeBank {
 				charge_id: format!("charge:{}", d.id),
 				spilled,
 			})
+		})
+	}
+
+	fn refund<'a>(&'a self, d: &'a crate::wallet::Debit) -> crate::wallet::Pending<'a, Result<String, crate::wallet::BankError>> {
+		Box::pin(async move {
+			let mut wallets = self.wallets.lock().expect("never poisoned");
+			let b = wallets.get_mut(&d.subject).ok_or_else(|| crate::wallet::BankError::Refused("not_found".to_owned()))?;
+			b.available += d.usd_micros;
+			self.refunded.lock().expect("never poisoned").push(d.clone());
+			Ok(format!("payout:{}", d.id))
 		})
 	}
 

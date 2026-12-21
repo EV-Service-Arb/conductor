@@ -1,6 +1,6 @@
 [package]
 name = "sa_contracts"
-description = "concierge's and banking's gRPC contracts, as the conductor signs its users in and charges them (tonic, from contracts/proto)"
+description = "concierge's gRPC contract, as the conductor signs its users in through it (tonic, from contracts/proto)"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true

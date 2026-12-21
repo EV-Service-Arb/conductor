@@ -1,6 +1,6 @@
-//! banking's ScopeLedger over gRPC (`contracts/proto/scope`, vendored) in the scope `sa`: the conductor's
-//! [`Bank`](sa_panel::wallet::Bank) — SA's unit, a person's wallet under their mandate, the debits charged to it —
-//! and the mandate a person is asked to grant.
+//! banking's ScopeLedger over gRPC in the scope `sa`: the conductor's [`Bank`](sa_panel::wallet::Bank) — SA's
+//! unit, a person's wallet under their mandate, the debits charged to it and refunded — and the mandate a person is
+//! asked to grant.
 //!
 //! banking proves the conductor twice: the client certificate (mTLS; banking maps its fingerprint to the client
 //! `conductor`) and a `typ=service` token whose `sub` is that same client, minted over the same channel
@@ -10,11 +10,11 @@
 
 use std::time::Duration;
 
-use jiff::Timestamp;
-use sa_contracts::scope::v1::{
+use evbanking_contracts::scope::v1::{
 	self as pb, MandateOperation, MintServiceTokenRequest, mandate_request_service_client::MandateRequestServiceClient, scope_auth_service_client::ScopeAuthServiceClient,
 	scope_ledger_service_client::ScopeLedgerServiceClient,
 };
+use jiff::Timestamp;
 use sa_panel::wallet::{Balance, Bank, BankError, Charged, Debit, Pending};
 use tokio::time::Instant;
 use tonic::{
@@ -184,8 +184,8 @@ impl Banking {
 	}
 }
 
-/// Tells banking what a token is worth, then sends every debit as it is written, and again until answered,
-/// until `shutdown`.
+/// Tells banking what a token is worth, then sends every debit as it is written, and every refund of one
+/// charged, again until answered, until `shutdown`.
 pub async fn run(panel: sa_panel::Panel, mut shutdown: tokio::sync::watch::Receiver<bool>) {
 	if let Err(e) = panel.publish_unit().await {
 		crate::report(&e, "telling banking what a token is worth");
@@ -193,6 +193,9 @@ pub async fn run(panel: sa_panel::Panel, mut shutdown: tokio::sync::watch::Recei
 	while !*shutdown.borrow() {
 		if let Err(e) = panel.send_debits().await {
 			crate::report(&e, "sending debits to banking");
+		}
+		if let Err(e) = panel.send_refunds().await {
+			crate::report(&e, "sending refunds to banking");
 		}
 		tokio::select! {
 			() = panel.debits_due() => {}
@@ -276,6 +279,28 @@ impl Bank for Banking {
 				spilled: micros(&c.spilled).map_err(|e| BankError::Unavailable(e.wrap_err(format!("Charge {}", c.charge_id))))?,
 				charge_id: c.charge_id,
 			})
+		})
+	}
+
+	fn refund<'a>(&'a self, d: &'a Debit) -> Pending<'a, Result<String, BankError>> {
+		Box::pin(async move {
+			let message = pb::PayoutRequest {
+				scope: SCOPE.to_owned(),
+				from_label: SPENT.to_owned(),
+				lines: vec![pb::PayoutLine {
+					auth_subject: d.subject.clone(),
+					amount: usdt(d.usd_micros),
+				}],
+				idempotency_key: format!("refund:{}", d.id),
+				subject_ref: format!("sa_debit:{}", d.id),
+				memo: d.memo.clone(),
+				reason: pb::PayoutReason::Refund.into(),
+			};
+			let p = self
+				.send(&self.ledger, message, |mut c, r| async move { c.payout(r).await })
+				.await
+				.map_err(|s| from_status("Payout", &s))?;
+			Ok(p.payout_id)
 		})
 	}
 
