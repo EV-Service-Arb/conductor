@@ -2,7 +2,7 @@
 // contract is banking docs/WALLET-INTENTS.md). Names must stay in step.
 
 /** The one origin that may carry out a money action and report its result. */
-const WALLET_ORIGIN = "https://evinvest.ltd";
+export const WALLET_ORIGIN = "https://evinvest.ltd";
 
 /**
  * Where banking publishes the bundle (`/mfe/banking/wallet.js`, as its registry.json says).

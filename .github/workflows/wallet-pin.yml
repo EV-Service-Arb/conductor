@@ -94,7 +94,7 @@ jobs:
           line='^export const WALLET_SCRIPT_INTEGRITY = "([^"]*)";$'
           [ "$(grep -cE "$line" "$FILE")" = 1 ] || { echo "::error::$FILE has no single WALLET_SCRIPT_INTEGRITY line"; exit 1; }
           current="$(sed -nE "s/$line/\1/p" "$FILE")"
-          origin="$(sed -nE 's/^const WALLET_ORIGIN = "(https:[^"]+)";$/\1/p' "$FILE")"
+          origin="$(sed -nE 's/^(export )?const WALLET_ORIGIN = "(https:[^"]+)";$/\2/p' "$FILE")"
           # shellcheck disable=SC2016 # the TS template literal, matched as text
           path="$(sed -nE 's/^export const WALLET_SCRIPT = `\$\{WALLET_ORIGIN\}(\/[^`]+)`;$/\1/p' "$FILE")"
           [ -n "$origin" ] && [ -n "$path" ] || { echo "::error::$FILE: WALLET_ORIGIN or WALLET_SCRIPT moved"; exit 1; }
