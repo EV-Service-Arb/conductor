@@ -129,7 +129,7 @@ async fn pages_directories_and_the_404_page() {
 }
 
 #[tokio::test]
-async fn hashed_assets_are_immutable_and_nothing_revalidates_by_date() {
+async fn hashed_assets_are_immutable_and_nothing_revalidates() {
 	let export = Export::new();
 	let app = app(&export.web());
 
@@ -147,6 +147,12 @@ async fn hashed_assets_are_immutable_and_nothing_revalidates_by_date() {
 	// browser holds: the page is sent whole.
 	let later = "Tue, 01 Jan 2030 00:00:00 GMT";
 	let (status, _, body) = send(&app, Method::GET, "/", &[(header::IF_MODIFIED_SINCE, later)]).await;
+	assert_eq!((status, body.as_str()), (StatusCode::OK, INDEX));
+
+	// Nor does a size: the previous release's page of the same length matched ServeDir's ETag.
+	let (_, h, _) = get_(&app, "/").await;
+	assert!(!h.contains_key(header::ETAG), "{h:?}");
+	let (status, _, body) = send(&app, Method::GET, "/", &[(header::IF_NONE_MATCH, "*")]).await;
 	assert_eq!((status, body.as_str()), (StatusCode::OK, INDEX));
 }
 
