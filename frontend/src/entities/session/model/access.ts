@@ -24,9 +24,10 @@ export function may(caller: Caller, permission: Permission): boolean {
   return caller.permissions.includes(permission);
 }
 
-/** Whether the one view naming a permission that opens for the caller is their own jobs: a worker, whose shell is that page. */
+/** Whether the one view past every member's (the wallet) that opens for the caller is their own jobs: a worker, whose shell is that page. */
 export function worksJobsAlone(caller: Caller): boolean {
-  const open = (Object.keys(VIEWS.views) as (keyof typeof VIEWS.views)[]).filter((view) => "needs" in VIEWS.views[view] && mayOpen(VIEWS, view, caller.permissions));
+  const everyone = grants("sa:everyone");
+  const open = (Object.keys(VIEWS.views) as (keyof typeof VIEWS.views)[]).filter((view) => "needs" in VIEWS.views[view] && mayOpen(VIEWS, view, caller.permissions) && !mayOpen(VIEWS, view, everyone));
   return open.length === 1 && open[0] === "sites.jobs";
 }
 
