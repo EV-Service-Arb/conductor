@@ -31,7 +31,7 @@ function Covered({ at, children }: { at: CoverageAt; children: (r: Read) => Reac
 function OfSelection({ gmb, at, children }: { gmb: string | undefined; at: CoverageAt; children: (r: Read) => ReactNode }) {
   const t = useT();
   const { calendars, areas } = useCalendars(gmb);
-  const drawn = useDrawn();
+  const home = useHome();
   if (calendars.status === "error") return <Note tone="error">{calendars.failure.error}</Note>;
   if (areas.status === "error") return <Note tone="error">{areas.failure.error}</Note>;
   if (calendars.status !== "ok" || areas.status !== "ok") return <Skeleton className="m-4 h-40" />;
@@ -41,8 +41,14 @@ function OfSelection({ gmb, at, children }: { gmb: string | undefined; at: Cover
   if (calendar === undefined) return <Note tone="warn">{t(k.gone, "Calendar {id} holds no place of the GBPs in the outline.", { id: at.calendar! })}</Note>;
   const leads = areas.data.calendars.find((c) => c.calendar_id === calendar.id)?.areas ?? [];
   const read = (codes: Codes) => children({ calendars: list, calendar, areas: leads, codes, reload: calendars.reload });
-  if (drawn === null) return read({ status: "none" });
-  return "sha" in drawn ? <Published sha={drawn.sha}>{read}</Published> : <OfArea q={drawn}>{read}</OfArea>;
+  return home === null ? read({ status: "none" }) : <Drawn>{read}</Drawn>;
+}
+
+/** Only Home has a map whose study is drawn; off it the window has no codes to cover. */
+function Drawn({ children }: { children: (c: Codes) => ReactNode }) {
+  const drawn = useDrawn();
+  if (drawn === null) return children({ status: "none" });
+  return "sha" in drawn ? <Published sha={drawn.sha}>{children}</Published> : <OfArea q={drawn}>{children}</OfArea>;
 }
 
 function OfArea({ q, children }: { q: Parameters<typeof useAreaPostal>[0]; children: (c: Codes) => ReactNode }) {
