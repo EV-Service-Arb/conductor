@@ -71,8 +71,29 @@ const PAGES_FOR: Duration = Duration::from_secs(60);
 /// The landing's path a GBP's page is at, under its site key's origin.
 const PAGE: &str = "/avis/";
 
+/// How soon a done job's review link is there.
+const JOBS_EVERY: Duration = Duration::from_secs(2);
+
 /// The places as last read, and when.
 type Kept = (Instant, Arc<Vec<Place>>);
+
+/// Follows sites' jobs until `shutdown` turns true.
+pub async fn follow_jobs(panel: Panel, services: Services, shutdown: tokio::sync::watch::Receiver<bool>) {
+	use crate::tokens::{PAGE as LIMIT, Pass, repeat};
+	repeat("following sites' jobs", JOBS_EVERY, std::future::pending, shutdown, || async {
+		let after = panel.jobs_after().await?;
+		let path = format!("{}?after={after}&limit={LIMIT}", feeds::JOBS);
+		let (status, answer) = services.conductor_fetch(sa_auth::Service::Sites, &path).await?;
+		match status {
+			StatusCode::NOT_FOUND => return Ok(Pass::NotCutOver),
+			StatusCode::OK => {}
+			other => eyre::bail!("sites answered its jobs with {other}: {}", String::from_utf8_lossy(&answer)),
+		}
+		let page: feeds::JobPage = serde_json::from_slice(&answer).map_err(|e| eyre::eyre!("sites' jobs: {e}"))?;
+		Ok(Pass::Done(panel.take_jobs(page, after).await?))
+	})
+	.await;
+}
 
 /// What a [`Payload`] is answered as.
 pub(crate) trait Format {
@@ -181,6 +202,11 @@ pub(crate) struct TallyDto {
 	pub gone: i64,
 	/// Reviews from no copy.
 	pub other_reviews: i64,
+	pub jobs_done: i64,
+	/// Jobs whose review link was opened.
+	pub jobs_asked: i64,
+	/// Reviews from a copy made on a job's link.
+	pub job_reviews: i64,
 }
 
 impl From<Funnel> for TallyDto {
@@ -194,6 +220,9 @@ impl From<Funnel> for TallyDto {
 			on_google: f.on_google,
 			gone: f.gone,
 			other_reviews: f.other_reviews,
+			jobs_done: f.jobs_done,
+			jobs_asked: f.jobs_asked,
+			job_reviews: f.job_reviews,
 		}
 	}
 }
@@ -213,6 +242,20 @@ pub(crate) struct GmbKitDto {
 	/// Its category's drafts in its places, in the offer's order.
 	pub drafts: Vec<RankedDto>,
 	pub tally: TallyDto,
+	/// What each worker's jobs on it brought over the period.
+	pub workers: Vec<WorkerYieldDto>,
+}
+
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+#[schemars(rename = "WorkerYield")]
+pub(crate) struct WorkerYieldDto {
+	pub sub: Uuid,
+	/// `null`: they never signed in here.
+	pub name: Option<String>,
+	pub done: i64,
+	/// Jobs whose review link was opened.
+	pub asked: i64,
+	pub reviews: i64,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -517,6 +560,7 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 		ApiRoute::new(M::GET, "/gmbs/{id}/kit", USER, gmb_kit),
 		ApiRoute::new(M::PUT, "/gmbs/{id}/kit", USER, set_gmb_kit),
 		ApiRoute::new(M::POST, "/gmbs/{id}/kit/shown", USER, kit_shown),
+		ApiRoute::new(M::GET, "/jobs/{brand}/{lead}/review", USER, job_review),
 		ApiRoute::new(M::GET, "/kits", USER, kits),
 		ApiRoute::new(M::GET, "/kits/{slug}", USER, kit),
 		ApiRoute::new(M::PUT, "/kits/{slug}", USER, put_kit),
@@ -702,6 +746,7 @@ async fn kit_dto(s: &ApiState, caller: &Caller, gmb: i64, since: Timestamp) -> A
 		brand,
 		drafts,
 		funnel,
+		workers,
 	} = s.sign_in.panel.kit(caller.user_id, gmb, since, Timestamp::now()).await??;
 	let page = page_of(s, gmb, brand.as_ref().map(|b| &b.site)).await?;
 	Ok(GmbKitDto {
@@ -711,7 +756,46 @@ async fn kit_dto(s: &ApiState, caller: &Caller, gmb: i64, since: Timestamp) -> A
 		brand: brand.map(Into::into),
 		drafts: ranked(drafts, target),
 		tally: funnel.into(),
+		workers: workers
+			.into_iter()
+			.map(|w| WorkerYieldDto {
+				sub: w.sub,
+				name: w.name,
+				done: w.done,
+				asked: w.asked,
+				reviews: w.reviews,
+			})
+			.collect(),
 	})
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct JobIn {
+	brand: BrandId,
+	lead: String,
+}
+
+/// A job's review link: `url` the GBP's QR's, tagged with the job; `null` without a review page.
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+#[schemars(rename = "JobReview")]
+pub(crate) struct JobReviewDto {
+	pub url: Option<String>,
+}
+
+/// The link that asks job (`brand`, `lead`)'s customer for a review, for its worker or its GBP's
+/// owner.
+///
+/// 404 anyone else, or a job sites' feed has not brought yet.
+async fn job_review(State(s): State<ApiState>, Extension(caller): Extension<Caller>, Ids(JobIn { brand, lead }): Ids<JobIn>) -> ApiResult<Json<JobReviewDto>> {
+	let r = s.sign_in.panel.job_review(caller.user_id, brand.as_str(), &lead).await??;
+	let url = match r.gmb {
+		None => None,
+		Some(gmb) => {
+			let page = page_of(&s, gmb, None).await?;
+			qr_url(page.as_ref(), r.target, r.review_uri, None).map(|url| if page.is_some() { format!("{url}&job={}", r.tag) } else { url })
+		}
+	};
+	Ok(Json(JobReviewDto { url }))
 }
 
 /// The GBP's kit: where its QR leads, its category's drafts as its offer weighs them, and what it
@@ -927,6 +1011,8 @@ struct OfferQuery {
 	qr: Option<u8>,
 	/// The kit whose QR it came from.
 	kit: Option<i64>,
+	/// The job whose link it came from.
+	job: Option<String>,
 }
 
 async fn offer(State(l): State<Landing>, OriginalUri(uri): OriginalUri, headers: HeaderMap, q: Result<Query<OfferQuery>, QueryRejection>) -> Response {
@@ -936,7 +1022,7 @@ async fn offer(State(l): State<Landing>, OriginalUri(uri): OriginalUri, headers:
 		Err(res) => return *res,
 	};
 	let Ok(Query(q)) = q else {
-		return Refusal::new(Code::BadRequest, "brand, slug, qr=1 if it came from the QR and kit=<id> if from a kit's").into_response();
+		return Refusal::new(Code::BadRequest, "brand, slug, qr=1 if it came from the QR, kit=<id> if from a kit's, job=<tag> if from a job's").into_response();
 	};
 	if !key.brands.iter().any(|b| b.as_str() == q.brand.as_str()) {
 		return Refusal::new(Code::NotFound, "not found").into_response();
@@ -946,7 +1032,7 @@ async fn offer(State(l): State<Landing>, OriginalUri(uri): OriginalUri, headers:
 		Ok(None) => return Refusal::new(Code::NotFound, "not found").into_response(),
 		Err(e) => return e.into_response(),
 	};
-	match l.panel.kit_offer(gmb, q.qr == Some(1), q.kit, Timestamp::now()).await {
+	match l.panel.kit_offer(gmb, q.qr == Some(1), q.kit, q.job.as_deref(), Timestamp::now()).await {
 		Ok(Ok(o)) => {
 			let mut res = Json(OfferDto::from(o)).into_response();
 			res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));

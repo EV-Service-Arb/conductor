@@ -875,6 +875,7 @@ DELETE /gmbs/{id}/documents/{document}
 GET    /gmbs/{id}/kit
 PUT    /gmbs/{id}/kit
 POST   /gmbs/{id}/kit/shown
+GET    /jobs/{brand}/{lead}/review           its worker or its GBP's owner
 GET    /kits
 GET    /kits/{slug}
 PUT    /kits/{slug}
@@ -898,10 +899,12 @@ GET    /replica/queries                     admin:queries:sync, slow: the querie
 POST   /replica/queries/{export,import}     admin:queries:sync, slow
 GET    /placement/catalog                   study:read
 GET    /placement/study                     study:read, slow
+GET    /placement/study/postal              study:read, slow
 POST   /placement/tiers                     study:read, slow
 GET    /placement/study/quote               study:spend, slow
 POST   /placement/study/pull                study:spend, fresh, slow
 GET    /placement/studies/{sha}             study:read, slow
+GET    /placement/studies/{sha}/postal      study:read, slow
 GET    /placement/studies/{sha}/quote       study:spend, slow
 POST   /placement/studies/{sha}/pull        study:spend, fresh, slow
 GET    /gmbs/{id}/scans
@@ -1564,6 +1567,9 @@ conductor /api/v1 (session)                conductor /api/kit/v1 (in-cluster, as
               └──────────── kit_* tables ─────────────┘
 conductor ── GET /api/conductor/places (Conductor), kept 60 s ──▶ sites: GBP ↔ (brand, slug)
 conductor ── GET /api/conductor/reviews (Conductor), followed ──▶ review_archive: reviews seen, gone, back
+conductor ── GET /api/conductor/jobs (Conductor), followed 2 s ──▶ sites: a lead's job, its GBP and worker
+worker's phone (sites' jobs, in the shell) ── sa:review-request ──▶ host ── GET /jobs/{brand}/{lead}/review
+  ◀── sa:review {url} ── the GBP's QR url &job=<tag>: the job's worker or the GBP's owner only
 ```
 
 ```text
@@ -1583,6 +1589,7 @@ a review of g first seen at s (review_archive's feed) → kit_posted, decided on
   the oldest copy (draft d on g at t) not matched yet, t ≤ s ≤ t + 14 d,
   carrying ≥ ½ of d's words (≥ 3 letters, folded)  → on Google from d; else a review not from drafts
   after: only its gone_at follows the feed
+a job's: a review whose copy was made on a view opened from job j's link → j, and j's current worker
 ```
 
 - **A use is the copy**, not the post: a copy never posted still keeps the draft off g.

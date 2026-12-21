@@ -296,7 +296,7 @@ async fn the_offer_skips_what_went_there_and_what_another_view_holds_the_less_us
 	assert_eq!(k.event(json!({ "view": seven, "copied": k.drafts[0] })).await, StatusCode::NOT_FOUND, "not offered to that view");
 
 	let later = Timestamp::now() + SignedDuration::from_mins(16);
-	let lapsed: Vec<i64> = k.panel.kit_offer(k.seven, true, None, later).await.unwrap().unwrap().drafts.iter().map(|d| d.id).collect();
+	let lapsed: Vec<i64> = k.panel.kit_offer(k.seven, true, None, None, later).await.unwrap().unwrap().drafts.iter().map(|d| d.id).collect();
 	assert_eq!(lapsed, [4, 5, 6, 7, 8, 1].map(|n| k.drafts[n - 1]), "every lease lapsed; 3 went there, 1 and 2 were copied once");
 }
 
@@ -320,7 +320,7 @@ async fn a_photo_saved_on_a_gbp_drops_out_there_and_its_draft_stays() {
 	);
 
 	let later = Timestamp::now() + SignedDuration::from_mins(16);
-	let again = k.panel.kit_offer(k.seven, true, None, later).await.unwrap().unwrap();
+	let again = k.panel.kit_offer(k.seven, true, None, None, later).await.unwrap().unwrap();
 	let fourth = again.drafts.iter().find(|d| d.id == fourth).expect("its draft is still offered");
 	assert_eq!(fourth.photos.iter().map(|p| p.id).collect::<Vec<_>>(), [k.photos[1]], "the saved photo dropped out there");
 	let three = k.panel.kit(k.owner, k.three, Timestamp::UNIX_EPOCH, later).await.unwrap().unwrap();
@@ -478,6 +478,78 @@ async fn a_review_carrying_a_copys_words_is_of_it_and_its_going_is_followed() {
 	let kinds: Vec<&str> = kit["latest"].as_array().unwrap().iter().map(|e| e["kind"].as_str().unwrap()).take(3).collect();
 	assert_eq!(kinds, ["gone", "posted", "reviewed"], "{kit}");
 }
+#[tokio::test]
+async fn a_jobs_link_tags_what_its_customer_does_and_the_gbp_tallies_it_per_worker() {
+	use sa_wire::feeds::{Job, JobPage, JobStatus, JobWorker};
+	let db = TestDb::create().await;
+	let mut k = kit(&db).await;
+	let (worker, now) = (Uuid::now_v7(), Timestamp::now());
+	let job = |seq: i64, lead: &str, gmb: Option<i64>, sub: Uuid, status: JobStatus| Job {
+		seq,
+		brand: BrandId::parse("aquafix").unwrap(),
+		lead: lead.to_owned(),
+		gmb,
+		worker: Some(JobWorker { id: seq, sub: Some(sub) }),
+		status,
+		start_at: Some(now),
+		done_at: (status == JobStatus::Done).then_some(now),
+	};
+	let page = JobPage {
+		jobs: vec![
+			job(1, "L-1", Some(k.seven), worker, JobStatus::Done),
+			job(2, "L-2", None, k.owner, JobStatus::Done),
+			job(3, "L-3", Some(k.seven + 1000), worker, JobStatus::Booked),
+		],
+		next: 3,
+	};
+	assert_eq!(k.panel.take_jobs(page.clone(), 0).await.unwrap(), 3);
+	assert!(k.panel.take_jobs(page, 0).await.is_err(), "a page is taken from where the cursor stands");
+
+	let (status, review) = k.call(Method::GET, "/api/v1/jobs/aquafix/L-1/review", None).await;
+	assert_eq!(status, StatusCode::OK, "the GBP's owner: {review}");
+	let url = review["url"].as_str().unwrap();
+	let tag = url
+		.strip_prefix("https://aquafix.top/avis/lyon-7?qr&job=")
+		.unwrap_or_else(|| panic!("the GBP's page, tagged: {url}"));
+	assert_eq!(
+		k.call(Method::GET, "/api/v1/jobs/aquafix/L-2/review", None).await,
+		(StatusCode::OK, json!({ "url": null })),
+		"its worker; no GBP"
+	);
+	assert_eq!(k.call(Method::GET, "/api/v1/jobs/aquafix/L-3/review", None).await.0, StatusCode::NOT_FOUND, "neither");
+	assert_eq!(k.call(Method::GET, "/api/v1/jobs/aquafix/L-9/review", None).await.0, StatusCode::NOT_FOUND);
+
+	assert_eq!(
+		k.get(&format!("/api/kit/v1/offer?brand=aquafix&slug=lyon-3&qr=1&job={tag}")).await.0,
+		StatusCode::NOT_FOUND,
+		"another GBP's job"
+	);
+	let (status, body) = k.get(&format!("/api/kit/v1/offer?brand=aquafix&slug=lyon-7&qr=1&job={tag}")).await;
+	assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+	let o: Value = serde_json::from_slice(&body).unwrap();
+	let draft = o["drafts"][0]["id"].as_i64().unwrap();
+	assert_eq!(k.event(json!({ "view": o["view"], "copied": draft })).await, StatusCode::NO_CONTENT);
+	let review = sa_wire::feeds::Review {
+		seq: 1,
+		review_id: "r-job".to_owned(),
+		gmb_id: k.seven,
+		rating: 5,
+		text: "Quick and CLEAN work, the draft was right!".to_owned(),
+		first_seen: now + SignedDuration::from_mins(5),
+		gone_at: None,
+	};
+	k.panel.take_reviews(sa_wire::feeds::ReviewPage { reviews: vec![review], next: 1 }, 0).await.unwrap();
+
+	let (_, kit) = k.call(Method::GET, &format!("/api/v1/gmbs/{}/kit?since=0", k.seven), None).await;
+	let t = &kit["tally"];
+	assert_eq!(
+		(t["jobs_done"].as_i64(), t["jobs_asked"].as_i64(), t["job_reviews"].as_i64()),
+		(Some(1), Some(1), Some(1)),
+		"{kit}"
+	);
+	assert_eq!(kit["workers"], json!([{ "sub": worker, "name": null, "done": 1, "asked": 1, "reviews": 1 }]));
+}
+
 #[tokio::test]
 async fn what_a_brands_photo_shows_rides_to_the_landing() {
 	let db = TestDb::create().await;
