@@ -3,11 +3,8 @@
 use std::sync::{Arc, Mutex};
 
 use jiff::{SignedDuration, Timestamp};
-use sa_alerts::Tier;
-use sa_core::{
-	mail::{DraftState, Halt, Kind, Method, Outcome, QuietBecause, Reading, Said, Settings, Settled, State, Topic, Why, attempt},
-	notify::Locale,
-};
+use sa_alerts::{Locale, Tier};
+use sa_core::mail::{DraftState, Halt, Kind, Method, Outcome, QuietBecause, Reading, Said, Settings, Settled, State, Topic, Why, attempt};
 use sa_panel::{
 	Panel, Refused,
 	alerts::{Hub, Identity, Pressed, Sought},
@@ -633,7 +630,7 @@ async fn a_turn_to_a_person_is_told_once_to_the_owners_of_the_gbp_else_of_the_gm
 		.execute(&pool)
 		.await
 		.unwrap();
-	let tell = async |at: &str| w.p.tell_mail(Locale::En, t(at)).await.unwrap();
+	let tell = async |at: &str| w.p.tell_mail(t(at)).await.unwrap();
 	w.arrives(notice("2026-09-20T09:00:00Z", 7, REJECTED, &rejected(" for Plomberie Dupont - Lyon", "15"))).await;
 	w.reads("2026-10-05T10:00:00Z", Kind::VideoRejected, |_| {}).await;
 	assert_eq!(tell("2026-10-05T10:00:00Z").await, 0, "old news is not told");
@@ -657,7 +654,7 @@ async fn a_turn_to_a_person_is_told_once_to_the_owners_of_the_gbp_else_of_the_gm
 	w.arrives(notice("2026-10-05T11:30:00Z", 9, "Is it still open?", "Plomberie Dupont - Lyon, Est")).await;
 	w.reads("2026-10-05T11:31:00Z", Kind::StillActive, |r| r.deadline = Some(t("2026-10-09T00:00:00Z"))).await;
 	assert_eq!(tell("2026-10-05T11:32:00Z").await, 1);
-	let inbox = async || w.p.alerts_inbox(w.owner, &sa_panel::testing::operator(), &Sought::default()).await.unwrap();
+	let inbox = async || w.p.alerts_inbox(w.owner, &sa_panel::testing::operator(), &Sought::default(), Locale::En).await.unwrap();
 	let linked: Vec<_> = inbox().await.into_iter().map(|a| a.link.unwrap()).collect();
 	let cases = w.cases("2026-10-05T11:32:00Z").await;
 	assert!(linked.iter().all(|l| cases.iter().any(|c| *l == format!("/email?case={}", c.id))), "{linked:?}");
@@ -832,8 +829,8 @@ async fn reopening_is_not_told_and_what_comes_of_it_is() {
 	let told = async |at: &str| {
 		w.p.alerts_access_seen(w.owner, &sa_panel::testing::operator(), "owner", t(at)).await.unwrap();
 		w.only(at).await;
-		w.p.tell_mail(Locale::En, t(at)).await.unwrap();
-		w.p.alerts_inbox(w.owner, &sa_panel::testing::operator(), &Sought::default()).await.unwrap().len()
+		w.p.tell_mail(t(at)).await.unwrap();
+		w.p.alerts_inbox(w.owner, &sa_panel::testing::operator(), &Sought::default(), Locale::En).await.unwrap().len()
 	};
 	w.arrives(support("2026-10-01T09:00:00Z", 1, REQUEST, LYON)).await;
 	w.reads("2026-10-01T09:01:00Z", Kind::Verified, |_| {}).await;
@@ -1627,8 +1624,8 @@ async fn a_running_deadline_and_a_long_silence_are_told() {
 	let told = async |at: &str| {
 		w.p.alerts_access_seen(w.owner, &sa_panel::testing::operator(), "owner", t(at)).await.unwrap();
 		w.only(at).await;
-		w.p.tell_mail(Locale::En, t(at)).await.unwrap();
-		let inbox = w.p.alerts_inbox(w.owner, &sa_panel::testing::operator(), &Sought::default()).await.unwrap();
+		w.p.tell_mail(t(at)).await.unwrap();
+		let inbox = w.p.alerts_inbox(w.owner, &sa_panel::testing::operator(), &Sought::default(), Locale::En).await.unwrap();
 		(inbox.len(), inbox.first().map(|a| a.tier))
 	};
 	w.arrives(notice("2026-10-01T09:00:00Z", 1, "Is it still open?", "Plomberie Dupont - Lyon")).await;
@@ -1661,8 +1658,8 @@ async fn a_reminder_and_a_deadline_are_told_when_their_person_says_and_once() {
 	let told = async |at: &str| {
 		w.p.alerts_access_seen(w.owner, &sa_panel::testing::operator(), "owner", t(at)).await.unwrap();
 		w.cases(at).await;
-		w.p.tell_mail(Locale::En, t(at)).await.unwrap();
-		w.p.alerts_inbox(w.owner, &sa_panel::testing::operator(), &Sought::default()).await.unwrap().len()
+		w.p.tell_mail(t(at)).await.unwrap();
+		w.p.alerts_inbox(w.owner, &sa_panel::testing::operator(), &Sought::default(), Locale::En).await.unwrap().len()
 	};
 	w.sets(Settings { remind_hours: 12, ..usual }).await;
 	w.arrives(notice("2026-10-01T09:00:00Z", 1, REJECTED, &rejected(" for Plomberie Dupont - Lyon", "15"))).await;
@@ -1802,8 +1799,8 @@ async fn mail_waiting_to_be_read_and_what_is_settled_are_told_once() {
 	let told = async |at: &str| {
 		w.p.alerts_access_seen(w.owner, &sa_panel::testing::operator(), "owner", t(at)).await.unwrap();
 		w.only(at).await;
-		w.p.tell_mail(Locale::En, t(at)).await.unwrap();
-		let inbox = w.p.alerts_inbox(w.owner, &sa_panel::testing::operator(), &Sought::default()).await.unwrap();
+		w.p.tell_mail(t(at)).await.unwrap();
+		let inbox = w.p.alerts_inbox(w.owner, &sa_panel::testing::operator(), &Sought::default(), Locale::En).await.unwrap();
 		inbox.into_iter().map(|a| (a.tier, a.text.text)).collect::<Vec<_>>()
 	};
 	w.arrives(Mail {
@@ -1979,10 +1976,10 @@ async fn a_held_reply_is_stopped_from_its_alert() {
 	w.reads("2026-10-01T09:01:00Z", Kind::SelfServe, |_| {}).await;
 	let case = w.only("2026-10-01T09:02:00Z").await;
 	w.drafts(&case, &[], false, "2026-10-01T09:05:00Z").await;
-	w.p.tell_mail(Locale::En, now).await.unwrap();
-	let told = w.p.alerts_inbox(w.owner, &sa_panel::testing::operator(), &Sought::default()).await.unwrap().remove(0);
+	w.p.tell_mail(now).await.unwrap();
+	let told = w.p.alerts_inbox(w.owner, &sa_panel::testing::operator(), &Sought::default(), Locale::En).await.unwrap().remove(0);
 	assert!(told.text.text.contains("The reply: The recorded video"), "{}", told.text.text);
-	assert_eq!(told.buttons[0].label, "Stop");
+	assert_eq!(told.buttons[0].1, "Stop");
 
 	let hub = Hub {
 		panel: w.p.clone(),

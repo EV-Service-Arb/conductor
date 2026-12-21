@@ -12,6 +12,7 @@ use axum::{
 	http::{HeaderMap, Method, Request, StatusCode, header},
 };
 use jiff::{SignedDuration, Timestamp};
+use sa_alerts::Locale;
 use sa_auth::{PermissionSet, SA_ADMIN, SA_OPERATOR};
 use sa_contracts::concierge::v1::{
 	self as pb,
@@ -20,7 +21,6 @@ use sa_contracts::concierge::v1::{
 	user_directory_server::{UserDirectory, UserDirectoryServer},
 	user_events_server::{UserEvents, UserEventsServer},
 };
-use sa_core::notify::Locale;
 use sa_panel::{
 	alerts::Hub,
 	session::pkce_challenge,
@@ -949,15 +949,15 @@ async fn the_alerts_page_links_telegram_and_sets_what_is_told() {
 		);
 	}
 
-	let inbox = b.get(&app, "/api/v1/alerts/inbox?tier=urgent&unread=true").await;
+	let inbox = b.get(&app, "/api/v1/alerts/inbox?tier=urgent&unread=true&locale=en").await;
 	assert_eq!(
 		(inbox.status, &inbox.body),
 		(StatusCode::OK, &json!({"alerts": [], "unread": {"urgent": 0, "important": 0, "info": 0}}))
 	);
-	assert_eq!(b.get(&app, "/api/v1/alerts/inbox/1").await.status, StatusCode::NOT_FOUND);
+	assert_eq!(b.get(&app, "/api/v1/alerts/inbox/1?locale=en").await.status, StatusCode::NOT_FOUND);
 	let read = b.send(&app, Method::POST, "/api/v1/alerts/inbox/read", Some(json!({"ids": null, "up_to": 1})), true).await;
 	assert_eq!(read.status, StatusCode::NO_CONTENT);
-	let pressed = b.send(&app, Method::POST, "/api/v1/alerts/inbox/1/press", Some(json!({"button": "take"})), true).await;
+	let pressed = b.send(&app, Method::POST, "/api/v1/alerts/inbox/1/press?locale=en", Some(json!({"button": "take"})), true).await;
 	assert_eq!(pressed.status, StatusCode::NOT_FOUND);
 	// Mail's way out is open: its token is its only say.
 	assert_eq!(b.send(&app, Method::POST, "/api/alerts/unsubscribe?token=x", None, false).await.status, StatusCode::BAD_REQUEST);

@@ -10,7 +10,7 @@ use axum::{
 	routing::{get, post},
 };
 use jiff::{SignedDuration, Timestamp};
-use sa_core::{mail::Settings, notify::Locale, prices::Provider};
+use sa_core::{mail::Settings, prices::Provider};
 use sa_panel::{
 	Panel,
 	gmbs::Existing,
@@ -211,7 +211,6 @@ impl World {
 				panel: p.clone(),
 				model,
 				services: Some(services),
-				locale: Locale::En,
 			},
 			p,
 			app,

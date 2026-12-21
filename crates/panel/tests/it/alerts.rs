@@ -7,11 +7,11 @@ use std::{
 };
 
 use jiff::{SignedDuration, Timestamp};
-use sa_alerts::{Call, NotePage};
+use sa_alerts::{Call, Locale, NotePage};
 use sa_auth::{PermissionSet, SA_OPERATOR, Service};
 use sa_core::{
 	alerts::Cadence,
-	notify::{Failure, Locale, Rendered},
+	notify::{Failure, Rendered},
 };
 use sa_panel::{
 	Panel, Refused,
@@ -175,7 +175,7 @@ impl Setup {
 			let seq = leads.len() + 1;
 			leads.push(
 				json!({"seq": seq, "rule": "new_lead", "event_id": Uuid::now_v7(), "created_at": now, "skip_user": null, "buttons": [],
-				"text": {"text": "New lead", "entities": []}, "text_pii": {"text": "New lead\n+33 6", "entities": []}, "link": format!("/sites/leads?n={seq}"),
+				"text": every("New lead"), "text_pii": every("New lead\n+33 6"), "link": format!("/sites/leads?n={seq}"),
 				"person": null, "step": null, "settles": []}),
 			);
 		}
@@ -216,7 +216,7 @@ impl Setup {
 		{
 			let mut leads = self.leads.0.lock().unwrap();
 			let mut note = json!({"seq": leads.len() + 1, "rule": rule, "event_id": event, "created_at": now, "skip_user": null, "buttons": [],
-				"text": {"text": rule, "entities": []}, "text_pii": null, "link": "/sites/leads", "person": null, "step": null, "settles": []});
+				"text": every(rule), "text_pii": null, "link": "/sites/leads", "person": null, "step": null, "settles": []});
 			note.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
 			leads.push(note);
 		}
@@ -234,6 +234,11 @@ impl Setup {
 		sent.sort();
 		sent
 	}
+}
+
+/// A note's text, the same in every locale.
+fn every(text: &str) -> serde_json::Value {
+	json!({"en": {"text": text, "entities": []}, "ru": {"text": text, "entities": []}})
 }
 
 fn operator() -> PermissionSet {
@@ -549,7 +554,7 @@ async fn a_lead_taken_settles_what_was_told_of_it() {
 	};
 	let unread: Vec<String> = s
 		.panel
-		.alerts_inbox(s.user, &operator(), &sought)
+		.alerts_inbox(s.user, &operator(), &sought, Locale::En)
 		.await
 		.unwrap()
 		.into_iter()

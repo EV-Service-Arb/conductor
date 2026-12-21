@@ -12,8 +12,8 @@ use std::{net::SocketAddr, sync::Arc};
 use clap::{Parser, Subcommand};
 use ev_lib::error_monitoring;
 use eyre::WrapErr;
+use sa_alerts::Locale;
 use sa_auth::Catalog;
-use sa_core::notify::Locale;
 use sa_panel::{Panel, alerts::Hub, seal::DataKey, store::Store};
 use sa_server::{
 	alerts::{self, Alerting},
@@ -547,7 +547,6 @@ async fn serve(
 		panel: panel.clone(),
 		model: model.clone(),
 		services: services.clone(),
-		locale: networks.telegram.as_ref().map_or(Locale::En, |tg| tg.locale),
 	};
 	let sign_in = SignIn::new(panel, concierge, config);
 	let forward = match &services {

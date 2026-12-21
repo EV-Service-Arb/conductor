@@ -31,11 +31,11 @@ use std::{collections::BTreeMap, future::Future};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use eyre::WrapErr;
 use jiff::{SignedDuration, Timestamp};
-use sa_alerts::{Button, Call, NotePage, Rule, Tier};
+use sa_alerts::{Button, Call, Locale, Localized, NotePage, Rule, Tier};
 use sa_auth::{Actor, Invoices, Leads, PermissionSet, Pii, Places, SA_ADMIN, Service, Sources};
 use sa_core::{
 	alerts::{Cadence, Cadences, Filter, Method, Subject},
-	notify::{self, Failure, Locale, Note, Rendered},
+	notify::{self, Failure, Note, Rendered},
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -350,8 +350,8 @@ pub struct Alert {
 	pub link: Option<String>,
 	pub gmbs: Vec<i64>,
 	pub photo: Option<String>,
-	/// Those still to press.
-	pub buttons: Vec<Button>,
+	/// `(id, label)` of those still to press.
+	pub buttons: Vec<(String, String)>,
 	pub read_at: Option<Timestamp>,
 }
 
@@ -365,6 +365,7 @@ pub struct Hub<O, C, F> {
 	pub concierge: C,
 	/// Where the services' notes come from, and what a button calls.
 	pub feeds: F,
+	/// What the networks are told in.
 	pub locale: Locale,
 	/// concierge's origin: where the admins grant the access a user asks for.
 	pub cabinet: Url,
@@ -375,7 +376,7 @@ impl<O, C: Refresher + Directory, F: Feeds> Hub<O, C, F> {
 	/// Tells what the conductor's own rules say is due.
 	pub async fn fan_out_own(&self, now: Timestamp) -> eyre::Result<usize> {
 		let received = self.feeds.received().await?;
-		self.panel.alerts_fan_out_own(now, self.locale, &self.cabinet, &received).await
+		self.panel.alerts_fan_out_own(now, &self.cabinet, &received).await
 	}
 
 	/// Tells a page of `service`'s notes: how many messages were queued, `None` while it publishes
@@ -456,7 +457,7 @@ impl<O, C: Refresher + Directory, F: Feeds> Hub<O, C, F> {
 				db::read(&mut tx, who.user_id, Some(&[note]), note, now).await?;
 				tx.commit().await.wrap_err("committing a press")?;
 				Ok(Pressed::Done {
-					line: format!("{}: {}", pressed.pressed, notify::one_line(who.display_name(), notify::MAX_NAME)),
+					line: format!("{}: {}", pressed.pressed[self.locale], notify::one_line(who.display_name(), notify::MAX_NAME)),
 					left: left(&received.note.buttons, Some(button)),
 				})
 			}
@@ -548,18 +549,18 @@ fn left(buttons: &[Button], pressed: Option<&str>) -> Vec<Button> {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub(crate) struct Body {
 	/// To anyone; `None`: nothing for a channel to read.
-	pub open: Option<Rendered>,
+	pub open: Option<Localized<Rendered>>,
 	/// To its person alone, when that is more.
-	pub private: Option<Rendered>,
+	pub private: Option<Localized<Rendered>>,
 	/// The same, for who may see PII.
-	pub pii: Option<Rendered>,
+	pub pii: Option<Localized<Rendered>>,
 	/// `(label, url)`, to its person alone.
-	pub links: Vec<(String, String)>,
+	pub links: Vec<(Localized<String>, String)>,
 }
 
 impl Body {
 	/// What a reader reads of it; `None`: nothing.
-	pub(crate) fn read_by(&self, private: bool, permissions: &PermissionSet) -> Option<&Rendered> {
+	pub(crate) fn read_by(&self, private: bool, permissions: &PermissionSet) -> Option<&Localized<Rendered>> {
 		match private {
 			false => self.open.as_ref(),
 			true => self.pii.as_ref().filter(|_| permissions.may(Pii::See)).or(self.private.as_ref()).or(self.open.as_ref()),
@@ -601,7 +602,7 @@ pub(crate) struct Telling {
 
 impl Telling {
 	/// A note of the conductor's own, told to `person`.
-	pub(crate) fn new(rule: Rule, event: Uuid, noted_at: Timestamp, text: Rendered) -> Self {
+	pub(crate) fn new(rule: Rule, event: Uuid, noted_at: Timestamp, text: Localized<Rendered>) -> Self {
 		Self {
 			rule,
 			event,
@@ -849,8 +850,8 @@ impl Panel {
 		Some(serde_json::from_slice(&plain).expect("sealed here, for this purpose alone"))
 	}
 
-	/// The user's notes, newest first, as they may read them now.
-	pub async fn alerts_inbox(&self, user: Uuid, permissions: &PermissionSet, sought: &Sought) -> eyre::Result<Vec<Alert>> {
+	/// The user's notes, newest first, as they may read them now, in `locale`.
+	pub async fn alerts_inbox(&self, user: Uuid, permissions: &PermissionSet, sought: &Sought, locale: Locale) -> eyre::Result<Vec<Alert>> {
 		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for an inbox")?;
 		let rules: Vec<Rule> = Rule::VARIANTS.iter().copied().filter(|r| r.open_to(permissions)).collect();
 		let received = db::inbox(&mut conn, user, &rules, sought, INBOX_PAGE).await?;
@@ -862,18 +863,18 @@ impl Panel {
 					Ok(body) => body,
 					Err(e) => return Some(Err(e)),
 				};
-				let text = body.read_by(true, permissions)?.clone();
+				let text = body.read_by(true, permissions)?[locale].clone();
 				Some(Ok(Alert {
 					id: r.note.id,
 					rule: r.note.rule,
 					tier: r.tier,
 					at: r.note.noted_at,
 					text,
-					links: body.links,
+					links: body.links.iter().map(|(label, url)| (label[locale].clone(), url.clone())).collect(),
 					link: r.note.link,
 					gmbs: r.note.gmbs,
 					photo: r.note.photo,
-					buttons: left(&r.note.buttons, r.pressed.as_deref()),
+					buttons: left(&r.note.buttons, r.pressed.as_deref()).into_iter().map(|b| (b.id, b.label[locale].clone())).collect(),
 					read_at: r.read_at,
 				}))
 			})
@@ -911,7 +912,7 @@ impl Panel {
 	/// sites' last receipt per key) and access requests. Safe on several replicas at once: each is
 	/// told once. `cabinet` is concierge's origin, where the admins grant access. How many messages
 	/// were queued.
-	pub async fn alerts_fan_out_own(&self, now: Timestamp, locale: Locale, cabinet: &Url, received: &BTreeMap<String, Timestamp>) -> eyre::Result<usize> {
+	pub async fn alerts_fan_out_own(&self, now: Timestamp, cabinet: &Url, received: &BTreeMap<String, Timestamp>) -> eyre::Result<usize> {
 		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for the fan-out")?;
 		self.tell_accesses(&mut conn, now).await?;
 		let mut own = Vec::new();
@@ -927,7 +928,7 @@ impl Panel {
 			let note = Note::SourceSilent { key_id, kind, last };
 			own.push(Telling {
 				link: Some("/admin/sources".to_owned()),
-				..Telling::new(Rule::SourceSilent, event, now, note.render(locale))
+				..Telling::new(Rule::SourceSilent, event, now, Localized::of(|locale| note.render(locale)))
 			});
 		}
 		for r in crate::store::access::to_tell(&mut conn, now - crate::access::ASK_AGAIN_AFTER, BATCH).await? {
@@ -936,11 +937,11 @@ impl Panel {
 				name: r.name,
 				need: r.need,
 			};
-			let mut telling = Telling::new(Rule::AccessRequested, r.event_id, now, Rendered::default());
+			let mut telling = Telling::new(Rule::AccessRequested, r.event_id, now, Localized::of(|_| Rendered::default()));
 			// It names who asked: for a person's own eyes only.
 			telling.body = Body {
-				private: Some(note.render(locale)),
-				links: note.link(locale, cabinet).into_iter().map(|(label, url)| (label.to_owned(), url)).collect(),
+				private: Some(Localized::of(|locale| note.render(locale))),
+				links: note.link(cabinet).into_iter().collect(),
 				..Body::default()
 			};
 			own.push(telling);
@@ -972,15 +973,20 @@ impl Panel {
 		let mut tx = self.store.begin_write().await?;
 		let mut queued = 0;
 		for note in page.notes {
-			let rendered = |t: sa_alerts::NoteText| Rendered { text: t.text, entities: t.entities };
+			let rendered = |t: &Localized<sa_alerts::NoteText>| {
+				Localized::of(|locale| Rendered {
+					text: t[locale].text.clone(),
+					entities: t[locale].entities.clone(),
+				})
+			};
 			let telling = Telling {
 				rule: note.rule,
 				event: note.event_id,
 				noted_at: note.created_at,
 				body: Body {
-					open: Some(rendered(note.text)),
+					open: Some(rendered(&note.text)),
 					private: None,
-					pii: note.text_pii.map(rendered),
+					pii: note.text_pii.as_ref().map(rendered),
 					links: Vec::new(),
 				},
 				person: note.person,
@@ -1005,9 +1011,9 @@ impl Panel {
 	}
 
 	/// The Telegram messages sent on their own of what note `(rule, event)` settles, each as its reader
-	/// reads it now with that note's first line under it; none of a reader not confirmed within
-	/// [`ACCESS_TTL`].
-	pub(crate) async fn alerts_closings(&self, rule: Rule, event: Uuid, settles: &[Uuid], now: Timestamp) -> eyre::Result<Vec<Closing>> {
+	/// reads it now in `locale` with that note's first line under it; none of a reader not confirmed
+	/// within [`ACCESS_TTL`].
+	pub(crate) async fn alerts_closings(&self, rule: Rule, event: Uuid, settles: &[Uuid], now: Timestamp, locale: Locale) -> eyre::Result<Vec<Closing>> {
 		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for what a note settled")?;
 		let by = self.open_note(&db::note_of_event(&mut conn, rule, event).await?)?;
 		let feed = rule.feed();
@@ -1027,10 +1033,10 @@ impl Panel {
 			let Some(text) = note.read_by(d.private, &permissions) else {
 				continue;
 			};
-			let mut closed = text.clone();
+			let mut closed = text[locale].clone();
 			if let Some(line) = by.read_by(d.private, &permissions) {
 				closed.push("\n\n");
-				closed.append(&line.split_line().0);
+				closed.append(&line[locale].split_line().0);
 			}
 			closings.push(Closing {
 				chat: chat.id,

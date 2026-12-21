@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 
 use eyre::WrapErr;
 use jiff::{SignedDuration, Timestamp, tz::TimeZone};
-use sa_alerts::{Rule, Tier};
+use sa_alerts::{Localized, Rule, Tier};
 use sa_auth::Service;
 use sa_core::{
 	notify::{MAX_NAME, Rendered, one_line},
@@ -144,7 +144,7 @@ impl Panel {
 			person: Some(owner),
 			gmail: Some(gmail),
 			link: Some(format!("/?account={gmail}&tab=connections")),
-			..Telling::new(Rule::ConnectionLost, event, now, said)
+			..Telling::new(Rule::ConnectionLost, event, now, Localized::of(|_| said.clone()))
 		};
 		self.tell(&mut tx, &telling, now).await?;
 		tx.commit().await.wrap_err("committing a connection lost")
@@ -164,11 +164,11 @@ impl Panel {
 		private.code(&one_line(why, QUOTE));
 		let telling = Telling {
 			body: Body {
-				open: Some(open),
-				private: Some(private),
+				open: Some(Localized::of(|_| open.clone())),
+				private: Some(Localized::of(|_| private.clone())),
 				..Body::default()
 			},
-			..Telling::new(Rule::FeedStalled, event, now, Rendered::default())
+			..Telling::new(Rule::FeedStalled, event, now, Localized::of(|_| Rendered::default()))
 		};
 		let mut tx = crate::store::begin_write(&mut conn).await?;
 		self.tell(&mut tx, &telling, now).await?;
@@ -201,7 +201,12 @@ impl Panel {
 			let telling = Telling {
 				person: Some(user),
 				link: Some("/user/tokens".to_owned()),
-				..Telling::new(Rule::TokensLow, derived_event_id(&["tokens_low", stage, &user.to_string(), &topped_up]), now, text(&said))
+				..Telling::new(
+					Rule::TokensLow,
+					derived_event_id(&["tokens_low", stage, &user.to_string(), &topped_up]),
+					now,
+					Localized::of(|_| text(&said)),
+				)
 			};
 			self.tell(tx, &telling, now).await?;
 		}
@@ -219,7 +224,7 @@ impl Panel {
 		let telling = Telling {
 			person: Some(user),
 			link: Some(format!("/?gmb={gmb}&tab=ranking&scan={scan}")),
-			..Telling::new(Rule::RankDrop, derived_event_id(&["rank_drop", &scan.to_string()]), now, text(&said))
+			..Telling::new(Rule::RankDrop, derived_event_id(&["rank_drop", &scan.to_string()]), now, Localized::of(|_| text(&said)))
 		};
 		self.tell(tx, &telling, now).await?;
 		Ok(())
@@ -234,7 +239,7 @@ impl Panel {
 		let telling = Telling {
 			person: Some(user),
 			link: Some(format!("/?gmb={gmb}&tab=ranking")),
-			..Telling::new(Rule::RankScanFailed, derived_event_id(&["rank_scan_failed", what]), now, said)
+			..Telling::new(Rule::RankScanFailed, derived_event_id(&["rank_scan_failed", what]), now, Localized::of(|_| said.clone()))
 		};
 		self.tell(tx, &telling, now).await?;
 		Ok(())
@@ -247,7 +252,12 @@ impl Panel {
 		let telling = Telling {
 			person: Some(user),
 			link: Some("/user/tokens".to_owned()),
-			..Telling::new(Rule::BrowserStopped, derived_event_id(&["browser_stopped", service, &id.to_string()]), now, text(&said))
+			..Telling::new(
+				Rule::BrowserStopped,
+				derived_event_id(&["browser_stopped", service, &id.to_string()]),
+				now,
+				Localized::of(|_| text(&said)),
+			)
 		};
 		self.tell(tx, &telling, now).await?;
 		Ok(())
@@ -286,7 +296,7 @@ impl Panel {
 		let telling = Telling {
 			person: Some(user),
 			link: Some("/user/tokens".to_owned()),
-			..Telling::new(Rule::Kickback, derived_event_id(&event.each_ref().map(String::as_str)), now, said)
+			..Telling::new(Rule::Kickback, derived_event_id(&event.each_ref().map(String::as_str)), now, Localized::of(|_| said.clone()))
 		};
 		self.tell(tx, &telling, now).await?;
 		Ok(())
@@ -307,7 +317,7 @@ impl Panel {
 		let telling = Telling {
 			person: Some(user),
 			link: Some(chat_link(chat)),
-			..Telling::new(Rule::AssistantWaiting, derived_event_id(&["assistant_waiting", answer]), now, said)
+			..Telling::new(Rule::AssistantWaiting, derived_event_id(&["assistant_waiting", answer]), now, Localized::of(|_| said.clone()))
 		};
 		let mut tx = self.store.begin_write().await?;
 		self.tell(&mut tx, &telling, now).await?;
@@ -320,7 +330,12 @@ impl Panel {
 		said.code(&r.need);
 		let telling = Telling {
 			person: Some(r.user_id),
-			..Telling::new(Rule::AccessGranted, derived_event_id(&["access_granted", &r.event_id.to_string()]), now, said)
+			..Telling::new(
+				Rule::AccessGranted,
+				derived_event_id(&["access_granted", &r.event_id.to_string()]),
+				now,
+				Localized::of(|_| said.clone()),
+			)
 		};
 		self.tell(tx, &telling, now).await?;
 		Ok(())
@@ -346,7 +361,7 @@ impl Panel {
 					Rule::ReleaseOut,
 					derived_event_id(&["release_out", &released.id.to_string(), &owner.to_string(), &country]),
 					now,
-					said,
+					Localized::of(|_| said.clone()),
 				)
 			};
 			self.tell(tx, &telling, now).await?;
@@ -368,7 +383,12 @@ impl Panel {
 			let telling = Telling {
 				person: Some(p.owner),
 				link: Some("/gbps/trash".to_owned()),
-				..Telling::new(Rule::TrashPurge, derived_event_id(&["trash_purge", &p.owner.to_string(), &p.day.to_string()]), now, said)
+				..Telling::new(
+					Rule::TrashPurge,
+					derived_event_id(&["trash_purge", &p.owner.to_string(), &p.day.to_string()]),
+					now,
+					Localized::of(|_| said.clone()),
+				)
 			};
 			self.tell(tx, &telling, now).await?;
 		}
@@ -383,7 +403,7 @@ impl Panel {
 			let event = derived_event_id(&["meter_held", account, g.meter.id, &g.period.0.to_string()]);
 			let telling = Telling {
 				link: Some("/admin/tokens".to_owned()),
-				..Telling::new(Rule::MeterHeld, event, now, text(&said))
+				..Telling::new(Rule::MeterHeld, event, now, Localized::of(|_| text(&said)))
 			};
 			self.tell(tx, &telling, now).await?;
 		}
@@ -396,7 +416,7 @@ impl Panel {
 			let telling = Telling {
 				tier: Some(Tier::Urgent),
 				link: Some("/admin/tokens".to_owned()),
-				..Telling::new(Rule::MeterHeld, event, now, text(&said))
+				..Telling::new(Rule::MeterHeld, event, now, Localized::of(|_| text(&said)))
 			};
 			self.tell(tx, &telling, now).await?;
 		}

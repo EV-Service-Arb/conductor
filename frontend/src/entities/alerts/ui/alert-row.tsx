@@ -49,12 +49,13 @@ export function When({ at }: { at: string }) {
 /** Presses an alert's buttons, one at a time. */
 export function usePress(alert: Alert, onPressed?: () => void): { busy: boolean; press: (button: string) => Promise<void> } {
   const t = useT();
+  const locale = useLocale();
   const unread = useUnread();
   const [busy, setBusy] = useState(false);
   const press = async (button: string) => {
     setBusy(true);
     try {
-      await pressAlert(alert.id, button);
+      await pressAlert(alert.id, button, locale);
       toast.positive(t(keys.pressed, "Recorded"));
       onPressed?.();
     } catch (e) {

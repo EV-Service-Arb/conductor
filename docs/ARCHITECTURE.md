@@ -774,11 +774,11 @@ PUT    /sources/{key_id}/origin             sources:manage, fresh
 POST   /access/requests
 GET    /access/requests/mine
 GET    /alerts
-GET    /alerts/inbox
-GET    /alerts/inbox/{id}
+GET    /alerts/inbox                             ?locale: read in the caller's (Alerts)
+GET    /alerts/inbox/{id}                        ?locale
 GET    /alerts/inbox/{id}/photo
 POST   /alerts/inbox/read
-POST   /alerts/inbox/{id}/press                  fresh
+POST   /alerts/inbox/{id}/press                  fresh; ?locale
 PUT    /alerts/rules/{rule}                      the caller's tier for it
 PUT    /alerts/hours
 PUT    /alerts/lead-step                         the step a waiting lead is first told at
@@ -1780,7 +1780,9 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   signed `x-signature: t=<unix>,v1=<HMAC-SHA256 of "<t>.<body>">`.
 - **A note's text**: the one for anyone, the one for a private reader, the one for a private reader who
   holds `sa:sites:work:pii:see`, whichever the reader may read when they read it; buttons and links out
-  go to private readers only. A channel gets no access request, and of Google's mail its kind and GBP alone.
+  go to private readers only. Each, and each button's label and pressed line, is said by whoever
+  wrote the note in every `sa_alerts::Locale` (a note missing one is refused) and read in its reader's:
+  the panel's in the one its page states (`?locale`), the networks' in `TELEGRAM_LOCALE`. A channel gets no access request, and of Google's mail its kind and GBP alone.
 - **Updates by long polling.** One process polls, under a lease in `telegram_poller` (60 s,
   renewed every poll); the offset is stored there after each update, and every update is
   idempotent, so one handled twice across a takeover does nothing twice.
@@ -1809,8 +1811,8 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   either side, or its update redelivered, records nothing twice. 201: the message gains
   "{pressed}: {name}" and keeps the buttons the press `leaves`; 200, 400, 409 "already recorded"; 404
   "not found"; 403 "no access"; anything else "try again".
-- Language of the conductor's own texts: `TELEGRAM_LOCALE` (`ru` default with a bot, else English), what
-  `own_alerts` tells English.
+- What the networks are told in: `TELEGRAM_LOCALE` (`ru` default with a bot, else English); what
+  `own_alerts` tells is English in every locale.
 
 ## Invariants
 

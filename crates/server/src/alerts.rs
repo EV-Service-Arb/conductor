@@ -15,7 +15,7 @@ use axum::{
 use ev_lib::api::{Body, Created, Ids, JsonSchema, Params, Refusal};
 use futures::{StreamExt, stream::FuturesUnordered};
 use jiff::{SignedDuration, Timestamp};
-use sa_alerts::{Call, NotePage, Rule, Tier};
+use sa_alerts::{Call, Locale, NotePage, Rule, Tier};
 use sa_auth::{Actor, Own, Service, User};
 use sa_core::{
 	alerts::{Cadence, Cadences, Filter, Method as Outlet},
@@ -199,7 +199,7 @@ impl From<Alert> for AlertDto {
 			links: a.links.into_iter().map(|(label, url)| LinkDto { label, url }).collect(),
 			gmbs: a.gmbs,
 			photo: a.photo.is_some(),
-			buttons: a.buttons.into_iter().map(|b| ButtonDto { id: b.id, label: b.label }).collect(),
+			buttons: a.buttons.into_iter().map(|(id, label)| ButtonDto { id, label }).collect(),
 			read_at: a.read_at,
 		}
 	}
@@ -338,6 +338,15 @@ pub(crate) struct InboxQuery {
 	gmbs: Option<String>,
 	/// Older than this one.
 	before: Option<i64>,
+	/// What the caller reads in.
+	locale: Locale,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ReadIn {
+	/// What the caller reads in.
+	locale: Locale,
 }
 
 /// The caller's alerts, newest first, 50 at a time.
@@ -351,7 +360,7 @@ async fn alert_inbox(State(panel): State<Panel>, Extension(caller): Extension<Ca
 		gmbs: gmbs.transpose().map_err(|e| Refused::Invalid(format!("gmbs: {e}")))?,
 		before: q.before,
 	};
-	let alerts = panel.alerts_inbox(caller.user_id, &caller.permissions, &sought).await?;
+	let alerts = panel.alerts_inbox(caller.user_id, &caller.permissions, &sought, q.locale).await?;
 	let unread = panel.alerts_unread(caller.user_id, &caller.permissions).await?;
 	Ok(Json(InboxDto {
 		alerts: alerts.into_iter().map(AlertDto::from).collect(),
@@ -363,22 +372,22 @@ async fn alert_inbox(State(panel): State<Panel>, Extension(caller): Extension<Ca
 	}))
 }
 
-async fn one(panel: &Panel, caller: &Caller, id: i64) -> ApiResult<Alert> {
+async fn one(panel: &Panel, caller: &Caller, id: i64, locale: Locale) -> ApiResult<Alert> {
 	let sought = Sought { id: Some(id), ..Sought::default() };
-	let found = panel.alerts_inbox(caller.user_id, &caller.permissions, &sought).await?;
+	let found = panel.alerts_inbox(caller.user_id, &caller.permissions, &sought, locale).await?;
 	Ok(found.into_iter().next().ok_or(Refused::NotFound)?)
 }
 
 /// One of the caller's alerts, and where it went.
-async fn alert(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<Json<OpenedDto>> {
-	let alert = one(&panel, &caller, id).await?;
+async fn alert(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(Id { id }): Ids<Id<i64>>, Params(ReadIn { locale }): Params<ReadIn>) -> ApiResult<Json<OpenedDto>> {
+	let alert = one(&panel, &caller, id, locale).await?;
 	let told = panel.alerts_told(caller.user_id, id).await?;
 	Ok(Json(OpenedDto { alert: alert.into(), told }))
 }
 
 /// An alert's photo.
 async fn alert_photo(State(panel): State<Panel>, State(a): State<Option<Alerting>>, Extension(caller): Extension<Caller>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<Payload<Png>> {
-	let alert = one(&panel, &caller, id).await?;
+	let alert = one(&panel, &caller, id, Locale::En).await?; // only its photo is read, the same in every locale
 	let (Some(path), Some(service)) = (alert.photo, alert.rule.feed()) else {
 		return Err(Refused::NotFound.into());
 	};
@@ -417,9 +426,10 @@ async fn press_alert(
 	State(a): State<Option<Alerting>>,
 	Extension(caller): Extension<Caller>,
 	Ids(Id { id }): Ids<Id<i64>>,
+	Params(ReadIn { locale }): Params<ReadIn>,
 	Body(b): Body<PressBody>,
 ) -> ApiResult<Json<AlertDto>> {
-	one(&panel, &caller, id).await?;
+	one(&panel, &caller, id, locale).await?;
 	let who = Identity {
 		user_id: caller.user_id,
 		email: caller.email.clone(),
@@ -428,7 +438,7 @@ async fn press_alert(
 		permissions: caller.permissions.clone(),
 	};
 	match hub(a)?.hub.press(&who, caller.actor.as_ref(), id, &b.button, Timestamp::now()).await? {
-		Pressed::Done { .. } => Ok(Json(one(&panel, &caller, id).await?.into())),
+		Pressed::Done { .. } => Ok(Json(one(&panel, &caller, id, locale).await?.into())),
 		Pressed::AlreadyDone => Err(Refused::Conflict("already recorded".into()).into()),
 		Pressed::Gone | Pressed::Unknown => Err(Refused::NotFound.into()),
 		Pressed::NoAccess => Err(Refusal::new(Code::Forbidden, "no access to what it does")),

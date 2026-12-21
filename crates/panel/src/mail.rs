@@ -15,14 +15,14 @@ use std::{
 
 use eyre::WrapErr;
 use jiff::{SignedDuration, Timestamp};
-use sa_alerts::{Button, Call, Rule, Tier};
+use sa_alerts::{Button, Call, Locale, Localized, Rule, Tier};
 use sa_core::{
 	gbp::State as Stands,
 	mail::{
 		self as rules, About, Draft as Reply, DraftState, Goal, Halt, Holds, Joining, Kind, MAX_READS, Mark, Message, Pursuit, QuietBecause, READ_BACK, Reading, Ruled, Said, Sender,
 		Settings, Settled, Spoken, State, Topic, Why,
 	},
-	notify::{Locale, Note, Rendered, one_line},
+	notify::{Note, Rendered, one_line},
 };
 use sqlx::SqliteConnection;
 use strum::VariantArray;
@@ -1108,11 +1108,11 @@ impl Panel {
 
 	/// Tells what turned to a person in anyone's cases, once per message and turn. How many messages
 	/// were queued.
-	pub async fn tell_mail(&self, locale: Locale, now: Timestamp) -> eyre::Result<usize> {
+	pub async fn tell_mail(&self, now: Timestamp) -> eyre::Result<usize> {
 		let mut conn = self.store.pool().acquire().await.wrap_err("a connection to tell of mail")?;
 		let (mut queued, mut failed) = (0, None);
 		for owner in db::owners(&mut conn).await? {
-			match self.tell_mail_of(&mut conn, owner, locale, now).await {
+			match self.tell_mail_of(&mut conn, owner, now).await {
 				Ok(n) => queued += n,
 				Err(e) => failed = failed.or(Some(e.wrap_err(format!("user {owner}")))),
 			}
@@ -1120,7 +1120,7 @@ impl Panel {
 		failed.map_or(Ok(queued), Err)
 	}
 
-	async fn tell_mail_of(&self, conn: &mut SqliteConnection, owner: Uuid, locale: Locale, now: Timestamp) -> eyre::Result<usize> {
+	async fn tell_mail_of(&self, conn: &mut SqliteConnection, owner: Uuid, now: Timestamp) -> eyre::Result<usize> {
 		let mut queued = 0;
 		let all = gmbs_db::gmbs(conn, owner).await?;
 		let cases = self.gathered(conn, owner, now).await?;
@@ -1207,14 +1207,16 @@ impl Panel {
 					_ => None,
 				},
 				link: Some(format!("/email?case={}", c.id)),
-				buttons: c.draft.iter().filter(|_| turn == "held").map(|d| stop(d.id, locale)).collect(),
+				buttons: c.draft.iter().filter(|_| turn == "held").map(|d| stop(d.id)).collect(),
 				// what the mail says may be a code to sign in with: its owner's alone
 				body: Body {
-					open: Some(note(None, None).render(locale)),
-					private: Some(note(read.map(|r| r.summary.clone()).or_else(|| last.subject.clone()), reply).render(locale)),
+					open: Some(Localized::of(|locale| note(None, None).render(locale))),
+					private: Some(Localized::of(|locale| {
+						note(read.map(|r| r.summary.clone()).or_else(|| last.subject.clone()), reply.clone()).render(locale)
+					})),
 					..Body::default()
 				},
-				..Telling::new(Rule::GoogleMail, event, at, Rendered::default())
+				..Telling::new(Rule::GoogleMail, event, at, Localized::of(|_| Rendered::default()))
 			};
 			let mut tx = crate::store::begin_write(conn).await?;
 			queued += self.tell(&mut tx, &telling, now).await?;
@@ -1516,15 +1518,15 @@ fn kept(m: MailRow, known: &HashMap<String, (i64, bool)>, senders: &HashMap<Stri
 	})
 }
 
-fn stop(draft: i64, locale: Locale) -> Button {
-	let (label, pressed) = match locale {
+fn stop(draft: i64) -> Button {
+	let said = |locale| match locale {
 		Locale::Ru => ("Остановить", "Остановлено"),
 		Locale::En => ("Stop", "Stopped"),
 	};
 	Button {
 		id: "stop".to_owned(),
-		label: label.to_owned(),
-		pressed: pressed.to_owned(),
+		label: Localized::of(|locale| said(locale).0.to_owned()),
+		pressed: Localized::of(|locale| said(locale).1.to_owned()),
 		call: Call {
 			operation: STOP.to_owned(),
 			path: [("id".to_owned(), draft.into())].into_iter().collect(),

@@ -5819,6 +5819,14 @@
         ],
         "type": "object"
       },
+      "Locale": {
+        "description": "A language the hub speaks: a note carries its texts in each.",
+        "enum": [
+          "en",
+          "ru"
+        ],
+        "type": "string"
+      },
       "Locality": {
         "properties": {
           "country": {
@@ -19187,6 +19195,17 @@
               ]
             },
             "style": "form"
+          },
+          {
+            "description": "What the caller reads in.",
+            "in": "query",
+            "name": "locale",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Locale",
+              "description": "What the caller reads in."
+            },
+            "style": "form"
           }
         ],
         "responses": {
@@ -19520,6 +19539,17 @@
               "type": "integer"
             },
             "style": "simple"
+          },
+          {
+            "description": "What the caller reads in.",
+            "in": "query",
+            "name": "locale",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Locale",
+              "description": "What the caller reads in."
+            },
+            "style": "form"
           }
         ],
         "responses": {
@@ -19859,6 +19889,17 @@
               "type": "integer"
             },
             "style": "simple"
+          },
+          {
+            "description": "What the caller reads in.",
+            "in": "query",
+            "name": "locale",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Locale",
+              "description": "What the caller reads in."
+            },
+            "style": "form"
           }
         ],
         "requestBody": {

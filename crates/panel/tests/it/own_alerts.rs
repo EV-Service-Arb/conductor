@@ -62,7 +62,7 @@ impl Setup {
 
 	/// What the user was told, oldest first.
 	async fn told(&self) -> Vec<Alert> {
-		let mut all = self.panel.alerts_inbox(self.user, &admin(), &Sought::default()).await.unwrap();
+		let mut all = self.panel.alerts_inbox(self.user, &admin(), &Sought::default(), sa_alerts::Locale::En).await.unwrap();
 		all.reverse();
 		all
 	}
@@ -173,7 +173,7 @@ async fn access_asked_for_and_then_held_is_told_and_no_longer_stands() {
 	s.panel.request_access(asker, "sa:admin", now()).await.unwrap();
 	assert_eq!(s.panel.pending_access(s.user, &nothing).await.unwrap().len(), 1);
 	let cabinet = "https://evinvest.ltd".parse().unwrap();
-	s.panel.alerts_fan_out_own(now(), sa_core::notify::Locale::En, &cabinet, &[].into()).await.unwrap();
+	s.panel.alerts_fan_out_own(now(), &cabinet, &[].into()).await.unwrap();
 	assert_eq!(
 		s.told().await.iter().map(|a| a.rule).collect::<Vec<_>>(),
 		[Rule::AccessGranted],

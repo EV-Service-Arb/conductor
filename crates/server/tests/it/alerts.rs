@@ -20,12 +20,9 @@ use axum::{
 };
 use hmac::{Hmac, KeyInit, Mac};
 use jiff::{SignedDuration, Timestamp};
-use sa_alerts::{Rule, Tier};
+use sa_alerts::{Locale, Rule, Tier};
 use sa_auth::{PermissionSet, Principal, Service};
-use sa_core::{
-	alerts::{Cadence, Cadences},
-	notify::Locale,
-};
+use sa_core::alerts::{Cadence, Cadences};
 use sa_panel::{
 	Panel, Refused,
 	access::Asker,
@@ -373,8 +370,11 @@ impl Setup {
 		self.note(
 			"new_lead",
 			now,
-			text("Новая заявка\naquafix · paris-11"),
-			text("Новая заявка\naquafix · paris-11\nНужно: a leaking tap\nТелефон: +33 6 00 00 00 00"),
+			said("New lead\naquafix · paris-11", "Новая заявка\naquafix · paris-11"),
+			said(
+				"New lead\naquafix · paris-11\nNeed: a leaking tap\nPhone: +33 6 00 00 00 00",
+				"Новая заявка\naquafix · paris-11\nНужно: a leaking tap\nТелефон: +33 6 00 00 00 00",
+			),
 			None,
 			lead_buttons(lead),
 		);
@@ -432,9 +432,9 @@ impl Setup {
 		self.panel.alerts_set(d.user_id, permissions, d.id, &settings, t0()).await.unwrap()
 	}
 
-	/// The user's inbox, newest first.
+	/// The user's inbox, newest first, read in English.
 	async fn inbox(&self, user: Uuid, permissions: &PermissionSet) -> Vec<Alert> {
-		self.panel.alerts_inbox(user, permissions, &Sought::default()).await.unwrap()
+		self.panel.alerts_inbox(user, permissions, &Sought::default(), Locale::En).await.unwrap()
 	}
 
 	async fn unlink(&self, user: Uuid) -> bool {
@@ -564,15 +564,20 @@ fn private(id: i64) -> Chat {
 /// A lead's two buttons, as sites describes them.
 fn lead_buttons(lead: &str) -> Value {
 	json!([
-		{"id": "take", "label": "Взял", "pressed": "Взял",
+		{"id": "take", "label": {"en": "Taken", "ru": "Взял"}, "pressed": {"en": "Taken by", "ru": "Взял"},
 		 "call": {"operation": "move_lead", "path": {"brand": "aquafix", "lead": lead}, "body": {"stage": "contacted"}}, "leaves": []},
-		{"id": "no_answer", "label": "Не дозвонился", "pressed": "Не дозвонился",
+		{"id": "no_answer", "label": {"en": "No answer", "ru": "Не дозвонился"}, "pressed": {"en": "No answer", "ru": "Не дозвонился"},
 		 "call": {"operation": "no_answer", "path": {"brand": "aquafix", "lead": lead}, "body": null}, "leaves": ["take"]},
 	])
 }
 
+/// The same text in every locale.
 fn text(text: &str) -> Value {
-	json!({"text": text, "entities": []})
+	said(text, text)
+}
+
+fn said(en: &str, ru: &str) -> Value {
+	json!({"en": {"text": en, "entities": []}, "ru": {"text": ru, "entities": []}})
 }
 
 fn texts(calls: &[Value]) -> Vec<String> {
@@ -811,10 +816,10 @@ async fn the_cursor_moves_only_once_the_notes_are_in_the_outbox() {
 		text("x"),
 		Value::Null,
 		None,
-		json!([{"id": "t", "label": "T", "pressed": "T", "call": {"operation": "no_answer", "path": {"brand": "a", "lead": "b"}, "body": null}, "leaves": []}]),
+		json!([{"id": "t", "label": {"en": "T", "ru": "T"}, "pressed": {"en": "T", "ru": "T"}, "call": {"operation": "no_answer", "path": {"brand": "a", "lead": "b"}, "body": null}, "leaves": []}]),
 	);
 	assert!(s.fan_out(&s.n, t0()).await.is_err(), "a button id that is no button id");
-	let button = |call: Value| json!([{"id": "go", "label": "Go", "pressed": "Go", "call": call, "leaves": []}]);
+	let button = |call: Value| json!([{"id": "go", "label": {"en": "Go", "ru": "Go"}, "pressed": {"en": "Go", "ru": "Go"}, "call": call, "leaves": []}]);
 	s.sites.with(|sites| sites.notes[3]["buttons"] = button(json!({"operation": "admin", "path": {}, "body": null})));
 	assert!(s.fan_out(&s.n, t0()).await.is_err(), "an operation sites does not have");
 	s.sites
@@ -1617,7 +1622,8 @@ async fn entities_go_as_given_and_an_edit_makes_no_link() {
 	let body = "Новая заявка\nНужно: see https://evil.example";
 	let code = json!({"type": "code", "offset": 20, "length": 29});
 	let bold = json!({"type": "bold", "offset": 0, "length": 12});
-	s.note("new_lead", t0(), json!({"text": body, "entities": [bold, code]}), Value::Null, None, lead_buttons("L-1"));
+	let said = json!({"text": body, "entities": [bold, code]});
+	s.note("new_lead", t0(), json!({"en": said, "ru": said}), Value::Null, None, lead_buttons("L-1"));
 	s.fan_out(&s.n, t0()).await.unwrap();
 	let (mid, data, message) = delivered(&s, t0()).await;
 	let sent = s.mock.calls("sendMessage").pop().unwrap();
@@ -1702,14 +1708,36 @@ async fn a_note_is_in_the_inbox_of_its_audience_as_each_may_read_it_now() {
 	assert_eq!(unread(operator).await[&Tier::Urgent], 1, "what came since was not on the screen");
 	assert_eq!(unread(worker).await[&Tier::Urgent], 2, "each reads their own");
 	let only_unread = Sought { unread: true, ..Sought::default() };
-	let left = s.panel.alerts_inbox(operator, &aliases::operator(), &only_unread).await.unwrap();
+	let left = s.panel.alerts_inbox(operator, &aliases::operator(), &only_unread, Locale::En).await.unwrap();
 	assert_eq!(left.len(), 1);
 	assert!(left[0].id > lead[0].id);
 	let older = Sought {
 		before: Some(left[0].id),
 		..Sought::default()
 	};
-	assert_eq!(s.panel.alerts_inbox(operator, &aliases::operator(), &older).await.unwrap()[0].id, lead[0].id);
+	assert_eq!(s.panel.alerts_inbox(operator, &aliases::operator(), &older, Locale::En).await.unwrap()[0].id, lead[0].id);
+}
+
+/// A note is read in its reader's language: Telegram's, and in the panel the one its page is in.
+#[tokio::test]
+async fn a_note_is_read_in_its_readers_locale() {
+	let s = setup().await;
+	let user = s.reached(1, utc(None, None)).await;
+	s.session(user, aliases::admin(), "Olga").await;
+	s.lead("L-1", t0());
+	s.fan_out(&s.n, t0()).await.unwrap();
+	let (mid, data, message) = delivered(&s, t0()).await;
+	assert!(message.text.starts_with("Новая заявка\n"), "Telegram's: {}", message.text);
+
+	let read = async |locale| s.panel.alerts_inbox(user, &aliases::admin(), &Sought::default(), locale).await.unwrap().remove(0);
+	let (en, ru) = (read(Locale::En).await, read(Locale::Ru).await);
+	assert!(en.text.text.starts_with("New lead\n"), "{}", en.text.text);
+	assert_eq!(en.buttons.iter().map(|(_, label)| label.as_str()).collect::<Vec<_>>(), ["Taken", "No answer"]);
+	assert!(ru.text.text.starts_with("Новая заявка\n"), "{}", ru.text.text);
+	assert_eq!(ru.buttons.iter().map(|(_, label)| label.as_str()).collect::<Vec<_>>(), ["Взял", "Не дозвонился"]);
+
+	s.n.handle(press("cb-1", 1, mid, &data[0], &message), at(1_000)).await.unwrap();
+	assert!(s.mock.calls("editMessageText")[0]["text"].as_str().unwrap().ends_with("\n\nВзял: Olga"), "pressed, in Telegram's");
 }
 
 /// A note's tier: the person's for its rule, else its own, else its rule's.
@@ -1950,7 +1978,7 @@ async fn a_press_in_the_panel_is_the_press_in_telegram() {
 
 	assert!(matches!(s.n.press(&who, None, note, "no_answer", at(1_000)).await.unwrap(), Pressed::Done { left, .. } if left.len() == 1));
 	let alert = s.inbox(user, &aliases::admin()).await.remove(0);
-	assert_eq!(alert.buttons.iter().map(|b| b.id.as_str()).collect::<Vec<_>>(), ["take"]);
+	assert_eq!(alert.buttons, [("take".to_owned(), "Taken".to_owned())]);
 	assert!(alert.read_at.is_some(), "pressed is read");
 	s.sites.with(|sites| sites.presses.push_back(200));
 	s.n.handle(press("cb-1", 1, mid, &data[1], &message), at(2_000)).await.unwrap();

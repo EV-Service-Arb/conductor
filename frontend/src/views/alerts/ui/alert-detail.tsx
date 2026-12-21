@@ -19,7 +19,7 @@ import { notifyFailure } from "@/shared/ui/notify";
 /** One alert: what it says, what to do about it, where it went. Opening it reads it. */
 export function AlertDetail({ id }: { id: number }) {
   const t = useT();
-  const read = useResource(api, "/alerts/inbox/{id}", { params: { path: { id } } });
+  const read = useResource(api, "/alerts/inbox/{id}", { params: { path: { id }, query: { locale: useLocale() } } });
   const { reload } = useUnread();
   const unread = read.status === "ok" && read.data.alert.read_at === null;
   useEffect(() => {

@@ -16,7 +16,7 @@ use ev_lib::api::{Body, Ids, JsonSchema, Params, Refusal};
 use jiff::Timestamp;
 use sa_core::{
 	mail::{self as rules, DraftState, Goal, Kind, Method as Tried, Outcome, Reading, Standing, State as Standings, Topic, Why},
-	notify::{Locale, one_line},
+	notify::one_line,
 };
 use sa_panel::{
 	Panel, Refused,
@@ -487,8 +487,6 @@ pub struct Worker {
 	pub model: Model,
 	/// Where the review archive is asked of the reviews gone; none, they are not known.
 	pub services: Option<Services>,
-	/// The alerts' language.
-	pub locale: Locale,
 }
 impl Worker {
 	/// Everyone's unread mail read, and the replies due written. A person's failing pass is reported, and
@@ -517,7 +515,7 @@ impl Worker {
 	}
 
 	async fn tell(&self) -> eyre::Result<()> {
-		self.panel.tell_mail(self.locale, Timestamp::now()).await.map(drop)
+		self.panel.tell_mail(Timestamp::now()).await.map(drop)
 	}
 
 	async fn of(&self, owner: Uuid) -> Result<(), Unanswered> {

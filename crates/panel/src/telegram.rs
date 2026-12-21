@@ -79,7 +79,7 @@ impl<O: Outlets, C: Refresher + Directory, F: Feeds> Hub<O, C, F> {
 	/// Closes the Telegram messages of what note `(rule, event)` settles ([`Panel::alerts_closings`]),
 	/// their buttons gone.
 	pub(crate) async fn close_settled(&self, rule: Rule, event: Uuid, settles: &[Uuid], now: Timestamp) -> eyre::Result<()> {
-		for c in self.panel.alerts_closings(rule, event, settles, now).await? {
+		for c in self.panel.alerts_closings(rule, event, settles, now, self.locale).await? {
 			if let Err(f) = self.outlets.edit(c.chat, c.message_id, &c.text, &[]).await {
 				tracing::warn!(failure = ?f, "telegram: a settled message was not closed");
 			}
@@ -90,7 +90,10 @@ impl<O: Outlets, C: Refresher + Directory, F: Feeds> Hub<O, C, F> {
 	/// A message's buttons in `chat_id`: `(label, signed data)`.
 	pub(crate) fn buttons(&self, chat_id: ChatId, message: OutboxId, buttons: &[Button]) -> Vec<(String, String)> {
 		let key = self.panel.key.telegram_callback_key();
-		buttons.iter().map(|b| (b.label.clone(), notify::callback_data(&key, chat_id, message, &b.id))).collect()
+		buttons
+			.iter()
+			.map(|b| (b.label[self.locale].clone(), notify::callback_data(&key, chat_id, message, &b.id)))
+			.collect()
 	}
 
 	/// Adds a channel, a group or a forum topic, as `named`, as a destination of the

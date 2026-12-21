@@ -1,5 +1,6 @@
 import { api, ok } from "@/shared/api";
 import type { AlertHours, Destination } from "@/shared/api/schema";
+import type { Locale } from "@/shared/i18n";
 
 import { startingHours } from "../model/context";
 
@@ -10,7 +11,7 @@ export const readAlert = (id: number) => ok(api.POST("/alerts/inbox/read", { bod
 /** All of them, up to the newest shown: what came since was not seen. */
 export const readAll = (newest: number) => ok(api.POST("/alerts/inbox/read", { body: { ids: null, up_to: newest } }));
 
-export const pressAlert = (id: number, button: string) => ok(api.POST("/alerts/inbox/{id}/press", { params: { path: { id } }, body: { button } }));
+export const pressAlert = (id: number, button: string, locale: Locale) => ok(api.POST("/alerts/inbox/{id}/press", { params: { path: { id }, query: { locale } }, body: { button } }));
 
 export const setHours = (hours: AlertHours | null, change: Partial<AlertHours>) => ok(api.PUT("/alerts/hours", { body: { ...(hours ?? startingHours()), ...change } }));
 

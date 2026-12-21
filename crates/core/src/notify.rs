@@ -2,12 +2,9 @@
 //! and how a failed Telegram delivery is retried. The rules are `sa_alerts`'; the services render
 //! their own notes.
 
-use std::str::FromStr;
-
 use hmac::{Hmac, KeyInit, Mac};
 use jiff::{SignedDuration, Timestamp};
-use sa_alerts::{Rule, is_button_id};
-use sa_wire::Invalid;
+use sa_alerts::{Locale, Localized, Rule, is_button_id};
 use serde_json::{Value, json};
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
@@ -42,26 +39,6 @@ const MAX_REPLY: usize = 400;
 /// Bytes of HMAC in a button's data: 80 bits, far past guessing within Telegram's rate of
 /// callbacks, and short enough for its 64-byte limit.
 const CALLBACK_MAC_LEN: usize = 10;
-
-/// The language of the bot's messages (one per deployment, `TELEGRAM_LOCALE`).
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum Locale {
-	#[default]
-	Ru,
-	En,
-}
-
-impl FromStr for Locale {
-	type Err = Invalid;
-
-	fn from_str(s: &str) -> Result<Self, Invalid> {
-		match s.trim() {
-			"ru" => Ok(Self::Ru),
-			"en" => Ok(Self::En),
-			other => Err(Invalid::new(format!("TELEGRAM_LOCALE {other:?} is not one of ru, en"))),
-		}
-	}
-}
 
 /// A Telegram chat, by its id.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -150,15 +127,18 @@ impl Note {
 	/// A link under it, `(label, url)`: for an access request, the admin console's grant form
 	/// for the `sa` scope at `cabinet` (concierge's origin), prefilled with the email and the
 	/// need.
-	pub fn link(&self, locale: Locale, cabinet: &url::Url) -> Option<(&'static str, String)> {
+	pub fn link(&self, cabinet: &url::Url) -> Option<(Localized<String>, String)> {
 		let Self::AccessRequested { email, need, .. } = self else { return None };
 		let mut url = cabinet.clone();
 		url.set_path("/admin/scopes/sa");
 		url.query_pairs_mut().clear().append_pair("email", email).append_pair("target", need);
-		let label = match locale {
-			Locale::Ru => "Выдать доступ",
-			Locale::En => "Grant access",
-		};
+		let label = Localized::of(|locale| {
+			match locale {
+				Locale::Ru => "Выдать доступ",
+				Locale::En => "Grant access",
+			}
+			.to_owned()
+		});
 		Some((label, url.into()))
 	}
 
@@ -578,8 +558,8 @@ mod tests {
 			name: String::new(),
 			need: "sa:operator".into(),
 		};
-		let (label, url) = note.link(Locale::En, &origin).unwrap();
-		assert_eq!(label, "Grant access");
+		let (label, url) = note.link(&origin).unwrap();
+		assert_eq!(label[Locale::En], "Grant access");
 		assert_eq!(url, "https://evinvest.ltd/admin/scopes/sa?email=a%2Bb%40x.io&target=sa%3Aoperator");
 	}
 

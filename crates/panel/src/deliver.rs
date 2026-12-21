@@ -243,8 +243,11 @@ impl<O: Outlets, C: Refresher + Directory, F: Feeds> Hub<O, C, F> {
 			return Ok(Err("nothing in it for a channel".to_owned()));
 		};
 		Ok(Ok(Told {
-			text: text.clone(),
-			links: if to.private { body.links } else { Vec::new() },
+			text: text[self.locale].clone(),
+			links: match to.private {
+				true => body.links.iter().map(|(label, url)| (label[self.locale].clone(), url.clone())).collect(),
+				false => Vec::new(),
+			},
 			note,
 			due: d.clone(),
 		}))

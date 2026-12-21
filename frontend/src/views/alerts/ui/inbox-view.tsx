@@ -9,7 +9,7 @@ import { AlertRow, FAMILIES, FAMILY_ICON, FAMILY_NAME, TIERS, TIER_LOOK, TIER_NA
 import { type AlertsAt, inScope, openWindow, useGmails, useScope } from "@/entities/gmb";
 import { api, ok } from "@/shared/api";
 import type { Alert, AlertInbox, Family, Tier } from "@/shared/api/schema";
-import { useLocale, useT } from "@/shared/i18n";
+import { type Locale, useLocale, useT } from "@/shared/i18n";
 import { ErrorState } from "@/shared/ui/error-state";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize } from "@/shared/ui/touch";
@@ -199,6 +199,7 @@ function Chips({ sought }: { sought: Sought }) {
 }
 
 interface Query {
+  locale: Locale;
   unread: boolean;
   tier?: Tier;
   family?: Family;
@@ -209,10 +210,11 @@ interface Query {
 function Narrowed({ sought }: { sought: Sought }) {
   const scope = useScope();
   const gmails = useGmails();
+  const locale = useLocale();
   const scoped = scope.gmails !== null || scope.categories !== null || scope.brands !== null;
   if (scoped && gmails.status !== "ok") return <Skeleton className="m-3 h-60" />;
   const gmbs = scoped && gmails.status === "ok" ? gmails.data.gmbs.filter((b) => inScope(b, scope)).map((b) => b.id) : null;
-  const query: Query = { unread: sought.unread, ...(sought.tier !== undefined && { tier: sought.tier }), ...(sought.family !== undefined && { family: sought.family }), ...(gmbs !== null && { gmbs: gmbs.join(",") }) };
+  const query: Query = { locale, unread: sought.unread, ...(sought.tier !== undefined && { tier: sought.tier }), ...(sought.family !== undefined && { family: sought.family }), ...(gmbs !== null && { gmbs: gmbs.join(",") }) };
   return <List key={JSON.stringify(query)} sought={sought} query={query} />;
 }
 

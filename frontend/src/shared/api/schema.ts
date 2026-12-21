@@ -5591,6 +5591,11 @@ export interface components {
             body: components["schemas"]["CategoryVersion"];
             release: components["schemas"]["Release"];
         };
+        /**
+         * @description A language the hub speaks: a note carries its texts in each.
+         * @enum {string}
+         */
+        Locale: "en" | "ru";
         Locality: {
             /** @description ISO 3166-1 alpha-2. */
             country: string;
@@ -8882,6 +8887,7 @@ export type Lineage = components['schemas']['Lineage'];
 export type Listing = components['schemas']['Listing'];
 export type ListingDetail = components['schemas']['ListingDetail'];
 export type ListingVersion = components['schemas']['ListingVersion'];
+export type Locale = components['schemas']['Locale'];
 export type Locality = components['schemas']['Locality'];
 export type LogDto = components['schemas']['LogDto'];
 export type LoggedDto = components['schemas']['LoggedDto'];
@@ -12300,7 +12306,7 @@ export interface operations {
     };
     alert_inbox: {
         parameters: {
-            query?: {
+            query: {
                 tier?: components["schemas"]["Tier"] | null;
                 unread?: boolean;
                 family?: components["schemas"]["Family"] | null;
@@ -12308,6 +12314,8 @@ export interface operations {
                 gmbs?: string | null;
                 /** @description Older than this one. */
                 before?: number | null;
+                /** @description What the caller reads in. */
+                locale: components["schemas"]["Locale"];
             };
             header?: never;
             path?: never;
@@ -12566,7 +12574,10 @@ export interface operations {
     };
     alert: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description What the caller reads in. */
+                locale: components["schemas"]["Locale"];
+            };
             header?: never;
             path: {
                 id: number;
@@ -12826,7 +12837,10 @@ export interface operations {
     };
     press_alert: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description What the caller reads in. */
+                locale: components["schemas"]["Locale"];
+            };
             header?: never;
             path: {
                 id: number;
@@ -41667,6 +41681,7 @@ export const kitHappeningValues: ReadonlyArray<FlattenedDeepRequired<components>
 export const kitTargetValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KitTarget"]> = ["google", "drafts", "one_tap"];
 export const ledgerKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LedgerKind"]> = ["add", "set", "charge", "accrual", "kickback"];
 export const libraryKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LibraryKind"]> = ["standard", "community", "mine", "used"];
+export const localeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Locale"]> = ["en", "ru"];
 export const mailDraftStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MailDraftState"]> = ["sent", "dismissed", "proposed", "held", "sending", "superseded", "failed"];
 export const mailGoalValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MailGoal"]> = ["call", "reviews"];
 export const mailKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MailKind"]> = ["video_rejected", "video_in_review", "code_failed", "verified", "reverification_required", "self_serve", "call_offered", "call_failed", "options_exhausted", "suspended", "account_restricted", "appeal_received", "appeal_approved", "appeal_denied", "appeal_verification", "reviews_paused", "reviews_restricted", "restriction_lifted", "review_removed", "reinstatement_refused", "reinstatement_done", "reinstatement_partial", "reviews_live_already", "reviews_no_data", "still_active", "invited", "access_granted", "access_lost", "others_access", "ownership_requested", "management_requested", "edit_suggested", "edit_rejected", "changed_by_google", "content_removed", "policy_warning", "duplicate", "acknowledged", "routed", "asks", "closed", "duplicate_ticket", "unclear", "noise", "not_business", "impersonation"];

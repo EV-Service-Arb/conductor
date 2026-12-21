@@ -6,6 +6,7 @@ import { type ReactNode, createContext, useContext, useEffect, useMemo, useRef, 
 import { useGmails } from "@/entities/gmb";
 import { useMe } from "@/entities/session";
 import { type Failure, api, ok } from "@/shared/api";
+import { useLocale } from "@/shared/i18n";
 import type { AlertHours, AlertInbox, Alerts, Gmb } from "@/shared/api/schema";
 
 import { quietNow } from "./hours";
@@ -24,7 +25,7 @@ const AlertsContext = createContext<Context | null>(null);
 export function AlertsProvider({ children }: { children: ReactNode }) {
   const me = useMe();
   const alerts = useResource(api, "/alerts");
-  const unread = useResource(api, "/alerts/inbox", { params: { query: { unread: true } }, keep: true });
+  const unread = useResource(api, "/alerts/inbox", { params: { query: { unread: true, locale: useLocale() } }, keep: true });
   const { reload } = alerts;
   const unset = alerts.status === "ok" && alerts.data.hours === null && me.acting === null;
   const told = useRef(false);

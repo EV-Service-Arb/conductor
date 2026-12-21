@@ -5,9 +5,9 @@
 use std::collections::BTreeMap;
 
 use jiff::{SignedDuration, Timestamp};
-use sa_alerts::{Call, NotePage};
+use sa_alerts::{Call, Locale, NotePage};
 use sa_auth::{PermissionSet, SA_OPERATOR, Service, SourceKind};
-use sa_core::notify::{Failure, Locale, Rendered};
+use sa_core::notify::{Failure, Rendered};
 use sa_panel::{
 	access::Asker,
 	alerts::{Address, Directory, DirectoryError, Feeds, Hub, Identity, Message, Outlets},
@@ -114,7 +114,7 @@ impl Feeds for TwoLeads {
 		}
 		let note = |seq: i64| {
 			json!({"seq": seq, "rule": "new_lead", "event_id": uuid::Uuid::now_v7(), "created_at": Timestamp::now(),
-				"text": {"text": "New lead", "entities": []}, "text_pii": null, "skip_user": null, "buttons": [], "person": null, "step": null, "settles": []})
+				"text": {"en": {"text": "New lead", "entities": []}, "ru": {"text": "Новая заявка", "entities": []}}, "text_pii": null, "skip_user": null, "buttons": [], "person": null, "step": null, "settles": []})
 		};
 		let notes = if after == 0 { vec![note(1), note(2)] } else { vec![] };
 		Ok(Some(serde_json::from_value(json!({"notes": notes, "next": after.max(2)}))?))
@@ -377,14 +377,14 @@ async fn the_sites_tables_go_and_sent_buttons_name_their_calls() {
 		.execute(&pool)
 		.await
 		.unwrap();
-	let sent: Vec<sa_alerts::Button> = serde_json::from_str(&buttons().await).unwrap();
+	let sent: Vec<serde_json::Value> = serde_json::from_str(&buttons().await).unwrap();
 	assert_eq!(
 		sent.iter()
-			.map(|b| (b.id.as_str(), b.call.operation.as_str(), json!(b.call.path), &b.call.body))
+			.map(|b| (&b["id"], &b["call"]["operation"], &b["call"]["path"], &b["call"]["body"]))
 			.collect::<Vec<_>>(),
 		[
-			("take", "move_lead", json!({"brand": "aquafix", "lead": "L-1"}), &json!({"stage": "contacted"})),
-			("no_answer", "no_answer", json!({"brand": "aquafix", "lead": "L-1"}), &json!(null)),
+			(&json!("take"), &json!("move_lead"), &json!({"brand": "aquafix", "lead": "L-1"}), &json!({"stage": "contacted"})),
+			(&json!("no_answer"), &json!("no_answer"), &json!({"brand": "aquafix", "lead": "L-1"}), &json!(null)),
 		],
 		"a button names its operation and that path's parameters"
 	);

@@ -4,13 +4,13 @@
 use std::collections::BTreeSet;
 
 use jiff::{SignedDuration, Timestamp, civil, tz::TimeZone};
-use sa_alerts::Tier;
+use sa_alerts::{Locale, Tier};
 use sa_wire::Invalid;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use strum::{AsRefStr, EnumString, VariantArray};
 
-use crate::notify::{Locale, Rendered};
+use crate::notify::Rendered;
 
 /// How long a note may stay unread in the panel before an `unread` destination is told of it.
 pub const UNREAD_AFTER: SignedDuration = SignedDuration::from_mins(10);

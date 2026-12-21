@@ -495,7 +495,7 @@ async fn a_schedule_runs_tells_a_drop_and_stops_when_unaffordable() {
 	assert_eq!(read["scan"]["dropped"].as_f64(), Some(3.), "ATRP 2 → 5: {read}");
 	let (_, drops) = s.call(Method::GET, "/api/v1/scans/drops", Value::Null).await;
 	assert_eq!(drops["drops"][0]["id"].as_i64(), Some(second), "{drops}");
-	let (_, inbox) = s.call(Method::GET, "/api/v1/alerts/inbox", Value::Null).await;
+	let (_, inbox) = s.call(Method::GET, "/api/v1/alerts/inbox?locale=en", Value::Null).await;
 	assert!(inbox["alerts"].as_array().unwrap().iter().any(|a| a["rule"] == "rank_drop"), "{inbox}");
 
 	let owner = DevIdentity::named(EMAIL);
@@ -508,7 +508,7 @@ async fn a_schedule_runs_tells_a_drop_and_stops_when_unaffordable() {
 	s.panel.run_schedules(Timestamp::now()).await.unwrap();
 	let (_, all) = s.call(Method::GET, &format!("/api/v1/gmbs/{}/schedules", s.gmb), Value::Null).await;
 	assert!(all["schedules"][0]["why"].as_str().unwrap().contains("past your $0.00 of credits"), "{all}");
-	let (_, inbox) = s.call(Method::GET, "/api/v1/alerts/inbox", Value::Null).await;
+	let (_, inbox) = s.call(Method::GET, "/api/v1/alerts/inbox?locale=en", Value::Null).await;
 	assert!(inbox["alerts"].as_array().unwrap().iter().any(|a| a["rule"] == "rank_scan_failed"), "{inbox}");
 }
 

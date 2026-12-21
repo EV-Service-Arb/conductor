@@ -1,6 +1,8 @@
 //! Alerts' shared, I/O-free contract: rules and the notes publishing services expose to the
 //! conductor.
 
+use std::ops::Index;
+
 use jiff::{SignedDuration, Timestamp};
 use sa_auth::Service;
 use schemars::JsonSchema;
@@ -18,6 +20,45 @@ pub const LEAD_STEPS: [SignedDuration; 4] = [
 	SignedDuration::from_mins(10),
 	SignedDuration::from_mins(30),
 ];
+
+/// A language the hub speaks: a note carries its texts in each.
+#[derive(AsRefStr, Clone, Copy, Debug, Deserialize, Display, EnumString, Eq, Hash, JsonSchema, Ord, PartialEq, PartialOrd, Serialize, VariantArray)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum Locale {
+	En,
+	Ru,
+}
+
+/// One thing said in every [`Locale`]: each reader reads it in theirs.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Localized<T> {
+	en: T,
+	ru: T,
+}
+impl<T> Localized<T> {
+	pub fn of(mut say: impl FnMut(Locale) -> T) -> Self {
+		Self {
+			en: say(Locale::En),
+			ru: say(Locale::Ru),
+		}
+	}
+
+	pub fn iter(&self) -> impl Iterator<Item = &T> {
+		[&self.en, &self.ru].into_iter()
+	}
+}
+impl<T> Index<Locale> for Localized<T> {
+	type Output = T;
+
+	fn index(&self, locale: Locale) -> &T {
+		match locale {
+			Locale::En => &self.en,
+			Locale::Ru => &self.ru,
+		}
+	}
+}
 
 /// How much a note matters: what it may interrupt.
 #[derive(AsRefStr, Clone, Copy, Debug, Deserialize, EnumString, Eq, Hash, JsonSchema, Ord, PartialEq, PartialOrd, Serialize, VariantArray)]
@@ -174,8 +215,9 @@ pub struct Call {
 #[serde(deny_unknown_fields)]
 pub struct Button {
 	pub id: String,
-	pub label: String,
-	pub pressed: String,
+	pub label: Localized<String>,
+	/// What its message says once pressed, before who pressed it.
+	pub pressed: Localized<String>,
 	pub call: Call,
 	pub leaves: Vec<String>,
 }
@@ -194,8 +236,8 @@ pub struct Note {
 	pub rule: Rule,
 	pub event_id: Uuid,
 	pub created_at: Timestamp,
-	pub text: NoteText,
-	pub text_pii: Option<NoteText>,
+	pub text: Localized<NoteText>,
+	pub text_pii: Option<Localized<NoteText>>,
 	pub skip_user: Option<Uuid>,
 	pub buttons: Vec<Button>,
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -262,7 +304,7 @@ impl Note {
 			if !valid_path(photo) {
 				return Err(fail(format!("photo path {photo:?} is not an absolute service path")));
 			}
-			if self.text.text.encode_utf16().count() > 1024 || self.text_pii.as_ref().is_some_and(|text| text.text.encode_utf16().count() > 1024) {
+			if self.texts().any(|text| text.text.encode_utf16().count() > 1024) {
 				return Err(fail("photo caption exceeds 1024 UTF-16 code units".into()));
 			}
 		}
@@ -274,7 +316,7 @@ impl Note {
 				return Err(fail(format!("button {} leaves {missing:?}, which is not one of the note's", button.id)));
 			}
 		}
-		for text in std::iter::once(&self.text).chain(&self.text_pii) {
+		for text in self.texts() {
 			if let Some(entity) = text
 				.entities
 				.iter()
@@ -284,6 +326,10 @@ impl Note {
 			}
 		}
 		Ok(())
+	}
+
+	fn texts(&self) -> impl Iterator<Item = &NoteText> {
+		self.text.iter().chain(self.text_pii.iter().flat_map(Localized::iter))
 	}
 }
 
@@ -328,10 +374,10 @@ mod tests {
 			rule,
 			event_id: Uuid::nil(),
 			created_at: "2026-01-01T00:00:00Z".parse().unwrap(),
-			text: NoteText {
-				text: "text".into(),
+			text: Localized::of(|locale| NoteText {
+				text: format!("text {locale}"),
 				entities: vec![],
-			},
+			}),
 			text_pii: None,
 			skip_user: None,
 			buttons: vec![],
@@ -385,6 +431,18 @@ mod tests {
 	}
 
 	#[test]
+	fn a_note_missing_a_locale_is_refused() {
+		let wire = serde_json::to_value(note(Rule::NewLead)).unwrap();
+		assert_eq!(wire["text"]["ru"]["text"], "text ru");
+		let mut missing = wire.clone();
+		missing["text"].as_object_mut().unwrap().remove("ru");
+		assert!(serde_json::from_value::<Note>(missing).is_err());
+		let mut unspoken = wire;
+		unspoken["text"]["de"] = unspoken["text"]["en"].clone();
+		assert!(serde_json::from_value::<Note>(unspoken).is_err());
+	}
+
+	#[test]
 	fn a_job_names_its_worker_and_a_wait_its_step() {
 		let mut job = note(Rule::Job);
 		assert_eq!(job.check(Service::Sites).unwrap_err().reason, "a job, and only a job, names its person");
@@ -416,7 +474,10 @@ mod tests {
 		review.gmbs.push(7);
 		review.photo = Some("/api/conductor/captures/abc.png".into());
 		assert!(review.check(Service::ReviewArchive).is_ok());
-		review.text.text = "x".repeat(1025);
+		review.text = Localized::of(|locale| NoteText {
+			text: if locale == Locale::Ru { "x".repeat(1025) } else { "x".into() },
+			entities: vec![],
+		});
 		assert_eq!(review.check(Service::ReviewArchive).unwrap_err().reason, "photo caption exceeds 1024 UTF-16 code units");
 	}
 }

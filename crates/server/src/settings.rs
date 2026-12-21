@@ -3,8 +3,9 @@
 use std::path::{Path, PathBuf};
 
 use eyre::WrapErr;
+use sa_alerts::Locale;
 use sa_auth::{Catalog, PermissionSet};
-use sa_core::{notify::Locale, prices::Provider, tokens::Renewal};
+use sa_core::{prices::Provider, tokens::Renewal};
 use sa_panel::seal::DataKey;
 use social_networks_adapters::notify::email::Smtp;
 
@@ -314,7 +315,11 @@ impl Settings {
 		Ok(Some(TelegramSettings {
 			token: token.to_owned(),
 			username: self.telegram_bot_username.as_deref().map(str::trim).filter(|u| !u.is_empty()).map(str::to_owned),
-			locale: self.telegram_locale.parse()?,
+			locale: self
+				.telegram_locale
+				.trim()
+				.parse()
+				.wrap_err_with(|| format!("TELEGRAM_LOCALE {:?} is not one of en, ru", self.telegram_locale))?,
 		}))
 	}
 

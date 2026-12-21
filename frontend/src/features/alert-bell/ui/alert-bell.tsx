@@ -10,7 +10,7 @@ import { type WinKey, openWindow, pageOf } from "@/entities/gmb";
 import { ConnectTelegram, PushHere } from "@/features/add-destination";
 import { api } from "@/shared/api";
 import type { AlertInbox, Tier } from "@/shared/api/schema";
-import { useT } from "@/shared/i18n";
+import { useLocale, useT } from "@/shared/i18n";
 import { ViewLink } from "@/shared/lib/location";
 import { DESKTOP_QUERY, useMediaQuery } from "@/shared/lib/use-media-query";
 import { ErrorState } from "@/shared/ui/error-state";
@@ -160,7 +160,7 @@ function Standing({ busy, act, onClose }: { busy: boolean; act: Act; onClose: ()
 function Nothing() {
   const t = useT();
   const gmbs = useNamedGmbs();
-  const inbox = useResource(api, "/alerts/inbox");
+  const inbox = useResource(api, "/alerts/inbox", { params: { query: { locale: useLocale() } } });
   const last = inbox.status === "ok" ? inbox.data.alerts[0] : undefined;
   return (
     <div className="flex flex-col items-center gap-2 px-4 py-12 text-center">
