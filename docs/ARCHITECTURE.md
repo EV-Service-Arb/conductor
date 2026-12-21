@@ -1650,6 +1650,8 @@ a note's: the person's own for the rule, else the note's, else the rule's
 rule                                                          from            audience                              tier
 new_lead, contact_overdue                                     sites           sa:sites:work:leads:edit              urgent
 booked                                                        sites           sa:sites:work:leads:edit              important
+lead_taken                                                    sites           sa:sites:work:leads:edit              info
+job                                                           sites           the worker it names                   important
 invoice_lost, calendar_lost                                   sites           …invoices:create, …places:edit        important
 payment_received                                              sites           sa:admin:sources:manage               info
 invoice_paid                                                  sites           sa:sites:work:invoices:create         info
@@ -1693,7 +1695,11 @@ filter            gmails, trades, brands, GBPs: a note passes when one GBP it na
 hours             the person's, in their time zone: quiet hours and snooze hold all but urgent, then send
                   it as one message
 read              in the panel, by its link, by a button pressed: read everywhere, and what was still
-                  waiting for it is given up
+                  waiting for it is given up; a note's `settles` (its feed's earlier events) does the same
+                  for everyone's
+lead step         a lead still waiting is told at new_lead, then at each contact_overdue step
+                  (sa_alerts::LEAD_STEPS); a person is told from the step they chose (0: all of them),
+                  who chose later being whom it escalates to
 delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead messages noted > 1 h ago
                   dropped; > 20 of one rule waiting for one destination go as one message; claim in one write transaction, most urgent first: ≤ 25 tries of a method
                   started in any second (none while it is paused), one per private chat per second, one

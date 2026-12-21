@@ -461,6 +461,26 @@ pub async fn set_tier(conn: &mut SqliteConnection, user: Uuid, rule: Rule, tier:
 	Ok(())
 }
 
+pub async fn lead_step(conn: &mut SqliteConnection, user: Uuid) -> eyre::Result<u8> {
+	let step: Option<u8> = sqlx::query_scalar("SELECT step FROM alert_lead_steps WHERE user_id = $1")
+		.bind(user)
+		.fetch_optional(&mut *conn)
+		.await
+		.wrap_err("reading a user's lead step")?;
+	Ok(step.unwrap_or(0)) // no row: told from new_lead, step 0
+}
+
+pub async fn set_lead_step(conn: &mut SqliteConnection, user: Uuid, step: u8) -> eyre::Result<()> {
+	let query = match step {
+		0 => sqlx::query("DELETE FROM alert_lead_steps WHERE user_id = $1").bind(user),
+		step => sqlx::query("INSERT INTO alert_lead_steps (user_id, step) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET step = $2")
+			.bind(user)
+			.bind(step),
+	};
+	query.execute(&mut *conn).await.wrap_err("setting a user's lead step")?;
+	Ok(())
+}
+
 // ── whom a note is for ──────────────────────────────────────────────────────────────────
 
 /// Whether `gmail` is the user's and not removed.
@@ -490,14 +510,17 @@ pub struct Person {
 	pub confirmed_at: Timestamp,
 	/// The rule's tier as they set it.
 	pub tier: Option<Tier>,
+	/// The step of `sa_alerts::LEAD_STEPS` they are told of a waiting lead from.
+	pub lead_step: u8,
 }
 
 /// The people `rule` may reach; `only`: one of them.
 pub async fn people(conn: &mut SqliteConnection, rule: Rule, only: Option<Uuid>) -> eyre::Result<Vec<Person>> {
-	type Row = (Uuid, Json<PermissionSet>, i64, Option<String>);
+	type Row = (Uuid, Json<PermissionSet>, i64, Option<String>, u8);
 	let rows: Vec<Row> = sqlx::query_as(
-		"SELECT a.user_id, a.permissions, a.confirmed_at, t.tier FROM alert_access a \
+		"SELECT a.user_id, a.permissions, a.confirmed_at, t.tier, coalesce(s.step, 0) FROM alert_access a \
 		 LEFT JOIN alert_tiers t ON t.user_id = a.user_id AND t.rule = $1 \
+		 LEFT JOIN alert_lead_steps s ON s.user_id = a.user_id \
 		 WHERE a.permissions IS NOT NULL AND ($2 IS NULL OR a.user_id = $2) ORDER BY a.user_id",
 	)
 	.bind(rule.as_ref())
@@ -506,12 +529,13 @@ pub async fn people(conn: &mut SqliteConnection, rule: Rule, only: Option<Uuid>)
 	.await
 	.wrap_err("listing a rule's people")?;
 	rows.into_iter()
-		.map(|(user_id, Json(permissions), at, tier)| {
+		.map(|(user_id, Json(permissions), at, tier, lead_step)| {
 			Ok(Person {
 				user_id,
 				permissions,
 				confirmed_at: from_db(at)?,
 				tier: tier.map(|t| t.parse()).transpose().wrap_err("a stored tier")?,
+				lead_step,
 			})
 		})
 		.collect()
@@ -728,6 +752,29 @@ pub async fn read(conn: &mut SqliteConnection, user: Uuid, ids: Option<&[i64]>, 
 	.await
 	.wrap_err("marking notes read")?;
 	super::outbox::drop_read(conn, user, now).await
+}
+
+/// Settles the notes of `rules` told for `events`: read in every inbox, and what had not gone out of
+/// them given up.
+pub async fn settle(conn: &mut SqliteConnection, rules: &[Rule], events: &[Uuid], now: Timestamp) -> eyre::Result<()> {
+	let rules: Vec<&str> = rules.iter().map(AsRef::as_ref).collect();
+	let mut notes: Vec<i64> = Vec::new();
+	for event in events {
+		let of: Vec<i64> = sqlx::query_scalar("SELECT id FROM alert_notes WHERE rule IN (SELECT value FROM json_each($1)) AND event_id = $2")
+			.bind(Json(&rules))
+			.bind(event)
+			.fetch_all(&mut *conn)
+			.await
+			.wrap_err("finding the notes settled")?;
+		notes.extend(of);
+	}
+	sqlx::query("UPDATE alert_inbox SET read_at = $2 WHERE read_at IS NULL AND note_id IN (SELECT value FROM json_each($1))")
+		.bind(Json(&notes))
+		.bind(to_db(now))
+		.execute(&mut *conn)
+		.await
+		.wrap_err("marking settled notes read")?;
+	super::outbox::drop_settled(conn, &notes).await
 }
 
 /// Marks read the user's notes of `rule` that open `link`.

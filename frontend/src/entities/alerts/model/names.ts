@@ -1,4 +1,4 @@
-import { Bot, Euro, Mail, Phone, Smartphone, Star, Store, Users, Webhook } from "lucide-react";
+import { Bot, Euro, Mail, Phone, Smartphone, Star, Store, Users, Webhook, Wrench } from "lucide-react";
 import type { Tone } from "@evinvest/uikit";
 import type { ComponentType } from "react";
 
@@ -14,7 +14,7 @@ type Named<K extends string> = Record<K, (t: T) => string>;
 /** Most pressing first. */
 export const TIERS = ["urgent", "important", "info"] as const satisfies readonly Tier[];
 export const CADENCES = ["now", "unread", "hourly", "daily", "off"] as const satisfies readonly Cadence[];
-export const FAMILIES = ["leads", "reviews", "profiles", "money", "panel", "team"] as const satisfies readonly Family[];
+export const FAMILIES = ["leads", "jobs", "reviews", "profiles", "money", "panel", "team"] as const satisfies readonly Family[];
 if (TIERS.length !== tierValues.length || CADENCES.length !== cadenceValues.length || FAMILIES.length !== familyValues.length) throw new Error("a tier, cadence or family has no place in the page's order");
 
 export const TIER_NAME: Named<Tier> = {
@@ -38,6 +38,7 @@ export const TIER_LOOK: Record<Tier, { tone: Tone; ink: string; dot: string; was
 
 export const FAMILY_NAME: Named<Family> = {
   leads: (t) => t(alerts.family.leads, "Leads"),
+  jobs: (t) => t(alerts.family.jobs, "Jobs"),
   reviews: (t) => t(alerts.family.reviews, "Reviews"),
   profiles: (t) => t(alerts.family.profiles, "Profiles"),
   money: (t) => t(alerts.family.money, "Money"),
@@ -45,11 +46,13 @@ export const FAMILY_NAME: Named<Family> = {
   team: (t) => t(alerts.family.team, "Team"),
 };
 
-export const FAMILY_ICON: Record<Family, Icon> = { leads: Phone, reviews: Star, profiles: Store, money: Euro, panel: Bot, team: Users };
+export const FAMILY_ICON: Record<Family, Icon> = { leads: Phone, jobs: Wrench, reviews: Star, profiles: Store, money: Euro, panel: Bot, team: Users };
 
 export const RULE_NAME: Named<Rule> = {
   new_lead: (t) => t(alerts.rule.new_lead, "New leads"),
-  contact_overdue: (t) => t(alerts.rule.contact_overdue, "Leads waiting too long"),
+  contact_overdue: (t) => t(alerts.rule.contact_overdue, "Leads still waiting"),
+  lead_taken: (t) => t(alerts.rule.lead_taken, "Leads taken"),
+  job: (t) => t(alerts.rule.job, "Your jobs"),
   booked: (t) => t(alerts.rule.booked, "Bookings"),
   payment_received: (t) => t(alerts.rule.payment_received, "Payments"),
   invoice_paid: (t) => t(alerts.rule.invoice_paid, "Paid invoices"),
@@ -86,6 +89,8 @@ export const VARIES: Partial<Named<Rule>> = {
 };
 
 export const RULE_HINT: Partial<Named<Rule>> = {
+  lead_taken: (t) => t(alerts.hint.lead_taken, "settles what was told of the lead"),
+  contact_overdue: (t) => t(alerts.hint.contact_overdue, "told again at each step until someone calls; from your step on, it is yours to take"),
   invoice_lost: (t) => t(alerts.hint.invoice_lost, "cancelled or expired unpaid"),
   calendar_lost: (t) => t(alerts.hint.calendar_lost, "a brand's bookings not read"),
   connection_lost: (t) => t(alerts.hint.connection_lost, "inbox, Business Profile, Maps key, proxy"),

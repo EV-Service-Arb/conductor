@@ -87,6 +87,10 @@ pub struct AlertsDto {
 	pub destinations: Vec<DestinationDto>,
 	/// `null` until set: the daily message then goes out at 9:00 UTC.
 	pub hours: Option<Hours>,
+	/// The step of a lead still waiting the caller is told from: 0, its `new_lead`; n, the n-th
+	/// `contact_overdue`, `lead_steps[n - 1]` minutes in.
+	pub lead_step: u8,
+	pub lead_steps: Vec<i64>,
 }
 
 #[derive(Clone, Debug, JsonSchema, Serialize)]
@@ -255,6 +259,7 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 		ApiRoute::new(M::POST, "/alerts/inbox/{id}/press", FRESH, press_alert),
 		ApiRoute::new(M::PUT, "/alerts/rules/{rule}", USER, set_alert_tier),
 		ApiRoute::new(M::PUT, "/alerts/hours", USER, set_alert_hours),
+		ApiRoute::new(M::PUT, "/alerts/lead-step", USER, set_lead_step),
 		// What a link token or a chat carries is concierge's answer of this moment.
 		ApiRoute::new(M::POST, "/alerts/telegram/link", FRESH.needs(Own::Credentials), telegram_link),
 		ApiRoute::new(M::POST, "/alerts/telegram/chats", FRESH.needs(Own::Credentials), add_chat),
@@ -296,6 +301,8 @@ async fn answer(panel: &Panel, a: Option<&Alerting>, caller: &Caller) -> ApiResu
 			.collect(),
 		destinations: alerts.destinations.into_iter().map(DestinationDto::from).collect(),
 		hours: alerts.hours,
+		lead_step: alerts.lead_step,
+		lead_steps: sa_alerts::LEAD_STEPS.iter().map(|d| i64::from(d.as_mins())).collect(),
 	})
 }
 
@@ -453,6 +460,20 @@ async fn set_alert_tier(
 	Body(b): Body<TierBody>,
 ) -> ApiResult<Json<AlertsDto>> {
 	panel.alerts_set_tier(caller.user_id, &caller.permissions, rule, b.tier).await??;
+	Ok(Json(answer(&panel, a.as_ref(), &caller).await?))
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "SetLeadStep")]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LeadStepBody {
+	step: u8,
+}
+
+/// From which step the caller is told of a lead still waiting. 400 a step out of range, or leads not
+/// open to them.
+async fn set_lead_step(State(panel): State<Panel>, State(a): State<Option<Alerting>>, Extension(caller): Extension<Caller>, Body(b): Body<LeadStepBody>) -> ApiResult<Json<AlertsDto>> {
+	panel.alerts_set_lead_step(caller.user_id, &caller.permissions, b.step).await??;
 	Ok(Json(answer(&panel, a.as_ref(), &caller).await?))
 }
 

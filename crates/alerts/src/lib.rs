@@ -1,7 +1,7 @@
 //! Alerts' shared, I/O-free contract: rules and the notes publishing services expose to the
 //! conductor.
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use sa_auth::Service;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -35,6 +35,10 @@ pub enum Rule {
 	InvoiceLost,
 	/// A brand's Google Calendar no longer answers: its bookings are not read.
 	CalendarLost,
+	/// A lead that waited for its first contact was taken: what was told of it is settled.
+	LeadTaken,
+	/// A job given to its worker, moved, or taken from them: told to that worker.
+	Job,
 	ReviewNew,
 	ReviewChanged,
 	ReviewGone,
@@ -70,7 +74,8 @@ impl Rule {
 	/// The service whose feed publishes it; `None`: the conductor's own.
 	pub const fn feed(self) -> Option<Service> {
 		match self {
-			Self::NewLead | Self::ContactOverdue | Self::Booked | Self::PaymentReceived | Self::InvoicePaid | Self::InvoiceLost | Self::CalendarLost => Some(Service::Sites),
+			Self::NewLead | Self::ContactOverdue | Self::LeadTaken | Self::Job | Self::Booked | Self::PaymentReceived | Self::InvoicePaid | Self::InvoiceLost | Self::CalendarLost =>
+				Some(Service::Sites),
 			Self::ReviewNew | Self::ReviewChanged | Self::ReviewGone | Self::ReviewReappeared | Self::ScanFailed => Some(Service::ReviewArchive),
 			Self::GoogleMail
 			| Self::ConnectionLost
@@ -95,6 +100,7 @@ impl Rule {
 		match self {
 			Self::NewLead | Self::ContactOverdue => Tier::Urgent,
 			Self::Booked
+			| Self::Job
 			| Self::InvoiceLost
 			| Self::CalendarLost
 			| Self::ReviewGone
@@ -110,6 +116,7 @@ impl Rule {
 			| Self::RankDrop
 			| Self::RankScanFailed => Tier::Important,
 			Self::PaymentReceived
+			| Self::LeadTaken
 			| Self::InvoicePaid
 			| Self::ReviewNew
 			| Self::ReviewChanged
@@ -122,6 +129,16 @@ impl Rule {
 		}
 	}
 }
+
+/// How long a new lead has waited for its first contact when each `contact_overdue` step is told:
+/// step n at `LEAD_STEPS[n - 1]`, `new_lead` itself being step 0. Each person is told from the step
+/// they chose: who is told later is who the lead escalates to.
+pub const LEAD_STEPS: [SignedDuration; 4] = [
+	SignedDuration::from_mins(1),
+	SignedDuration::from_mins(3),
+	SignedDuration::from_mins(10),
+	SignedDuration::from_mins(30),
+];
 
 /// What pressing a button does: an operation of the note's service, as the user who pressed.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -172,6 +189,15 @@ pub struct Note {
 	/// What opens it in the panel: a path on the conductor's origin.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub link: Option<String>,
+	/// The one person a `job` is for: the sub concierge knows them by.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub person: Option<Uuid>,
+	/// A `contact_overdue`'s step of [`LEAD_STEPS`], from 1.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub step: Option<u8>,
+	/// Earlier notes of this feed, by their `event_id`, that this one makes moot.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub settles: Vec<Uuid>,
 }
 impl Note {
 	/// Its shape, against the feed it came from; its buttons' calls are the conductor's to resolve.
@@ -194,6 +220,18 @@ impl Note {
 			&& !is_local_path(link)
 		{
 			return Err(fail(format!("link {link:?} is not a path on the conductor's origin")));
+		}
+		if self.person.is_some() != (self.rule == Rule::Job) {
+			return Err(fail("a job, and only a job, names its person".into()));
+		}
+		match (self.rule, self.step) {
+			(Rule::ContactOverdue, Some(step)) if (1..=LEAD_STEPS.len()).contains(&usize::from(step)) => {}
+			(Rule::ContactOverdue, step) => return Err(fail(format!("step {step:?} is not one of 1..={}", LEAD_STEPS.len()))),
+			(_, Some(_)) => return Err(fail("only contact_overdue has a step".into())),
+			(_, None) => {}
+		}
+		if self.settles.contains(&self.event_id) {
+			return Err(fail("a note does not settle itself".into()));
 		}
 		if self.photo.is_some() && self.rule != Rule::ReviewGone {
 			return Err(fail("only review_gone may carry a photo".into()));
@@ -282,6 +320,9 @@ mod tests {
 			photo: None,
 			tier: None,
 			link: None,
+			person: None,
+			step: None,
+			settles: vec![],
 		}
 	}
 
@@ -311,6 +352,32 @@ mod tests {
 			sites.link = Some(elsewhere.into());
 			assert!(sites.check(Service::Sites).is_err(), "{elsewhere}");
 		}
+	}
+
+	#[test]
+	fn a_job_names_its_worker_and_a_wait_its_step() {
+		let mut job = note(Rule::Job);
+		assert_eq!(job.check(Service::Sites).unwrap_err().reason, "a job, and only a job, names its person");
+		job.person = Some(Uuid::nil());
+		assert!(job.check(Service::Sites).is_ok());
+		let mut lead = note(Rule::NewLead);
+		lead.person = Some(Uuid::nil());
+		assert!(lead.check(Service::Sites).is_err());
+
+		let mut waiting = note(Rule::ContactOverdue);
+		for (step, ok) in [(None, false), (Some(0), false), (Some(1), true), (Some(4), true), (Some(5), false)] {
+			waiting.step = step;
+			assert_eq!(waiting.check(Service::Sites).is_ok(), ok, "{step:?}");
+		}
+		lead.person = None;
+		lead.step = Some(1);
+		assert_eq!(lead.check(Service::Sites).unwrap_err().reason, "only contact_overdue has a step");
+		let mut taken = note(Rule::LeadTaken);
+		taken.event_id = Uuid::from_u128(1);
+		taken.settles = vec![Uuid::from_u128(1)];
+		assert!(taken.check(Service::Sites).is_err());
+		taken.settles = vec![Uuid::from_u128(2)];
+		assert!(taken.check(Service::Sites).is_ok());
 	}
 
 	#[test]

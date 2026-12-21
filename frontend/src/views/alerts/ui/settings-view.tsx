@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, Switch, cn, toast } from "@evinvest/uikit";
+import { Button, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, Switch, ToggleGroup, ToggleGroupItem, cn, toast } from "@evinvest/uikit";
 import { ArrowLeft, BellOff, CalendarClock, ChevronRight, Globe, Info, Moon, Undo2 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
@@ -70,7 +70,7 @@ export function AlertSettings({ page }: { page: boolean }) {
               {!phone || part === "rules" ? (
                 <section className="space-y-3">
                   <Heading title={t(keys.rules, "What counts as what")} what={t(keys.rules.what, "Change an alert's tier; it moves column everywhere at once.")} />
-                  <Rules rules={alerts.data.rules} busy={busy} act={act} />
+                  <Rules alerts={alerts.data} busy={busy} act={act} />
                 </section>
               ) : (
                 part === null && <Into title={t(keys.rules, "What counts as what")} what={changed === 0 ? t(keys.rules.usual, "each at its usual tier") : t(keys.rules.changed, "{n} changed", { n: changed })} onClick={() => setPart("rules")} />
@@ -269,7 +269,7 @@ function HoursBar({ hours: set, busy, act }: { hours: AlertHours | null; busy: b
 
 const AS_IT_COMES = "as_it_comes";
 
-function Rules({ rules, busy, act }: { rules: readonly AlertRule[]; busy: boolean; act: Act }) {
+function Rules({ alerts: { rules, lead_step, lead_steps }, busy, act }: { alerts: Alerts; busy: boolean; act: Act }) {
   const t = useT();
   if (rules.length === 0) return <p className="text-sm text-ink-soft">{t(keys.rules.none, "Your access has nothing to alert you of.")}</p>;
   return (
@@ -286,7 +286,9 @@ function Rules({ rules, busy, act }: { rules: readonly AlertRule[]; busy: boolea
                 {FAMILY_NAME[family](t)}
               </h3>
               {of.map((r) => (
-                <RuleRow key={r.rule} rule={r} busy={busy} act={act} />
+                <RuleRow key={r.rule} rule={r} busy={busy} act={act}>
+                  {r.rule === "contact_overdue" && <LeadStep step={lead_step} steps={lead_steps} busy={busy} act={act} />}
+                </RuleRow>
               ))}
             </section>
           );
@@ -297,7 +299,27 @@ function Rules({ rules, busy, act }: { rules: readonly AlertRule[]; busy: boolea
   );
 }
 
-function RuleRow({ rule: r, busy, act }: { rule: AlertRule; busy: boolean; act: Act }) {
+/** Who is told of a lead still waiting from a later step is whom it escalates to. */
+function LeadStep({ step, steps, busy, act }: { step: number; steps: readonly number[]; busy: boolean; act: Act }) {
+  const t = useT();
+  const set = (v: string | string[]) => {
+    if (typeof v === "string" && v !== "") void act(() => ok(api.PUT("/alerts/lead-step", { body: { step: Number(v) } }))); // "": the chosen one pressed again
+  };
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <ToggleGroup type="single" size="sm" variant="outline" value={String(step)} onValueChange={set} aria-label={t(keys.rules.leadStep, "Tell me once a lead has waited")}>
+        <ToggleGroupItem value="0" disabled={busy}>{t(keys.rules.leadAtOnce, "At once")}</ToggleGroupItem>
+        {steps.map((mins, i) => (
+          <ToggleGroupItem key={mins} value={String(i + 1)} disabled={busy}>
+            {t(keys.rules.leadMins, "{n} min", { n: mins })}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </div>
+  );
+}
+
+function RuleRow({ rule: r, busy, act, children }: { rule: AlertRule; busy: boolean; act: Act; children?: ReactNode }) {
   const t = useT();
   const id = useId();
   const size = useControlSize();
@@ -313,6 +335,7 @@ function RuleRow({ rule: r, busy, act }: { rule: AlertRule; busy: boolean; act: 
         <span className="block text-sm text-ink">{RULE_NAME[r.rule](t)}</span>
         {hint !== undefined && <span className="block text-xs text-ink-soft">{hint(t)}</span>}
       </label>
+      {children}
       {changed ? (
         <Button variant="link" size="xs" disabled={busy} onClick={() => set(null)}>
           <Undo2 aria-hidden />

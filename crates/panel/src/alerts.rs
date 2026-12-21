@@ -153,6 +153,7 @@ pub enum Audience {
 #[strum(serialize_all = "snake_case")]
 pub enum Family {
 	Leads,
+	Jobs,
 	Reviews,
 	Profiles,
 	Money,
@@ -163,7 +164,8 @@ pub enum Family {
 impl Routed for Rule {
 	fn family(self) -> Family {
 		match self {
-			Self::NewLead | Self::ContactOverdue | Self::Booked | Self::PaymentReceived | Self::InvoicePaid | Self::InvoiceLost | Self::CalendarLost => Family::Leads,
+			Self::NewLead | Self::ContactOverdue | Self::LeadTaken | Self::Booked | Self::PaymentReceived | Self::InvoicePaid | Self::InvoiceLost | Self::CalendarLost => Family::Leads,
+			Self::Job => Family::Jobs,
 			Self::ReviewNew | Self::ReviewChanged | Self::ReviewGone | Self::ReviewReappeared | Self::ScanFailed => Family::Reviews,
 			Self::GoogleMail | Self::ConnectionLost | Self::RankDrop | Self::RankScanFailed => Family::Profiles,
 			Self::TokensLow | Self::BrowserStopped | Self::Kickback => Family::Money,
@@ -176,13 +178,13 @@ impl Routed for Rule {
 		match self.family() {
 			Family::Leads | Family::Team => Audience::Permission,
 			Family::Reviews => Audience::GmbOwners,
-			Family::Profiles | Family::Money | Family::Panel => Audience::Person,
+			Family::Profiles | Family::Money | Family::Panel | Family::Jobs => Audience::Person,
 		}
 	}
 
 	fn open_to(self, permissions: &PermissionSet) -> bool {
 		match self {
-			Self::NewLead | Self::ContactOverdue | Self::Booked => permissions.may(Leads::Edit),
+			Self::NewLead | Self::ContactOverdue | Self::LeadTaken | Self::Booked => permissions.may(Leads::Edit),
 			Self::InvoicePaid | Self::InvoiceLost => permissions.may(Invoices::Create),
 			Self::CalendarLost => permissions.may(Places::Edit),
 			Self::PaymentReceived | Self::SourceSilent | Self::FeedStalled | Self::MeterHeld => permissions.may(Sources::Manage),
@@ -314,6 +316,8 @@ pub struct Alerts {
 	pub destinations: Vec<Destination>,
 	/// `None` until set.
 	pub hours: Option<Hours>,
+	/// The step of `sa_alerts::LEAD_STEPS` they are told of a waiting lead from; 0: from `new_lead`.
+	pub lead_step: u8,
 }
 
 /// What a person sets of a destination.
@@ -566,6 +570,10 @@ pub(crate) struct Telling {
 	pub link: Option<String>,
 	pub photo: Option<String>,
 	pub buttons: Vec<Button>,
+	/// A `contact_overdue`'s step of `sa_alerts::LEAD_STEPS`.
+	pub step: Option<u8>,
+	/// The earlier notes of its feed it makes moot, by their events.
+	pub settles: Vec<Uuid>,
 }
 
 impl Telling {
@@ -587,6 +595,8 @@ impl Telling {
 			link: None,
 			photo: None,
 			buttons: Vec::new(),
+			step: None,
+			settles: Vec::new(),
 		}
 	}
 }
@@ -616,6 +626,7 @@ impl Panel {
 				.collect(),
 			destinations: db::destinations(&mut conn, user).await?,
 			hours: db::hours(&mut conn, user).await?,
+			lead_step: db::lead_step(&mut conn, user).await?,
 		})
 	}
 
@@ -653,6 +664,21 @@ impl Panel {
 		}
 		db::set_tier(&mut tx, user, rule, tier).await?;
 		tx.commit().await.wrap_err("committing a rule's tier")?;
+		Ok(Ok(()))
+	}
+
+	/// From which step of `sa_alerts::LEAD_STEPS` the user is told of a lead still waiting: 0, from
+	/// its `new_lead`.
+	pub async fn alerts_set_lead_step(&self, user: Uuid, permissions: &PermissionSet, step: u8) -> eyre::Result<Result<(), Refused>> {
+		if !Rule::NewLead.open_to(permissions) {
+			return Ok(Err(Refused::Invalid("leads are not open to you".into())));
+		}
+		if usize::from(step) > sa_alerts::LEAD_STEPS.len() {
+			return Ok(Err(Refused::Invalid(format!("a step is 0 to {}", sa_alerts::LEAD_STEPS.len()))));
+		}
+		let mut tx = self.store.begin_write().await?;
+		db::set_lead_step(&mut tx, user, step).await?;
+		tx.commit().await.wrap_err("committing a lead step")?;
 		Ok(Ok(()))
 	}
 
@@ -934,7 +960,7 @@ impl Panel {
 					pii: note.text_pii.map(rendered),
 					links: Vec::new(),
 				},
-				person: None,
+				person: note.person,
 				skip: note.skip_user,
 				gmbs: note.gmbs,
 				gmail: None,
@@ -942,6 +968,8 @@ impl Panel {
 				link: note.link,
 				photo: note.photo,
 				buttons: note.buttons,
+				step: note.step,
+				settles: note.settles,
 			};
 			queued += self.tell(&mut tx, &telling, now).await?;
 		}
@@ -978,10 +1006,20 @@ impl Panel {
 		let Some(note) = kept else {
 			return Ok(0);
 		};
+		if !t.settles.is_empty() {
+			let feed = t.rule.feed();
+			let rules: Vec<Rule> = Rule::VARIANTS.iter().copied().filter(|r| r.feed() == feed).collect();
+			db::settle(tx, &rules, &t.settles, now).await?;
+		}
+		let lead_step = match t.rule {
+			Rule::NewLead => Some(0),
+			Rule::ContactOverdue => Some(t.step.expect("checked: a contact_overdue has its step")),
+			_ => None,
+		};
 		let about = db::subjects(tx, &t.gmbs).await?;
 		let mut queued = 0;
 		for p in db::people(tx, t.rule, t.person).await? {
-			if !t.rule.open_to(&p.permissions) || t.skip == Some(p.user_id) {
+			if !t.rule.open_to(&p.permissions) || t.skip == Some(p.user_id) || lead_step.is_some_and(|s| s < p.lead_step) {
 				continue;
 			}
 			let owners = t.rule.audience() == Audience::GmbOwners;
@@ -1104,7 +1142,7 @@ mod tests {
 	fn a_rules_family_is_its_feeds() {
 		for rule in Rule::VARIANTS {
 			let feed = match rule.family() {
-				Family::Leads => Some(Service::Sites),
+				Family::Leads | Family::Jobs => Some(Service::Sites),
 				Family::Reviews => Some(Service::ReviewArchive),
 				Family::Profiles | Family::Money | Family::Panel | Family::Team => None,
 			};

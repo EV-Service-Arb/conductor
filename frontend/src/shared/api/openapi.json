@@ -707,6 +707,20 @@
             ],
             "description": "`null` until set: the daily message then goes out at 9:00 UTC."
           },
+          "lead_step": {
+            "description": "The step of a lead still waiting the caller is told from: 0, its `new_lead`; n, the n-th\n`contact_overdue`, `lead_steps[n - 1]` minutes in.",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lead_steps": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
           "methods": {
             "description": "The methods a destination can be added by on this server.",
             "items": {
@@ -736,7 +750,9 @@
           "push_key",
           "rules",
           "destinations",
-          "hours"
+          "hours",
+          "lead_step",
+          "lead_steps"
         ],
         "type": "object"
       },
@@ -3349,6 +3365,7 @@
         "description": "What a rule is about, as a person sorts their alerts.",
         "enum": [
           "leads",
+          "jobs",
           "reviews",
           "profiles",
           "money",
@@ -11862,7 +11879,7 @@
         "type": "string"
       },
       "Rule": {
-        "description": "- `invoice_lost`: An invoice cancelled or expired, unpaid.\n- `calendar_lost`: A brand's Google Calendar no longer answers: its bookings are not read.\n- `google_mail`: A case of Google's mail turned to a person.\n- `connection_lost`: A gmail's inbox no longer answers.\n- `assistant_waiting`: The assistant holds a call until the person agrees to it.\n- `release_out`: A newer version of a listing a category was taken from.\n- `trash_purge`: What was removed is about to be deleted for good.\n- `feed_stalled`: A service's feed keeps failing.\n- `meter_held`: A Google account's meter reached its stop, or its guard unlinked its billing.\n- `rank_drop`: A scheduled rank scan read its GBP's ATRP worse than the run before, by its schedule's threshold or more.\n- `rank_scan_failed`: A scheduled rank scan failed, or its schedule stopped.",
+        "description": "- `invoice_lost`: An invoice cancelled or expired, unpaid.\n- `calendar_lost`: A brand's Google Calendar no longer answers: its bookings are not read.\n- `lead_taken`: A lead that waited for its first contact was taken: what was told of it is settled.\n- `job`: A job given to its worker, moved, or taken from them: told to that worker.\n- `google_mail`: A case of Google's mail turned to a person.\n- `connection_lost`: A gmail's inbox no longer answers.\n- `assistant_waiting`: The assistant holds a call until the person agrees to it.\n- `release_out`: A newer version of a listing a category was taken from.\n- `trash_purge`: What was removed is about to be deleted for good.\n- `feed_stalled`: A service's feed keeps failing.\n- `meter_held`: A Google account's meter reached its stop, or its guard unlinked its billing.\n- `rank_drop`: A scheduled rank scan read its GBP's ATRP worse than the run before, by its schedule's threshold or more.\n- `rank_scan_failed`: A scheduled rank scan failed, or its schedule stopped.",
         "enum": [
           "new_lead",
           "contact_overdue",
@@ -11882,6 +11899,8 @@
           "source_silent",
           "invoice_lost",
           "calendar_lost",
+          "lead_taken",
+          "job",
           "google_mail",
           "connection_lost",
           "assistant_waiting",
@@ -12260,6 +12279,21 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "SetLeadStep": {
+        "additionalProperties": false,
+        "properties": {
+          "step": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "step"
+        ],
         "type": "object"
       },
       "SetMapsKey": {
@@ -19466,6 +19500,175 @@
           }
         },
         "summary": "Presses an alert's button, as under its message: the buttons left.",
+        "tags": [
+          "alerts"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        }
+      }
+    },
+    "/alerts/lead-step": {
+      "put": {
+        "operationId": "set_lead_step",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLeadStep"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Alerts"
+                }
+              }
+            },
+            "description": "How the caller's alerts are set, and what every change answers."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "From which step the caller is told of a lead still waiting. 400 a step out of range, or leads not open to them.",
         "tags": [
           "alerts"
         ],
@@ -56348,6 +56551,7 @@
               "description": "What a rule is about, as a person sorts their alerts.",
               "enum": [
                 "leads",
+                "jobs",
                 "reviews",
                 "profiles",
                 "money",
@@ -56781,6 +56985,7 @@
               "description": "What a rule is about, as a person sorts their alerts.",
               "enum": [
                 "leads",
+                "jobs",
                 "reviews",
                 "profiles",
                 "money",

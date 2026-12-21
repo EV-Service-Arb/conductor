@@ -467,6 +467,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/alerts/lead-step": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** From which step the caller is told of a lead still waiting. 400 a step out of range, or leads not open to them. */
+        put: operations["set_lead_step"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/alerts/push": {
         parameters: {
             query?: never;
@@ -3746,6 +3763,13 @@ export interface components {
             email: string | null;
             /** @description `null` until set: the daily message then goes out at 9:00 UTC. */
             hours: components["schemas"]["AlertHours"] | null;
+            /**
+             * Format: uint8
+             * @description The step of a lead still waiting the caller is told from: 0, its `new_lead`; n, the n-th
+             *     `contact_overdue`, `lead_steps[n - 1]` minutes in.
+             */
+            lead_step: number;
+            lead_steps: number[];
             /** @description The methods a destination can be added by on this server. */
             methods: components["schemas"]["Method"][];
             /** @description What a browser's push subscription is to (its `applicationServerKey`). */
@@ -4611,7 +4635,7 @@ export interface components {
          * @description What a rule is about, as a person sorts their alerts.
          * @enum {string}
          */
-        Family: "leads" | "reviews" | "profiles" | "money" | "panel" | "team";
+        Family: "leads" | "jobs" | "reviews" | "profiles" | "money" | "panel" | "team";
         /** @enum {string} */
         Feedback: "up" | "down";
         /** @enum {string} */
@@ -7372,6 +7396,8 @@ export interface components {
         /**
          * @description - `invoice_lost`: An invoice cancelled or expired, unpaid.
          *     - `calendar_lost`: A brand's Google Calendar no longer answers: its bookings are not read.
+         *     - `lead_taken`: A lead that waited for its first contact was taken: what was told of it is settled.
+         *     - `job`: A job given to its worker, moved, or taken from them: told to that worker.
          *     - `google_mail`: A case of Google's mail turned to a person.
          *     - `connection_lost`: A gmail's inbox no longer answers.
          *     - `assistant_waiting`: The assistant holds a call until the person agrees to it.
@@ -7383,7 +7409,7 @@ export interface components {
          *     - `rank_scan_failed`: A scheduled rank scan failed, or its schedule stopped.
          * @enum {string}
          */
-        Rule: "new_lead" | "contact_overdue" | "booked" | "payment_received" | "invoice_paid" | "review_new" | "review_changed" | "review_gone" | "review_reappeared" | "scan_failed" | "tokens_low" | "browser_stopped" | "kickback" | "access_granted" | "access_requested" | "source_silent" | "invoice_lost" | "calendar_lost" | "google_mail" | "connection_lost" | "assistant_waiting" | "release_out" | "trash_purge" | "feed_stalled" | "meter_held" | "rank_drop" | "rank_scan_failed";
+        Rule: "new_lead" | "contact_overdue" | "booked" | "payment_received" | "invoice_paid" | "review_new" | "review_changed" | "review_gone" | "review_reappeared" | "scan_failed" | "tokens_low" | "browser_stopped" | "kickback" | "access_granted" | "access_requested" | "source_silent" | "invoice_lost" | "calendar_lost" | "lead_taken" | "job" | "google_mail" | "connection_lost" | "assistant_waiting" | "release_out" | "trash_purge" | "feed_stalled" | "meter_held" | "rank_drop" | "rank_scan_failed";
         Running: {
             /** Format: int64 */
             gmb: number | null;
@@ -7512,6 +7538,10 @@ export interface components {
         };
         SetKit: {
             target?: components["schemas"]["KitTarget"] | null;
+        };
+        SetLeadStep: {
+            /** Format: uint8 */
+            step: number;
         };
         SetMapsKey: {
             key: string;
@@ -8761,6 +8791,7 @@ export type SetDestination = components['schemas']['SetDestination'];
 export type SetGeneral = components['schemas']['SetGeneral'];
 export type SetImap = components['schemas']['SetImap'];
 export type SetKit = components['schemas']['SetKit'];
+export type SetLeadStep = components['schemas']['SetLeadStep'];
 export type SetMapsKey = components['schemas']['SetMapsKey'];
 export type SetNote = components['schemas']['SetNote'];
 export type SetPrices = components['schemas']['SetPrices'];
@@ -12405,6 +12436,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Alert"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    set_lead_step: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetLeadStep"];
+            };
+        };
+        responses: {
+            /** @description How the caller's alerts are set, and what every change answers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alerts"];
                 };
             };
             /** @description `bad_request` */
@@ -40168,7 +40331,7 @@ export const deviceValues: ReadonlyArray<FlattenedDeepRequired<components>["sche
 export const dockValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Dock"]> = ["admin_tokens"];
 export const dockBandValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DockBand"]> = ["sm", "md", "xl"];
 export const errorCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorCode"]> = ["another_country", "bad_gateway", "bad_request", "browsers_not_connected", "conflict", "csrf", "forbidden", "internal", "not_found", "too_large", "too_many", "unaffordable", "unauthenticated", "unavailable", "unreleased_category", "unstudied"];
-export const familyValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Family"]> = ["leads", "reviews", "profiles", "money", "panel", "team"];
+export const familyValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Family"]> = ["leads", "jobs", "reviews", "profiles", "money", "panel", "team"];
 export const feedbackValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Feedback"]> = ["up", "down"];
 export const fieldValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Field"]> = ["name", "place_id", "address", "phone", "website", "hours", "google_primary", "country", "point", "photos", "areas", "hidden_address", "customers_visit", "spots", "role", "owner_gmail"];
 export const flowKindDtoValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FlowKindDto"]> = ["renewal", "purchase", "set", "spend", "grant_claimed", "refund", "granted"];
@@ -40199,7 +40362,7 @@ export const rankScanBatchKindValues: ReadonlyArray<FlattenedDeepRequired<compon
 export const rankScanStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankScanState"]> = ["queued", "running", "cancelled", "failed", "done", "partial"];
 export const replicaValueOneOf0Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ReplicaValue"]> = ["null"];
 export const roleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Role"]> = ["owner", "member", "viewer"];
-export const ruleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Rule"]> = ["new_lead", "contact_overdue", "booked", "payment_received", "invoice_paid", "review_new", "review_changed", "review_gone", "review_reappeared", "scan_failed", "tokens_low", "browser_stopped", "kickback", "access_granted", "access_requested", "source_silent", "invoice_lost", "calendar_lost", "google_mail", "connection_lost", "assistant_waiting", "release_out", "trash_purge", "feed_stalled", "meter_held", "rank_drop", "rank_scan_failed"];
+export const ruleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Rule"]> = ["new_lead", "contact_overdue", "booked", "payment_received", "invoice_paid", "review_new", "review_changed", "review_gone", "review_reappeared", "scan_failed", "tokens_low", "browser_stopped", "kickback", "access_granted", "access_requested", "source_silent", "invoice_lost", "calendar_lost", "lead_taken", "job", "google_mail", "connection_lost", "assistant_waiting", "release_out", "trash_purge", "feed_stalled", "meter_held", "rank_drop", "rank_scan_failed"];
 export const scaleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Scale"]> = ["linear", "percentile"];
 export const scanDeviceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ScanDevice"]> = ["desktop", "mobile"];
 export const scopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Scope"]> = ["conductor", "review_archive", "browsers", "placement"];

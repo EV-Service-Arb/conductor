@@ -355,6 +355,17 @@ pub(super) async fn drop_read(conn: &mut SqliteConnection, user: Uuid, now: Time
 	Ok(())
 }
 
+/// Gives up what had not gone out of `notes`.
+pub(super) async fn drop_settled(conn: &mut SqliteConnection, notes: &[i64]) -> eyre::Result<()> {
+	sqlx::query(concat!(give_up!(), "attempts = 0 AND note_id IN (SELECT value FROM json_each($2))"))
+		.bind("settled")
+		.bind(sqlx::types::Json(notes))
+		.execute(&mut *conn)
+		.await
+		.wrap_err("dropping what was settled")?;
+	Ok(())
+}
+
 /// Gives up what the outbox still owed a user, and why.
 pub(super) async fn drop_of_user(conn: &mut SqliteConnection, user: Uuid, why: &str) -> eyre::Result<()> {
 	sqlx::query(concat!(give_up!(), "user_id = $2"))

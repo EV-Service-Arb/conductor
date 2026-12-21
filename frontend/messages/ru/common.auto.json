@@ -1175,10 +1175,6 @@
     "en": "Lost connections",
     "t": "Потерянные подключения"
   },
-  "alerts.rule.contact_overdue": {
-    "en": "Leads waiting too long",
-    "t": "Заявки, ждущие слишком долго"
-  },
   "alerts.rule.feed_stalled": {
     "en": "Stalled feeds",
     "t": "Зависшие ленты"

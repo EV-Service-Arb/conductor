@@ -221,6 +221,7 @@ export const VIEWS = {
             "description": "What a rule is about, as a person sorts their alerts.",
             "enum": [
               "leads",
+              "jobs",
               "reviews",
               "profiles",
               "money",
@@ -654,6 +655,7 @@ export const VIEWS = {
             "description": "What a rule is about, as a person sorts their alerts.",
             "enum": [
               "leads",
+              "jobs",
               "reviews",
               "profiles",
               "money",

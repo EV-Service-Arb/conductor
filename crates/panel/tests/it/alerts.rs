@@ -452,3 +452,124 @@ async fn a_browser_pushes_to_who_subscribed_it_last() {
 	assert!(s.panel.alerts(s.user, &operator()).await.unwrap().destinations.is_empty());
 	assert_eq!(s.panel.alerts(other, &operator()).await.unwrap().destinations.len(), 1);
 }
+
+impl Setup {
+	/// A destination of `user`'s, told of everything at once.
+	async fn person(&self, user: Uuid, permissions: &PermissionSet, address: Address, now: Timestamp) {
+		let id = self.hub.add(user, permissions, "Someone", &address, "there", now).await.unwrap().unwrap();
+		let settings = Settings {
+			title: None,
+			cadences: sa_core::alerts::Cadences {
+				urgent: Cadence::Now,
+				important: Cadence::Now,
+				info: Cadence::Now,
+			},
+			filter: Default::default(),
+			rules: BTreeMap::new(),
+		};
+		self.panel.alerts_set(user, permissions, id, &settings, now).await.unwrap().unwrap();
+		self.networks.taken();
+	}
+
+	/// Sites' note of `rule` about `event`, with `extra` fields, taken: how many messages it queued.
+	async fn note(&self, rule: &str, event: Uuid, extra: serde_json::Value, now: Timestamp) -> usize {
+		{
+			let mut leads = self.leads.0.lock().unwrap();
+			let mut note = json!({"seq": leads.len() + 1, "rule": rule, "event_id": event, "created_at": now, "skip_user": null, "buttons": [],
+				"text": {"text": rule, "entities": []}, "text_pii": null, "link": "/sites/leads"});
+			note.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+			leads.push(note);
+		}
+		self.hub.take_feed(Service::Sites, now).await.unwrap().unwrap()
+	}
+
+	/// Who was sent what since asked last: (address, rule).
+	fn sent(&self) -> Vec<(String, String)> {
+		let mut sent: Vec<(String, String)> = self
+			.networks
+			.taken()
+			.into_iter()
+			.map(|(a, m)| (format!("{a:?}"), m.rule.map_or("-".into(), |r| r.to_string())))
+			.collect();
+		sent.sort();
+		sent
+	}
+}
+
+/// A lead left waiting is told again at each step; who chose a later step is told from it on, which
+/// is whom the lead escalates to.
+#[tokio::test]
+async fn a_waiting_lead_reaches_each_person_from_the_step_they_chose() {
+	let s = Setup::new().await;
+	let now = Timestamp::now();
+	let owner = Uuid::now_v7();
+	s.person(s.user, &operator(), email("closer@x.io"), now).await;
+	s.person(owner, &operator(), email("owner@x.io"), now).await;
+	assert!(matches!(s.panel.alerts_set_lead_step(owner, &operator(), 5).await.unwrap(), Err(Refused::Invalid(_))));
+	s.panel.alerts_set_lead_step(owner, &operator(), 2).await.unwrap().unwrap();
+	assert_eq!(s.panel.alerts(owner, &operator()).await.unwrap().lead_step, 2);
+	assert_eq!(s.panel.alerts(s.user, &operator()).await.unwrap().lead_step, 0, "never chosen: from the start");
+
+	assert_eq!(s.note("new_lead", Uuid::now_v7(), json!({}), now).await, 1);
+	assert_eq!(s.note("contact_overdue", Uuid::now_v7(), json!({"step": 1}), now).await, 1, "the closer again");
+	assert_eq!(s.note("contact_overdue", Uuid::now_v7(), json!({"step": 2}), now).await, 2, "the owner too");
+	for paced in 0..3 {
+		s.hub.deliver(now + SignedDuration::from_secs(4 * paced)).await.unwrap(); // one mail per address per 3 s
+	}
+	let to = |who: &str| format!("{:?}", email(who));
+	assert_eq!(
+		s.sent(),
+		[
+			(to("closer@x.io"), "contact_overdue".to_owned()),
+			(to("closer@x.io"), "contact_overdue".to_owned()),
+			(to("closer@x.io"), "new_lead".to_owned()),
+			(to("owner@x.io"), "contact_overdue".to_owned()),
+		]
+	);
+}
+
+/// A lead taken settles what was told of it: read for everyone, and what still waited is given up.
+#[tokio::test]
+async fn a_lead_taken_settles_what_was_told_of_it() {
+	let s = Setup::new().await;
+	let now = Timestamp::now();
+	s.person(s.user, &operator(), email("closer@x.io"), now).await;
+	let (lead, waiting) = (Uuid::now_v7(), Uuid::now_v7());
+	s.note("new_lead", lead, json!({}), now).await;
+	s.note("contact_overdue", waiting, json!({"step": 1}), now).await;
+	s.note("lead_taken", Uuid::now_v7(), json!({"settles": [lead, waiting]}), now).await;
+	s.hub.deliver(now).await.unwrap();
+	assert_eq!(s.sent(), [(format!("{:?}", email("closer@x.io")), "lead_taken".to_owned())], "only that it was taken");
+	let sought = sa_panel::alerts::Sought {
+		id: None,
+		tier: None,
+		unread: true,
+		family: None,
+		gmbs: None,
+		before: None,
+	};
+	let unread: Vec<String> = s
+		.panel
+		.alerts_inbox(s.user, &operator(), &sought)
+		.await
+		.unwrap()
+		.into_iter()
+		.map(|a| a.rule.to_string())
+		.collect();
+	assert_eq!(unread, ["lead_taken"]);
+}
+
+/// A job is told to its worker alone, whoever else works the leads.
+#[tokio::test]
+async fn a_job_is_told_to_its_worker_alone() {
+	let s = Setup::new().await;
+	let now = Timestamp::now();
+	let worker = Uuid::now_v7();
+	let contractor: PermissionSet = sa_auth::SA_CONTRACTOR.members.iter().copied().collect();
+	s.person(s.user, &operator(), email("closer@x.io"), now).await;
+	s.person(worker, &contractor, email("ana@x.io"), now).await;
+	assert_eq!(s.note("job", Uuid::now_v7(), json!({"person": worker}), now).await, 1);
+	s.hub.deliver(now).await.unwrap();
+	assert_eq!(s.sent(), [(format!("{:?}", email("ana@x.io")), "job".to_owned())]);
+	assert_eq!(s.note("new_lead", Uuid::now_v7(), json!({}), now).await, 1, "a lead is not a contractor's");
+}
