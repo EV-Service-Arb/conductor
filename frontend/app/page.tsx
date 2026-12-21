@@ -81,6 +81,7 @@ function framed(at: Exclude<At, { view: "access" | "kit_qr" | "privacy" | "conne
     case "alert_settings":
     case "adding":
     case "scans":
+    case "coverage":
     case "kits":
     case "kit":
     case "kit_gmb":

@@ -609,6 +609,26 @@ async fn a_failed_pull_is_charged_what_it_bought_and_owes_it_all_back() {
 }
 
 #[tokio::test]
+async fn a_study_is_filed_under_the_postal_codes_of_its_communes() {
+	let mut c = Conductor::new(operator(), 8, 1000).await;
+	let demand = json!({ "expr": "ind", "columns": [], "layers": [] });
+	let plumbing = c.category(PLUMBER, "FR", settings(&[("plombier", Some(1.))], demand)).await;
+
+	let (status, postal) = c.call(Method::GET, &format!("/api/v1/placement/study/postal?area=clermont&version={plumbing}"), Value::Null).await;
+	assert_eq!(status, StatusCode::OK, "{postal}");
+	let codes: Vec<&str> = postal["areas"].as_array().unwrap().iter().map(|a| a["code"].as_str().unwrap()).collect();
+	assert_eq!(codes, ["63000", "63100", "63400"]);
+	assert!(postal["areas"].as_array().unwrap().iter().all(|a| a["demand"].as_f64().unwrap() > 0. && !a["rings"][0].as_array().unwrap().is_empty()), "{postal}");
+	assert_eq!(c.searched(), 0, "of what is held");
+
+	let (status, alone) = c.call(Method::GET, "/api/v1/placement/study/postal?area=clermont", Value::Null).await;
+	assert_eq!(status, StatusCode::OK, "{alone}");
+	assert_eq!(alone["areas"][0]["demand"], Value::Null, "the grid alone has no demand");
+	let (status, body) = c.call(Method::GET, "/api/v1/placement/study/postal?area=london", Value::Null).await;
+	assert_eq!((status, &body["code"]), (StatusCode::UNPROCESSABLE_ENTITY, &json!("unstudied")), "{body}");
+}
+
+#[tokio::test]
 async fn reading_studies_is_not_pulling_them() {
 	let mut c = Conductor::new(operator(), 8, 1000).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;

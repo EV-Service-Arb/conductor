@@ -63,6 +63,10 @@ pub enum View {
 		/// The rank scans window: `b<id>` a batch read; a launcher of `pins:<gmb>,…`, `area` or
 		/// `cat:<gcid>.<country>`.
 		scans: Option<String>,
+		/// The coverage window: a calendar of the outline's GBPs, by its id; empty, the first of them.
+		coverage: Option<String>,
+		/// The worker of it whose area is edited on the map.
+		coverage_edit: Option<i64>,
 		/// The review kit floating over the map: its slug; empty, the list (or, with `kit_edit`, a new one).
 		kit: Option<String>,
 		/// The kit's GBP open.
@@ -216,6 +220,9 @@ pub enum View {
 	/// The rank scans window as a page: as Home's `scans`.
 	#[view("/gbps/scans")]
 	Scans { at: String },
+	/// The coverage window as a page: as Home's `coverage`, its map aside.
+	#[view("/gbps/coverage")]
+	Coverage { calendar: Option<i64> },
 	/// sites' pages, its element's to route.
 	#[view("/sites", nest = "sites", key = 's', scope = 'v')]
 	Sites { below: String },

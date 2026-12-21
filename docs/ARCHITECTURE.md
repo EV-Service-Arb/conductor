@@ -426,6 +426,8 @@ answered: an answer is held under its ask, and a refusal is its Via's sentence, 
 GET  /placement/study?area&version ── the area, a category version the caller reads (or none) → Definition ─▶ build, kept per id
 GET  /placement/studies/{sha} ─────── a published study's frozen Definition ─▶ the same build, the same keeping
      ◀── the payload ── the front end hands it to the overlay (wasm, built with the front end)
+GET  /placement/study/postal?area&version, /placement/studies/{sha}/postal ─ the study's cells by their communes' postal
+     codes: each code's outline and demand (France's alone, else `unstudied`); of what is held
 GET  /placement/study/quote?…&depth&precision ─ what a pull at that reach buys: listings, and each Via's units of them at its price
 POST /placement/tiers?area&trade&country ─ a category's settings, staged or its head's (Apply's body, checked as Apply
      checks it) ─▶ placement's filing: each tier's competitors, what Excluded drops, what a whole pull lacks; kept nowhere
@@ -458,6 +460,11 @@ The conductor decides what cannot be studied, by why (`another_country`,
 never spends; a pull (`sa:placement:study:spend`) buys the listings it lacks of its Via at the puller's
 tokens (Tokens and GBPs). The library buys nothing here: what a study reads, the conductor bought.
 Unset, those routes answer 503 and the map says placement is not connected.
+
+**Coverage** (the map's Overlays): a calendar's workers' postal codes, which sites keeps, read through the
+forward as the person (`/calendars`, `/coverage` under the outline's `gmb`), drawn over the drawn
+study's codes and their demand; an area edited there is sites' `PUT …/workers/{worker}`. Nothing of
+it is kept here.
 
 ## Rank scans
 

@@ -6,7 +6,7 @@ import { Car, ChevronRight, Crosshair, Eye, EyeOff, Flame, Grid3x3, MapPin, Sett
 import { type ComponentType, type ReactNode, useEffect, useId, useState } from "react";
 import { PANEL } from "@config";
 
-import { categoryName, covers, googleName, openWindow, useCategories, useRelease, useScope } from "@/entities/gmb";
+import { categoryName, closeWindow, covers, googleName, openWindow, useCategories, useRelease, useScope, useShown } from "@/entities/gmb";
 import type { Area, Category, CategoryVersion, Country, GoogleCategory, PublishedStudy, PullQuote, Via } from "@/shared/api/schema";
 import { useMe } from "@/entities/session";
 import { Refused, api, ok } from "@/shared/api";
@@ -51,6 +51,7 @@ export function MapPanel() {
   const base = useBase();
   const places = usePlacesShown();
   const me = useMe();
+  const coverage = useShown()?.key.kind === "coverage";
 
   const ok = placement.status === "ok" ? placement : null;
   const data = ok?.data ?? null;
@@ -114,6 +115,12 @@ export function MapPanel() {
               />
               {data?.trade != null && <Tiers shown={tiersShown(view, data)} trade={data.trade} />}
               <Row icon={MapPin} label={t(hotbar.places, "Google's places")} on={places} onToggle={() => showPlaces(!places)} />
+              <Row
+                icon={SquareDashed}
+                label={t(placementKeys.coverage, "Coverage")}
+                on={coverage}
+                onToggle={() => (coverage ? closeWindow({ kind: "coverage", calendar: null, edit: null }) : openWindow({ kind: "coverage", calendar: null, edit: null }))}
+              />
             </Section>
           )}
           {ok && data !== null && studied.status === "ok" && (

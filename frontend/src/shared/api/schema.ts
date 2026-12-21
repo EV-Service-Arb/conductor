@@ -1983,6 +1983,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs/{brand}/{lead}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The link that asks job (`brand`, `lead`)'s customer for a review, for its worker or its GBP's owner.
+         * @description 404 anyone else, or a job sites' feed has not brought yet.
+         */
+        get: operations["job_review"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/keywords/ideas": {
         parameters: {
             query?: never;
@@ -2814,6 +2834,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/placement/studies/{sha}/postal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A published study's postal codes, as a study's. */
+        get: operations["published_postal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/placement/studies/{sha}/pull": {
         parameters: {
             query?: never;
@@ -2861,6 +2898,27 @@ export interface paths {
          *     an area where placement holds no base (`unstudied`); 503 placement not connected.
          */
         get: operations["study"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/placement/study/postal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The postal codes a study's cells are filed under: each one's communes, outline, and the demand its cells put in them. Of what is held, nothing bought.
+         * @description As a study is refused, and 422 `unstudied` an area outside France, whose grid files no cell
+         *     under a postal code.
+         */
+        get: operations["postal"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4891,6 +4949,8 @@ export interface components {
             target: components["schemas"]["KitTarget"] | null;
             /** @description What its QR encodes; `null` while off. */
             url: string | null;
+            /** @description What each worker's jobs on it brought over the period. */
+            workers: components["schemas"]["WorkerYield"][];
         };
         /** @description `GET /gmbs/{id}/mail`. */
         GmbMail: {
@@ -5003,6 +5063,10 @@ export interface components {
         };
         Invite: {
             users: string[];
+        };
+        /** @description A job's review link: `url` the GBP's QR's, tagged with the job; `null` without a review page. */
+        JobReview: {
+            url: string | null;
         };
         /** @enum {string} */
         KeyedSourceKind: "site" | "review_archive" | "gbp" | "posthog" | "sheet" | "telephony" | "bot";
@@ -5257,6 +5321,18 @@ export interface components {
              * @description Of those, gone off it.
              */
             gone: number;
+            /**
+             * Format: int64
+             * @description Reviews from a copy made on a job's link.
+             */
+            job_reviews: number;
+            /**
+             * Format: int64
+             * @description Jobs whose review link was opened.
+             */
+            jobs_asked: number;
+            /** Format: int64 */
+            jobs_done: number;
             /**
              * Format: int64
              * @description Reviews from a copy on Google.
@@ -6535,6 +6611,10 @@ export interface components {
          * @enum {string}
          */
         MustHave: "name" | "areas" | "phone" | "film" | "gmail" | "category" | "site" | "hidden_address" | "profile";
+        Named: {
+            code: string;
+            name: string;
+        };
         /** @enum {string} */
         Need: "sa:admin:sources:manage" | "sa:admin:tokens:grant" | "sa:admin:trash:keep" | "sa:members:act_as" | "sa:own:credentials" | "sa:own:payments" | "sa:placement:library:curate" | "sa:placement:study:read" | "sa:placement:study:spend" | "sa:playbook:mcp:use" | "sa:review_archive:archive:operate" | "sa:sites:analysis:experiments:edit" | "sa:sites:analysis:read" | "sa:sites:jobs:own" | "sa:sites:work:invoices:create" | "sa:sites:work:leads:edit" | "sa:sites:work:pii:see" | "sa:sites:work:places:edit" | "sa:sites:work:pricing:edit" | "sa:sites:work:read" | "sa:admin" | "sa:contractor" | "sa:everyone" | "sa:operator";
         NewBrand: {
@@ -6737,6 +6817,24 @@ export interface components {
             lng: number;
             /** @description Placed by hand on the map, Google having none. */
             placed: boolean;
+        };
+        Postal: {
+            /** @description Every code a cell's commune is filed under, by code. */
+            areas: components["schemas"]["PostalArea"][];
+            /** @description Cells whose commune the list no longer holds (merged since the grid's vintage). */
+            unplaced: components["schemas"]["Unplaced"];
+        };
+        PostalArea: {
+            code: string;
+            /** @description Every commune filed under it, the cells' or not. */
+            communes: components["schemas"]["Named"][];
+            /**
+             * Format: double
+             * @description The cells' demand in its communes, a commune's shared equally among its codes; none without a demand.
+             */
+            demand: number | null;
+            /** @description The union of its communes, [lon, lat], each ring closed: outer rings counter-clockwise, holes clockwise. */
+            rings: number[][][];
         };
         Premises: {
             at: components["schemas"]["LatLng"];
@@ -7398,6 +7496,8 @@ export interface components {
          *     - `calendar_lost`: A brand's Google Calendar no longer answers: its bookings are not read.
          *     - `lead_taken`: A lead that waited for its first contact was taken: what was told of it is settled.
          *     - `job`: A job given to its worker, moved, or taken from them: told to that worker.
+         *     - `job_late`: A booked job's worker not on site past its start, or the later time they said.
+         *     - `no_show`: A worker at the door found nobody: what becomes of a deposit is an operator's call.
          *     - `google_mail`: A case of Google's mail turned to a person.
          *     - `connection_lost`: A gmail's inbox no longer answers.
          *     - `assistant_waiting`: The assistant holds a call until the person agrees to it.
@@ -7409,7 +7509,7 @@ export interface components {
          *     - `rank_scan_failed`: A scheduled rank scan failed, or its schedule stopped.
          * @enum {string}
          */
-        Rule: "new_lead" | "contact_overdue" | "booked" | "payment_received" | "invoice_paid" | "review_new" | "review_changed" | "review_gone" | "review_reappeared" | "scan_failed" | "tokens_low" | "browser_stopped" | "kickback" | "access_granted" | "access_requested" | "source_silent" | "invoice_lost" | "calendar_lost" | "lead_taken" | "job" | "google_mail" | "connection_lost" | "assistant_waiting" | "release_out" | "trash_purge" | "feed_stalled" | "meter_held" | "rank_drop" | "rank_scan_failed";
+        Rule: "new_lead" | "contact_overdue" | "booked" | "payment_received" | "invoice_paid" | "review_new" | "review_changed" | "review_gone" | "review_reappeared" | "scan_failed" | "tokens_low" | "browser_stopped" | "kickback" | "access_granted" | "access_requested" | "source_silent" | "invoice_lost" | "calendar_lost" | "lead_taken" | "job" | "job_late" | "no_show" | "google_mail" | "connection_lost" | "assistant_waiting" | "release_out" | "trash_purge" | "feed_stalled" | "meter_held" | "rank_drop" | "rank_scan_failed";
         Running: {
             /** Format: int64 */
             gmb: number | null;
@@ -8355,6 +8455,11 @@ export interface components {
             /** Format: double */
             units: number;
         };
+        Unplaced: {
+            communes: string[];
+            /** Format: double */
+            demand: number | null;
+        };
         /** @description `GET /tokens/usage`. */
         Usage: {
             days: components["schemas"]["UsageDay"][];
@@ -8418,6 +8523,21 @@ export interface components {
          * @enum {string}
          */
         Why: "edit" | "adopt" | "update" | "revert";
+        WorkerYield: {
+            /**
+             * Format: int64
+             * @description Jobs whose review link was opened.
+             */
+            asked: number;
+            /** Format: int64 */
+            done: number;
+            /** @description `null`: they never signed in here. */
+            name: string | null;
+            /** Format: int64 */
+            reviews: number;
+            /** Format: uuid */
+            sub: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -8574,6 +8694,7 @@ export type Hold = components['schemas']['Hold'];
 export type Imap = components['schemas']['Imap'];
 export type InternalReads = components['schemas']['InternalReads'];
 export type Invite = components['schemas']['Invite'];
+export type JobReview = components['schemas']['JobReview'];
 export type KeyedSourceKind = components['schemas']['KeyedSourceKind'];
 export type Keyword = components['schemas']['Keyword'];
 export type KeywordIdea = components['schemas']['KeywordIdea'];
@@ -8682,6 +8803,7 @@ export type ModelUsed = components['schemas']['ModelUsed'];
 export type MultiloginToken = components['schemas']['MultiloginToken'];
 export type Multiplier = components['schemas']['Multiplier'];
 export type MustHave = components['schemas']['MustHave'];
+export type Named = components['schemas']['Named'];
 export type Need = components['schemas']['Need'];
 export type NewBrand = components['schemas']['NewBrand'];
 export type NewChat = components['schemas']['NewChat'];
@@ -8709,6 +8831,8 @@ export type Permission = components['schemas']['Permission'];
 export type Person = components['schemas']['Person'];
 export type Place = components['schemas']['Place'];
 export type Point = components['schemas']['Point'];
+export type Postal = components['schemas']['Postal'];
+export type PostalArea = components['schemas']['PostalArea'];
 export type Premises = components['schemas']['Premises'];
 export type PremisesList = components['schemas']['PremisesList'];
 export type PremisesSpec = components['schemas']['PremisesSpec'];
@@ -8849,6 +8973,7 @@ export type TurnInput = components['schemas']['TurnInput'];
 export type TurnsWrite = components['schemas']['TurnsWrite'];
 export type UnitCost = components['schemas']['UnitCost'];
 export type UnmeteredSku = components['schemas']['UnmeteredSku'];
+export type Unplaced = components['schemas']['Unplaced'];
 export type Usage = components['schemas']['Usage'];
 export type UsageDay = components['schemas']['UsageDay'];
 export type Vendor = components['schemas']['Vendor'];
@@ -8858,6 +8983,7 @@ export type VerificationOutcome = components['schemas']['VerificationOutcome'];
 export type Via = components['schemas']['Via'];
 export type Viewport = components['schemas']['Viewport'];
 export type Why = components['schemas']['Why'];
+export type WorkerYield = components['schemas']['WorkerYield'];
 export type $defs = Record<string, never>;
 export interface operations {
     request_access: {
@@ -26740,6 +26866,137 @@ export interface operations {
             };
         };
     };
+    job_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand: components["schemas"]["BrandId"];
+                lead: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A job's review link: `url` the GBP's QR's, tagged with the job; `null` without a review page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobReview"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     keyword_ideas: {
         parameters: {
             query?: never;
@@ -34562,6 +34819,136 @@ export interface operations {
             };
         };
     };
+    published_postal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A published study's definition id. */
+                sha: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Postal"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     pull_published_study: {
         parameters: {
             query: {
@@ -34859,6 +35246,141 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    postal: {
+        parameters: {
+            query: {
+                /** @description The area's slug. */
+                area: string;
+                /**
+                 * @description A category version the caller may read: one of theirs, or a released one. None: the area's
+                 *     grid alone, nothing billed.
+                 */
+                version?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Postal"];
                 };
             };
             /** @description `bad_request` */
@@ -40362,7 +40884,7 @@ export const rankScanBatchKindValues: ReadonlyArray<FlattenedDeepRequired<compon
 export const rankScanStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankScanState"]> = ["queued", "running", "cancelled", "failed", "done", "partial"];
 export const replicaValueOneOf0Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ReplicaValue"]> = ["null"];
 export const roleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Role"]> = ["owner", "member", "viewer"];
-export const ruleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Rule"]> = ["new_lead", "contact_overdue", "booked", "payment_received", "invoice_paid", "review_new", "review_changed", "review_gone", "review_reappeared", "scan_failed", "tokens_low", "browser_stopped", "kickback", "access_granted", "access_requested", "source_silent", "invoice_lost", "calendar_lost", "lead_taken", "job", "google_mail", "connection_lost", "assistant_waiting", "release_out", "trash_purge", "feed_stalled", "meter_held", "rank_drop", "rank_scan_failed"];
+export const ruleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Rule"]> = ["new_lead", "contact_overdue", "booked", "payment_received", "invoice_paid", "review_new", "review_changed", "review_gone", "review_reappeared", "scan_failed", "tokens_low", "browser_stopped", "kickback", "access_granted", "access_requested", "source_silent", "invoice_lost", "calendar_lost", "lead_taken", "job", "job_late", "no_show", "google_mail", "connection_lost", "assistant_waiting", "release_out", "trash_purge", "feed_stalled", "meter_held", "rank_drop", "rank_scan_failed"];
 export const scaleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Scale"]> = ["linear", "percentile"];
 export const scanDeviceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ScanDevice"]> = ["desktop", "mobile"];
 export const scopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Scope"]> = ["conductor", "review_archive", "browsers", "placement"];

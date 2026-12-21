@@ -370,6 +370,28 @@ export const VIEWS = {
         "type": "object"
       }
     },
+    "coverage": {
+      "description": "The coverage window as a page: as Home's `coverage`, its map aside.",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "path": "/gbps/coverage",
+      "query": {
+        "properties": {
+          "calendar": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [],
+        "type": "object"
+      }
+    },
     "email": {
       "description": "Google's mail about the caller's GBPs, as cases.",
       "key": "i",
@@ -764,6 +786,21 @@ export const VIEWS = {
             ],
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "coverage": {
+            "description": "The coverage window: a calendar of the outline's GBPs, by its id; empty, the first of them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "coverage_edit": {
+            "description": "The worker of it whose area is edited on the map.",
+            "format": "int64",
+            "type": [
+              "integer",
               "null"
             ]
           },
@@ -1654,14 +1691,63 @@ export const VIEWS = {
         "type": "object"
       }
     },
+    "sites.routing": {
+      "description": "A calendar's routing: how its workers stand, who the next request would go to, its settings.",
+      "needs": "sa:sites:work:read",
+      "params": {
+        "properties": {
+          "calendar": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "calendar"
+        ],
+        "type": "object"
+      },
+      "path": "/sites/calendar/{calendar}/routing",
+      "query": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      }
+    },
     "sites.start": {
-      "description": "Where the base leads: the leads for who works them, else the funnel.",
+      "description": "Where the base leads: the leads for who works them, else the funnel, else one's own jobs.",
       "params": {
         "properties": {},
         "required": [],
         "type": "object"
       },
       "path": "/sites",
+      "query": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      }
+    },
+    "sites.worker": {
+      "description": "A worker as a calendar's routing sees them: their score built up, their picks.",
+      "needs": "sa:sites:work:read",
+      "params": {
+        "properties": {
+          "calendar": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "worker": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "calendar",
+          "worker"
+        ],
+        "type": "object"
+      },
+      "path": "/sites/calendar/{calendar}/workers/{worker}",
       "query": {
         "properties": {},
         "required": [],

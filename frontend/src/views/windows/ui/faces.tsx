@@ -3,13 +3,14 @@
 import { useResource } from "@evinvest/api/react";
 import { Skeleton, useSection } from "@evinvest/uikit";
 import { mayOpen } from "@evinvest/views";
-import { type LucideIcon, Bell, Crosshair, Library, Mail, MapPin, Plus, QrCode, Store, Tag, Trash2 } from "lucide-react";
+import { type LucideIcon, Bell, Crosshair, Layers, Library, Mail, MapPin, Plus, QrCode, Store, Tag, Trash2 } from "lucide-react";
 import { type ComponentType, useEffect, useMemo } from "react";
 
 import { alerts as alertKeys } from "@/entities/alerts";
 import { ISSUES, type KeyOf, type Kind, type WinKey, closeWindow, categoryName, gmbs as gmbsKeys, googleName, issueOf, issueText, kit as kitKeys, narrowed, openWindow, pageOf, scopeKeys, trades as tradesKeys, trash as trashKeys, under, useBrands, useCategories, useGmails, useGmbTags, useTrade, useTrades, useTrash, windowKeys } from "@/entities/gmb";
 import { useMe } from "@/entities/session";
 import { AddPanel } from "@/features/add-gmb";
+import { CoverageWindow, coverageKeys } from "@/features/coverage";
 import { demandAt, usePlacement } from "@/features/placement-overlay";
 import { ScansWindow, scanKeys } from "@/features/rank-scan";
 import { api } from "@/shared/api";
@@ -248,6 +249,17 @@ export const FACES = {
       return <ScansWindow key={k.at} at={k.at} demand={demand} />;
     },
   },
+  coverage: {
+    icon: Layers,
+    shelf: SHELF.windows,
+    useFound: () => [{ k: { kind: "coverage", calendar: null, edit: null } }],
+    width: 420,
+    beside: () => true,
+    Title: function CoverageTitle({ k }) {
+      return <Named text={useWindowLabel()(k)} />;
+    },
+    Body: ({ k }) => <CoverageWindow at={{ calendar: k.calendar, edit: k.edit }} />,
+  },
   add: {
     icon: Plus,
     shelf: SHELF.windows,
@@ -312,6 +324,7 @@ const LABEL = {
   alerts: (t) => t(alertKeys.title, "Alerts"),
   add: (t) => t(gmbsKeys.gmb.add, "Add a GBP"),
   scans: (t) => t(scanKeys.window, "Rank scans"),
+  coverage: (t) => t(coverageKeys.window, "Coverage"),
   kits: (t) => t(kitKeys.list, "Review kits"),
 } satisfies Record<string, (t: T) => string>;
 
@@ -344,6 +357,7 @@ export function useWindowLabel(): (k: WinKey) => string {
       case "trash":
       case "alerts":
       case "scans":
+      case "coverage":
       case "add":
         return LABEL[k.kind](t);
       case "kit":

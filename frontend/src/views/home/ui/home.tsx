@@ -10,6 +10,7 @@ import { DraftHere } from "@/features/add-gmb";
 import { FindPlace } from "@/features/find-place";
 import { PlacingBar } from "@/features/place-gmb";
 import { useSpendConfirm, useTokens } from "@/entities/tokens";
+import { CoverageMap } from "@/features/coverage";
 import { PlacementOverlay, StudyAreaWindow, StudyAt } from "@/features/placement-overlay";
 import { PremisesLayer } from "@/features/premises";
 import { ScanLayer } from "@/features/rank-scan";
@@ -248,6 +249,7 @@ function GmbMap({ config }: { config: MapConfig }) {
       {map.status === "ok" && <OffMap map={map.map} located={located} tags={tags} />}
       {map.status === "ok" && <PremisesLayer map={map.map} />}
       {map.status === "ok" && <ScanLayer map={map.map} />}
+      {map.status === "ok" && <CoverageMap map={map.map} />}
       {map.status === "ok" && <StreetView map={map.map} account={map.account} spend={(open) => spend.ask(panorama, open)} />}
       {spend.dialog}
       {map.status === "ok" && <Locate map={map.map} />}
