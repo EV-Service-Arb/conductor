@@ -196,10 +196,10 @@ async fn page(mut files: Files, mut req: Request) -> Response {
 		*req.uri_mut() = Uri::from_static("/");
 	}
 	let hashed = req.uri().path().starts_with(HASHED);
-	// Every file in the image has the Nix store's mtime, 1970: answering If-Modified-Since
-	// from it would keep a browser on the previous release's HTML, whose chunks are gone.
-	// So nothing is revalidated by date — the HTML is small, and the rest is hashed.
-	for h in [header::IF_MODIFIED_SINCE, header::IF_UNMODIFIED_SINCE] {
+	// Every file in the image has the Nix store's mtime, 1970, and ServeDir's ETag is mtime and size:
+	// revalidating by either keeps a browser on the previous release's HTML (one of the same size),
+	// whose chunks are gone. So nothing is revalidated — the HTML is small, and the rest is hashed.
+	for h in [header::IF_MODIFIED_SINCE, header::IF_UNMODIFIED_SINCE, header::IF_NONE_MATCH, header::IF_MATCH] {
 		req.headers_mut().remove(h);
 	}
 	match files.dir.try_call(req).await {
@@ -217,6 +217,7 @@ fn dressed(mut res: Response, hashed: bool, csp: &HeaderValue) -> Response {
 	let ok = res.status().is_success();
 	let h = res.headers_mut();
 	h.remove(header::LAST_MODIFIED);
+	h.remove(header::ETAG);
 	h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
 	// the origin, never the path, to other origins: Maps JS checks its referrer-restricted key by it
 	h.insert(header::REFERRER_POLICY, HeaderValue::from_static("strict-origin-when-cross-origin"));
