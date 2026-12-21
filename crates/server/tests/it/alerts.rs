@@ -356,7 +356,8 @@ impl Setup {
 
 	/// A note sites made at `now`; its event id.
 	fn note(&self, rule: &str, now: Timestamp, text: Value, text_pii: Value, skip_user: Option<Uuid>, buttons: Value) -> Uuid {
-		self.note_of(&self.sites, rule, now, text, text_pii, json!({"skip_user": skip_user, "buttons": buttons}))
+		let step = (rule == "contact_overdue").then_some(1);
+		self.note_of(&self.sites, rule, now, text, text_pii, json!({"skip_user": skip_user, "buttons": buttons, "step": step}))
 	}
 
 	/// A note review_archive made at `now` about `gmbs`.
@@ -787,6 +788,7 @@ async fn the_cursor_moves_only_once_the_notes_are_in_the_outbox() {
 	s.sites.with(|sites| {
 		sites.notes[1]["rule"] = json!("contact_overdue");
 		sites.notes[1].as_object_mut().unwrap().remove("gmbs");
+		sites.notes[1]["step"] = json!(1);
 	});
 	assert_eq!(s.fan_out(&s.n, t0()).await.unwrap(), 3);
 	assert_eq!(s.panel.alerts_feed_after(Service::Sites).await.unwrap(), 3);

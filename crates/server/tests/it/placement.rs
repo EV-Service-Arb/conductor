@@ -103,7 +103,7 @@ impl Conductor {
 			counted.fetch_add(1, Ordering::SeqCst);
 			let plumber = json!({"type": "maps_search", "rank_group": 1, "place_id": "dupont", "title": "Dupont plombier", "latitude": testing::CENTER.lat,
 				"longitude": testing::CENTER.lng, "rating": {"value": 4.5, "votes_count": 10}, "category": "Plombier", "category_ids": ["plumber"]});
-			Json(json!({"status_code": 20000, "tasks": [{"status_code": 20000, "result": [{"items_count": 1, "items": [plumber]}]}]}))
+			Json(json!({"status_code": 20000, "cost": 0.002, "tasks": [{"status_code": 20000, "result": [{"items_count": 1, "items": [plumber]}]}]}))
 		};
 		let (places, log) = upstream(
 			Router::new()

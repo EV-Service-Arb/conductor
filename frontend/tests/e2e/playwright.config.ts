@@ -40,10 +40,12 @@ export function stackConfig({ stack, specs }: { stack: Stack; specs: { testMatch
 
 // the specs touch the conductor's own screens alone; no Google accounts: never spends on, nor reads, a person's
 const E2E = port("E2E_STACK_PORT");
+const DATAFORSEO = port("E2E_DATAFORSEO_PORT");
 export default stackConfig({
   stack: {
     argv: ["--port", String(E2E), "--role", "admin", "--no-peers"],
-    env: { SA_CONDUCTOR_CONFIG: new URL("./conductor.nix", import.meta.url).pathname },
+    dataforseo: DATAFORSEO,
+    env: { SA_CONDUCTOR_CONFIG: new URL("./conductor.nix", import.meta.url).pathname, DATAFORSEO_LOGIN: "login", DATAFORSEO_PASSWORD: "password", DATAFORSEO_ORIGIN: `http://127.0.0.1:${DATAFORSEO}` },
     state: `${root}result/port-${E2E}`,
     web: `http://localhost:${E2E + 1}`, // `next dev` refuses its dev resources to any other host, so the page never hydrates
     health: `http://127.0.0.1:${E2E}/health`,

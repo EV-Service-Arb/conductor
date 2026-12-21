@@ -7,7 +7,7 @@ import type { FullConfig } from "@playwright/test";
 import { timed } from "./timeline";
 
 /** stackConfig's `metadata.stack`: `dev <argv>`, its state dir, where it answers, and what makes it current — its watched build catching up with the sources, or (--fixed) the copy it serves being the checkout as it is now */
-export type Stack = { argv: string[]; env: Record<string, string>; state: string; web: string; health: string; fresh: "watched" | "fixed" };
+export type Stack = { dataforseo?: number; argv: string[]; env: Record<string, string>; state: string; web: string; health: string; fresh: "watched" | "fixed" };
 
 const root = new URL("../../../", import.meta.url).pathname;
 const budget = 30 * 60_000; // the conductor's cold build
@@ -59,7 +59,7 @@ const checkoutHash = () =>
 
 /** A `dev` stack left running between runs: started when down, or stopped and started again when started with other args or no longer current; then waited on until it answers and, watched, until its build is no older than the sources. `nix run .#e2e -- --stop` / `.#figma -- --stop` stops it. */
 export default async function stack(config: FullConfig) {
-  const { argv, env, state, web, health, fresh } = config.metadata.stack as Stack;
+  const { argv, env, state, web, health, fresh, dataforseo } = config.metadata.stack as Stack;
   const expected = [...["--dev", ...argv], `SA_CONDUCTOR_CONFIG=${env.SA_CONDUCTOR_CONFIG ?? ""}`].join("\n") + "\n";
   let pid = alive(state);
   const stale = () => readFileSync(`${state}/args`, "utf8") !== expected || (fresh === "fixed" && basename(readFileSync(`${state}/src`, "utf8").trim()) !== checkoutHash());
@@ -76,6 +76,10 @@ export default async function stack(config: FullConfig) {
     mkdirSync(state, { recursive: true });
     for (const stamp of ["panel.built", "panel.failed"]) rmSync(`${state}/${stamp}`, { force: true }); // the last stack's, read below before local-stack clears them
     const log = openSync(`${state}/stack.log`, "w");
+    if (dataforseo !== undefined && !(await answers(`http://127.0.0.1:${dataforseo}/`))) {
+      // the pidfile it watches is local-stack's, written once the stack is up
+      spawn("node", [new URL("./dataforseo-fake.mjs", import.meta.url).pathname, String(dataforseo), state], { detached: true, stdio: "ignore" }).unref();
+    }
     const stackEnv: Record<string, string | undefined> = { ...process.env, ...env, GOLOGIN_TOKEN: undefined, MULTILOGIN_TOKEN: undefined }; // no spec opens the gmails' browsers: no runner, nor its builds
     const child = spawn("dev", argv, { cwd: root, detached: true, stdio: ["ignore", log, log], env: stackEnv }); // a group of its own, outliving this run
     child.unref();
