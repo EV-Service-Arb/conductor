@@ -100,6 +100,7 @@ export function PanelTopBar() {
                 <SheetTitle>{t(appKeys.name, "Service-Arb")}</SheetTitle>
                 <DevSignInBadge />
                 <ActingAsBadge />
+                <LanguageMenu />
               </SheetHeader>
               <NavMenuList groups={switcher} pathname={pathname} linkComponent={ViewLink} onNavigate={() => setOpen(false)} className="w-auto" />
               <div className="border-t border-border pt-2">
@@ -110,7 +111,7 @@ export function PanelTopBar() {
           </Sheet>
           <SidebarToggle />
           <AppSwitcher />
-          <DevSignInBadge className="hidden sm:inline-flex" />
+          <DevSignInBadge className="hidden md:inline-flex" />
           <NavigationMenu ref={appsNav} viewport={false} className="ml-4 hidden md:flex" aria-label={t(nav.primary, "Main navigation")}>
             <NavigationMenuList>
               {apps.map((a) => (
@@ -127,7 +128,7 @@ export function PanelTopBar() {
           {PANEL.assistant && at.view !== "assistant" && <AssistantToggle />}
           <ReplicaChips />
           <AlertBell />
-          <LanguageMenu />
+          <LanguageMenu className="hidden md:inline-flex" />
           <ActingAsBadge className="ml-1" />
           <ShellOnboarding />
           <AccountChip me={me} onSignOut={signOut} className="ml-1" />
@@ -261,7 +262,7 @@ function AppSwitcher() {
   const home = useAt().view === "home";
   const groups = useSwitcherGroups();
   return (
-    <NavigationMenu viewport={false} aria-label={t(appsKeys.switch, "Switch service")}>
+    <NavigationMenu viewport={false} className="hidden md:flex" aria-label={t(appsKeys.switch, "Switch service")}>
       <NavigationMenuList>
         <NavMenu label={<span className="text-base font-semibold whitespace-nowrap text-ink">{t(appKeys.name, "Service-Arb")}</span>} href={linkTo({ view: "home", params: {} })} current={home} linkComponent={ViewLink} className="shrink-0 px-2">
           <NavMenuList groups={groups} pathname={pathname} linkComponent={ViewLink} />
@@ -271,13 +272,13 @@ function AppSwitcher() {
   );
 }
 
-function LanguageMenu() {
+function LanguageMenu({ className }: { className?: string }) {
   const t = useT();
   const locale = useLocale();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size="sm" icon aria-label={t(nav.language, "Language")}>
+        <Button type="button" variant="ghost" size="sm" icon className={className} aria-label={t(nav.language, "Language")}>
           <Globe aria-hidden />
         </Button>
       </DropdownMenuTrigger>
