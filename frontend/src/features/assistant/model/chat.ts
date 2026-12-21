@@ -83,8 +83,9 @@ export function show(mode: Mode | null): void {
   set((s) => (mode === null ? { ...s, folded: true } : { ...s, mode, folded: false, unread: false }));
 }
 
-/** A page without `?assistant=` shows it as this browser last left it. */
+/** A page without `?assistant=` shows it as this browser last left it; a phone's waits to be asked for. */
 export function restore(): void {
+  if (!window.matchMedia(DESKTOP_QUERY).matches) return;
   const s = current();
   setCarried((c) => (c.assistant === undefined && !s.folded ? { assistant: s.mode } : {}));
 }

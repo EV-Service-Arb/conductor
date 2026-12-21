@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, NavDot, cn, useKeymap as usePageKeymap } from "@evinvest/uikit";
+import { Button, NavDot, Sheet, SheetContent, SheetTitle, cn, useKeymap as usePageKeymap } from "@evinvest/uikit";
 import { Bot } from "lucide-react";
 import { useEffect, useRef } from "react";
 
@@ -18,7 +18,7 @@ import { ChatView } from "./chat-view";
 
 /**
  * The assistant beside every signed-in page but its own: the top bar's `AssistantToggle` opens it to the sidebar
- * (resizable; the whole content row on a phone) or the floating window. It knows the location the page is on, and any
+ * (resizable; on a phone the bottom sheet the shell's other phone sheets are) or the floating window. It knows the location the page is on, and any
  * other the asker names with `@`. Mounted inside the content row, which it positions against.
  */
 export function Assistant() {
@@ -42,9 +42,12 @@ export function Assistant() {
   const view = <ChatView id={s.current} display={shown} onOpen={openChat} onHide={fold} />;
   if (!desktop)
     return (
-      <section aria-label={t(assistant, "Assistant")} onKeyDown={(e) => hideOnEscape(e, fold)} className="absolute inset-0 z-30 flex flex-col bg-card">
-        {view}
-      </section>
+      <Sheet open onOpenChange={(open) => !open && fold()}>
+        <SheetContent side="bottom" className="h-[85svh] gap-0 rounded-t-xl p-0">
+          <SheetTitle className="sr-only">{t(assistant, "Assistant")}</SheetTitle>
+          {view}
+        </SheetContent>
+      </Sheet>
     );
   if (shown === "floating")
     return (
