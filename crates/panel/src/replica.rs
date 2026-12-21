@@ -48,7 +48,15 @@ impl Upstream {
 			origin: link.origin,
 			subject: link.subject,
 			file,
-			http: reqwest::Client::builder().timeout(Duration::from_secs(300)).build().wrap_err("an HTTP client")?,
+			// what the replica passes through is passed as it came, encoded or not
+			http: reqwest::Client::builder()
+				.timeout(Duration::from_secs(300))
+				.no_gzip()
+				.no_brotli()
+				.no_deflate()
+				.no_zstd()
+				.build()
+				.wrap_err("an HTTP client")?,
 			access: Mutex::new(None),
 		})
 	}
@@ -94,6 +102,11 @@ impl Upstream {
 		req.bearer_auth(self.access().await?).send().await.wrap_err("asking upstream")
 	}
 
+	/// `method path_and_query` of upstream as the link's account, its headers and body the caller's to add.
+	pub async fn to(&self, method: reqwest::Method, path_and_query: &str) -> eyre::Result<reqwest::RequestBuilder> {
+		Ok(self.http.request(method, self.origin.join(path_and_query)?).bearer_auth(self.access().await?))
+	}
+
 	pub async fn get(&self, path: &str) -> eyre::Result<reqwest::Response> {
 		let res = self.send(self.http.get(self.origin.join(&format!("/api/v1{path}"))?)).await?;
 		eyre::ensure!(res.status().is_success(), "upstream answered GET {path} {}", res.status());
@@ -102,6 +115,30 @@ impl Upstream {
 
 	async fn post<B: Serialize>(&self, path: &str, body: &B) -> eyre::Result<reqwest::Response> {
 		self.send(self.http.post(self.origin.join(&format!("/api/v1{path}"))?).json(body)).await
+	}
+
+	/// Upstream's queries cache and `store`'s each given every version the other holds and it lacks: how many went
+	/// up, and came down.
+	pub async fn sync_queries(&self, store: &Store) -> eyre::Result<(usize, usize)> {
+		const BATCH: usize = 16 << 20; // under upstream's body limit
+		let theirs = self.get("/replica/queries").await?.bytes().await.wrap_err("upstream's index")?;
+		let up = store.queries_lacking(&theirs).await?;
+		let mut lines = up.split_inclusive(|b| *b == b'\n').peekable();
+		let mut gave = 0;
+		while lines.peek().is_some() {
+			let mut batch = Vec::new();
+			while let Some(line) = lines.next_if(|l| batch.is_empty() || batch.len() + l.len() <= BATCH) {
+				batch.extend_from_slice(line);
+			}
+			let res = self.send(self.http.post(self.origin.join("/api/v1/replica/queries/import")?).body(batch)).await?;
+			eyre::ensure!(res.status().is_success(), "upstream answered the import {}: {}", res.status(), res.text().await?);
+			gave += res.json::<usize>().await.wrap_err("upstream's count")?;
+		}
+		let ours = store.queries_index_lines().await?;
+		let res = self.send(self.http.post(self.origin.join("/api/v1/replica/queries/export")?).body(ours)).await?;
+		eyre::ensure!(res.status().is_success(), "upstream answered the export {}: {}", res.status(), res.text().await?);
+		let took = store.queries_take(&res.bytes().await.wrap_err("upstream's export")?).await?;
+		Ok((gave, took))
 	}
 
 	pub async fn head(&self) -> eyre::Result<Head> {

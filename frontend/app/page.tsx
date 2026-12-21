@@ -1,5 +1,7 @@
 "use client";
 
+import "@/shared/mfe/trusted-types";
+
 import { Empty, EmptyHeader, EmptyTitle, Skeleton } from "@evinvest/uikit";
 import type { ReactNode } from "react";
 

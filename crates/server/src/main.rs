@@ -52,7 +52,7 @@ enum Cmd {
 	/// migrations each lacks, then exit. Every command does as much on open, `serve` included; this
 	/// one does nothing else.
 	Migrate,
-	/// The queries cache between two conductors' databases (`scripts/queries-cache-sync.sh`).
+	/// The queries cache between two conductors' databases on this machine (`replica queries` for upstream's).
 	QueriesCache {
 		#[command(subcommand)]
 		cmd: QueriesCacheCmd,
@@ -114,6 +114,12 @@ enum ReplicaCmd {
 	},
 	/// Pushes what waits upstream until nothing but conflicts does.
 	Drain {
+		#[arg(long)]
+		link: std::path::PathBuf,
+	},
+	/// Upstream's queries cache and this one's each given every version the other holds and it lacks
+	/// (sa:admin:queries:sync upstream).
+	Queries {
 		#[arg(long)]
 		link: std::path::PathBuf,
 	},
@@ -319,6 +325,10 @@ async fn run(cli: Cli, settings: Settings, dev_sign_in: Option<settings::DevSign
 					})?),
 			};
 			let forward = settings.forward()?.map(Services::new);
+			eyre::ensure!(
+				forward.is_none() || settings.panel_upstream.is_none(),
+				"a profile replica's services are upstream's: PANEL_UPSTREAM takes no forward (PANEL_ASSERTION_KEY and the services' URLs)"
+			);
 			let networks = AlertSettings {
 				telegram: settings.telegram()?,
 				smtp: settings.smtp()?,
@@ -395,6 +405,14 @@ async fn run(cli: Cli, settings: Settings, dev_sign_in: Option<settings::DevSign
 				store.close().await;
 				Ok(())
 			}
+			ReplicaCmd::Queries { link } => {
+				let upstream = sa_panel::replica::Upstream::open(link)?;
+				let store = open().await?;
+				let (gave, took) = upstream.sync_queries(&store).await?;
+				tracing::info!(gave, took, "the queries cache synced with upstream");
+				store.close().await;
+				Ok(())
+			}
 		},
 	}
 }
@@ -425,64 +443,23 @@ fn fit(cmd: PlacementCmd, evidence: Vec<gmaps_scan::Evidence>) -> eyre::Result<(
 }
 
 async fn queries_cache(store: &Store, cmd: QueriesCacheCmd) -> eyre::Result<()> {
-	use std::io::{BufRead, Write};
+	use std::io::{Read, Write};
 
-	use sa_core::queries_cache::{Key, Scheme};
-
-	let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+	let mut out = std::io::stdout().lock();
 	match cmd {
-		QueriesCacheCmd::Index =>
-			for held in store.queries_index().await? {
-				serde_json::to_writer(&mut out, &held)?;
-				writeln!(out)?;
-			},
+		QueriesCacheCmd::Index => out.write_all(&store.queries_index_lines().await?)?,
 		QueriesCacheCmd::Export { except } => {
-			let mut lacking = store.queries_index().await?;
-			let text = std::fs::read_to_string(&except).wrap_err_with(|| format!("reading the index {}", except.display()))?;
-			for (n, line) in text.lines().enumerate() {
-				let held: (Scheme, Key, jiff::Timestamp) = serde_json::from_str(line).wrap_err_with(|| format!("{} line {}", except.display(), n + 1))?;
-				lacking.remove(&held);
-			}
-			for (scheme, key, at) in &lacking {
-				let version = store
-					.query_version(*scheme, *key, *at)
-					.await?
-					.ok_or_else(|| eyre::eyre!("{scheme} {key} as of {at}: indexed, then gone"))?;
-				let asked_from = match scheme {
-					Scheme::Gop => store.noted(*key).await?,
-					Scheme::Places => None,
-				};
-				serde_json::to_writer(&mut out, &Line { version, asked_from })?;
-				writeln!(out)?;
-			}
-			tracing::info!(versions = lacking.len(), "exported");
+			let except = std::fs::read(&except).wrap_err_with(|| format!("reading the index {}", except.display()))?;
+			out.write_all(&store.queries_lacking(&except).await?)?;
 		}
 		QueriesCacheCmd::Import => {
-			let mut kept = 0_usize;
-			for (n, line) in std::io::stdin().lock().lines().enumerate() {
-				let Line { version: v, asked_from } = serde_json::from_str(&line?).wrap_err_with(|| format!("line {}", n + 1))?;
-				store
-					.keep_query(v.scheme, v.key, &v.answer.to_string(), &v.request, None, v.fetched_at)
-					.await?
-					.wrap_err_with(|| format!("line {}: {} {}", n + 1, v.scheme, v.key))?;
-				if let Some(node) = asked_from {
-					store.note_node(v.key, &node).await?;
-				}
-				kept += 1;
-			}
-			tracing::info!(versions = kept, "imported");
+			let mut lines = Vec::new();
+			std::io::stdin().lock().read_to_end(&mut lines)?;
+			tracing::info!(versions = store.queries_take(&lines).await?, "imported");
 		}
 	}
 	out.flush()?;
 	Ok(())
-}
-
-/// A line of `queries-cache export` and `import`.
-#[derive(serde::Deserialize, serde::Serialize)]
-struct Line {
-	#[serde(flatten)]
-	version: sa_core::queries_cache::Version,
-	asked_from: Option<gmaps_scan_core::Node>,
 }
 
 /// What alerts go out through, as configured.
@@ -702,8 +679,11 @@ async fn serve(
 				upstream.run(replicating.store(), stopped.clone()).await;
 			}
 		};
+		// a replica's scans and schedules are upstream's: its rows go up, and upstream's worker runs them
 		let scans = async {
-			if let (panel, Some(placement)) = scanner {
+			if let (panel, Some(placement)) = scanner
+				&& panel.upstream().is_none()
+			{
 				sa_server::scans::run(panel, placement, stopped.clone()).await;
 			}
 		};

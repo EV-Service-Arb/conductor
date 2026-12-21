@@ -9051,6 +9051,7 @@
       },
       "Need": {
         "enum": [
+          "sa:admin:queries:sync",
           "sa:admin:sources:manage",
           "sa:admin:tokens:grant",
           "sa:admin:trash:keep",
@@ -9079,6 +9080,7 @@
         "type": "string",
         "x-members": {
           "sa:admin": [
+            "sa:admin:queries:sync",
             "sa:admin:sources:manage",
             "sa:admin:tokens:grant",
             "sa:admin:trash:keep",
@@ -9628,6 +9630,7 @@
       },
       "Permission": {
         "enum": [
+          "sa:admin:queries:sync",
           "sa:admin:sources:manage",
           "sa:admin:tokens:grant",
           "sa:admin:trash:keep",
@@ -12007,7 +12010,7 @@
         "type": "string"
       },
       "Rule": {
-        "description": "- `invoice_lost`: An invoice cancelled or expired, unpaid.\n- `calendar_lost`: A brand's Google Calendar no longer answers: its bookings are not read.\n- `lead_taken`: A lead that waited for its first contact was taken: what was told of it is settled.\n- `job`: A job given to its worker, moved, or taken from them: told to that worker.\n- `google_mail`: A case of Google's mail turned to a person.\n- `connection_lost`: A gmail's inbox no longer answers.\n- `spilled`: Their own action drew on their wallet past what is allocated to SA.\n- `assistant_waiting`: The assistant holds a call until the person agrees to it.\n- `release_out`: A newer version of a listing a category was taken from.\n- `trash_purge`: What was removed is about to be deleted for good.\n- `feed_stalled`: A service's feed keeps failing.\n- `meter_held`: A Google account's meter reached its stop, or its guard unlinked its billing.\n- `rank_drop`: A scheduled rank scan read its GBP's ATRP worse than the run before, by its schedule's threshold or more.\n- `rank_scan_failed`: A scheduled rank scan failed, or its schedule stopped.",
+        "description": "- `invoice_lost`: An invoice cancelled or expired, unpaid.\n- `calendar_lost`: A brand's Google Calendar no longer answers: its bookings are not read.\n- `lead_taken`: A lead that waited for its first contact was taken: what was told of it is settled.\n- `job`: A job given to its worker, moved, or taken from them: told to that worker.\n- `job_late`: A booked job's worker not on site past its start, or the later time they said.\n- `no_show`: A worker at the door found nobody: what becomes of a deposit is an operator's call.\n- `google_mail`: A case of Google's mail turned to a person.\n- `connection_lost`: A gmail's inbox no longer answers.\n- `spilled`: Their own action drew on their wallet past what is allocated to SA.\n- `assistant_waiting`: The assistant holds a call until the person agrees to it.\n- `release_out`: A newer version of a listing a category was taken from.\n- `trash_purge`: What was removed is about to be deleted for good.\n- `feed_stalled`: A service's feed keeps failing.\n- `meter_held`: A Google account's meter reached its stop, or its guard unlinked its billing.\n- `rank_drop`: A scheduled rank scan read its GBP's ATRP worse than the run before, by its schedule's threshold or more.\n- `rank_scan_failed`: A scheduled rank scan failed, or its schedule stopped.",
         "enum": [
           "new_lead",
           "contact_overdue",
@@ -12029,6 +12032,8 @@
           "calendar_lost",
           "lead_taken",
           "job",
+          "job_late",
+          "no_show",
           "google_mail",
           "connection_lost",
           "spilled",
@@ -52306,6 +52311,492 @@
           "unreleased_category": 422,
           "unstudied": 422
         }
+      }
+    },
+    "/replica/queries": {
+      "get": {
+        "operationId": "queries_index",
+        "responses": {
+          "200": {
+            "content": {
+              "application/jsonl": {}
+            },
+            "description": "JSON lines."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "Every version of an answer the queries cache holds, a line `[scheme, key, fetched_at]` each.",
+        "tags": [
+          "replica"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        },
+        "x-permission": "sa:admin:queries:sync"
+      }
+    },
+    "/replica/queries/export": {
+      "post": {
+        "operationId": "queries_export",
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {}
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/jsonl": {}
+            },
+            "description": "JSON lines."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "The versions held that the index in the body lacks, a gop one with the node it was first asked from.",
+        "tags": [
+          "replica"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        },
+        "x-permission": "sa:admin:queries:sync"
+      }
+    },
+    "/replica/queries/import": {
+      "post": {
+        "operationId": "queries_import",
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {}
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "format": "uint",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "An export's lines, each kept as of its own `fetched_at`: how many.",
+        "tags": [
+          "replica"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        },
+        "x-permission": "sa:admin:queries:sync"
       }
     },
     "/replica/section": {

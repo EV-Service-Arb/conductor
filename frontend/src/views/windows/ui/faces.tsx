@@ -11,7 +11,7 @@ import { ISSUES, type KeyOf, type Kind, type WinKey, closeWindow, categoryName, 
 import { useMe } from "@/entities/session";
 import { AddPanel } from "@/features/add-gmb";
 import { CoverageWindow, coverageKeys } from "@/features/coverage";
-import { demandAt, setMapPanelOpen, setMapView, usePlacement } from "@/features/placement-overlay";
+import { demandAt, usePlacement } from "@/features/placement-overlay";
 import { ScansWindow, scanKeys } from "@/features/rank-scan";
 import { api } from "@/shared/api";
 import { VIEWS } from "@/shared/api/views";
@@ -246,7 +246,7 @@ export const FACES = {
       const placement = usePlacement();
       const shown = placement.status === "ok" ? placement.data : null;
       const demand = useMemo(() => (shown === null ? null : { shown, demandAt }), [shown]);
-      return <ScansWindow key={k.at} at={k.at} demand={demand} study={(area) => (setMapView({ area }), setMapPanelOpen(true))} />;
+      return <ScansWindow key={k.at} at={k.at} demand={demand} />;
     },
   },
   coverage: {

@@ -100,6 +100,7 @@ export function PanelTopBar() {
                 <SheetTitle>{t(appKeys.name, "Service-Arb")}</SheetTitle>
                 <DevSignInBadge />
                 <ActingAsBadge />
+                <LanguageMenu />
               </SheetHeader>
               <NavMenuList groups={switcher} pathname={pathname} linkComponent={ViewLink} onNavigate={() => setOpen(false)} className="w-auto" />
               <div className="border-t border-border pt-2">
@@ -110,7 +111,7 @@ export function PanelTopBar() {
           </Sheet>
           <SidebarToggle />
           <AppSwitcher />
-          <DevSignInBadge className="hidden sm:inline-flex" />
+          <DevSignInBadge className="hidden lg:inline-flex" />
           <NavigationMenu ref={appsNav} viewport={false} className="ml-4 hidden md:flex" aria-label={t(nav.primary, "Main navigation")}>
             <NavigationMenuList>
               {apps.map((a) => (
@@ -123,11 +124,11 @@ export function PanelTopBar() {
       end={
         <div className="flex items-center gap-1">
           <FindField className="mr-2 hidden w-56 xl:flex" />
-          <OwnScreens bar className="hidden md:flex" />
+          <OwnScreens bar className="hidden lg:flex" />
           {PANEL.assistant && at.view !== "assistant" && <AssistantToggle />}
           <ReplicaChips />
           <AlertBell />
-          <LanguageMenu />
+          <LanguageMenu className="hidden md:inline-flex" />
           <ActingAsBadge className="ml-1" />
           <ShellOnboarding />
           <AccountChip me={me} onSignOut={signOut} className="ml-1" />
@@ -261,7 +262,7 @@ function AppSwitcher() {
   const home = useAt().view === "home";
   const groups = useSwitcherGroups();
   return (
-    <NavigationMenu viewport={false} aria-label={t(appsKeys.switch, "Switch service")}>
+    <NavigationMenu viewport={false} className="hidden md:flex" aria-label={t(appsKeys.switch, "Switch service")}>
       <NavigationMenuList>
         <NavMenu label={<span className="text-base font-semibold whitespace-nowrap text-ink">{t(appKeys.name, "Service-Arb")}</span>} href={linkTo({ view: "home", params: {} })} current={home} linkComponent={ViewLink} className="shrink-0 px-2">
           <NavMenuList groups={groups} pathname={pathname} linkComponent={ViewLink} />
@@ -271,13 +272,13 @@ function AppSwitcher() {
   );
 }
 
-function LanguageMenu() {
+function LanguageMenu({ className }: { className?: string }) {
   const t = useT();
   const locale = useLocale();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size="sm" icon aria-label={t(nav.language, "Language")}>
+        <Button type="button" variant="ghost" size="sm" icon className={className} aria-label={t(nav.language, "Language")}>
           <Globe aria-hidden />
         </Button>
       </DropdownMenuTrigger>
@@ -297,13 +298,14 @@ function LanguageMenu() {
 /** The caller's own screens, beside the account chip, left to right; the wallet as it is built. */
 const OWN: readonly ("usage" | "tokens" | "wallet")[] = ["usage", "tokens", ...(PANEL.walletPage ? (["wallet"] as const) : [])];
 
-/** The screens the bar keeps behind its menu; a phone's Sheet lists them with the rest. */
+/** The screens the bar keeps behind its menu at any width (the rest join them below lg); a phone's Sheet lists them all. */
 const inMenu = (id: string): id is "usage" => id === "usage";
 
 function ScreensMenu() {
   const t = useT();
   const at = useAt();
-  const label = { usage: t(usage.title, "Usage") };
+  const me = useMe();
+  const label = { usage: t(usage.title, "Usage"), tokens: t(nav.tokens, "Tokens"), wallet: t(nav.wallet, "Wallet") };
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -313,9 +315,9 @@ function ScreensMenu() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
         {OWN
-          .filter(inMenu)
+          .filter((id) => mayOpen(VIEWS, id, me.permissions))
           .map((id) => (
-            <DropdownMenuItem key={id} asChild>
+            <DropdownMenuItem key={id} asChild className={inMenu(id) ? undefined : "lg:hidden"}>
               <ViewLink to={{ view: id, params: {} }} aria-current={at.view === id ? "page" : undefined}>
                 {label[id]}
               </ViewLink>

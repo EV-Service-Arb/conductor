@@ -222,22 +222,6 @@ export function setMapView(change: Partial<MapView>): void {
   });
 }
 
-let mapPanel = false;
-const mapPanelListeners = new Set<() => void>();
-
-export function setMapPanelOpen(open: boolean): void {
-  mapPanel = open;
-  for (const l of mapPanelListeners) l();
-}
-
-/** Whether the hotbar's Map panel is open: held here so a window can open it on what it hands over. */
-export const useMapPanelOpen = (): boolean =>
-  useSyncExternalStore(
-    (onChange) => (mapPanelListeners.add(onChange), () => void mapPanelListeners.delete(onChange)),
-    () => mapPanel,
-    () => false,
-  );
-
 /** Why the conductor would not build a study: its own words for it. */
 export type Refusal = "another_country" | "unstudied";
 const REFUSALS: readonly string[] = ["another_country", "unstudied"] satisfies Refusal[];

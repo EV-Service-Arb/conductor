@@ -1060,7 +1060,6 @@ async fn no_permission_opens_no_section() {
 			"/alerts/lead-step",
 			"/alerts/rules/{rule}",
 			"/alerts/hours",
-			"/alerts/lead-step",
 			"/alerts/destinations/{id}/left",
 			"/alerts/destinations/{id}/test",
 			"/alerts/destinations/{id}",

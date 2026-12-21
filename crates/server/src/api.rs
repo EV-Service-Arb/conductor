@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
 	connected,
-	http::{ApiRoute, ApiState, FRESH, USER},
+	http::{ApiRoute, ApiState, FRESH, USER, upstream},
 	signin::Caller,
 };
 
@@ -140,11 +140,11 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 		ApiRoute::new(M::PUT, "/me/acting", FRESH.needs(Members::ActAs), crate::signin::start_acting),
 		ApiRoute::new(M::DELETE, "/me/acting", USER, crate::signin::stop_acting),
 		ApiRoute::new(M::GET, "/openapi.json", USER, openapi),
-		ApiRoute::new(M::GET, "/sources", admin, list_sources),
-		ApiRoute::new(M::GET, "/sources/sites", admin, connected::sites),
+		upstream(ApiRoute::new(M::GET, "/sources", admin, list_sources)),
+		upstream(ApiRoute::new(M::GET, "/sources/sites", admin, connected::sites)),
 		// A key must not be minted or revoked on a permission revoked a moment ago.
-		ApiRoute::new(M::POST, "/sources", FRESH.needs(Sources::Manage), add_source),
-		ApiRoute::new(M::DELETE, "/sources/{key_id}", FRESH.needs(Sources::Manage), revoke_source),
+		upstream(ApiRoute::new(M::POST, "/sources", FRESH.needs(Sources::Manage), add_source)),
+		upstream(ApiRoute::new(M::DELETE, "/sources/{key_id}", FRESH.needs(Sources::Manage), revoke_source)),
 	]
 }
 
