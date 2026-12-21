@@ -9,12 +9,13 @@ import { PANEL } from "@config";
 import { AlertsProvider } from "@/entities/alerts";
 import { ReplicaProvider } from "@/entities/replica";
 import { GmailsProvider, PublishSelection, undo } from "@/entities/gmb";
+import { useMe, worksJobsAlone } from "@/entities/session";
 import { useAlertLive } from "@/features/alert-live";
 import { Assistant } from "@/features/assistant";
 import { api, goToSignIn } from "@/shared/api";
 import { useT, keys, nav } from "@/shared/i18n";
 import { VIEWS } from "@/shared/api/views";
-import { useAt } from "@/shared/lib/location";
+import { go, useAt } from "@/shared/lib/location";
 import { useLiveSocket } from "@evinvest/api/react";
 import { FloatieKey } from "@/shared/ui/floatie";
 import { ResizeEdge } from "@/shared/ui/resize-edge";
@@ -26,7 +27,7 @@ import { followTitleCount } from "../model/title-count";
 import { NavKeys } from "./nav-keys";
 import { Outline } from "./outline";
 import { PanelHotbar } from "./panel-hotbar";
-import { PanelTopBar } from "./panel-top-bar";
+import { PanelTopBar, WorkerTopBar } from "./panel-top-bar";
 import { title } from "../model/i18n";
 
 /** Bare `z` (Alt+Z too, and only that from a field): Alt+S got eaten by key remappers (keyd's Alt layer). */
@@ -40,11 +41,15 @@ const UNAUTHENTICATED_EVENT = "sa:unauthenticated";
 export function ShellFrame({ onForbidden, children }: { onForbidden: () => void; children: ReactNode }) {
   const t = useT();
   const at = useAt();
+  const worker = worksJobsAlone(useMe());
   const folded = useSidebarFolded();
   const width = useSidebarWidth();
   useLiveSocket(api.url("/live"), { onUnauthenticated: goToSignIn, onForbidden });
   const leads = t(title.leads, "Leads");
   useEffect(() => followTitleCount(window, document, leads), [leads]);
+  useEffect(() => {
+    if (worker && at.view === "home") go({ view: "sites.jobs", params: {} }, "replace");
+  }, [worker, at.view]);
   useEffect(() => {
     window.addEventListener(UNAUTHENTICATED_EVENT, goToSignIn);
     return () => window.removeEventListener(UNAUTHENTICATED_EVENT, goToSignIn);
@@ -66,6 +71,12 @@ export function ShellFrame({ onForbidden, children }: { onForbidden: () => void;
             <FindWindows />
             <FindScans />
             <FloatieKey />
+            {worker ? (
+              <div className="flex h-svh flex-col">
+                <WorkerTopBar />
+                <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">{children}</main>
+              </div>
+            ) : (
             <div className="flex h-svh flex-col">
               <PanelTopBar />
               <div className="relative flex min-h-0 flex-1">
@@ -80,6 +91,7 @@ export function ShellFrame({ onForbidden, children }: { onForbidden: () => void;
               <Floats />
               <PanelHotbar />
             </div>
+            )}
           </AlertsProvider>
         </GmailsProvider>
       </ReplicaProvider>

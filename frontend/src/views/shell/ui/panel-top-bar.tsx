@@ -27,7 +27,7 @@ import {
   useKeymap,
 } from "@evinvest/uikit";
 import { ArrowUpRight, Globe, MapPin, Menu, PanelLeftClose, PanelLeftOpen, Wallet } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { ReplicaChips } from "@/entities/replica";
 import { ActingAsBadge, DevSignInBadge, useMe } from "@/entities/session";
@@ -65,6 +65,8 @@ export function PanelTopBar() {
   const apps = useApps();
   const switcher = useSwitcherGroups();
   const [open, setOpen] = useState(false);
+  const appsNav = useRef<HTMLElement>(null);
+  useAppsThatFit(appsNav, apps);
 
   useEffect(() => {
     // a sites element's link it does not route itself; the account chip's own bubbles from the chip
@@ -108,7 +110,7 @@ export function PanelTopBar() {
           <SidebarToggle />
           <AppSwitcher />
           <DevSignInBadge className="hidden sm:inline-flex" />
-          <NavigationMenu viewport={false} className="ml-4 hidden md:flex" aria-label={t(nav.primary, "Main navigation")}>
+          <NavigationMenu ref={appsNav} viewport={false} className="ml-4 hidden md:flex" aria-label={t(nav.primary, "Main navigation")}>
             <NavigationMenuList>
               {apps.map((a) => (
                 <AppItem key={a.href} app={a} menu={!a.here} />
@@ -132,6 +134,52 @@ export function PanelTopBar() {
       }
     />
   );
+}
+
+/** A worker's bar (Figma Connections, contractor shell): the mark home to their jobs, the bell, the account. */
+export function WorkerTopBar() {
+  const t = useT();
+  const me = useMe();
+  const signOut = useSignOut();
+  return (
+    <TopBar
+      className="px-2"
+      start={
+        <ViewLink to={{ view: "sites.jobs", params: {} }} className="px-2 text-base font-semibold whitespace-nowrap text-ink">
+          {t(appKeys.name, "Service-Arb")}
+        </ViewLink>
+      }
+      end={
+        <div className="flex items-center gap-1">
+          <AlertBell />
+          <AccountChip me={me} onSignOut={signOut} className="ml-1" />
+        </div>
+      }
+    />
+  );
+}
+
+/** The apps the end slot leaves no room for are hidden from the last: the switcher's menu lists them all. */
+function useAppsThatFit(nav: RefObject<HTMLElement | null>, apps: readonly App[]) {
+  useLayoutEffect(() => {
+    const list = nav.current;
+    const bar = list?.closest<HTMLElement>("[data-slot=top-bar]");
+    const start = bar?.querySelector<HTMLElement>("[data-slot=top-bar-start]");
+    const end = bar?.querySelector<HTMLElement>("[data-slot=top-bar-end]");
+    if (!list || !bar || !start || !end) throw new Error("the apps' menu sits in the TopBar's start");
+    const fit = () => {
+      const items = [...list.querySelectorAll<HTMLElement>(":scope [data-slot=navigation-menu-list] > [data-slot=navigation-menu-item]")];
+      for (const item of items) item.style.display = "";
+      for (const item of items.toReversed()) {
+        if (start.scrollWidth <= start.clientWidth) break;
+        item.style.display = "none";
+      }
+    };
+    const watch = new ResizeObserver(fit);
+    watch.observe(bar);
+    watch.observe(end);
+    return () => watch.disconnect();
+  }, [nav, apps]);
 }
 
 /** The open app has none: the outline shows its views, whole or in its icons' flyouts, so the menu would only repeat them. */

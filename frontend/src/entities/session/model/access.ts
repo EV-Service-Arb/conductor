@@ -24,6 +24,12 @@ export function may(caller: Caller, permission: Permission): boolean {
   return caller.permissions.includes(permission);
 }
 
+/** Whether the one view naming a permission that opens for the caller is their own jobs: a worker, whose shell is that page. */
+export function worksJobsAlone(caller: Caller): boolean {
+  const open = (Object.keys(VIEWS.views) as (keyof typeof VIEWS.views)[]).filter((view) => "needs" in VIEWS.views[view] && mayOpen(VIEWS, view, caller.permissions));
+  return open.length === 1 && open[0] === "sites.jobs";
+}
+
 /** Whether one of sites' views that names a permission opens for the caller: its start names none, and shows nothing alone. */
 export function seesSites(caller: Caller): boolean {
   return (Object.keys(VIEWS.views) as (keyof typeof VIEWS.views)[]).some((view) => view.startsWith("sites.") && "needs" in VIEWS.views[view] && mayOpen(VIEWS, view, caller.permissions));
