@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import type { RankScan } from "@/shared/api/schema";
 
 import { type Listed, categoryName, categoryOf, googleName, openWindow, useGmbTags, useTrade, windowKeys } from "@/entities/gmb";
+import { usd } from "@/entities/tokens";
 import { pressureAt, setMapView, usePlacement } from "@/features/placement-overlay";
 import { Launcher, Suggestions, useVolumes, ScanView, Schedules, SCAN_STATE, scanKeys, setScanParams, useScanParams, useScans } from "@/features/rank-scan";
 import { useLocale, useT } from "@/shared/i18n";
@@ -149,7 +150,7 @@ export function RankingTab({ listed }: { listed: Listed }) {
         )}
         {vol.ask !== null && (
           <Button variant="ghost" size={button("xs")} className="self-start" disabled={vol.price === undefined} onClick={vol.ask}>
-            {t(scanKeys.volumes, "Searches a month · {n} tokens", { n: vol.price ?? "…" })}
+            {t(scanKeys.volumes, "Searches a month · {n}", { n: vol.price === undefined ? "…" : usd(vol.price) })}
           </Button>
         )}
         {vol.dialog}

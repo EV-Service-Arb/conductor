@@ -4,15 +4,16 @@ import { Button, Card, CardContent, CardHeader, PageFrame, SectionLabel, Skeleto
 import { useState } from "react";
 
 import { useMe } from "@/entities/session";
-import { UsageFigures, useTokens, tokens as tokensKeys } from "@/entities/tokens";
+import { UsageFigures, held, usd, useTokens, tokens as tokensKeys } from "@/entities/tokens";
 import { api, ok } from "@/shared/api";
-import type { Ledger, LedgerKind } from "@/shared/api/schema";
+import type { Ledger, LedgerKind, Wallet } from "@/shared/api/schema";
 import { ClaimButton } from "@/features/claim-kickbacks";
 import { ViewLink } from "@/shared/lib/location";
 import { type T, useLocale, useT, account } from "@/shared/i18n";
 import { formatDateTime } from "@/shared/lib/format";
 import { useResource } from "@evinvest/api/react";
 import { ErrorState } from "@/shared/ui/error-state";
+import { MandateOffer } from "@/shared/ui/mandate";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize } from "@/shared/ui/touch";
 import { mayOpen } from "@evinvest/views";
@@ -30,7 +31,6 @@ const KIND_NAME = {
 
 export function TokensView() {
   const t = useT();
-  const locale = useLocale();
   const me = useMe();
   const tokens = useTokens();
   const usage = useResource(api, "/tokens/usage");
@@ -60,14 +60,12 @@ export function TokensView() {
         {tokens.status === "error" && <ErrorState failure={tokens.failure} onRetry={tokens.reload} />}
         {tokens.status === "ok" && (
           <>
-            <span className="text-2xl font-semibold tabular-nums">{t(tokensKeys.count, "{n} tokens", { n: tokens.data.balance })}</span>
+            <span className="text-2xl font-semibold tabular-nums">{usd(held(tokens.data))}</span>
+            <p className="text-sm tabular-nums text-ink-soft">{t(tokensKeys.worth, "≈ {n} tokens", { n: Math.round(held(tokens.data) / tokens.data.token_usd_micros) })}</p>
+            <WalletLine wallet={tokens.data.wallet} />
             <p className="text-sm tabular-nums text-ink-soft">
-              {t(tokensKeys.worth, "Worth {usd}: a token is {rate} of what we spend for you", {
-                usd: (tokens.data.balance * tokens.data.token_usd).toLocaleString(locale, { style: "currency", currency: "USD" }),
-                rate: tokens.data.token_usd.toLocaleString(locale, { style: "currency", currency: "USD", maximumFractionDigits: 6 }),
-              })}
+              {t(tokensKeys.credits, "{credits} of credits", { credits: usd(tokens.data.credits) })} · {t(account.tokens.renewal, "+{daily} a day, up to {cap}", { daily: usd(tokens.data.daily), cap: usd(tokens.data.cap) })}
             </p>
-            <p className="text-sm text-ink-soft">{t(account.tokens.renewal, "+{daily} a day, up to {cap}", { daily: tokens.data.daily, cap: tokens.data.cap })}</p>
           </>
         )}
       </Section>
@@ -76,7 +74,7 @@ export function TokensView() {
           <ul className="flex flex-col gap-1 text-sm">
             {tokens.data.kickbacks.map((k) => (
               <li key={k.id} className="flex items-baseline gap-3">
-                <span className="tabular-nums text-ink">+{k.amount}</span>
+                <span className="tabular-nums text-ink">+{usd(k.amount)}</span>
                 <span className="min-w-0 flex-1 truncate text-ink-mid">{k.note ?? k.label ?? k.key}</span>
               </li>
             ))}
@@ -96,6 +94,31 @@ export function TokensView() {
       </Section>
     </PageFrame>
   );
+}
+
+/** What of their wallet on evinvest.ltd SA reaches. */
+function WalletLine({ wallet }: { wallet: Wallet }) {
+  const t = useT();
+  switch (wallet.state) {
+    case "off":
+      return null;
+    case "unlinked":
+      return (
+        <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-ink-soft">
+          {t(tokensKeys.wallet.unlinked, "SA may not charge your wallet.")}
+          <MandateOffer />
+        </p>
+      );
+    case "down":
+      return <p className="text-sm text-accent-warn">{t(tokensKeys.wallet.down, "Your wallet does not answer now: {why}", { why: wallet.why })}</p>;
+    case "linked":
+      return (
+        <p className="text-sm tabular-nums text-ink">
+          {t(tokensKeys.wallet.allocated, "{n} allocated to SA", { n: usd(wallet.allocated) })}
+          {wallet.main !== null && <span className="text-ink-soft"> · {t(tokensKeys.wallet.main, "{n} more of your balance, only for what you start", { n: usd(wallet.main) })}</span>}
+        </p>
+      );
+  }
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -141,13 +164,14 @@ function Ledger() {
       <ul className="flex flex-col divide-y divide-border text-sm">
         {entries.map((e) => (
           <li key={e.id} className="grid grid-cols-(--grid-ledger-row) items-baseline gap-3 py-1.5">
-            <span className={e.delta < 0 ? "tabular-nums text-ink-mid" : "tabular-nums text-positive"}>
-              {e.delta > 0 ? `+${e.delta}` : e.delta}
+            <span className={e.delta - e.debited < 0 ? "tabular-nums text-ink-mid" : "tabular-nums text-positive"}>
+              {e.delta - e.debited > 0 ? `+${usd(e.delta - e.debited)}` : usd(e.delta - e.debited)}
             </span>
             <span className="min-w-0 truncate text-ink">
               {KIND_NAME[e.kind](t)}
               {(e.label ?? e.note) && <span className="text-ink-soft"> · {e.label ?? e.note}</span>}
               {e.by && <span className="text-ink-soft"> · {e.by}</span>}
+              {e.debited > 0 && <span className="text-ink-soft"> · {t(tokensKeys.ledger.debited, "{n} of it from your wallet", { n: usd(e.debited) })}</span>}
             </span>
             <span className="text-xs tabular-nums text-ink-soft">{formatDateTime(e.at, locale)}</span>
           </li>

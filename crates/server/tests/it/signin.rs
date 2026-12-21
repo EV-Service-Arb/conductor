@@ -1057,6 +1057,7 @@ async fn no_permission_opens_no_section() {
 			"/alerts/inbox/{id}",
 			"/alerts/inbox/{id}/photo",
 			"/alerts/inbox/{id}/press",
+			"/alerts/lead-step",
 			"/alerts/rules/{rule}",
 			"/alerts/hours",
 			"/alerts/destinations/{id}/left",
@@ -1333,7 +1334,7 @@ async fn serve_publishes_the_catalog_first() {
 				("CONCIERGE_GRPC_ADDR", addr.as_str()),
 				("RP_CLIENT_SECRET_SA", SECRET),
 				("PANEL_BUILD_EPOCH", "1791100000"),
-				("TOKENS_START_CAP_MULTIPLE", "1"),
+				("CREDITS_START_CAP_MULTIPLE", "1"),
 			])
 			.stdout(std::process::Stdio::null())
 			.stderr(std::process::Stdio::null())

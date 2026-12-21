@@ -191,13 +191,30 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every item of the price catalog (`sa_core::prices`): its cost in tokens, the multiplier over it and the price they make. */
+        /** Every item of the price catalog (`sa_core::prices`): its cost, the multiplier over it and the price they make; and what a token is worth. */
         get: operations["token_prices"];
         /**
-         * Multiplies the items given, 0 or more, and costs them, 0 tokens or more per `per` units, both to three decimals; the others stay.
+         * Multiplies the items given, 0 or more, to three decimals, and costs them, 0 dollars or more per `per` units, to six; the others stay.
          * @description 400 an item not in the catalog, or a number that is not finite.
          */
         put: operations["set_token_prices"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/tokens/rate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sets what a token is worth, banking told first. */
+        put: operations["set_token_rate"];
         post?: never;
         delete?: never;
         options?: never;
@@ -214,7 +231,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sets a user's balance, adds to it, or grants tokens owed until they claim them. */
+        /** Sets a user's credits, adds to them, or grants credits owed until they claim them. */
         post: operations["change_balance"];
         delete?: never;
         options?: never;
@@ -2823,7 +2840,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Builds a published study again, buying what it lacks at the caller's tokens, as a pull does. */
+        /** Builds a published study again, buying what it lacks at the caller's money, as a pull does. */
         post: operations["pull_published_study"];
         delete?: never;
         options?: never;
@@ -2879,7 +2896,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Builds a study again, buying the listings it lacks at a reach, of the Via named, at the caller's tokens.
+         * Builds a study again, buying the listings it lacks at a reach, of the Via named, at the caller's money.
          * @description As the study is refused, and: 400 a reach past depth 20 to 100 by 20 or precision -2 to 2; 402
          *     `unaffordable` when the first round may cost more than the balance, nothing bought; 502 what the Via
          *     refused, its sentence; 503 a Via not configured here. Past the first round, a listing past the balance
@@ -3356,7 +3373,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The caller's balance, renewed a day's worth when read, the kick-backs not claimed, and what they read before spending. */
+        /** The caller's credits, renewed a day's worth when read, their wallet, the kick-backs not claimed, and what they read before spending. */
         get: operations["tokens"];
         put?: never;
         post?: never;
@@ -3408,7 +3425,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Above how many tokens an action asks the caller first. */
+        /** Above how many millionths of a dollar an action asks the caller first. */
         put: operations["set_spending"];
         post?: never;
         delete?: never;
@@ -3538,6 +3555,23 @@ export interface paths {
         get?: never;
         /** Sets how long the caller's trash keeps what they removed. `never_purge` needs `sa:admin:trash:keep` (403); turned off, the kept days count from now. */
         put: operations["set_trash_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wallet/mandate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where the caller grants SA the mandate its charges to their wallet stand on. */
+        get: operations["mandate"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -3878,7 +3912,7 @@ export interface components {
             /** @description An image's preview, downscaled; `null` for any other file. */
             preview?: components["schemas"]["Preview"] | null;
         };
-        /** @description The answer to a balance change. */
+        /** @description The answer to a balance change: their credits. */
         Balance: {
             /** Format: int64 */
             balance: number;
@@ -4672,13 +4706,13 @@ export interface components {
             /** @description Google categories, `gcid:…`. */
             trades: string[];
         };
-        /** @description One flow: `tokens` what the balance moved by, a grant's amount for `granted`. */
+        /** @description One flow: `usd_micros` what the credits moved by, a grant's amount for `granted`. */
         Flow: {
             /** @description RFC 3339. */
             at: string;
             /**
-             * Format: double
-             * @description A spend's cost to us in tokens, signed as `tokens`; absent where unknown.
+             * Format: int64
+             * @description A spend's cost to us, signed as `usd_micros`; absent where unknown.
              */
             at_cost?: number | null;
             /** @description The admin's email. */
@@ -4690,7 +4724,7 @@ export interface components {
             note: string | null;
             service: string | null;
             /** Format: int64 */
-            tokens: number;
+            usd_micros: number;
         };
         /**
          * @description What moved a balance, as Grafana reads it.
@@ -5339,6 +5373,11 @@ export interface components {
             at: string;
             /** @description The admin's email. */
             by: string | null;
+            /**
+             * Format: int64
+             * @description What of a charge banking was asked to take from their wallet; the rest, `delta`, was credits.
+             */
+            debited: number;
             /** Format: int64 */
             delta: number;
             /** Format: int64 */
@@ -5697,7 +5736,7 @@ export interface components {
         MailCases: {
             cases: components["schemas"]["MailCase"][];
         };
-        /** @description What a case costs its caller, in tokens. */
+        /** @description What a case costs its caller, in millionths of a dollar. */
         MailCost: {
             /** @description The caller's own models write, at no charge here. */
             own: boolean;
@@ -6227,6 +6266,11 @@ export interface components {
             /** @constant */
             code: "login";
             error: string;
+        };
+        /** @description `GET /wallet/mandate`. */
+        Mandate: {
+            /** @description The page on evinvest.ltd where the caller grants SA its mandate. */
+            grant_url: string;
         };
         /**
          * @description `GET /map`: the Maps JS key this page loads on, referrer-restricted, and its account, which the
@@ -6777,7 +6821,7 @@ export interface components {
             per: number;
             /**
              * Format: int64
-             * @description Tokens for `per` units: the cost in tokens × the multiplier, rounded up.
+             * @description For `per` units: the cost × the multiplier, rounded up.
              */
             price: number;
             scope: components["schemas"]["Scope"];
@@ -6792,11 +6836,8 @@ export interface components {
         /** @description Every item, in the catalog's order. */
         Prices: {
             prices: components["schemas"]["Price"][];
-            /**
-             * Format: double
-             * @description What a token is worth, in dollars.
-             */
-            token_usd: number;
+            /** @description What a token is worth now, and who set it when. */
+            rate: components["schemas"]["Rate"];
         };
         Probe: {
             /** @constant */
@@ -7128,7 +7169,7 @@ export interface components {
             next_at: string;
             /**
              * Format: int64
-             * @description Tokens a run's orderings cost at most at today's prices, rivals aside.
+             * @description What a run's orderings cost at most at today's prices, in millionths of a dollar, rivals aside.
              */
             run: number;
             setup: components["schemas"]["Setup"];
@@ -7154,7 +7195,7 @@ export interface components {
         };
         /**
          * @description - `done`: Every cell answered.
-         *     - `partial`: Ended with cells Google refused, or the balance spent: a resume asks only what it lacks.
+         *     - `partial`: Ended with cells Google refused, or nothing left within reach: a resume asks only what it lacks.
          * @enum {string}
          */
         RankScanState: "queued" | "running" | "cancelled" | "failed" | "done" | "partial";
@@ -7165,7 +7206,7 @@ export interface components {
             gmb: string;
             /**
              * Format: int64
-             * @description Tokens its orderings cost at most at today's prices: what it was quoted, rivals aside.
+             * @description What its orderings cost at most at today's prices, in millionths of a dollar: what it was quoted, rivals aside.
              */
             quoted: number;
             scan: components["schemas"]["RankScan"];
@@ -7175,6 +7216,14 @@ export interface components {
         };
         RankScansUnderWay: {
             scans: components["schemas"]["RankScanUnderWay"][];
+        };
+        Rate: {
+            /** @description RFC 3339. */
+            set_at: string;
+            /** @description The admin's email. */
+            set_by: string;
+            /** Format: int64 */
+            usd_micros: number;
         };
         /** @description A scan as held: what each point answered for each term, and the places it names. */
         Read: {
@@ -7358,7 +7407,7 @@ export interface components {
             own: boolean;
             /**
              * Format: int64
-             * @description What writing one now is charged, about, in tokens; `null`: none can be written.
+             * @description What writing one now is charged, about, in millionths of a dollar; `null`: none can be written.
              */
             reply: number | null;
             /** @description Why none can be. */
@@ -7400,6 +7449,7 @@ export interface components {
          *     - `job`: A job given to its worker, moved, or taken from them: told to that worker.
          *     - `google_mail`: A case of Google's mail turned to a person.
          *     - `connection_lost`: A gmail's inbox no longer answers.
+         *     - `spilled`: Their own action drew on their wallet past what is allocated to SA.
          *     - `assistant_waiting`: The assistant holds a call until the person agrees to it.
          *     - `release_out`: A newer version of a listing a category was taken from.
          *     - `trash_purge`: What was removed is about to be deleted for good.
@@ -7409,7 +7459,7 @@ export interface components {
          *     - `rank_scan_failed`: A scheduled rank scan failed, or its schedule stopped.
          * @enum {string}
          */
-        Rule: "new_lead" | "contact_overdue" | "booked" | "payment_received" | "invoice_paid" | "review_new" | "review_changed" | "review_gone" | "review_reappeared" | "scan_failed" | "tokens_low" | "browser_stopped" | "kickback" | "access_granted" | "access_requested" | "source_silent" | "invoice_lost" | "calendar_lost" | "lead_taken" | "job" | "google_mail" | "connection_lost" | "assistant_waiting" | "release_out" | "trash_purge" | "feed_stalled" | "meter_held" | "rank_drop" | "rank_scan_failed";
+        Rule: "new_lead" | "contact_overdue" | "booked" | "payment_received" | "invoice_paid" | "review_new" | "review_changed" | "review_gone" | "review_reappeared" | "scan_failed" | "tokens_low" | "browser_stopped" | "kickback" | "access_granted" | "access_requested" | "source_silent" | "invoice_lost" | "calendar_lost" | "lead_taken" | "job" | "google_mail" | "connection_lost" | "spilled" | "assistant_waiting" | "release_out" | "trash_purge" | "feed_stalled" | "meter_held" | "rank_drop" | "rank_scan_failed";
         Running: {
             /** Format: int64 */
             gmb: number | null;
@@ -7550,8 +7600,8 @@ export interface components {
             note?: string | null;
         };
         /**
-         * @description The items given, each multiplied at 0 or more and costed at 0 tokens or more per `per` units,
-         *     both to three decimals; the others stay.
+         * @description The items given, each multiplied at 0 or more, to three decimals, and costed at 0 dollars or more per `per` units,
+         *     to six; the others stay.
          */
         SetPrices: {
             costs: {
@@ -8038,7 +8088,10 @@ export interface components {
             title?: string | null;
         };
         TokenHolder: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Their credits.
+             */
             balance: number;
             email: string;
             /** @description RFC 3339. */
@@ -8046,7 +8099,7 @@ export interface components {
             name: string;
             /**
              * Format: int64
-             * @description Every token they were charged.
+             * @description Every charge to them, credits and wallet.
              */
             spent: number;
             /** Format: uuid */
@@ -8056,10 +8109,16 @@ export interface components {
         TokenHolders: {
             users: components["schemas"]["TokenHolder"][];
         };
-        /** @description `GET /tokens`, `POST /tokens/claim`. */
+        /** @description `PUT /admin/tokens/rate`. */
+        TokenRate: {
+            /**
+             * Format: int64
+             * @description What a token is worth, in millionths of a dollar; above 0.
+             */
+            usd_micros: number;
+        };
+        /** @description `GET /tokens`, `POST /tokens/claim`: every amount in millionths of a dollar. */
         Tokens: {
-            /** Format: int64 */
-            balance: number;
             /** Format: int64 */
             cap: number;
             /**
@@ -8069,11 +8128,16 @@ export interface components {
             confirm_above: number;
             /**
              * Format: int64
+             * @description The house's credits, renewed: spent first, never withdrawn.
+             */
+            credits: number;
+            /**
+             * Format: int64
              * @description Renewal: added per day while under `cap`.
              */
             daily: number;
             kickbacks: components["schemas"]["Kickback"][];
-            /** @description Each priced item: its tokens. */
+            /** @description Each priced item: its price. */
             prices: {
                 /** Format: int64 */
                 "ads.historical_metrics"?: number;
@@ -8147,15 +8211,21 @@ export interface components {
                 "walk.step"?: number;
             };
             /**
-             * Format: double
-             * @description What a token is worth, in dollars.
+             * Format: int64
+             * @description What an action they start reaches now: credits, their allocation, then their main, less what banking has not counted yet.
              */
-            token_usd: number;
+            reach: number;
+            /**
+             * Format: int64
+             * @description What a token is worth.
+             */
+            token_usd_micros: number;
             /**
              * Format: int64
              * @description Thousandths over a listing's unit price (`listing.*`) for a study whose area is no city, rounded up per unit.
              */
             unshared_premium: number;
+            wallet: components["schemas"]["Wallet"];
         };
         /** @description What became of a note's message to one of a person's destinations. */
         Told: {
@@ -8337,10 +8407,10 @@ export interface components {
             /** @description The admin's email. */
             set_by: string;
             /**
-             * Format: double
-             * @description Per `per` units, to three decimals.
+             * Format: int64
+             * @description For `per` units.
              */
-            tokens: number;
+            usd_micros: number;
         };
         /** @description A SKU billed this month beside the meters' that no meter carries. */
         UnmeteredSku: {
@@ -8365,7 +8435,7 @@ export interface components {
             /** @description `YYYY-MM-DD`, UTC. */
             day: string;
             /** Format: int64 */
-            tokens: number;
+            usd_micros: number;
         };
         /**
          * @description - `google`: Its Cloud Billing export: a billing account's every project and service, hours behind.
@@ -8407,6 +8477,31 @@ export interface components {
             south: number;
             /** Format: double */
             west: number;
+        };
+        /** @description A person's wallet on banking, as SA reads it. */
+        Wallet: {
+            /** @constant */
+            state: "off";
+        } | {
+            /** @constant */
+            state: "unlinked";
+        } | {
+            /** @constant */
+            state: "down";
+            why: string;
+        } | {
+            /**
+             * Format: int64
+             * @description Allocated to SA, less what is held.
+             */
+            allocated: number;
+            /**
+             * Format: int64
+             * @description Their main balance a spill could take; `null`: their mandate lets none.
+             */
+            main: number | null;
+            /** @constant */
+            state: "linked";
         };
         /**
          * @description Why a category's head moved.
@@ -8659,6 +8754,7 @@ export type MailTopic = components['schemas']['MailTopic'];
 export type MailWanted = components['schemas']['MailWanted'];
 export type MailWho = components['schemas']['MailWho'];
 export type MailWhy = components['schemas']['MailWhy'];
+export type Mandate = components['schemas']['Mandate'];
 export type MapConfig = components['schemas']['MapConfig'];
 export type MapOn = components['schemas']['MapOn'];
 export type MapsKey = components['schemas']['MapsKey'];
@@ -8750,6 +8846,7 @@ export type RankScanState = components['schemas']['RankScanState'];
 export type RankScanUnderWay = components['schemas']['RankScanUnderWay'];
 export type RankScans = components['schemas']['RankScans'];
 export type RankScansUnderWay = components['schemas']['RankScansUnderWay'];
+export type Rate = components['schemas']['Rate'];
 export type Read = components['schemas']['Read'];
 export type ReadInternalReads = components['schemas']['ReadInternalReads'];
 export type ReadMapOfTimestamp = components['schemas']['ReadMap_of_Timestamp'];
@@ -8834,6 +8931,7 @@ export type Tiers = components['schemas']['Tiers'];
 export type Title = components['schemas']['Title'];
 export type TokenHolder = components['schemas']['TokenHolder'];
 export type TokenHolders = components['schemas']['TokenHolders'];
+export type TokenRate = components['schemas']['TokenRate'];
 export type Tokens = components['schemas']['Tokens'];
 export type Told = components['schemas']['Told'];
 export type ToldState = components['schemas']['ToldState'];
@@ -8857,6 +8955,7 @@ export type VerificationMethod = components['schemas']['VerificationMethod'];
 export type VerificationOutcome = components['schemas']['VerificationOutcome'];
 export type Via = components['schemas']['Via'];
 export type Viewport = components['schemas']['Viewport'];
+export type Wallet = components['schemas']['Wallet'];
 export type Why = components['schemas']['Why'];
 export type $defs = Record<string, never>;
 export interface operations {
@@ -10316,12 +10415,145 @@ export interface operations {
             cookie?: never;
         };
         /**
-         * @description The items given, each multiplied at 0 or more and costed at 0 tokens or more per `per` units,
-         *     both to three decimals; the others stay.
+         * @description The items given, each multiplied at 0 or more, to three decimals, and costed at 0 dollars or more per `per` units,
+         *     to six; the others stay.
          */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SetPrices"];
+            };
+        };
+        responses: {
+            /** @description Every item, in the catalog's order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Prices"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    set_token_rate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description `PUT /admin/tokens/rate`. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenRate"];
             };
         };
         responses: {
@@ -10463,7 +10695,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The answer to a balance change. */
+            /** @description The answer to a balance change: their credits. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -31348,7 +31580,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The answer to a balance change. */
+            /** @description The answer to a balance change: their credits. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -31481,7 +31713,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The answer to a balance change. */
+            /** @description The answer to a balance change: their credits. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -38896,7 +39128,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description `GET /tokens`, `POST /tokens/claim`. */
+            /** @description `GET /tokens`, `POST /tokens/claim`: every amount in millionths of a dollar. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -39024,7 +39256,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description `GET /tokens`, `POST /tokens/claim`. */
+            /** @description `GET /tokens`, `POST /tokens/claim`: every amount in millionths of a dollar. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -40306,6 +40538,134 @@ export interface operations {
             };
         };
     };
+    mandate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `GET /wallet/mandate`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mandate"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
 }
 type FlattenedDeepRequired<T> = {
     [K in keyof T]-?: FlattenedDeepRequired<T[K] extends unknown[] | undefined | null ? Extract<T[K], unknown[]>[number] : T[K]>;
@@ -40362,7 +40722,7 @@ export const rankScanBatchKindValues: ReadonlyArray<FlattenedDeepRequired<compon
 export const rankScanStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankScanState"]> = ["queued", "running", "cancelled", "failed", "done", "partial"];
 export const replicaValueOneOf0Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ReplicaValue"]> = ["null"];
 export const roleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Role"]> = ["owner", "member", "viewer"];
-export const ruleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Rule"]> = ["new_lead", "contact_overdue", "booked", "payment_received", "invoice_paid", "review_new", "review_changed", "review_gone", "review_reappeared", "scan_failed", "tokens_low", "browser_stopped", "kickback", "access_granted", "access_requested", "source_silent", "invoice_lost", "calendar_lost", "lead_taken", "job", "google_mail", "connection_lost", "assistant_waiting", "release_out", "trash_purge", "feed_stalled", "meter_held", "rank_drop", "rank_scan_failed"];
+export const ruleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Rule"]> = ["new_lead", "contact_overdue", "booked", "payment_received", "invoice_paid", "review_new", "review_changed", "review_gone", "review_reappeared", "scan_failed", "tokens_low", "browser_stopped", "kickback", "access_granted", "access_requested", "source_silent", "invoice_lost", "calendar_lost", "lead_taken", "job", "google_mail", "connection_lost", "spilled", "assistant_waiting", "release_out", "trash_purge", "feed_stalled", "meter_held", "rank_drop", "rank_scan_failed"];
 export const scaleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Scale"]> = ["linear", "percentile"];
 export const scanDeviceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ScanDevice"]> = ["desktop", "mobile"];
 export const scopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Scope"]> = ["conductor", "review_archive", "browsers", "placement"];

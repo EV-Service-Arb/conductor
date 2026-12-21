@@ -18,7 +18,7 @@ use sa_panel::{
 	gmbs::Existing,
 	import::Export,
 	seal::DataKey,
-	testing::{TestDb, operator, panel_in_custody, priced},
+	testing::{TestDb, operator, own, panel_in_custody, priced},
 	tokens::User,
 };
 use sa_server::{
@@ -31,7 +31,7 @@ use sa_server::{
 };
 use sa_wire::{
 	gbp::{Country, OnGoogle},
-	prices::{ClaudeTokens, Item, Spender},
+	prices::{ClaudeTokens, Item},
 };
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -100,7 +100,7 @@ impl World {
 			country: Some(Country::FR),
 			trade: trade.map(str::to_owned),
 		};
-		let gmb = p.add_gmb(Some(Spender::new(owner)), new, now).await.unwrap().unwrap().id;
+		let gmb = p.add_gmb(Some(own(owner)), new, now).await.unwrap().unwrap().id;
 		let (base, asked) = claude(script).await;
 		let model = Model::new(origins(&base), ours.then(|| (Provider::Claude, "ours".to_owned().into())).into_iter().collect());
 		let who = DevIdentity {
@@ -226,7 +226,7 @@ async fn a_reply_is_written_as_the_skill_says_kept_and_paid_for_once() {
 			.unwrap()
 			.unwrap()
 			.into_iter()
-			.filter_map(|(_, e)| e.charged.map(|c| (c.key, c.label)))
+			.filter_map(|(_, e, _)| e.charged.map(|c| (c.key, c.label)))
 			.collect();
 	let one = (format!("review-reply:{}/r1", w.gmb), Some("A reply to a review written".to_owned()));
 	assert_eq!(charged, [one.clone(), one]);
@@ -242,7 +242,7 @@ async fn a_reply_is_free_on_a_persons_own_model_and_none_can_be_written_once_it_
 	let (_, read) = w.call(Method::GET, "", None).await;
 	assert_eq!((&read["own"], &read["reply"], &read["stuck"]), (&json!(true), &json!(0), &Value::Null), "{read}");
 	assert_eq!(w.write("r2", false).await, (200, json!({ "review": "r2", "body": "Merci.", "answers": null })));
-	assert!(w.p.ledger(w.owner, None, 10).await.unwrap().unwrap().iter().all(|(_, e)| e.charged.is_none()));
+	assert!(w.p.ledger(w.owner, None, 10).await.unwrap().unwrap().iter().all(|(_, e, _)| e.charged.is_none()));
 	let (status, why) = w.write("r1", false).await;
 	assert_eq!((status, &why["code"]), (503, &json!("unavailable")), "{why}");
 	let (_, read) = w.call(Method::GET, "", None).await;

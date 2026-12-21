@@ -45,6 +45,7 @@ pub mod tokens;
 pub(crate) mod trash;
 pub mod usage;
 pub mod users;
+pub(crate) mod wallet;
 
 use std::{path::Path, time::Duration};
 

@@ -6,6 +6,7 @@ use gmaps_scan_core::{
 	scan::{Answer, Setup},
 };
 use jiff::Timestamp;
+use sa_wire::prices::{Start, Wallet};
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
@@ -44,7 +45,7 @@ type CellRow = (i64, i64, Option<String>, Option<i64>, Option<String>);
 pub(crate) async fn insert(
 	conn: &mut SqliteConnection,
 	gmb_id: Option<i64>,
-	by: Uuid,
+	by: Wallet,
 	setup: &Setup,
 	via: Option<Via>,
 	schedule: Option<i64>,
@@ -52,19 +53,30 @@ pub(crate) async fn insert(
 	now: Timestamp,
 ) -> eyre::Result<i64> {
 	sqlx::query_scalar(
-		"INSERT INTO rank_scans (gmb_id, by, setup, setup_id, via, started_at, state, searches, rivals, spent, schedule, batch) VALUES ($1, $2, $3, $4, $5, $6, 'queued', 0, 0, 0, $7, $8) RETURNING id",
+		"INSERT INTO rank_scans (gmb_id, by, setup, setup_id, via, started_at, state, searches, rivals, spent, schedule, batch, by_person) VALUES ($1, $2, $3, $4, $5, $6, 'queued', 0, 0, 0, $7, $8, $9) RETURNING id",
 	)
 	.bind(gmb_id)
-	.bind(by)
+	.bind(by.user)
 	.bind(serde_json::to_string(setup)?)
 	.bind(setup.id())
 	.bind(via.map(<&str>::from))
 	.bind(to_db(now))
 	.bind(schedule)
 	.bind(batch)
+	.bind(by.start == Start::Person)
 	.fetch_one(&mut *conn)
 	.await
 	.wrap_err("writing a rank scan")
+}
+
+/// Who started scan `id`.
+pub(crate) async fn started(conn: &mut SqliteConnection, id: i64) -> eyre::Result<Start> {
+	let by_person: bool = sqlx::query_scalar("SELECT by_person FROM rank_scans WHERE id = $1")
+		.bind(id)
+		.fetch_one(&mut *conn)
+		.await
+		.wrap_err("reading who started a rank scan")?;
+	Ok(if by_person { Start::Person } else { Start::Automation })
 }
 
 pub(crate) async fn scan(conn: &mut SqliteConnection, id: i64) -> eyre::Result<Option<Scan>> {

@@ -57,7 +57,7 @@ pub struct RepliesDto {
 	pub drafts: Vec<ReplyDto>,
 	/// The caller's own models write, at no charge here.
 	pub own: bool,
-	/// What writing one now is charged, about, in tokens; `null`: none can be written.
+	/// What writing one now is charged, about, in millionths of a dollar; `null`: none can be written.
 	pub reply: Option<i64>,
 	/// Why none can be.
 	pub stuck: Option<String>,

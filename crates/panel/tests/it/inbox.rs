@@ -10,10 +10,10 @@ use sa_panel::{
 	inbox::{Account, BATCH, Batch, Cursor, Folder, Mail, Mailbox},
 	own_alerts::Lost,
 	seal::{DataKey, gmail_imap_aad},
-	testing::{TestDb, panel_with},
+	testing::{TestDb, own, panel_with},
 	tokens::User,
 };
-use sa_wire::{gbp::Country, prices::Spender};
+use sa_wire::gbp::Country;
 use uuid::Uuid;
 
 fn now() -> Timestamp {
@@ -95,13 +95,13 @@ async fn a_thread_naming_a_gbp_is_its_and_one_naming_none_the_gmails_each_once()
 		trade: None,
 	};
 	let dupont = p
-		.add_gmb(Some(Spender::new(owner)), gbp("ChIJLU7jZClu5kcR4PcOOO6p3I0", "Plomberie Dupont"), now())
+		.add_gmb(Some(own(owner)), gbp("ChIJLU7jZClu5kcR4PcOOO6p3I0", "Plomberie Dupont"), now())
 		.await
 		.unwrap()
 		.unwrap()
 		.id;
 	let other = p
-		.add_gmb(Some(Spender::new(owner)), gbp("ChIJD7fiBh9u5kcRYJSMaMOCCwQ", "Serrurerie Martin"), now())
+		.add_gmb(Some(own(owner)), gbp("ChIJD7fiBh9u5kcRYJSMaMOCCwQ", "Serrurerie Martin"), now())
 		.await
 		.unwrap()
 		.unwrap()

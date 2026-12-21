@@ -12,7 +12,7 @@ import { useMe } from "@/entities/session";
 import { Refused, api, ok } from "@/shared/api";
 import { formatDateTime } from "@/shared/lib/format";
 import { notifyFailure } from "@/shared/ui/notify";
-import { useSpendConfirm, useTokens } from "@/entities/tokens";
+import { usd, useSpendConfirm, useTokens } from "@/entities/tokens";
 import { type T, useLocale, useT, placement as placementKeys, state, hotbar } from "@/shared/i18n";
 import { type Base, setBase, showPlaces, useBase, usePlacesShown } from "@/shared/map";
 
@@ -541,10 +541,10 @@ function PullButton({ quote, drawn, reach, via, pulling }: { quote: Resource<Pul
         title={t(placementKeys.pull.what, "asks {via} again the listings this map was built from, to the depth and step picked: up to {units} {unit}", { via: VIA_NAME[via], units: units.at_most, unit: priced.unit })}
       >
         {units.expected === null
-          ? t(placementKeys.pull.unheld, "Pull · {first} tokens, up to {most}", { first: units.first * priced.price, most })
-          : t(placementKeys.pull.priced, "Pull · ≈ {expected} tokens · up to {most}", { expected: Math.round(units.expected * priced.price), most })}
+          ? t(placementKeys.pull.unheld, "Pull · {first}, up to {most}", { first: usd(units.first * priced.price), most: usd(most) })
+          : t(placementKeys.pull.priced, "Pull · ≈ {expected} · up to {most}", { expected: usd(Math.round(units.expected * priced.price)), most: usd(most) })}
       </Button>
-      {held.data.balance < most && <p className="text-caption text-ink-soft">{t(placementKeys.pull.short, "May stop short of the finest step — lower the depth or the step, or pull anyway.")}</p>}
+      {held.data.reach < most && <p className="text-caption text-ink-soft">{t(placementKeys.pull.short, "May stop short of the finest step — lower the depth or the step, or pull anyway.")}</p>}
       {spend.dialog}
     </>
   );
@@ -566,7 +566,7 @@ function DataSection({ view, data, ages, notice, pulling, pullFailed, pullShort,
       {/* a sweep never bought has no trade yet: what it lacks is the notice's */}
       {drawn !== null && (trade !== null || notice?.missing != null) && api.mayCall("post", "sha" in drawn ? "/placement/studies/{sha}/pull" : "/placement/study/pull", me.permissions) && <Pull pulling={pulling} drawn={drawn} vias={vias} />}
       {pullFailed !== null && <Note tone="error">{pullFailed}</Note>}
-      {pullShort !== null && <Note tone="warn">{t(placementKeys.pull.stopped, "The pull stopped short of its reach at your balance: {n} listings of its last round were not bought.", { n: pullShort })}</Note>}
+      {pullShort !== null && <Note tone="warn">{t(placementKeys.pull.stopped, "The pull stopped short of its reach at what you can spend: {n} listings of its last round were not bought.", { n: pullShort })}</Note>}
       {trade !== null && trade.categories.length > 0 && (
         <Fold title={t(placementKeys.googleCategories, "Google categories")} open>
           {trade.categories.map((c) => {

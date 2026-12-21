@@ -9,3 +9,4 @@ mod schema;
 mod sessions;
 mod trash;
 mod usage;
+mod wallet;

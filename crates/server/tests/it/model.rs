@@ -327,9 +327,9 @@ async fn the_panel_s_next_stands_in_on_the_first_step_and_is_charged_as_itself()
 			"model": "gpt-5.6-terra",
 			"tokens": { "input": 200_000, "cache_write": 0, "cache_read": 0, "output": 2_000 },
 			"usd_micros": 424_000,
-			"charged": 6,
+			"charged": 6_000,
 		}),
-		"200k × 20 + 2k × 1000 per million, rounded up; what it lists for is not what is charged"
+		"200k × 20 + 2k × 1000 per million tokens, in µ$, rounded up; what it lists for is not what is charged"
 	);
 	assert_eq!(count(&events, Level::ERROR), 1);
 	let used = w.panel.used(Timestamp::from_second(0).unwrap(), Timestamp::now()).await.unwrap();
@@ -344,7 +344,7 @@ async fn the_panel_s_next_stands_in_on_the_first_step_and_is_charged_as_itself()
 #[tokio::test]
 async fn a_person_s_own_openai_key_answers_alone_and_its_refusal_is_theirs() {
 	let mut w = World::new(&[Provider::Claude]).await;
-	let start = w.panel.tokens(DevIdentity::named(EMAIL), Timestamp::now()).await.unwrap().unwrap().0;
+	let start = w.panel.tokens(DevIdentity::named(EMAIL), Timestamp::now()).await.unwrap().unwrap().credits;
 	let key = || Some(json!({ "key": "sk-proj-mine-4242" }));
 	for (refusal, why) in [
 		(refuses(401, "invalid_api_key"), "OpenAI refuses it"),
@@ -396,7 +396,7 @@ async fn a_person_s_own_openai_key_answers_alone_and_its_refusal_is_theirs() {
 		w.call(Method::GET, "/me/openai", None).await.1["checked"]["error"],
 		"OpenAI no longer takes it: connect it again."
 	);
-	assert_eq!(w.panel.tokens(DevIdentity::named(EMAIL), Timestamp::now()).await.unwrap().unwrap().0, start);
+	assert_eq!(w.panel.tokens(DevIdentity::named(EMAIL), Timestamp::now()).await.unwrap().unwrap().credits, start);
 	assert_eq!(w.call(Method::DELETE, "/me/openai", None).await.0, StatusCode::NO_CONTENT);
 	assert_eq!(w.call(Method::DELETE, "/me/openai", None).await.0, StatusCode::NOT_FOUND);
 }
@@ -461,7 +461,7 @@ async fn one_stored_under_the_data_key_alone_is_wrapped_and_still_answers() {
 #[tokio::test]
 async fn custody_not_answering_holds_the_answer_and_never_puts_the_panel_s_in_its_place() {
 	let mut w = World::new(&[Provider::Claude]).await;
-	let start = w.panel.tokens(DevIdentity::named(EMAIL), Timestamp::now()).await.unwrap().unwrap().0;
+	let start = w.panel.tokens(DevIdentity::named(EMAIL), Timestamp::now()).await.unwrap().unwrap().credits;
 	w.openai([openai_text()]);
 	assert_eq!(w.call(Method::PUT, "/me/openai", Some(json!({ "key": "sk-proj-mine-4242" }))).await.0, StatusCode::OK);
 	w.p.bearers();
@@ -471,7 +471,7 @@ async fn custody_not_answering_holds_the_answer_and_never_puts_the_panel_s_in_it
 	assert_eq!(said["state"], json!("stopped"), "{said}");
 	assert!(said["text"].as_str().unwrap().contains("cannot be reached now"), "{said}");
 	assert_eq!(w.p.bearers(), [], "nobody asked");
-	assert_eq!(w.panel.tokens(DevIdentity::named(EMAIL), Timestamp::now()).await.unwrap().unwrap().0, start);
+	assert_eq!(w.panel.tokens(DevIdentity::named(EMAIL), Timestamp::now()).await.unwrap().unwrap().credits, start);
 }
 
 #[tokio::test]

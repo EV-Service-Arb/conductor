@@ -58,7 +58,7 @@ use sa_panel::{
 };
 use sa_wire::{
 	gbp,
-	prices::{ListingAsk, PlacesRequest, Spender, Spends},
+	prices::{ListingAsk, Payer, PlacesRequest, Spender, Spends, Wallet},
 };
 use serde::{Deserialize, Serialize};
 use strum::VariantArray;
@@ -588,7 +588,7 @@ async fn quoted(s: &ApiState, p: &Placement, def: Definition, reach: Reach) -> A
 	Ok(Json(QuoteDto { first, expected, at_most, vias }))
 }
 
-/// Builds a study again, buying the listings it lacks at a reach, of the Via named, at the caller's tokens.
+/// Builds a study again, buying the listings it lacks at a reach, of the Via named, at the caller's money.
 ///
 /// As the study is refused, and: 400 a reach past depth 20 to 100 by 20 or precision -2 to 2; 402
 /// `unaffordable` when the first round may cost more than the balance, nothing bought; 502 what the Via
@@ -607,7 +607,7 @@ async fn pull(
 	pulled(&s, &caller, &p, def, reach.try_into()?, via).await
 }
 
-/// Builds a published study again, buying what it lacks at the caller's tokens, as a pull does.
+/// Builds a published study again, buying what it lacks at the caller's money, as a pull does.
 async fn pull_published_study(
 	State(s): State<ApiState>,
 	Spends(caller, _): Spends<ListingAsk, Caller>,
@@ -620,7 +620,7 @@ async fn pull_published_study(
 	pulled(&s, &caller, &p, def, reach.try_into()?, via).await
 }
 
-/// `def` built again, what it lacks at `reach` bought of `via` at `caller`'s tokens.
+/// `def` built again, what it lacks at `reach` bought of `via` at `caller`'s money.
 async fn pulled(s: &ApiState, caller: &Caller, p: &Placement, def: Definition, reach: Reach, via: Via) -> ApiResult<Pulled> {
 	if !p.listings.vias().contains(&via) {
 		return Err(Refusal::new(Code::Unavailable, format!("{via} is not configured on this server")));
@@ -628,7 +628,7 @@ async fn pulled(s: &ApiState, caller: &Caller, p: &Placement, def: Definition, r
 	let sha = def.id();
 	let slot = p.slot(&sha);
 	let mut slot = slot.lock().await;
-	let held = s.sign_in.panel.pull(caller.user_id, &def.area, via).await??;
+	let held = s.sign_in.panel.pull(caller.payer(), &def.area, via).await??;
 	let pulled = match bought(s, p, &def, reach, &held).await {
 		Ok(short) => built(s, p, def).await.map(|b| (b, short)),
 		Err(e) => Err(e),
@@ -728,7 +728,7 @@ async fn frame(s: &ApiState, p: &Placement, area: Area) -> ApiResult<(LatLng, f6
 /// City `city` (a locality's place id, looked up as `by` pays) as area `slug` frames it under
 /// `cover`: the grid's code for its commune, and its circle, to the metre past it.
 //@codestyle::skip(swappable-args)
-pub(crate) async fn city_frame(s: &ApiState, by: Spender<PlacesRequest>, slug: &str, city: &str, cover: Cover) -> ApiResult<(String, sa_places::LatLng, i64)> {
+pub(crate) async fn city_frame(s: &ApiState, by: Spender<PlacesRequest, Wallet>, slug: &str, city: &str, cover: Cover) -> ApiResult<(String, sa_places::LatLng, i64)> {
 	let p = connected(s)?.clone();
 	let l = s.sign_in.panel.locality(by, city).await??;
 	let country: Country = l

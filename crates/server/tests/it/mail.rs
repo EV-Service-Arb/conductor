@@ -17,7 +17,7 @@ use sa_panel::{
 	import::Export,
 	inbox::{Account, Batch, Cursor, Folder, Mail, Mailbox},
 	seal::{DataKey, gmail_imap_aad},
-	testing::{Outbox, TestDb, operator, panel_sending, priced},
+	testing::{Outbox, TestDb, operator, own, panel_sending, priced},
 	tokens::User,
 };
 use sa_server::{
@@ -32,7 +32,7 @@ use sa_server::{
 use sa_wire::{
 	feeds::{GONE_MAX, GoneReview},
 	gbp::Country,
-	prices::{ClaudeTokens, Item, Spender},
+	prices::{ClaudeTokens, Item},
 };
 use serde_json::{Value, json};
 use tracing::Level;
@@ -162,7 +162,7 @@ impl World {
 			country: Some(Country::FR),
 			trade: None,
 		};
-		let gmb = p.add_gmb(Some(Spender::new(owner)), new, now).await.unwrap().unwrap().id;
+		let gmb = p.add_gmb(Some(own(owner)), new, now).await.unwrap().unwrap().id;
 		let sealed = DataKey::from_hex(&hex).unwrap().seal(&gmail_imap_aad(gmail), b"app-password").unwrap();
 		sqlx::query("INSERT INTO gmail_imap (gmail_id, host, username, password_sealed, data_key_fp, set_at, checked_at) VALUES ($1, 'imap.gmail.com', 'a@gmail.com', $2, $3, 0, 0)")
 			.bind(gmail)
@@ -336,7 +336,14 @@ async fn a_persons_mail_is_read_answered_by_a_draft_and_sent_by_them() {
 		assert_eq!(writer["output_config"]["format"]["type"], "json_schema");
 		assert_eq!(writer["system"][0]["text"], "You are Claude Code, Anthropic's official CLI for Claude.");
 	}
-	let charged: Vec<String> = w.p.ledger(w.owner, None, 10).await.unwrap().unwrap().into_iter().filter_map(|(_, e)| e.charged?.label).collect();
+	let charged: Vec<String> =
+		w.p.ledger(w.owner, None, 10)
+			.await
+			.unwrap()
+			.unwrap()
+			.into_iter()
+			.filter_map(|(_, e, _)| e.charged?.label)
+			.collect();
 	assert_eq!(
 		charged,
 		["A reply to Google written", "Google's mail read", "Google's mail read"],
@@ -352,8 +359,8 @@ async fn a_persons_mail_is_read_answered_by_a_draft_and_sent_by_them() {
 	let charges = w.p.ledger(w.owner, None, 10).await.unwrap().unwrap();
 	let spent: i64 = charges
 		.iter()
-		.filter(|(_, e)| e.charged.as_ref().is_some_and(|c| keys.contains(&c.key)))
-		.map(|(_, e)| -e.delta)
+		.filter(|(_, e, _)| e.charged.as_ref().is_some_and(|c| keys.contains(&c.key)))
+		.map(|(_, e, _)| -e.delta)
 		.sum();
 	assert!(spent > 0);
 	assert_eq!((&detail["cost"]["own"], &detail["cost"]["spent"]), (&json!(false), &json!(spent)));

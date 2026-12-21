@@ -4,6 +4,7 @@ import { Badge, Button, Card, CardContent, Field, FieldLabel, Input } from "@evi
 import { KeyRound } from "lucide-react";
 import { useId, useState } from "react";
 
+import { usd } from "@/entities/tokens";
 import { api, ok } from "@/shared/api";
 import type { MapsKey, Price } from "@/shared/api/schema";
 import { useLocale, useT, account } from "@/shared/i18n";
@@ -36,8 +37,8 @@ export function MapsKeyCard({ gmail, mapsKey, prices, onChanged }: { gmail: numb
     }
   };
   const failing = mapsKey !== null && (mapsKey.checked.error !== null || mapsKey.out !== null);
-  const cost = t(account.mapsKey.cost, "On the shared keys, in tokens: {list}.", {
-    list: prices.map((p) => `${p.title} ${p.price}`).join(" · "),
+  const cost = t(account.mapsKey.cost, "On the shared keys: {list}.", {
+    list: prices.map((p) => `${p.title} ${usd(p.price)}`).join(" · "),
   });
 
   return (
@@ -119,7 +120,7 @@ export function MapsKeyCard({ gmail, mapsKey, prices, onChanged }: { gmail: numb
             { text: t(account.mapsKey.help.paste, "Press Show key, copy it into the form above, press Save.") },
           ]}
         />
-        <p className="text-xs text-ink-soft">{t(account.mapsKey.order, "Tried first for this gmail's GBPs, then for your other gmails', before the shared keys. Your own key costs no tokens.")}</p>
+        <p className="text-xs text-ink-soft">{t(account.mapsKey.order, "Tried first for this gmail's GBPs, then for your other gmails', before the shared keys. Your own key costs nothing here.")}</p>
         <p className="text-xs text-ink-soft">{cost}</p>
       </CardContent>
     </Card>

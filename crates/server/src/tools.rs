@@ -15,7 +15,10 @@ use ev_lib::api::{
 	openapi::{Operation, ReferenceOr},
 };
 use sa_sandbox::{Answer, Call};
-use sa_wire::{agent::Approval, prices::Item};
+use sa_wire::{
+	agent::Approval,
+	prices::{Item, Start},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use strum::VariantArray as _;
@@ -170,9 +173,9 @@ impl Tools {
 	}
 
 	/// Runs `call` with `credentials` (the caller's session cookie and CSRF header, or their bearer)
-	/// through the app. Refused before the app sees it: an unknown operation, a path parameter
-	/// missing.
-	pub async fn call(&self, credentials: &HeaderMap, call: Call) -> Result<Answer, String> {
+	/// through the app, as `start`ed. Refused before the app sees it: an unknown operation, a path
+	/// parameter missing.
+	pub async fn call(&self, credentials: &HeaderMap, call: Call, start: Start) -> Result<Answer, String> {
 		let (method, mut uri) = self.catalog.resolve(&call.operation, &call.path.unwrap_or_default())?;
 		if let Some(query) = call.query.filter(|q| !q.is_empty()) {
 			let mut q = url::form_urlencoded::Serializer::new(String::new());
@@ -182,7 +185,7 @@ impl Tools {
 			uri.push('?');
 			uri.push_str(&q.finish());
 		}
-		let mut req = Request::builder().method(method).uri(uri);
+		let mut req = Request::builder().method(method).uri(uri).extension(Agent(start));
 		let body = match call.body {
 			Some(b) => {
 				req = req.header(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
@@ -561,7 +564,7 @@ pub enum Class {
 	Read,
 	/// Changes the person's records, and neither deletes, sends nor buys.
 	Write,
-	/// Buys with the person's tokens.
+	/// Buys with the person's money.
 	Spend,
 	/// Removes something.
 	Delete,
@@ -626,6 +629,10 @@ impl Class {
 		}
 	}
 }
+
+/// An agent's call through the app, and who started it: the gate's to read, never a request's own.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Agent(pub(crate) Start);
 
 /// How the approval level takes a call.
 pub(crate) enum Gate {

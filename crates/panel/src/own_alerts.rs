@@ -25,7 +25,10 @@ use eyre::WrapErr;
 use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 use sa_alerts::{Rule, Tier};
 use sa_auth::Service;
-use sa_core::notify::{MAX_NAME, Rendered, one_line};
+use sa_core::{
+	notify::{MAX_NAME, Rendered, one_line},
+	prices::Usd,
+};
 use sqlx::SqliteConnection;
 use strum::{AsRefStr, Display, EnumString};
 use url::form_urlencoded;
@@ -181,13 +184,15 @@ impl Panel {
 				_ if charged == 0 => continue,
 				..=0 => (
 					"out",
-					"You are out of tokens\nWhat costs tokens is refused, and walks of your GBPs wait, until you hold some.".to_owned(),
+					"Nothing left for SA\nWhat costs is refused, and walks of your GBPs wait, until you allocate more to SA or your credits renew.".to_owned(),
 				),
 				_ if a_day > 0 && balance < a_day * LOW_DAYS => (
 					"low",
 					format!(
-						"{balance} tokens left, under {LOW_DAYS} days at your pace\nYou spent {charged} over the last {PACE_DAYS} days; {} renew a day.",
-						self.renewal.daily
+						"{} left for SA, under {LOW_DAYS} days at your pace\nYou spent {} of credits over the last {PACE_DAYS} days; {} renew a day.",
+						Usd(balance),
+						Usd(charged),
+						Usd(self.renewal.daily)
 					),
 				),
 				_ => continue,
@@ -238,11 +243,23 @@ impl Panel {
 	//@codestyle::skip(swappable-args)
 	/// `user`'s cloud phone, its use `id` in `service`'s feed, ran until they could not afford a minute more.
 	pub(crate) async fn tell_phone_stopped(&self, tx: &mut SqliteConnection, user: Uuid, service: &str, id: i64, balance: i64, now: Timestamp) -> eyre::Result<()> {
-		let said = format!("Your cloud phone stopped: {balance} tokens left\nIt runs no longer than your balance affords.");
+		let said = format!("Your cloud phone stopped: {} left\nIt runs no longer than your credits and wallet afford.", Usd(balance));
 		let telling = Telling {
 			person: Some(user),
 			link: Some("/user/tokens".to_owned()),
 			..Telling::new(Rule::BrowserStopped, derived_event_id(&["browser_stopped", service, &id.to_string()]), now, text(&said))
+		};
+		self.tell(tx, &telling, now).await?;
+		Ok(())
+	}
+
+	/// `user`'s own action drew `spilled` from their wallet's main past what is allocated to SA (debit `debit`).
+	pub(crate) async fn tell_spilled(&self, tx: &mut SqliteConnection, user: Uuid, debit: Uuid, spilled: i64, now: Timestamp) -> eyre::Result<()> {
+		let said = format!("Nothing left allocated to SA: drew {} from your balance", Usd(spilled));
+		let telling = Telling {
+			person: Some(user),
+			link: Some("/user/wallet".to_owned()),
+			..Telling::new(Rule::Spilled, derived_event_id(&["spilled", &debit.to_string()]), now, text(&said))
 		};
 		self.tell(tx, &telling, now).await?;
 		Ok(())
@@ -256,12 +273,12 @@ impl Panel {
 		let total: i64 = pending.iter().map(|k| k.amount).sum();
 		let (event, said) = match &newest.why {
 			Owed::Grant { note, .. } => {
-				let mut said = text(&format!("{} tokens granted to you\n", newest.amount));
+				let mut said = text(&format!("{} of credits granted to you\n", Usd(newest.amount)));
 				said.code(&one_line(note, QUOTE));
 				(["kickback", "grant", &user.to_string(), &newest.id.to_string()].map(str::to_owned), said)
 			}
 			Owed::Charge(c) => {
-				let mut said = text(&format!("{total} tokens back: a walk failed\n"));
+				let mut said = text(&format!("{} of credits back: a walk failed\n", Usd(total)));
 				said.code(&one_line(c.label.as_deref().unwrap_or(&c.key), MAX_NAME));
 				(["kickback", "charge", &user.to_string(), &oldest.id.to_string()].map(str::to_owned), said)
 			}

@@ -11,6 +11,7 @@ import { type T, useLocale, useT } from "@/shared/i18n";
 import { type AssistantTurn, type UserTurn } from "@/entities/assistant";
 import { ConnectModelDialog } from "@/features/connect-model";
 import { useMe } from "@/entities/session";
+import { usd } from "@/entities/tokens";
 import { api } from "@/shared/api";
 
 import { LocationToken, RichText } from "./rich-text";
@@ -220,7 +221,6 @@ function CostChip({ cost }: { cost: Cost }) {
   const t = useT();
   const locale = useLocale();
   const n = new Intl.NumberFormat(locale, { notation: "compact" });
-  const usd = new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 3 });
   // what came before the model was told ran on Claude
   const used = {
     input: n.format(cost.tokens.input + cost.tokens.cache_write + cost.tokens.cache_read),
@@ -228,19 +228,19 @@ function CostChip({ cost }: { cost: Cost }) {
     model: cost.model ?? "Claude",
   };
   const ours = cost.bill === "ours";
-  const listed = cost.usd_micros === null ? t(assistant.cost.unknown, "not known") : usd.format(cost.usd_micros / 1_000_000);
+  const listed = cost.usd_micros === null ? t(assistant.cost.unknown, "not known") : usd(cost.usd_micros);
   return (
     <HoverCard>
       <HoverCardTrigger asChild>
         <button type="button" className="ml-1.5 self-center rounded-chip px-1.5 py-0.5 text-caption text-ink-soft outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring">
-          {ours ? t(assistant.cost.charged, "{n} tokens", { n: cost.charged }) : t(assistant.cost.theirs, "your {model}", used)}
+          {ours ? t(assistant.cost.charged, "{n}", { n: usd(cost.charged) }) : t(assistant.cost.theirs, "your {model}", used)}
         </button>
       </HoverCardTrigger>
       <HoverCardContent align="start" className="flex w-72 flex-col gap-2.5 text-body-s">
         {ours ? (
           <>
             <p className="text-ink-mid">
-              {t(assistant.cost.ours, "Ran on the panel's {model}: {input} in, {output} out model tokens, {n} of your tokens.", { ...used, n: cost.charged })}
+              {t(assistant.cost.ours, "Ran on the panel's {model}: {input} in, {output} out model tokens, {n} charged.", { ...used, n: usd(cost.charged) })}
             </p>
             <Connect offer={t(assistant.cost.free, "Connect your own model and it costs nothing here.")} />
           </>

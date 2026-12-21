@@ -26,11 +26,79 @@ use crate::{
 	store::{self, Store},
 };
 
-/// Each item sold at that many tokens, at cost (×1).
+/// Each item sold at that many tokens of the migration's rate (1 000 µ$ a token), at cost (×1).
 pub async fn priced(panel: &Panel, items: &[(sa_wire::prices::Item, i64)]) {
 	let multipliers: Vec<_> = items.iter().map(|&(i, _)| (i, 1000)).collect();
-	let costs: Vec<_> = items.iter().map(|&(i, t)| (i, t * sa_core::prices::TOKEN_USD_MICROS)).collect();
+	let costs: Vec<_> = items.iter().map(|&(i, t)| (i, t * 1000)).collect();
 	panel.set_prices(&multipliers, &costs, "admin@localhost", Timestamp::now()).await.unwrap().unwrap();
+}
+
+/// Banking's wallets in memory: a charge takes the allocation, then — the person having started it — the
+/// shortfall from main, as banking's SPILL does; anything else past the allocation is refused.
+#[derive(Debug, Default)]
+pub struct FakeBank {
+	wallets: std::sync::Mutex<std::collections::BTreeMap<String, crate::wallet::Balance>>,
+	charged: std::sync::Mutex<Vec<(crate::wallet::Debit, i64)>>,
+}
+
+impl FakeBank {
+	/// `subject`'s wallet: `allocated` to SA and $1 on main, under a mandate that spills, with room to spare.
+	pub fn fund(&self, subject: &str, allocated: i64) {
+		let b = crate::wallet::Balance {
+			available: allocated,
+			main: Some(1_000_000),
+			cap_per_op: 100_000_000,
+			left_24h: 300_000_000,
+		};
+		self.wallets.lock().expect("never poisoned").insert(subject.to_owned(), b);
+	}
+
+	/// Every debit charged, with what it spilled, in order.
+	pub fn charged(&self) -> Vec<(crate::wallet::Debit, i64)> {
+		self.charged.lock().expect("never poisoned").clone()
+	}
+}
+
+impl crate::wallet::Bank for FakeBank {
+	fn balance<'a>(&'a self, subject: &'a str) -> crate::wallet::Pending<'a, Result<Option<crate::wallet::Balance>, crate::wallet::BankError>> {
+		Box::pin(async move { Ok(self.wallets.lock().expect("never poisoned").get(subject).copied()) })
+	}
+
+	fn charge<'a>(&'a self, d: &'a crate::wallet::Debit) -> crate::wallet::Pending<'a, Result<crate::wallet::Charged, crate::wallet::BankError>> {
+		Box::pin(async move {
+			let mut wallets = self.wallets.lock().expect("never poisoned");
+			let b = wallets.get_mut(&d.subject).ok_or_else(|| crate::wallet::BankError::Refused("mandate_required".to_owned()))?;
+			let spilled = (d.usd_micros - b.available).max(0);
+			match (spilled, b.main) {
+				(0, _) => {}
+				(s, Some(main)) if d.by_person && s <= main => b.main = Some(main - s),
+				_ => return Err(crate::wallet::BankError::Refused("insufficient_funds".to_owned())),
+			}
+			b.available -= d.usd_micros - spilled;
+			b.left_24h -= d.usd_micros;
+			self.charged.lock().expect("never poisoned").push((d.clone(), spilled));
+			Ok(crate::wallet::Charged {
+				charge_id: format!("charge:{}", d.id),
+				spilled,
+			})
+		})
+	}
+
+	fn mandate_url(&self) -> crate::wallet::Pending<'_, Result<String, crate::wallet::BankError>> {
+		Box::pin(async { Ok("https://evinvest.ltd/wallet/mandates/fake".to_owned()) })
+	}
+
+	fn publish_unit(&self, _: i64) -> crate::wallet::Pending<'_, eyre::Result<()>> {
+		Box::pin(async { Ok(()) })
+	}
+}
+
+/// What `user` spends of their own action (docs/spec/wallet.md).
+pub fn own<T>(user: Uuid) -> sa_wire::prices::Spender<T, sa_wire::prices::Wallet> {
+	sa_wire::prices::Spender::new(sa_wire::prices::Wallet {
+		user,
+		start: sa_wire::prices::Start::Person,
+	})
 }
 
 /// A database and its queries cache's history, that live as long as this value.
@@ -129,7 +197,7 @@ pub async fn panel(db: &TestDb) -> Panel {
 	panel_with(db.store().await, key)
 }
 
-/// A panel on `store`: tokens renewing 15 a day up to 500 from 500, places resolving ids only, no
+/// A panel on `store`: credits renewing $0.015 a day up to $0.50 from $0.50, places resolving ids only, no
 /// Google account.
 pub fn panel_with(store: Store, key: DataKey) -> Panel {
 	let keyless = sa_places::Google::try_new(sa_places::Keys::new(vec![]), Arc::new(sa_places::InOrder), Arc::new(store.clone())).expect("a Places client");
@@ -144,8 +212,8 @@ pub fn panel_on(store: Store, key: DataKey, google: sa_places::Google, accounts:
 /// [`panel_on`], its mail handed to `smtp`.
 pub fn panel_sending(store: Store, key: DataKey, google: sa_places::Google, accounts: sa_places::Accounts, smtp: Arc<dyn Smtp>, custody: Option<crate::custody::Custody>) -> Panel {
 	let renewal = sa_core::tokens::Renewal {
-		daily: 15,
-		cap: 500,
+		daily: 15_000,
+		cap: 500_000,
 		start_cap_multiple: 1.,
 	}
 	.validate()

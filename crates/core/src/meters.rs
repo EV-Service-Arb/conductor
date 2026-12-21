@@ -99,11 +99,6 @@ metered! {
 	Google "BAC8-4E68-E261" "Geocoding" on "geocoding-backend.googleapis.com" via ["BillableDefaultPerDayPerProject", "V4GeocodeLocationPerDayPerProject"], 10000 free then 5000, Never;
 }
 
-/// The meters a request counting on `api`'s daily quota `quota` may be billed to: any of them, as its field mask picks.
-pub fn through(api: &str, quota: &str) -> impl Iterator<Item = &'static Meter> {
-	ALL.iter().filter(move |m| m.api == api && m.quotas.contains(&quota))
-}
-
 impl fmt::Display for Meter {
 	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
 		write!(f, "{}:{}", <&str>::from(self.vendor), self.id)

@@ -91,7 +91,7 @@ async fn running_low_is_told_once_a_top_up_and_a_phone_run_dry_at_its_stop() {
 	let s = Setup::new().await;
 	priced(&s.panel, &[(Item::Phone(PhoneTime::Running), 10)]).await;
 	let set = |n| s.panel.change_balance(s.user, Change::Set { n, note: None }, "admin@localhost", now());
-	set(1_000).await.unwrap().unwrap();
+	set(1_000_000).await.unwrap().unwrap();
 	let ran = |id, minutes, after| {
 		let page = UsagePage {
 			used: vec![Used {
@@ -100,6 +100,7 @@ async fn running_low_is_told_once_a_top_up_and_a_phone_run_dry_at_its_stop() {
 				units: minutes,
 				at: now(),
 				user: Some(s.user),
+				start: Some(sa_wire::prices::Start::Person),
 			}],
 			next: id,
 		};
@@ -121,7 +122,7 @@ async fn running_low_is_told_once_a_top_up_and_a_phone_run_dry_at_its_stop() {
 		[Rule::TokensLow, Rule::BrowserStopped, Rule::TokensLow],
 		"low, then out, each once"
 	);
-	set(1_000).await.unwrap().unwrap();
+	set(1_000_000).await.unwrap().unwrap();
 	ran(4, 99, 3).await;
 	assert_eq!(s.told().await.len(), 4, "a top-up starts over");
 }
@@ -130,7 +131,7 @@ async fn running_low_is_told_once_a_top_up_and_a_phone_run_dry_at_its_stop() {
 async fn kick_backs_waiting_to_be_claimed_are_told_once_a_grant_each() {
 	let s = Setup::new().await;
 	s.panel
-		.change_balance(s.user, Change::Set { n: 100, note: None }, "admin@localhost", now())
+		.change_balance(s.user, Change::Set { n: 100_000, note: None }, "admin@localhost", now())
 		.await
 		.unwrap()
 		.unwrap();
@@ -143,8 +144,8 @@ async fn kick_backs_waiting_to_be_claimed_are_told_once_a_grant_each() {
 	};
 	s.panel.take_charges(failed(1), 0, now()).await.unwrap();
 	s.panel.take_charges(failed(2), 1, now()).await.unwrap();
-	assert_eq!(s.titles().await, ["7 tokens back: a walk failed"], "a walk.open at the conductor's price for it, 7");
-	let grant = || Change::Grant { n: 20, note: "sorry".into() };
+	assert_eq!(s.titles().await, ["$0.007 of credits back: a walk failed"], "a walk.open at the conductor's price for it, $0.007");
+	let grant = || Change::Grant { n: 20_000, note: "sorry".into() };
 	s.panel.change_balance(s.user, grant(), "admin@localhost", now()).await.unwrap().unwrap();
 	s.panel.change_balance(s.user, grant(), "admin@localhost", now()).await.unwrap().unwrap();
 	s.panel.claim(s.user, now()).await.unwrap().unwrap();
@@ -152,10 +153,10 @@ async fn kick_backs_waiting_to_be_claimed_are_told_once_a_grant_each() {
 	assert_eq!(
 		s.titles().await,
 		[
-			"7 tokens back: a walk failed",
-			"20 tokens granted to you",
-			"20 tokens granted to you",
-			"7 tokens back: a walk failed"
+			"$0.007 of credits back: a walk failed",
+			"$0.02 of credits granted to you",
+			"$0.02 of credits granted to you",
+			"$0.007 of credits back: a walk failed"
 		]
 	);
 }

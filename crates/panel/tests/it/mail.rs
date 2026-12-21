@@ -17,10 +17,10 @@ use sa_panel::{
 	live::Signal,
 	mail::{Case, CaseEdit, File, Outgoing, ReadBy, ReadingEdit, SendError, Sent, SentBy, Written},
 	seal::{DataKey, gmail_imap_aad},
-	testing::{Outbox, TestDb, panel_sending},
+	testing::{Outbox, TestDb, own, panel_sending},
 	tokens::User,
 };
-use sa_wire::{gbp::Country, prices::Spender};
+use sa_wire::gbp::Country;
 use uuid::Uuid;
 
 const SUPPORT: &str = "googlebusinessprofile-support@google.com";
@@ -104,7 +104,7 @@ impl World {
 				country: Some(Country::FR),
 				trade: None,
 			};
-			gmbs.push(p.add_gmb(Some(Spender::new(owner)), new, now).await.unwrap().unwrap().id);
+			gmbs.push(p.add_gmb(Some(own(owner)), new, now).await.unwrap().unwrap().id);
 		}
 		let sealed = DataKey::from_hex(&hex).unwrap().seal(&gmail_imap_aad(gmail), b"app-password").unwrap();
 		sqlx::query("INSERT INTO gmail_imap (gmail_id, host, username, password_sealed, data_key_fp, set_at, checked_at) VALUES ($1, 'imap.gmail.com', 'a@gmail.com', $2, $3, 0, 0)")
@@ -759,7 +759,7 @@ async fn a_case_is_not_pressed_once_its_gbp_is_verified_nor_when_it_is_old() {
 	let old = w.cases("2026-10-23T09:00:00Z").await;
 	assert_eq!((&old[0].state, old[0].due), (&quiet(QuietBecause::Old), false), "first read long after");
 	for gmb in [w.lyon, w.est] {
-		w.p.advance(Some(Spender::new(w.owner)), gmb, sa_core::gbp::State::Verified, None).await.unwrap().unwrap();
+		w.p.advance(Some(own(w.owner)), gmb, sa_core::gbp::State::Verified, None).await.unwrap().unwrap();
 	}
 	let settled = w.cases("2026-10-02T09:00:00Z").await;
 	let moved = |c: &Case| matches!(c.state, State::Done { by: Settled::Elsewhere(s) } if s.kind == Kind::Verified && s.case_id.is_none());
@@ -783,7 +783,7 @@ async fn a_reopened_case_is_its_persons_until_google_speaks() {
 	assert!(case.due, "its mail settles nothing: no mark is left");
 	assert!(case.press.is_ok(), "its mail settles nothing: no mark is left");
 
-	w.p.advance(Some(Spender::new(w.owner)), w.lyon, sa_core::gbp::State::Verified, None).await.unwrap().unwrap();
+	w.p.advance(Some(own(w.owner)), w.lyon, sa_core::gbp::State::Verified, None).await.unwrap().unwrap();
 	let moved = w.only(now).await;
 	assert!(matches!(moved.state, State::Done { by: Settled::Elsewhere(_) }), "{:?}", moved.state);
 	w.marks(case.id, false, t(now)).await;
@@ -1851,7 +1851,7 @@ async fn a_gbp_under_another_gmail_is_known_where_the_gmails_own_are_not_named()
 		country: Some(Country::FR),
 		trade: None,
 	};
-	let bron = w.p.add_gmb(Some(Spender::new(w.owner)), new, t(now)).await.unwrap().unwrap().id;
+	let bron = w.p.add_gmb(Some(own(w.owner)), new, t(now)).await.unwrap().unwrap().id;
 	w.arrives(notice("2026-10-01T09:00:00Z", 1, "Verified", "L’Artisan – Bron is verified")).await;
 	assert_eq!(w.only(now).await.gmb, Some(bron));
 	w.arrives(notice("2026-10-01T09:30:00Z", 2, "Verified", "L’Artisan – Bron and Plomberie Dupont - Lyon")).await;
@@ -1874,7 +1874,7 @@ async fn the_mail_of_a_gbp_not_here_is_never_a_siblings() {
 		country: Some(Country::FR),
 		trade: None,
 	};
-	let nord = w.p.add_gmb(Some(Spender::new(w.owner)), new, t("2026-10-02T00:00:00Z")).await.unwrap().unwrap().id;
+	let nord = w.p.add_gmb(Some(own(w.owner)), new, t("2026-10-02T00:00:00Z")).await.unwrap().unwrap().id;
 	let c = w.only("2026-10-02T00:01:00Z").await;
 	assert_eq!((c.gmb, c.gmb_certain), (Some(nord), true), "added since, its mail is its own");
 	sqlx::query("UPDATE gmbs SET name = 'Dupont Nord' WHERE id = $1")

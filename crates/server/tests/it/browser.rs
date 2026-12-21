@@ -387,7 +387,7 @@ async fn a_start_past_the_balance_is_refused_before_the_runner_hears_of_it() {
 		w.call(Method::POST, &format!("/api/v1/gmails/{a}/browser/start"), Some(json!({ "gmb": null }))).await
 	};
 	let (status, refused) = start(&mut w, 501).await;
-	assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+	assert_eq!((status, &refused["code"]), (StatusCode::PAYMENT_REQUIRED, &json!("unaffordable")), "{refused}");
 	assert!(w.launches().is_empty(), "the runner never asked");
 	let (status, body) = start(&mut w, 500).await;
 	assert_eq!(status, StatusCode::NO_CONTENT, "the whole balance is enough: {body}");

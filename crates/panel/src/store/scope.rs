@@ -23,6 +23,26 @@ pub async fn seed(conn: &mut SqliteConnection, user_id: Uuid, permissions: &Perm
 	Ok(())
 }
 
+/// The user's key on banking, as concierge tells it: set once, never another.
+pub async fn subject(conn: &mut SqliteConnection, user_id: Uuid, auth_subject: &str) -> eyre::Result<()> {
+	sqlx::query(
+		"INSERT INTO scope_users (user_id, grants_sequence, suspended, lifecycle_sequence, auth_subject) VALUES ($1, 0, 0, 0, $2) \
+		 ON CONFLICT (user_id) DO UPDATE SET auth_subject = excluded.auth_subject WHERE scope_users.auth_subject IS NULL",
+	)
+	.bind(user_id)
+	.bind(auth_subject)
+	.execute(&mut *conn)
+	.await
+	.wrap_err("setting a user's key on banking")?;
+	let held: Option<String> = sqlx::query_scalar("SELECT auth_subject FROM scope_users WHERE user_id = $1")
+		.bind(user_id)
+		.fetch_one(&mut *conn)
+		.await
+		.wrap_err("reading a user's key on banking")?;
+	eyre::ensure!(held.as_deref() == Some(auth_subject), "concierge told {user_id} is {auth_subject} on banking, held {held:?}");
+	Ok(())
+}
+
 /// Sets the user's permissions as of `sequence`, when it is past the one held.
 pub async fn grants(conn: &mut SqliteConnection, user_id: Uuid, sequence: i64, permissions: &[String]) -> eyre::Result<()> {
 	let permissions = serde_json::to_string(permissions).wrap_err("serializing permissions")?;

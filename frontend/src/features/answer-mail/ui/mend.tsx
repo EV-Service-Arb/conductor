@@ -5,7 +5,7 @@ import { Coins, Sparkles } from "lucide-react";
 import { useState } from "react";
 
 import { mail } from "@/entities/mail";
-import { useTokens } from "@/entities/tokens";
+import { usd, useTokens } from "@/entities/tokens";
 import { ConnectModelDialog, useOwnModels } from "@/features/connect-model";
 import { useT } from "@/shared/i18n";
 import { ViewLink } from "@/shared/lib/location";
@@ -25,11 +25,11 @@ export function Mend() {
         <Sparkles aria-hidden />
         {mine.none ? t(mail.mend.connect, "Connect your own model") : t(mail.mend.reconnect, "Your own models")}
       </Button>
-      {mine.none && held.status === "ok" && held.data.balance <= 0 && (
+      {mine.none && held.status === "ok" && held.data.reach <= 0 && (
         <Button asChild variant="outline" size={button("sm")}>
           <ViewLink to={{ view: "tokens", params: {} }}>
             <Coins aria-hidden />
-            {t(mail.mend.tokens, "Tokens: {n} left", { n: held.data.balance })}
+            {t(mail.mend.tokens, "{n} left to spend", { n: usd(held.data.reach) })}
           </ViewLink>
         </Button>
       )}

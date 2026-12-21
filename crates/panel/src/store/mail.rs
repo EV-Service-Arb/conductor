@@ -537,12 +537,15 @@ pub(crate) async fn set_mark(conn: &mut SqliteConnection, case: i64, mark: Optio
 
 /// What the owner was charged under `keys`.
 pub(crate) async fn spent(conn: &mut SqliteConnection, owner: Uuid, keys: &[String]) -> eyre::Result<i64> {
-	sqlx::query_scalar("SELECT coalesce(-sum(delta), 0) FROM token_ledger WHERE user_id = $1 AND kind = 'charge' AND key IN (SELECT value FROM json_each($2))")
-		.bind(owner)
-		.bind(json(keys))
-		.fetch_one(&mut *conn)
-		.await
-		.wrap_err("summing what a case was charged")
+	sqlx::query_scalar(
+		"SELECT coalesce(-sum(l.delta), 0) + coalesce(sum(d.usd_micros), 0) FROM token_ledger l LEFT JOIN debits d ON d.ledger_id = l.id \
+		 WHERE l.user_id = $1 AND l.kind = 'charge' AND l.key IN (SELECT value FROM json_each($2))",
+	)
+	.bind(owner)
+	.bind(json(keys))
+	.fetch_one(&mut *conn)
+	.await
+	.wrap_err("summing what a case was charged")
 }
 
 /// A draft to keep.

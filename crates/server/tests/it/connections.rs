@@ -81,7 +81,7 @@ struct World {
 }
 
 impl World {
-	/// Signed in, tokens open (the caller's first balance 500), the shared rotation one key.
+	/// Signed in, tokens open (the caller's first credits $0.50), the shared rotation one key.
 	async fn new() -> Self {
 		Self::holding(operator()).await
 	}
@@ -191,7 +191,7 @@ impl World {
 	async fn balance(&mut self) -> i64 {
 		let (status, tokens) = self.call(Method::GET, "/api/v1/tokens", None).await;
 		assert_eq!(status, StatusCode::OK, "{tokens}");
-		tokens["balance"].as_i64().unwrap()
+		tokens["credits"].as_i64().unwrap()
 	}
 }
 
@@ -216,16 +216,16 @@ async fn the_gmails_key_goes_first_then_the_owners_others_then_the_shared_ones_p
 	let (status, gbp) = w.add_gbp(b, FLORE).await;
 	assert_eq!(status, StatusCode::CREATED, "{gbp}");
 	assert_eq!(w.billed(), ["own-key-of-b", SHARED], "a's sits out from before; b's spent now; then the shared key");
-	assert_eq!(w.balance().await, start - 3, "the shared key at its price");
+	assert_eq!(w.balance().await, start - 3000, "the shared key at its price");
 	let (_, ledger) = w.call(Method::GET, "/api/v1/tokens/ledger?limit=10", None).await;
 	let charge = &ledger["entries"][0];
-	assert_eq!((charge["delta"].as_i64(), charge["service"].as_str()), (Some(-3), Some("places")), "{ledger}");
+	assert_eq!((charge["delta"].as_i64(), charge["service"].as_str()), (Some(-3000), Some("places")), "{ledger}");
 	assert_eq!(charge["label"], format!("Places details · {FLORE}"), "{ledger}");
 
 	let (status, found) = w.call(Method::GET, &format!("/api/v1/gmbs/resolve?place={FLORE}&gmail={a}"), None).await;
 	assert_eq!(status, StatusCode::OK, "{found}");
 	assert_eq!(w.billed(), Vec::<String>::new(), "kept: Google is not asked again");
-	assert_eq!(w.balance().await, start - 3, "and nothing is charged for it");
+	assert_eq!(w.balance().await, start - 3000, "and nothing is charged for it");
 }
 
 #[tokio::test]
@@ -233,14 +233,14 @@ async fn below_the_price_nothing_is_bought() {
 	let mut w = World::new().await;
 	let gmail = w.gmail("a@gmail.com").await;
 	let balance = w.balance().await;
-	w.price(balance + 1).await;
+	w.price(balance / 1000 + 1).await;
 	let (status, refused) = w.add_gbp(gmail, PROCOPE).await;
 	assert_eq!(status, StatusCode::CONFLICT, "{refused}");
 	assert!(refused["error"].as_str().unwrap().contains("Maps key"), "the remedy named: {refused}");
 	assert_eq!(w.billed(), Vec::<String>::new(), "Google never asked");
 	assert_eq!(w.balance().await, balance);
 
-	w.price(balance).await;
+	w.price(balance / 1000).await;
 	let (status, gbp) = w.add_gbp(gmail, PROCOPE).await;
 	assert_eq!(status, StatusCode::CREATED, "the whole balance is enough: {gbp}");
 	assert_eq!(w.balance().await, 0);
@@ -253,17 +253,17 @@ async fn a_map_is_bought_before_it_is_built() {
 	let (status, free) = w.load_map().await;
 	assert_eq!((status, &free["balance"]), (StatusCode::OK, &json!(balance)), "never priced: free, not refused: {free}");
 
-	w.price_map(balance + 1).await;
+	w.price_map(balance / 1000 + 1).await;
 	let (status, refused) = w.load_map().await;
-	assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+	assert_eq!((status, &refused["code"]), (StatusCode::PAYMENT_REQUIRED, &json!("unaffordable")), "{refused}");
 	assert_eq!(w.balance().await, balance);
 
 	w.price_map(3).await;
 	let (status, bought) = w.load_map().await;
-	assert_eq!((status, &bought["balance"]), (StatusCode::OK, &json!(balance - 3)), "{bought}");
+	assert_eq!((status, &bought["balance"]), (StatusCode::OK, &json!(balance - 3000)), "{bought}");
 	let (_, ledger) = w.call(Method::GET, "/api/v1/tokens/ledger?limit=1", None).await;
 	let charge = &ledger["entries"][0];
-	assert_eq!((charge["delta"].as_i64(), charge["service"].as_str()), (Some(-3), Some("map")), "{ledger}");
+	assert_eq!((charge["delta"].as_i64(), charge["service"].as_str()), (Some(-3000), Some("map")), "{ledger}");
 }
 
 #[tokio::test]
@@ -316,7 +316,7 @@ async fn every_priced_item_is_the_admins_to_price_and_the_archive_is_told() {
 	let of = |read: &Value, item: &str| row(read, item)["price"].clone();
 	assert_eq!(
 		(of(&read, "places.details"), of(&read, "walk.open"), row(&read, "walk.open")["multiplier"]["multiplier"].clone()),
-		(json!(0), json!(7), json!(1.0)),
+		(json!(0), json!(7000), json!(1.0)),
 		"Places free until priced, a walk as the archive metered it: its price its cost, at ×1"
 	);
 
@@ -324,21 +324,25 @@ async fn every_priced_item_is_the_admins_to_price_and_the_archive_is_told() {
 		.call(
 			Method::PUT,
 			"/api/v1/admin/tokens/prices",
-			Some(json!({ "multipliers": { "places.details": 1.5, "walk.step": 0 }, "costs": { "places.details": 2, "map.map": 7 } })),
+			Some(json!({ "multipliers": { "places.details": 1.5, "walk.step": 0 }, "costs": { "places.details": 0.002, "map.map": 0.007 } })),
 		)
 		.await;
 	assert_eq!(status, StatusCode::OK, "{set}");
 	assert_eq!(
 		(of(&set, "places.details"), of(&set, "walk.step"), of(&set, "walk.open")),
-		(json!(3), json!(0), json!(7)),
-		"2 tokens × 1.5; only those given change"
+		(json!(3000), json!(0), json!(7000)),
+		"$0.002 × 1.5; only those given change"
 	);
 	let map = row(&set, "map.map");
-	assert_eq!((&map["price"], &map["cost"]["tokens"]), (&json!(7), &json!(7.0)), "a cost at the first multiplier, ×1: {map}");
+	assert_eq!(
+		(&map["price"], &map["cost"]["usd_micros"]),
+		(&json!(7000), &json!(7000)),
+		"a cost at the first multiplier, ×1: {map}"
+	);
 	let me = DevIdentity::named("dev@localhost");
 	let balance = w.balance().await;
 	let told = w.panel.snapshot(jiff::Timestamp::now()).await.unwrap().unwrap().allowances;
-	assert_eq!(told[&me], Allowance::Steps(balance.div_euclid(7)), "the archive is told steps, at the dearest one's price");
+	assert_eq!(told[&me], Allowance::Steps(balance.div_euclid(7000)), "the archive is told steps, at the dearest one's price");
 
 	for refused in [
 		json!({ "multipliers": { "walk.fly": 1 }, "costs": {} }),
@@ -349,7 +353,7 @@ async fn every_priced_item_is_the_admins_to_price_and_the_archive_is_told() {
 		assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}: {body}");
 	}
 	let (_, after) = w.call(Method::GET, "/api/v1/admin/tokens/prices", None).await;
-	assert_eq!(of(&after, "walk.open"), json!(7), "a refusal changes nothing");
+	assert_eq!(of(&after, "walk.open"), json!(7000), "a refusal changes nothing");
 	let free: serde_json::Map<_, _> = Item::all().filter(|i| i.scope() == Scope::ReviewArchive).map(|i| (i.to_string(), json!(0))).collect();
 	let (status, set) = w.call(Method::PUT, "/api/v1/admin/tokens/prices", Some(json!({ "multipliers": free, "costs": {} }))).await;
 	assert_eq!(status, StatusCode::OK, "{set}");
@@ -406,19 +410,19 @@ async fn every_paid_answer_and_map_is_counted_once_on_whose_bill() {
 async fn a_use_is_costed_at_the_cost_it_had_when_done() {
 	let mut w = World::holding(admin()).await;
 	let load = async |w: &mut World| w.load_map().await.0;
-	let cost = async |w: &mut World, tokens: Value| {
+	let cost = async |w: &mut World, usd: Value| {
 		let (status, set) = w
 			.call(
 				Method::PUT,
 				"/api/v1/admin/tokens/prices",
-				Some(json!({ "multipliers": { "map.map": 0 }, "costs": { "map.map": tokens } })),
+				Some(json!({ "multipliers": { "map.map": 0 }, "costs": { "map.map": usd } })),
 			)
 			.await;
 		assert_eq!(status, StatusCode::OK, "{set}");
 	};
-	cost(&mut w, json!(7)).await;
+	cost(&mut w, json!(0.007)).await;
 	assert_eq!(load(&mut w).await, StatusCode::OK);
-	cost(&mut w, json!(14)).await;
+	cost(&mut w, json!(0.014)).await;
 	assert_eq!(load(&mut w).await, StatusCode::OK);
 
 	let now = jiff::Timestamp::now().as_millisecond();
@@ -427,7 +431,7 @@ async fn a_use_is_costed_at_the_cost_it_had_when_done() {
 	let maps: Vec<&Value> = usage["days"].as_array().unwrap().iter().filter(|d| d["item"] == "map.map").collect();
 	let sum = |field: &str| maps.iter().map(|d| d[field].as_f64().unwrap_or(0.)).sum::<f64>();
 	assert_eq!(sum("units"), 2.);
-	assert!((sum("usd") - 0.021).abs() < 1e-9, "the first at 7 tokens, the second at 14, free to the person (×0): {usage}");
+	assert!((sum("usd") - 0.021).abs() < 1e-9, "the first at $0.007, the second at $0.014, free to the person (×0): {usage}");
 	assert_eq!(sum("uncosted"), 0., "{usage}");
 }
 
@@ -438,15 +442,19 @@ async fn a_spend_is_its_cost_times_the_multiplier_and_keeps_what_it_cost_us() {
 		.call(
 			Method::PUT,
 			"/api/v1/admin/tokens/prices",
-			Some(json!({ "multipliers": { "map.map": 2.5 }, "costs": { "map.map": 7 } })),
+			Some(json!({ "multipliers": { "map.map": 2.5 }, "costs": { "map.map": 0.000007 } })),
 		)
 		.await;
 	assert_eq!(status, StatusCode::OK, "{set}");
 	let (_, before) = w.call(Method::GET, "/api/v1/tokens", None).await;
-	assert_eq!((&before["prices"]["map.map"], &before["token_usd"]), (&json!(18), &json!(0.001)), "17.5, rounded up: {before}");
+	assert_eq!(
+		(&before["prices"]["map.map"], &before["token_usd_micros"]),
+		(&json!(18), &json!(1000)),
+		"17.5 µ$, rounded up: {before}"
+	);
 	assert_eq!(w.load_map().await.0, StatusCode::OK);
 	let (_, after) = w.call(Method::GET, "/api/v1/tokens", None).await;
-	assert_eq!(before["balance"].as_i64().unwrap() - after["balance"].as_i64().unwrap(), 18);
+	assert_eq!(before["credits"].as_i64().unwrap() - after["credits"].as_i64().unwrap(), 18);
 
 	let now = jiff::Timestamp::now().as_millisecond();
 	let (status, flows) = w
@@ -458,9 +466,9 @@ async fn a_spend_is_its_cost_times_the_multiplier_and_keeps_what_it_cost_us() {
 		.unwrap()
 		.iter()
 		.filter(|f| f["kind"] == "spend")
-		.map(|f| (f["tokens"].clone(), f["at_cost"].clone()))
+		.map(|f| (f["usd_micros"].clone(), f["at_cost"].clone()))
 		.collect();
-	assert_eq!(spent, [(json!(-18), json!(-7.0))], "charged, and at cost: {flows}");
+	assert_eq!(spent, [(json!(-18), json!(-7))], "charged, and at cost: {flows}");
 }
 
 /// review_archive as the conductor's forward sees it: a relink that buys one Places details on
@@ -527,17 +535,17 @@ async fn review_archive_is_handed_the_key_its_caller_pays_with_their_gbps_gmail_
 	let (status, _) = w.call(Method::POST, &relink, None).await;
 	assert_eq!(status, StatusCode::OK);
 	assert_eq!(w.billed(), ["own-key-of-a", SHARED], "theirs spent: the call made again on the rotation's");
-	assert_eq!(w.balance().await, start - 3, "at the price, in their tokens");
+	assert_eq!(w.balance().await, start - 3000, "at the price, in their credits");
 	let (_, ledger) = w.call(Method::GET, "/api/v1/tokens/ledger?limit=1", None).await;
 	assert_eq!(ledger["entries"][0]["label"], "review_archive · Places 1 × Lookup (details)", "{ledger}");
 
-	w.price(start).await;
+	w.price(start / 1000).await;
 	w.seen.lock().unwrap().clear();
 	let (status, refused) = w.call(Method::POST, &relink, None).await;
 	assert_eq!(status, StatusCode::PAYMENT_REQUIRED, "{refused}");
 	assert!(w.seen.lock().unwrap().is_empty(), "refused before the archive is called");
 	assert_eq!(w.billed(), Vec::<String>::new(), "Google never asked");
-	assert_eq!(w.balance().await, start - 3);
+	assert_eq!(w.balance().await, start - 3000);
 }
 
 #[tokio::test]

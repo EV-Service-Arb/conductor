@@ -16,10 +16,11 @@ use axum::{
 use ev_lib::api::{Body, Ids, JsonSchema, Params, Refusal};
 use jiff::Timestamp;
 use sa_auth::{Own, Principal, Service, Tokens};
-use sa_core::prices::{TOKEN_USD_MICROS, UNSHARED_PREMIUM};
+use sa_core::prices::UNSHARED_PREMIUM;
 use sa_panel::{
 	Panel,
-	tokens::{Change, Entry, Flow, FlowKind, Kickback, Kind, Owed, Priced},
+	tokens::{Change, Entry, Flow, FlowKind, Kickback, Kind, Money, Owed, Priced},
+	wallet::Banked,
 };
 use sa_wire::{
 	prices::{Item, Scope},
@@ -35,8 +36,6 @@ use crate::{
 	http::{ApiRoute, FRESH, USER},
 	signin::Caller,
 };
-
-const TOKEN_USD: f64 = TOKEN_USD_MICROS as f64 / 1e6;
 
 /// The most entries a page of the ledger holds.
 const LEDGER_PAGE: i64 = 200;
@@ -76,23 +75,64 @@ pub struct KickbackDto {
 	pub note: Option<String>,
 }
 
-/// `GET /tokens`, `POST /tokens/claim`.
+/// `GET /tokens`, `POST /tokens/claim`: every amount in millionths of a dollar.
 #[derive(Clone, Debug, JsonSchema, Serialize)]
 #[schemars(rename = "Tokens")]
 pub struct TokensDto {
-	pub balance: i64,
+	/// The house's credits, renewed: spent first, never withdrawn.
+	pub credits: i64,
 	/// Renewal: added per day while under `cap`.
 	pub daily: i64,
 	pub cap: i64,
+	pub wallet: WalletDto,
+	/// What an action they start reaches now: credits, their allocation, then their main, less what banking has not counted yet.
+	pub reach: i64,
+	/// What a token is worth.
+	pub token_usd_micros: i64,
 	pub kickbacks: Vec<KickbackDto>,
-	/// Each priced item: its tokens.
+	/// Each priced item: its price.
 	pub prices: BTreeMap<Item, i64>,
 	/// Thousandths over a listing's unit price (`listing.*`) for a study whose area is no city, rounded up per unit.
 	pub unshared_premium: i64,
 	/// An action costing more asks first.
 	pub confirm_above: i64,
-	/// What a token is worth, in dollars.
-	pub token_usd: f64,
+}
+
+/// A person's wallet on banking, as SA reads it.
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+#[schemars(rename = "Wallet")]
+pub enum WalletDto {
+	/// This conductor charges no wallet: credits alone.
+	Off,
+	/// No mandate of theirs for SA: `GET /wallet/mandate` is where they grant one.
+	Unlinked,
+	Down {
+		why: String,
+	},
+	Linked {
+		/// Allocated to SA, less what is held.
+		allocated: i64,
+		/// Their main balance a spill could take; `null`: their mandate lets none.
+		main: Option<i64>,
+	},
+}
+
+/// `PUT /admin/tokens/rate`.
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "TokenRate")]
+#[serde(deny_unknown_fields)]
+pub struct TokenRateDto {
+	/// What a token is worth, in millionths of a dollar; above 0.
+	pub usd_micros: i64,
+}
+
+/// `GET /wallet/mandate`.
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+#[schemars(rename = "Mandate")]
+pub struct MandateDto {
+	/// The page on evinvest.ltd where the caller grants SA its mandate.
+	pub grant_url: String,
 }
 
 /// `PUT /tokens/settings`.
@@ -112,6 +152,8 @@ pub struct LedgerEntryDto {
 	pub at: String,
 	pub delta: i64,
 	pub kind: Kind,
+	/// What of a charge banking was asked to take from their wallet; the rest, `delta`, was credits.
+	pub debited: i64,
 	pub service: Option<String>,
 	pub key: Option<String>,
 	pub label: Option<String>,
@@ -134,7 +176,7 @@ pub struct UsageDayDto {
 	/// `YYYY-MM-DD`, UTC.
 	pub day: String,
 	pub charges: i64,
-	pub tokens: i64,
+	pub usd_micros: i64,
 }
 
 /// `GET /tokens/usage`.
@@ -150,8 +192,9 @@ pub struct TokenHolderDto {
 	pub user_id: Uuid,
 	pub email: String,
 	pub name: String,
+	/// Their credits.
 	pub balance: i64,
-	/// Every token they were charged.
+	/// Every charge to them, credits and wallet.
 	pub spent: i64,
 	/// RFC 3339.
 	pub first_seen: String,
@@ -175,7 +218,7 @@ pub enum BalanceChangeDto {
 	Grant { grant: i64, note: String },
 }
 
-/// The answer to a balance change.
+/// The answer to a balance change: their credits.
 #[derive(Clone, Debug, JsonSchema, Serialize)]
 #[schemars(rename = "Balance")]
 pub struct BalanceDto {
@@ -243,7 +286,7 @@ pub struct PriceDto {
 	pub tool_title: &'static str,
 	pub title: &'static str,
 	pub description: &'static str,
-	/// Tokens for `per` units: the cost in tokens × the multiplier, rounded up.
+	/// For `per` units: the cost × the multiplier, rounded up.
 	pub price: i64,
 	pub multiplier: MultiplierDto,
 	pub cost: UnitCostDto,
@@ -263,8 +306,8 @@ pub struct MultiplierDto {
 #[derive(Clone, Debug, JsonSchema, Serialize)]
 #[schemars(rename = "UnitCost")]
 pub struct UnitCostDto {
-	/// Per `per` units, to three decimals.
-	pub tokens: f64,
+	/// For `per` units.
+	pub usd_micros: i64,
 	/// The admin's email.
 	pub set_by: String,
 	/// RFC 3339.
@@ -276,12 +319,22 @@ pub struct UnitCostDto {
 #[schemars(rename = "Prices")]
 pub struct PricesDto {
 	pub prices: Vec<PriceDto>,
-	/// What a token is worth, in dollars.
-	pub token_usd: f64,
+	/// What a token is worth now, and who set it when.
+	pub rate: RateDto,
 }
 
-/// The items given, each multiplied at 0 or more and costed at 0 tokens or more per `per` units,
-/// both to three decimals; the others stay.
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+#[schemars(rename = "Rate")]
+pub struct RateDto {
+	pub usd_micros: i64,
+	/// The admin's email.
+	pub set_by: String,
+	/// RFC 3339.
+	pub set_at: String,
+}
+
+/// The items given, each multiplied at 0 or more, to three decimals, and costed at 0 dollars or more per `per` units,
+/// to six; the others stay.
 #[derive(Deserialize, JsonSchema)]
 #[schemars(rename = "SetPrices")]
 #[serde(deny_unknown_fields)]
@@ -305,7 +358,7 @@ pub enum FlowKindDto {
 	Granted,
 }
 
-/// One flow: `tokens` what the balance moved by, a grant's amount for `granted`.
+/// One flow: `usd_micros` what the credits moved by, a grant's amount for `granted`.
 #[derive(Clone, Debug, JsonSchema, Serialize)]
 #[schemars(rename = "Flow")]
 pub struct FlowDto {
@@ -314,10 +367,10 @@ pub struct FlowDto {
 	pub email: String,
 	pub name: String,
 	pub kind: FlowKindDto,
-	pub tokens: i64,
-	/// A spend's cost to us in tokens, signed as `tokens`; absent where unknown.
+	pub usd_micros: i64,
+	/// A spend's cost to us, signed as `usd_micros`; absent where unknown.
 	#[serde(skip_serializing_if = "Option::is_none")]
-	pub at_cost: Option<f64>,
+	pub at_cost: Option<i64>,
 	pub service: Option<String>,
 	pub label: Option<String>,
 	/// The admin's email.
@@ -348,6 +401,9 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 		// A price is what every request on the shared keys charges.
 		ApiRoute::new(M::PUT, "/admin/tokens/prices", FRESH.needs(Tokens::Grant), set_token_prices),
 		ApiRoute::new(M::GET, "/admin/tokens/flows", admin, token_flows),
+		// banking shows every SA balance at it
+		ApiRoute::new(M::PUT, "/admin/tokens/rate", FRESH.needs(Tokens::Grant), set_token_rate),
+		ApiRoute::new(M::GET, "/wallet/mandate", USER.needs(Own::Payments), mandate),
 	]
 }
 
@@ -376,8 +432,8 @@ impl From<Kickback> for KickbackDto {
 	}
 }
 
-impl From<(i64, Entry)> for LedgerEntryDto {
-	fn from((id, e): (i64, Entry)) -> Self {
+impl From<(i64, Entry, i64)> for LedgerEntryDto {
+	fn from((id, e, debited): (i64, Entry, i64)) -> Self {
 		let (service, key, label) = match e.charged {
 			Some(c) => (Some(c.service), Some(c.key), c.label),
 			None => (None, None, None),
@@ -387,6 +443,7 @@ impl From<(i64, Entry)> for LedgerEntryDto {
 			at: e.at.to_string(),
 			delta: e.delta,
 			kind: e.kind,
+			debited,
 			service,
 			key,
 			label,
@@ -406,21 +463,44 @@ impl From<BalanceChangeDto> for Change {
 	}
 }
 
-async fn tokens_dto(panel: &Panel, user: Uuid, (balance, kickbacks): (i64, Vec<Kickback>)) -> ApiResult<TokensDto> {
+async fn tokens_dto(panel: &Panel, user: Uuid, m: Money) -> ApiResult<TokensDto> {
 	let (prices, confirm_above) = panel.spending(user).await?;
 	Ok(TokensDto {
-		balance,
+		credits: m.credits,
 		daily: panel.renewal().daily,
 		cap: panel.renewal().cap,
-		kickbacks: kickbacks.into_iter().map(KickbackDto::from).collect(),
+		wallet: match m.bank {
+			Banked::None => WalletDto::Off,
+			Banked::Unlinked => WalletDto::Unlinked,
+			Banked::Down(why) => WalletDto::Down { why },
+			Banked::Linked(b) => WalletDto::Linked {
+				allocated: b.available,
+				main: b.main,
+			},
+		},
+		reach: m.reach,
+		token_usd_micros: m.rate,
+		kickbacks: m.kickbacks.into_iter().map(KickbackDto::from).collect(),
 		prices,
 		unshared_premium: UNSHARED_PREMIUM,
 		confirm_above,
-		token_usd: TOKEN_USD,
 	})
 }
 
-/// The caller's balance, renewed a day's worth when read, the kick-backs not claimed, and what
+/// Sets what a token is worth, banking told first.
+async fn set_token_rate(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Body(b): Body<TokenRateDto>) -> ApiResult<Json<PricesDto>> {
+	panel.set_token_rate(b.usd_micros, &caller.email, Timestamp::now()).await??;
+	token_prices(State(panel)).await
+}
+
+/// Where the caller grants SA the mandate its charges to their wallet stand on.
+async fn mandate(State(panel): State<Panel>) -> ApiResult<Json<MandateDto>> {
+	Ok(Json(MandateDto {
+		grant_url: panel.mandate_url().await??,
+	}))
+}
+
+/// The caller's credits, renewed a day's worth when read, their wallet, the kick-backs not claimed, and what
 /// they read before spending.
 async fn tokens(State(panel): State<Panel>, Extension(caller): Extension<Caller>) -> ApiResult<Json<TokensDto>> {
 	let held = panel.tokens(caller.user_id, Timestamp::now()).await??;
@@ -430,11 +510,11 @@ async fn tokens(State(panel): State<Panel>, Extension(caller): Extension<Caller>
 /// Claims every kick-back and grant owed to the caller into their balance.
 async fn claim_tokens(State(panel): State<Panel>, Extension(caller): Extension<Caller>) -> ApiResult<Json<TokensDto>> {
 	let held = panel.claim(caller.user_id, Timestamp::now()).await??;
-	tracing::info!(user_id = %caller.user_id, balance = held.0, "kick-backs claimed");
+	tracing::info!(user_id = %caller.user_id, credits = held.credits, "kick-backs claimed");
 	Ok(Json(tokens_dto(&panel, caller.user_id, held).await?))
 }
 
-/// Above how many tokens an action asks the caller first.
+/// Above how many millionths of a dollar an action asks the caller first.
 async fn set_spending(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Body(b): Body<SpendingSettingsDto>) -> ApiResult<axum::response::NoContent> {
 	panel.set_confirm_above(caller.user_id, b.confirm_above).await??;
 	Ok(axum::response::NoContent)
@@ -455,7 +535,7 @@ async fn ledger(State(panel): State<Panel>, Extension(caller): Extension<Caller>
 		return Err(Refusal::new(Code::BadRequest, format!("limit is 1 to {LEDGER_PAGE}")));
 	}
 	let entries = panel.ledger(caller.user_id, q.before, q.limit).await??;
-	let next = (entries.len() as i64 == q.limit).then(|| entries.last().map(|(id, _)| *id)).flatten();
+	let next = (entries.len() as i64 == q.limit).then(|| entries.last().map(|(id, ..)| *id)).flatten();
 	Ok(Json(LedgerDto {
 		entries: entries.into_iter().map(LedgerEntryDto::from).collect(),
 		next,
@@ -471,7 +551,7 @@ async fn token_usage(State(panel): State<Panel>, Extension(caller): Extension<Ca
 			.map(|d| UsageDayDto {
 				day: d.day.to_string(),
 				charges: d.charges,
-				tokens: d.tokens,
+				usd_micros: d.usd_micros,
 			})
 			.collect(),
 	}))
@@ -495,7 +575,7 @@ pub(crate) async fn token_holders(State(panel): State<Panel>) -> ApiResult<Json<
 	}))
 }
 
-/// Sets a user's balance, adds to it, or grants tokens owed until they claim them.
+/// Sets a user's credits, adds to them, or grants credits owed until they claim them.
 async fn change_balance(
 	State(panel): State<Panel>,
 	Extension(caller): Extension<Caller>,
@@ -526,7 +606,7 @@ impl From<Priced> for PriceDto {
 				set_at: multiplier.set_at.to_string(),
 			},
 			cost: UnitCostDto {
-				tokens: cost.usd_micros as f64 / TOKEN_USD_MICROS as f64,
+				usd_micros: cost.usd_micros,
 				set_by: cost.set_by,
 				set_at: cost.set_at.to_string(),
 			},
@@ -534,17 +614,22 @@ impl From<Priced> for PriceDto {
 	}
 }
 
-/// Every item of the price catalog (`sa_core::prices`): its cost in tokens, the multiplier over it
-/// and the price they make.
+/// Every item of the price catalog (`sa_core::prices`): its cost, the multiplier over it and the price they
+/// make; and what a token is worth.
 async fn token_prices(State(panel): State<Panel>) -> ApiResult<Json<PricesDto>> {
+	let (usd_micros, set_by, set_at) = panel.token_rates().await?.into_iter().next().expect("the first rate is the migration's");
 	Ok(Json(PricesDto {
 		prices: panel.prices().await?.into_iter().map(PriceDto::from).collect(),
-		token_usd: TOKEN_USD,
+		rate: RateDto {
+			usd_micros,
+			set_by,
+			set_at: set_at.to_string(),
+		},
 	}))
 }
 
-/// Multiplies the items given, 0 or more, and costs them, 0 tokens or more per `per` units, both
-/// to three decimals; the others stay.
+/// Multiplies the items given, 0 or more, to three decimals, and costs them, 0 dollars or more per `per` units,
+/// to six; the others stay.
 ///
 /// 400 an item not in the catalog, or a number that is not finite.
 async fn set_token_prices(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Body(b): Body<SetPricesDto>) -> ApiResult<Json<PricesDto>> {
@@ -556,7 +641,7 @@ async fn set_token_prices(State(panel): State<Panel>, Extension(caller): Extensi
 			})
 			.collect()
 	};
-	let (multipliers, costs) = (scaled(1e3, b.multipliers)?, scaled(TOKEN_USD_MICROS as f64, b.costs)?);
+	let (multipliers, costs) = (scaled(1e3, b.multipliers)?, scaled(1e6, b.costs)?);
 	panel.set_prices(&multipliers, &costs, &caller.email, Timestamp::now()).await??;
 	token_prices(State(panel)).await
 }
@@ -577,8 +662,8 @@ impl From<Flow> for FlowDto {
 			email: f.email,
 			name: f.name,
 			kind,
-			tokens: f.delta,
-			at_cost: f.cost.map(|c| -(c as f64) / TOKEN_USD_MICROS as f64),
+			usd_micros: f.delta,
+			at_cost: f.cost.map(|c| -c),
 			service: f.service,
 			label: f.label,
 			by: f.by,

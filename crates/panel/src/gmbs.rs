@@ -13,7 +13,7 @@ use sa_core::gbp::{Role, State};
 use sa_places::{Ask, LatLng, Place, Suggestion};
 use sa_wire::{
 	gbp::{Country, OnGoogle},
-	prices::{PlacesRequest, Spender},
+	prices::{PlacesRequest, Spender, Wallet},
 };
 use uuid::Uuid;
 
@@ -285,8 +285,13 @@ impl Panel {
 	/// their `gmail`'s key first, if they name one of theirs.
 	/// Each with Google's country of it: one in a country not served refuses them all, as adding it
 	/// would.
-	pub async fn place_candidates(&self, by: Spender<PlacesRequest>, gmail: Option<i64>, input: &str) -> eyre::Result<Result<Vec<(String, Option<Place>, Option<Country>)>, Refused>> {
-		let owner = by.user();
+	pub async fn place_candidates(
+		&self,
+		by: Spender<PlacesRequest, Wallet>,
+		gmail: Option<i64>,
+		input: &str,
+	) -> eyre::Result<Result<Vec<(String, Option<Place>, Option<Country>)>, Refused>> {
+		let owner = by.user().user;
 		if !self.gmail_is(owner, gmail).await? {
 			return Ok(Err(Refused::NotFound));
 		}
@@ -301,8 +306,8 @@ impl Panel {
 
 	/// The places `input` may be heading for, in the countries served (see
 	/// [`sa_places::Google::suggest`]), paid for as [`Self::place_candidates`].
-	pub async fn suggest(&self, by: Spender<PlacesRequest>, gmail: Option<i64>, input: &str) -> eyre::Result<Result<Vec<Suggestion>, Refused>> {
-		let owner = by.user();
+	pub async fn suggest(&self, by: Spender<PlacesRequest, Wallet>, gmail: Option<i64>, input: &str) -> eyre::Result<Result<Vec<Suggestion>, Refused>> {
+		let owner = by.user().user;
 		if !self.gmail_is(owner, gmail).await? {
 			return Ok(Err(Refused::NotFound));
 		}
@@ -399,8 +404,8 @@ impl Panel {
 	/// A GBP on Google already, under the gmail `e` names: named, addressed, located and put in
 	/// its country by Places when there is a key, `e` filling what Google lacks. `by` is whose
 	/// the gmail must be; `None`, the operator's CLI, the house paying.
-	pub async fn add_gmb(&self, by: Option<Spender<PlacesRequest>>, e: Existing, now: Timestamp) -> eyre::Result<Result<Gmb, Refused>> {
-		let owner = by.map(|b| b.user());
+	pub async fn add_gmb(&self, by: Option<Spender<PlacesRequest, Wallet>>, e: Existing, now: Timestamp) -> eyre::Result<Result<Gmb, Refused>> {
+		let owner = by.map(|b| b.user().user);
 		let gmail_owner = match db::gmail_owner(&mut *self.store.pool().acquire().await.wrap_err("a connection for a gmail")?, e.gmail_id).await? {
 			Some(o) if owner.is_none_or(|owner| owner == o) => o,
 			_ => return Ok(Err(Refused::NotFound)),
@@ -474,8 +479,8 @@ impl Panel {
 	/// The businesses Google lists under the gmail (as its own browser read them) that it has no GBP
 	/// of by that name, added: a verified one by its place, as [`Self::add_gmb`] finds and pays for
 	/// it; the others unplaced, in the country the gmail's browser leaves from.
-	pub async fn pull_gmbs(&self, by: Spender<PlacesRequest>, gmail: i64, listed: Vec<sa_browsers::Business>, now: Timestamp) -> eyre::Result<Result<Pulled, Refused>> {
-		let owner = by.user();
+	pub async fn pull_gmbs(&self, by: Spender<PlacesRequest, Wallet>, gmail: i64, listed: Vec<sa_browsers::Business>, now: Timestamp) -> eyre::Result<Result<Pulled, Refused>> {
+		let owner = by.user().user;
 		let (have, exit) = {
 			let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a pull")?;
 			if db::gmail_owner(&mut conn, gmail).await? != Some(owner) {
@@ -617,8 +622,8 @@ impl Panel {
 	/// GBP `id` in `to`, as [`State::next`] allows; past a draft, with its gmail and its country.
 	/// One without a place takes it (`place`, as a person pastes it) on any move onto Google, and
 	/// must on one to verified. `by` is whose it must be; `None`, the operator's CLI, the house paying.
-	pub async fn advance(&self, by: Option<Spender<PlacesRequest>>, id: i64, to: State, place: Option<&str>) -> eyre::Result<Result<Gmb, Refused>> {
-		let owner = by.map(|b| b.user());
+	pub async fn advance(&self, by: Option<Spender<PlacesRequest, Wallet>>, id: i64, to: State, place: Option<&str>) -> eyre::Result<Result<Gmb, Refused>> {
+		let owner = by.map(|b| b.user().user);
 		let Some(read) = db::gmb_of(&mut *self.store.pool().acquire().await.wrap_err("a connection for a GMB")?, owner, id).await? else {
 			return Ok(Err(Refused::NotFound));
 		};
@@ -694,8 +699,8 @@ impl Panel {
 	/// The owner's verified GBP `id` overwritten with its profile on Google, asked afresh and paid by
 	/// `by`: its name, address, phone, website, hours, primary category, country, point (none on
 	/// Google: one placed by hand kept) and photos.
-	pub async fn sync(&self, by: Spender<PlacesRequest>, id: i64) -> eyre::Result<Result<Gmb, Refused>> {
-		let owner = by.user();
+	pub async fn sync(&self, by: Spender<PlacesRequest, Wallet>, id: i64) -> eyre::Result<Result<Gmb, Refused>> {
+		let owner = by.user().user;
 		let Some(read) = db::gmb_of(&mut *self.store.pool().acquire().await.wrap_err("a connection for a GBP")?, Some(owner), id).await? else {
 			return Ok(Err(Refused::NotFound));
 		};

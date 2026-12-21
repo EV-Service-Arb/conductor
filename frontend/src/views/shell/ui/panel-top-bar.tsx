@@ -31,7 +31,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "re
 
 import { ReplicaChips } from "@/entities/replica";
 import { ActingAsBadge, DevSignInBadge, useMe } from "@/entities/session";
-import { useTokens, tokens as tokensKeys } from "@/entities/tokens";
+import { held, usd, useTokens } from "@/entities/tokens";
 import { AccountChip } from "@/features/account-chip";
 import { AlertBell } from "@/features/alert-bell";
 import { AssistantToggle } from "@/features/assistant";
@@ -324,7 +324,7 @@ function ScreensMenu() {
   );
 }
 
-/** The caller's own screens; Tokens is labelled with the count, never called a balance: evinvest.ltd's wallet is another ledger. */
+/** The caller's own screens; Tokens is labelled with what they hold, credits and wallet, in dollars. */
 function OwnScreens({ bar = false, className, onNavigate }: { bar?: boolean; className?: string; onNavigate?: () => void }) {
   const t = useT();
   const me = useMe();
@@ -332,7 +332,7 @@ function OwnScreens({ bar = false, className, onNavigate }: { bar?: boolean; cla
   const at = useAt();
   const label = {
     usage: t(usage.title, "Usage"),
-    tokens: tokens.status === "ok" ? t(tokensKeys.count, "{n} tokens", { n: tokens.data.balance }) : t(nav.tokens, "Tokens"),
+    tokens: tokens.status === "ok" ? usd(held(tokens.data)) : t(nav.tokens, "Tokens"),
     wallet: t(nav.wallet, "Wallet"),
   };
   return (

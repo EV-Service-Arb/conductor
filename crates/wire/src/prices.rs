@@ -344,6 +344,22 @@ impl<A: Tool, B: Tool> Tool for (A, B) {
 	}
 }
 
+// r[impl wallet.automated]
+/// Who started what spends (docs/spec/wallet.md): only a person's own action reaches past what they allocated.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Start {
+	Person,
+	Automation,
+}
+
+/// Whose money a spend draws on, and how far it may reach.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+pub struct Wallet {
+	pub user: Uuid,
+	pub start: Start,
+}
+
 /// Who buys of `T`'s items are made for (`W`, as their service names a person), charged for them. What spends takes one, so a handler gets it from its `Spends` and its operation says what
 /// it spends.
 pub struct Spender<T, W = Uuid> {

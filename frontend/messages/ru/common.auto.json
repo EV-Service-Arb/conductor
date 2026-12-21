@@ -319,10 +319,6 @@
     "en": "Check and keep",
     "t": "Проверить и сохранить"
   },
-  "account.mapsKey.cost": {
-    "en": "On the shared keys, in tokens: {list}.",
-    "t": "На общих ключах, в токенах: {list}."
-  },
   "account.mapsKey.failing": {
     "en": "Failing",
     "t": "Ошибка"
@@ -362,10 +358,6 @@
   "account.mapsKey.key": {
     "en": "Key",
     "t": "Ключ"
-  },
-  "account.mapsKey.order": {
-    "en": "Tried first for this gmail's GBPs, then for your other gmails', before the shared keys. Your own key costs no tokens.",
-    "t": "Используется первым для GBP этого gmail, затем для ваших других gmail, до общих ключей. Свой ключ не тратит токены."
   },
   "account.mapsKey.out": {
     "en": "Passed over now: {why}",
@@ -435,10 +427,6 @@
     "en": "{n} walks paid",
     "t": "Оплачено обходов: {n}"
   },
-  "account.usage.chart": {
-    "en": "Tokens spent per day, last 30 days",
-    "t": "Токены по дням, последние 30 дней"
-  },
   "account.usage.month": {
     "en": "Last 30 days",
     "t": "За 30 дней"
@@ -446,10 +434,6 @@
   "account.usage.places": {
     "en": "Places tracked now",
     "t": "Отслеживается мест"
-  },
-  "account.usage.spent": {
-    "en": "{n} tokens spent",
-    "t": "Потрачено токенов: {n}"
   },
   "account.usage.unavailable": {
     "en": "Usage can't be shown right now.",
@@ -1243,10 +1227,6 @@
     "en": "Silent sources",
     "t": "Молчащие источники"
   },
-  "alerts.rule.tokens_low": {
-    "en": "Low tokens",
-    "t": "Мало токенов"
-  },
   "alerts.rule.trash_purge": {
     "en": "Trash purges",
     "t": "Очистка корзины"
@@ -1659,10 +1639,6 @@
     "en": "Copy link",
     "t": "Скопировать ссылку"
   },
-  "assistant.cost.charged": {
-    "en": "{n} tokens",
-    "t": "{n} токенов"
-  },
   "assistant.cost.connect": {
     "en": "Connect your own model",
     "t": "Подключите свою модель"
@@ -1678,10 +1654,6 @@
   "assistant.cost.onTheirs": {
     "en": "Ran on your {model}: {input} in, {output} out model tokens, nothing charged here.",
     "t": "Выполнено на вашей модели {model}: {input} входных, {output} выходных токенов модели, здесь ничего не списано."
-  },
-  "assistant.cost.ours": {
-    "en": "Ran on the panel's {model}: {input} in, {output} out model tokens, {n} of your tokens.",
-    "t": "Выполнено на модели панели {model}: {input} входных, {output} выходных токенов модели, {n} ваших токенов."
   },
   "assistant.cost.theirs": {
     "en": "your {model}",
@@ -3911,10 +3883,6 @@
     "en": "{topic}: let replies about {of} go by themselves?",
     "t": "{topic}: отвечать на {of} автоматически?"
   },
-  "mail.auto.confirm.how": {
-    "en": "Replies due are written as they fall due, those due now at once, each at its usual cost in tokens. Each goes {minutes} minutes after it is written unless you stop it, again after {hours} h of silence, at most {limit} unanswered. Any that needs something of yours stays by hand.",
-    "t": "Ответы, которые подошли к сроку, пишутся по мере наступления срока, а те, срок которых уже настал, — сразу, каждый по обычной цене в токенах. Каждый уходит через {minutes} мин. после написания, если вы его не остановите, повторно — после {hours} ч молчания, не более {limit} без ответа. Всё, что требует чего-то от вас, остаётся на ручном режиме."
-  },
   "mail.auto.confirm.none": {
     "en": "None is written now.",
     "t": "Сейчас ничего не написано."
@@ -4467,10 +4435,6 @@
     "en": "Your own models",
     "t": "Ваши собственные модели"
   },
-  "mail.mend.tokens": {
-    "en": "Tokens: {n} left",
-    "t": "Токенов осталось: {n}"
-  },
   "mail.message.any": {
     "en": "Of any topic",
     "t": "Любая тема"
@@ -4807,10 +4771,6 @@
     "en": "After that the next one is yours to send.",
     "t": "После этого следующее письмо вам предстоит отправить самим."
   },
-  "mail.settings.lowered": {
-    "en": "Set lower, where automatic replies are on, every thread silent that long already gets its reply written at once, at its usual cost in tokens. It still waits before it goes, and you can stop it.",
-    "t": "Если задать меньше, то там, где автоматические ответы включены, ответ в каждой цепочке, молчавшей так долго, будет написан сразу, по обычной цене в токенах. Он всё равно подождёт перед отправкой, и вы сможете его остановить."
-  },
   "mail.settings.range": {
     "en": "{least} to {most}",
     "t": "от {least} до {most}"
@@ -4874,10 +4834,6 @@
   "mail.spam": {
     "en": "in Spam",
     "t": "в спаме"
-  },
-  "mail.spent": {
-    "en": "{n, plural, one {# token} other {# tokens}} spent",
-    "t": "{n, plural, one {потрачен # токен} few {потрачено # токена} many {потрачено # токенов} other {потрачено # токена}}"
   },
   "mail.state.carried": {
     "en": "carried · {since}",
@@ -5271,10 +5227,6 @@
     "en": "Rewrite",
     "t": "Переписать"
   },
-  "mail.write.broke": {
-    "en": "No tokens left",
-    "t": "Токены закончились"
-  },
   "mail.write.busy": {
     "en": "Writing",
     "t": "Пишется"
@@ -5282,10 +5234,6 @@
   "mail.write.change": {
     "en": "What to change, optional",
     "t": "Что изменить, необязательно"
-  },
-  "mail.write.cost": {
-    "en": "≈ {n} tokens",
-    "t": "≈ {n} токенов"
   },
   "mail.write.instruction": {
     "en": "What it should say",
@@ -5699,10 +5647,6 @@
     "en": "the grid's step halved or doubled; finer is asked only where a listing was cut short",
     "t": "шаг сетки уменьшен или увеличен вдвое; мельче запрашивается только там, где выдача оборвалась"
   },
-  "placement.pull.priced": {
-    "en": "Pull · ≈ {expected} tokens · up to {most}",
-    "t": "Обновить · ≈ {expected} токенов · до {most}"
-  },
   "placement.pull.pricing": {
     "en": "Pull · pricing …",
     "t": "Обновить · расчёт цены …"
@@ -5710,14 +5654,6 @@
   "placement.pull.short": {
     "en": "May stop short of the finest step — lower the depth or the step, or pull anyway.",
     "t": "Может остановиться, не дойдя до самого мелкого шага, — уменьшите глубину или шаг, или обновите всё равно."
-  },
-  "placement.pull.stopped": {
-    "en": "The pull stopped short of its reach at your balance: {n} listings of its last round were not bought.",
-    "t": "Обновление остановилось, не дойдя до конца, на вашем балансе: {n} выдач последнего круга не куплено."
-  },
-  "placement.pull.unheld": {
-    "en": "Pull · {first} tokens, up to {most}",
-    "t": "Обновить · {first} токенов, до {most}"
   },
   "placement.pull.via": {
     "en": "From",
@@ -5827,10 +5763,6 @@
     "en": "A unit a GBP of any trade could sit at",
     "t": "Место, где может разместиться профиль любой отрасли"
   },
-  "prices.cost.label": {
-    "en": "{item}: cost in tokens {per}",
-    "t": "{item}: стоимость в токенах {per}"
-  },
   "prices.multiplier.label": {
     "en": "{item}: multiplier",
     "t": "{item}: множитель"
@@ -5842,10 +5774,6 @@
   "prices.perMany": {
     "en": "per {n} {unit}",
     "t": "за {n} {unit}"
-  },
-  "prices.rate": {
-    "en": "1 token = {usd}",
-    "t": "1 токен = {usd}"
   },
   "prices.reset": {
     "en": "Undo changes",
@@ -5878,26 +5806,6 @@
   "prices.title": {
     "en": "Prices",
     "t": "Цены"
-  },
-  "prices.tokens": {
-    "en": "tokens",
-    "t": "токенов"
-  },
-  "prices.why": {
-    "en": "Cost: what it costs us, in tokens ({rate}). ×: what a person is charged over it, 1 at cost, 0 for free. Cached answers and a person's own Maps keys cost nothing.",
-    "t": "Стоимость: сколько это стоит нам, в токенах ({rate}). ×: сколько с человека берут сверх этого; 1 — по себестоимости, 0 — бесплатно. Ответы из кэша и собственные ключи Maps пользователя ничего не стоят."
-  },
-  "rankScan.action.many": {
-    "en": "Scan {n} terms · {grid} · {searches} listings · {tokens} tokens",
-    "t": "Сканировать {n} терминов · {grid} · {searches} выдач · {tokens} токенов"
-  },
-  "rankScan.action.one": {
-    "en": "Scan ‘{term}’ · {grid} · {points} pts · {tokens} tokens",
-    "t": "Сканировать «{term}» · {grid} · {points} очков · {tokens} токенов"
-  },
-  "rankScan.action.serps": {
-    "en": "Scan {n} terms · {grid} · {searches} Maps packs · {tokens} tokens",
-    "t": "Сканировать {n} терминов · {grid} · {searches} пакетов карт · {tokens} токенов"
   },
   "rankScan.agreement": {
     "en": "{pair}: ρ {rho} over {n} pts.",
@@ -5975,10 +5883,6 @@
     "en": "· the category's, all of them, so its GBPs compare",
     "t": "· все термины категории, чтобы сравнить их GBP"
   },
-  "rankScan.batch.balance": {
-    "en": "You hold {n} tokens; each rival no listing described costs its description once.",
-    "t": "У вас {n} токенов; каждый конкурент, которого не описала ни одна выдача, стоит своего описания один раз."
-  },
   "rankScan.batch.catchUp": {
     "en": "Catch up: scan its GBPs on its terms now",
     "t": "Обновить: сканируйте его GBP на его терминах сейчас"
@@ -5986,10 +5890,6 @@
   "rankScan.batch.category": {
     "en": "Scan every GBP of {category}",
     "t": "Сканировать все GBP категории {category}"
-  },
-  "rankScan.batch.cutBalance": {
-    "en": "past your balance",
-    "t": "превышение баланса"
   },
   "rankScan.batch.demand": {
     "en": "× demand under its pin, by the study shown",
@@ -6047,10 +5947,6 @@
     "en": "Over the terms every GBP was scanned on: {terms}",
     "t": "По терминам, на которых сканировался каждый GBP: {terms}"
   },
-  "rankScan.batch.start": {
-    "en": "Scan {n} GBPs · {searches} orderings · up to {tokens} tokens",
-    "t": "Сканировать {n} GBP · {searches} ранжирований · до {tokens} токенов"
-  },
   "rankScan.batch.unscanned": {
     "en": "never scanned",
     "t": "ни разу не сканировался"
@@ -6086,18 +5982,6 @@
   "rankScan.cost.fits": {
     "en": "{side}×{side} fits your {n}.",
     "t": "{side}×{side} укладывается в ваши {n}."
-  },
-  "rankScan.cost.most": {
-    "en": "At most {n} tokens. ",
-    "t": "Не более {n} токенов. "
-  },
-  "rankScan.cost.none": {
-    "en": "You hold {n}: no grid of these terms fits.",
-    "t": "У вас {n}: ни одна сетка этих терминов не укладывается."
-  },
-  "rankScan.cost.rival": {
-    "en": "Each rival no listing described: {n} tokens, once. Your gmails' own Maps keys cost nothing.",
-    "t": "Каждый конкурент, которого не описала ни одна выдача: {n} токенов, один раз. Собственные ключи Карт ваших gmail ничего не стоят."
   },
   "rankScan.cost.serp": {
     "en": "One Maps pack per point and term; it describes every place in it.",
@@ -6191,10 +6075,6 @@
     "en": "Its primary category on Google is not known: a Sync reads it.",
     "t": "Его основная категория в Google неизвестна: Sync читает ее."
   },
-  "rankScan.nowhere.check": {
-    "en": "Check it is still on Maps · at most {n} tokens",
-    "t": "Проверьте, что оно все еще в Maps · не более {n} токенов"
-  },
   "rankScan.nowhere.name": {
     "en": "None of the terms is in its name, which is what Google matches first.",
     "t": "Ни один из терминов не находится в его названии, что Google ищет первым."
@@ -6226,14 +6106,6 @@
   "rankScan.one": {
     "en": "Scan of {at}",
     "t": "Сканирование {at}"
-  },
-  "rankScan.paced": {
-    "en": "{week} tokens a week · {month} a month",
-    "t": "{week} токенов в неделю · {month} в месяц"
-  },
-  "rankScan.paced.run": {
-    "en": "{run} tokens a run: {week} a week, {month} a month",
-    "t": "{run} токенов за сессию: {week} в неделю, {month} в месяц"
   },
   "rankScan.pin.label": {
     "en": "Scan {terms} · {name}",
@@ -6274,10 +6146,6 @@
   "rankScan.point.walk": {
     "en": "Point {n} · the arrow keys walk the points, Escape leaves them",
     "t": "Точка {n} · клавиши со стрелками перемещают точки, Escape оставляет их"
-  },
-  "rankScan.progress": {
-    "en": "{n} of {of} answered · {spent} tokens",
-    "t": "{n} из {of} отвечено · {spent} токенов"
   },
   "rankScan.quadrants": {
     "en": "Quadrants",
@@ -6471,14 +6339,6 @@
     "en": "SoLV, the share of points in the top 3",
     "t": "SoLV, доля точек в топ-3"
   },
-  "rankScan.status": {
-    "en": "Rank scan · {gmb} {n}/{of} · {spent} of {quoted} tokens",
-    "t": "Рейтинговый поиск · {gmb} {n}/{of} · {spent} токенов из {quoted}"
-  },
-  "rankScan.status.batch": {
-    "en": "Rank scans · {title} · {n} under way · {spent} of {quoted} tokens",
-    "t": "Рейтинговые поиски · {title} · {n} выполняется · {spent} токенов из {quoted}"
-  },
   "rankScan.status.short": {
     "en": "Rank scan · {gmb} {n}/{of}",
     "t": "Рейтинговый поиск · {gmb} {n}/{of}"
@@ -6502,10 +6362,6 @@
   "rankScan.suggest": {
     "en": "Suggested keywords",
     "t": "Предлагаемые ключевые слова"
-  },
-  "rankScan.suggest.ask": {
-    "en": "Ask Google Ads · {n} tokens",
-    "t": "Задать вопрос Google Ads · {n} токенов"
   },
   "rankScan.suggest.keep": {
     "en": "Add…",
@@ -6594,10 +6450,6 @@
   "rankScan.verdict.weak": {
     "en": "weak",
     "t": "слабый"
-  },
-  "rankScan.volumes": {
-    "en": "Searches a month · {n} tokens",
-    "t": "Поиск в месяц · {n} токенов"
   },
   "rankScan.vs": {
     "en": "Compared with",
@@ -6919,10 +6771,6 @@
     "en": "Age",
     "t": "Возраст"
   },
-  "tokens.admin.balance": {
-    "en": "Tokens",
-    "t": "Токены"
-  },
   "tokens.admin.change": {
     "en": "Change",
     "t": "Изменить"
@@ -6987,18 +6835,6 @@
     "en": "Claim",
     "t": "Забрать"
   },
-  "tokens.claimed": {
-    "en": "{n} tokens claimed",
-    "t": "Получено токенов: {n}"
-  },
-  "tokens.confirm": {
-    "en": "Spend ≈ {cost} tokens?",
-    "t": "Потратить ≈ {cost} токенов?"
-  },
-  "tokens.confirm.body": {
-    "en": "This costs ≈ {cost} tokens of your {balance}.",
-    "t": "Это стоит ≈ {cost} токенов из вашего баланса {balance}."
-  },
   "tokens.confirm.cancel": {
     "en": "Cancel",
     "t": "Отмена"
@@ -7007,29 +6843,9 @@
     "en": "Spend",
     "t": "Потратить"
   },
-  "tokens.confirmAbove.after": {
-    "en": "tokens",
-    "t": "токенов"
-  },
-  "tokens.confirmAbove.before": {
-    "en": "Ask before an action costing more than",
-    "t": "Спрашивать перед действием, стоимость которого превышает"
-  },
-  "tokens.count": {
-    "en": "{n} tokens",
-    "t": "Токенов: {n}"
-  },
   "tokens.description": {
     "en": "What your walks may spend, what is owed back to you, and every change.",
     "t": "Сколько могут потратить обходы, что вам вернут, и все изменения."
-  },
-  "tokens.grant.amount": {
-    "en": "Tokens",
-    "t": "Токены"
-  },
-  "tokens.grant.done": {
-    "en": "Now {n} tokens",
-    "t": "Теперь токенов: {n}"
   },
   "tokens.grant.mode.add": {
     "en": "Add",
@@ -7054,10 +6870,6 @@
   "tokens.grant.submit": {
     "en": "Apply",
     "t": "Применить"
-  },
-  "tokens.grant.title": {
-    "en": "Tokens of {who}",
-    "t": "Токены {who}"
   },
   "tokens.kickbacks": {
     "en": "Owed back",
@@ -7234,10 +7046,6 @@
   "tokens.title": {
     "en": "Tokens",
     "t": "Токены"
-  },
-  "tokens.worth": {
-    "en": "Worth {usd}: a token is {rate} of what we spend for you",
-    "t": "Стоимость {usd}: один токен равен {rate} от суммы, которую мы тратим на вас"
   },
   "trades.adopt.title": {
     "en": "Use {listing} v{n}?",
@@ -8995,10 +8803,6 @@
     "en": "Sync",
     "t": "Синхронизация"
   },
-  "window.profile.syncCost": {
-    "en": "up to {n} tokens",
-    "t": "до {n} токенов"
-  },
   "window.profile.synced": {
     "en": "synced from Google {ago}",
     "t": "синхронизировано с Google {ago}"
@@ -9187,10 +8991,6 @@
     "en": "Rewrite",
     "t": "Переписать"
   },
-  "window.reviews.replyBroke": {
-    "en": "No tokens left",
-    "t": "Токены закончились"
-  },
   "window.reviews.replyBusy": {
     "en": "Writing",
     "t": "Пишется"
@@ -9202,10 +9002,6 @@
   "window.reviews.replyCopy": {
     "en": "Copy",
     "t": "Копировать"
-  },
-  "window.reviews.replyCost": {
-    "en": "≈ {n} tokens",
-    "t": "≈ {n} токенов"
   },
   "window.reviews.replyMoved": {
     "en": "The reply changed since",
@@ -9246,10 +9042,6 @@
   "window.reviews.scanBusy": {
     "en": "A scan is already under way",
     "t": "Сканирование уже идёт"
-  },
-  "window.reviews.scanCost": {
-    "en": "· {n} tokens",
-    "t": "· {n} токенов"
   },
   "window.reviews.scanQueued": {
     "en": "Scan queued",

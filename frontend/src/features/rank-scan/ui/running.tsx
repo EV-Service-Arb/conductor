@@ -2,6 +2,7 @@
 
 import { Button, StatusItem, useSection } from "@evinvest/uikit";
 
+import { usd } from "@/entities/tokens";
 import { useT } from "@/shared/i18n";
 import { ViewLink, go } from "@/shared/lib/location";
 import { notifyFailure } from "@/shared/ui/notify";
@@ -26,7 +27,7 @@ export function RunningScans() {
       {alone.map(({ scan, gmb, quoted }) => (
         <Button key={scan.id} asChild variant="link" size="xs">
           <ViewLink to={{ view: "home", params: { gmb: scan.gmb_id!, tab: "ranking" } }}>
-            <StatusItem tone="neutral">{t(scanKeys.status, "Rank scan · {gmb} {n}/{of} · {spent} of {quoted} tokens", { gmb, n: scan.cells, of: scan.of, spent: scan.spent, quoted })}</StatusItem>
+            <StatusItem tone="neutral">{t(scanKeys.status, "Rank scan · {gmb} {n}/{of} · {spent} of {quoted}", { gmb, n: scan.cells, of: scan.of, spent: usd(scan.spent), quoted: usd(quoted) })}</StatusItem>
           </ViewLink>
         </Button>
       ))}
@@ -34,11 +35,11 @@ export function RunningScans() {
         <Button key={`b${batch}`} asChild variant="link" size="xs">
           <ViewLink to={{ view: "home", params: { scans: `b${batch}` } }}>
             <StatusItem tone="neutral">
-              {t(scanKeys.status.batch, "Rank scans · {title} · {n} under way · {spent} of {quoted} tokens", {
+              {t(scanKeys.status.batch, "Rank scans · {title} · {n} under way · {spent} of {quoted}", {
                 title: of[0]!.batch!,
                 n: of.length,
-                spent: of.reduce((a, x) => a + x.scan.spent, 0),
-                quoted: of.reduce((a, x) => a + x.quoted, 0),
+                spent: usd(of.reduce((a, x) => a + x.scan.spent, 0)),
+                quoted: usd(of.reduce((a, x) => a + x.quoted, 0)),
               })}
             </StatusItem>
           </ViewLink>

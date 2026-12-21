@@ -11,8 +11,10 @@ use std::{
 
 use eyre::WrapErr;
 use jiff::Timestamp;
-use sa_wire::{prices::Item, usage::Used};
-use uuid::Uuid;
+use sa_wire::{
+	prices::{Item, Wallet},
+	usage::Used,
+};
 
 const FILE: &str = "usage.jsonl";
 
@@ -56,7 +58,7 @@ impl Usage {
 	}
 
 	/// On disk before it returns.
-	pub(crate) fn record(&self, item: Item, units: i64, at: Timestamp, user: Uuid) -> eyre::Result<()> {
+	pub(crate) fn record(&self, item: Item, units: i64, at: Timestamp, payer: Wallet) -> eyre::Result<()> {
 		assert!(units > 0, "{item}: {units} units");
 		let mut inner = self.inner.lock().expect("never held across a panic");
 		let Inner { file, len, used } = &mut *inner;
@@ -65,7 +67,8 @@ impl Usage {
 			item,
 			units,
 			at,
-			user: Some(user),
+			user: Some(payer.user),
+			start: Some(payer.start),
 		};
 		let mut line = serde_json::to_vec(&u)?;
 		line.push(b'\n');

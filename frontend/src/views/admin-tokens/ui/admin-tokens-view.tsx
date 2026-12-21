@@ -134,7 +134,7 @@ function Prices() {
   return (
     <>
       {prices.status === "error" && <ErrorState failure={prices.failure} onRetry={prices.reload} />}
-      {prices.status === "ok" && <PricesCard prices={prices.data.prices} tokenUsd={prices.data.token_usd} onSaved={prices.reload} />}
+      {prices.status === "ok" && <PricesCard prices={prices.data.prices} rate={prices.data.rate} onSaved={prices.reload} />}
     </>
   );
 }

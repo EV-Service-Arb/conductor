@@ -3,13 +3,13 @@
 import { Card, CardContent, CardHeader, Input, SectionLabel, Skeleton } from "@evinvest/uikit";
 import { useState } from "react";
 
-import { tokens as keys, useTokens } from "@/entities/tokens";
+import { micros, tokens as keys, useTokens } from "@/entities/tokens";
 import { api, ok } from "@/shared/api";
 import { useT } from "@/shared/i18n";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useControlSize } from "@/shared/ui/touch";
 
-/** Above how many tokens an action asks first. */
+/** Above what cost an action asks first. */
 export function SpendingCard() {
   const t = useT();
   const held = useTokens();
@@ -26,23 +26,23 @@ export function SpendingCard() {
 function ConfirmAbove({ set, onSet }: { set: number; onSet: () => void }) {
   const t = useT();
   const size = useControlSize();
-  const [typed, setTyped] = useState(String(set));
+  const shown = String(set / 1e6);
+  const [typed, setTyped] = useState(shown);
   const save = async () => {
-    const n = Number(typed);
-    if (typed.trim() === "" || !Number.isInteger(n) || n === set) return setTyped(String(set));
+    const n = micros(typed);
+    if (n === undefined || n === set) return setTyped(shown);
     try {
       await ok(api.PUT("/tokens/settings", { body: { confirm_above: n } }));
     } catch (e) {
       notifyFailure(e, t);
-      setTyped(String(set));
+      setTyped(shown);
     }
     onSet();
   };
   return (
     <label className="flex flex-wrap items-center gap-2 text-sm text-ink">
-      {t(keys.confirmAbove.before, "Ask before an action costing more than")}
-      <Input size={size} type="number" min={0} step={1} inputMode="numeric" value={typed} onChange={(e) => setTyped(e.target.value)} onBlur={() => void save()} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} className="w-24 tabular-nums" />
-      {t(keys.confirmAbove.after, "tokens")}
+      {t(keys.confirmAbove.before, "Ask before an action costing more than $")}
+      <Input size={size} type="number" min={0} step="any" inputMode="decimal" value={typed} onChange={(e) => setTyped(e.target.value)} onBlur={() => void save()} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} className="w-24 tabular-nums" />
     </label>
   );
 }

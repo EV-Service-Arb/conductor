@@ -10,7 +10,7 @@ use sa_panel::{
 	areas::{Area, Mode, NewArea},
 };
 use sa_places::{LatLng, Locality, Viewport};
-use sa_wire::prices::{PlacesRequest, Spender, Spends};
+use sa_wire::prices::{PlacesRequest, Spender, Spends, Wallet};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -257,7 +257,7 @@ async fn put_area(State(s): State<ApiState>, Spends(caller, by): Spends<PlacesRe
 }
 
 //@codestyle::skip(swappable-args)
-async fn city_area(s: &ApiState, by: Spender<PlacesRequest>, slug: &str, name: String, city: String, cover: Cover) -> ApiResult<NewArea> {
+async fn city_area(s: &ApiState, by: Spender<PlacesRequest, Wallet>, slug: &str, name: String, city: String, cover: Cover) -> ApiResult<NewArea> {
 	let (place, center, radius_m) = crate::placement::city_frame(s, by, slug, &city, cover).await?;
 	Ok(NewArea {
 		name,

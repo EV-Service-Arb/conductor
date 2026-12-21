@@ -4,6 +4,7 @@ import { Button, Checkbox, Input, Skeleton, ToggleGroup, ToggleGroupItem, cn } f
 import { useEffect, useMemo, useState } from "react";
 
 import { LANG, categoryName, openWindow, useCategories, useGmails } from "@/entities/gmb";
+import { usd } from "@/entities/tokens";
 import { api, ok, sites } from "@/shared/api";
 import type { Gmb, LatLng, RankScan, RankScanBatch, RankScanCut, Setup } from "@/shared/api/schema";
 import { useLocale, useT } from "@/shared/i18n";
@@ -236,7 +237,7 @@ function BatchLauncher({ kind, ids, category, demand }: { kind: "pins" | "catego
       kept.push(r);
       continue;
     }
-    if (price !== null && total + c > price.balance) cut.push({ gmb: r.gmb.id, name: r.gmb.name, why: t(scanKeys.batch.cutBalance, "past your balance") });
+    if (price !== null && total + c > price.balance) cut.push({ gmb: r.gmb.id, name: r.gmb.name, why: t(scanKeys.batch.cutBalance, "past what you can spend") });
     else {
       kept.push(r);
       total += c;
@@ -356,9 +357,9 @@ function BatchLauncher({ kind, ids, category, demand }: { kind: "pins" | "catego
         )}
       </section>
       <Button size={button("md")} disabled={starting || kept.length === 0 || price === null || kept.some((r) => setupOf(r.gmb) === null)} onClick={start}>
-        {t(scanKeys.batch.start, "Scan {n} GBPs · {searches} orderings · up to {tokens} tokens", { n: kept.length, searches: kept.length * use.length * (side ?? 0) ** 2, tokens: total })}
+        {t(scanKeys.batch.start, "Scan {n} GBPs · {searches} orderings · up to {cost}", { n: kept.length, searches: kept.length * use.length * (side ?? 0) ** 2, cost: usd(total) })}
       </Button>
-      {price !== null && <p className="text-xs text-ink-soft">{t(scanKeys.batch.balance, "You hold {n} tokens; each rival no listing described costs its description once.", { n: price.balance })}</p>}
+      {price !== null && <p className="text-xs text-ink-soft">{t(scanKeys.batch.balance, "You can spend {n}; each rival no listing described costs its description once.", { n: usd(price.balance) })}</p>}
     </div>
   );
 }

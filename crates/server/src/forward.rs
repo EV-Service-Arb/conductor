@@ -30,7 +30,7 @@ use sa_auth::{Assertion, Principal, Service, Signer, User};
 use sa_panel::connections::Unhanded;
 use sa_wire::{
 	feeds,
-	prices::{KEY_HEADER, KEY_REFUSED, KeyRefused, SPENT_HEADER, Units},
+	prices::{KEY_HEADER, KEY_REFUSED, KeyRefused, SPENT_HEADER, Start, Units, Wallet},
 };
 
 use crate::{
@@ -387,12 +387,12 @@ impl Forward {
 	/// `req`, to a service's API under its prefix on this origin, as `user` tells that service of them.
 	pub(crate) async fn as_user(&self, req: Request, user: impl FnOnce(Service) -> User) -> Response {
 		match ROUTES.iter().find(|r| r.prefix == api_prefix(r.service) && Path::from(*r).covers(req.uri().path())) {
-			Some(route) => self.pass(route, req, Some(Principal::User(user(route.service)))).await,
+			Some(route) => self.pass(route, req, Some(Principal::User(user(route.service))), Start::Automation).await,
 			None => Refusal::new(Code::NotFound, "not found").into_response(),
 		}
 	}
 
-	async fn pass(&self, route: &Route, req: Request, principal: Option<Principal>) -> Response {
+	async fn pass(&self, route: &Route, req: Request, principal: Option<Principal>, start: Start) -> Response {
 		let rest = &req.uri().path()[route.prefix.len()..];
 		// decoded as a service might, so no route reaches above its upstream prefix
 		let decoded = rest.to_ascii_lowercase().replace("%2e", ".").replace("%2f", "/").replace("%5c", "/").replace('\\', "/");
@@ -411,7 +411,11 @@ impl Forward {
 			&& parts.method != Method::GET
 			&& let Some((quote, gbp)) = self.catalog.quote(&parts.method, parts.uri.path())
 		{
-			return self.buying(route.service, &parts, &upstream, user, &quote, gbp, body).await;
+			let who = Wallet {
+				user: user.sub.parse().expect("the conductor asserts a concierge user id"),
+				start,
+			};
+			return self.buying(route.service, &parts, &upstream, (user, who), &quote, gbp, body).await;
 		}
 		match self.services.send(route.service, parts.method, &upstream, parts.headers, principal, body).await {
 			Ok(mut res) => {
@@ -429,11 +433,10 @@ impl Forward {
 	/// (Places items only), what the service bought on it settled, and a key Google says is spent
 	/// replaced by the next for the call made again (docs/ARCHITECTURE.md, Forward).
 	#[expect(clippy::too_many_arguments)]
-	async fn buying(&self, service: Service, parts: &axum::http::request::Parts, upstream: &str, user: &User, quote: &Units, gbp: Option<i64>, body: Body) -> Response {
+	async fn buying(&self, service: Service, parts: &axum::http::request::Parts, upstream: &str, (user, who): (&User, Wallet), quote: &Units, gbp: Option<i64>, body: Body) -> Response {
 		let Ok(body) = to_bytes(body, BUYING_BODY).await else {
 			return Refusal::new(Code::TooLarge, "a call that buys Places carries 64 KiB at most").into_response();
 		};
-		let who: uuid::Uuid = user.sub.parse().expect("the conductor asserts a concierge user id");
 		let panel = self.panel();
 		let mut tried = Vec::new();
 		loop {
@@ -554,24 +557,28 @@ pub(crate) fn prefix(service: Service, upstream: &str) -> Option<&'static str> {
 		.map(|r| r.prefix)
 }
 
-async fn forward(State(f): State<Forward>, mut req: Request) -> Response {
+async fn forward(State(f): State<Forward>, req: Request) -> Response {
 	let route = ROUTES.iter().find(|r| Path::from(*r).covers(req.uri().path())).expect("mounted under one of ROUTES");
-	let principal = match route.gate {
-		Gate::Open => None,
+	let (mut parts, body) = req.into_parts();
+	let (principal, start) = match route.gate {
+		Gate::Open => (None, Start::Automation),
 		Gate::Session => {
-			let write = !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
+			let write = !matches!(parts.method, Method::GET | Method::HEAD | Method::OPTIONS);
 			// a write must not outlive a revoked grant by even the cached GetMe's minute
 			let freshness = if write { Freshness::Fresh } else { Freshness::Cached };
-			let caller = signin::caller_of(&f.sign_in, req.method(), req.headers(), freshness).await;
+			let caller = signin::caller_of(&f.sign_in, &parts, freshness).await;
 			// an MCP client's bearer is ours: it never goes up
-			req.headers_mut().remove(header::AUTHORIZATION);
+			parts.headers.remove(header::AUTHORIZATION);
 			match caller {
-				Ok(caller) => Some(Principal::User(user(caller, route.service))),
+				Ok(caller) => {
+					let start = caller.start;
+					(Some(Principal::User(user(caller, route.service))), start)
+				}
 				Err(r) => return signin::refused(&f.sign_in, r),
 			}
 		}
 	};
-	f.pass(route, req, principal).await
+	f.pass(route, Request::from_parts(parts, body), principal, start).await
 }
 
 /// `caller`, as `service` is told of them: its slice of their permissions only.

@@ -7,7 +7,7 @@ import { type ReactNode, useId, useRef, useState } from "react";
 import { useNow } from "@/entities/alerts";
 import { AttachFiles, encoded, fileSize, useDocuments, useGmails } from "@/entities/gmb";
 import { beginDraft, dismissDraft, keepDraft, mail, restoreDraft, sendDraft, subjectOf, writeDraft } from "@/entities/mail";
-import { useSpendConfirm, useTokens } from "@/entities/tokens";
+import { usd, useSpendConfirm, useTokens } from "@/entities/tokens";
 import type { Gmb, MailCaseDetail, MailDraft, MailSend } from "@/shared/api/schema";
 import { useLocale, useT } from "@/shared/i18n";
 import { when } from "@/shared/lib/time";
@@ -87,14 +87,14 @@ function Write({ detail, onChanged, over = false, onDone }: { detail: MailCaseDe
   const held = useTokens();
   const spend = useSpendConfirm();
   const { own, reply } = detail.cost;
-  const stuck = detail.case.stuck ?? (!own && held.status === "ok" && held.data.balance <= 0 ? t(mail.write.broke, "No tokens left") : null);
+  const stuck = detail.case.stuck ?? (!own && held.status === "ok" && held.data.reach <= 0 ? t(mail.write.broke, "Nothing left to spend") : null);
   const write = () =>
     act(async () => {
       await writeDraft(detail.case.id, instruction.trim() === "" ? null : instruction.trim());
       onDone?.();
     });
   const verb = over ? t(mail.write.again, "Rewrite") : t(mail.write, "Write a reply");
-  const cost = own ? t(mail.write.own, "on your own model") : reply === null ? null : t(mail.write.cost, "≈ {n} tokens", { n: reply });
+  const cost = own ? t(mail.write.own, "on your own model") : reply === null ? null : t(mail.write.cost, "≈ {n}", { n: usd(reply) });
   const form = (
     <form
       className="flex flex-wrap items-center gap-2"

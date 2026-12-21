@@ -366,6 +366,13 @@ impl Grpc {
 			.into_inner();
 		let mut told = Vec::new();
 		for e in page.events {
+			// an event from before concierge carried it says none
+			if !e.auth_subject.is_empty() {
+				told.push(Told::Subject {
+					user_id: user_id(&e.user_id)?,
+					auth_subject: e.auth_subject.clone(),
+				});
+			}
 			match e.kind() {
 				scope_event::Kind::GrantsChanged => told.push(Told::Grants {
 					user_id: user_id(&e.user_id)?,

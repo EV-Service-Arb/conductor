@@ -20,7 +20,7 @@ use sa_panel::{assistant::Chat, usage::Tab};
 use sa_sandbox::{Call, Until};
 use sa_wire::{
 	agent::Approval,
-	prices::{ModelTokens, Spender, Spends},
+	prices::{ModelTokens, Spender, Spends, Start, Wallet},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -166,7 +166,8 @@ pub(crate) async fn act(
 	let key = key(&caller, chat);
 	let resumed = state.tools.sandbox().decide(&key, Some(&a.action), true);
 	if resumed.is_none() {
-		let answer = state.tools.call(&headers, call.clone()).await.map_err(|m| Refusal::new(Code::BadRequest, m))?;
+		// r[impl wallet.automated]
+		let answer = state.tools.call(&headers, call.clone(), Start::Person).await.map_err(|m| Refusal::new(Code::BadRequest, m))?; // they confirmed it
 		let status = StatusCode::from_u16(answer.status).map_err(|e| eyre::eyre!("the app answered {}: {e}", answer.status))?;
 		if !status.is_success() {
 			let error = answer.body["error"].as_str().map_or_else(|| answer.body.to_string(), str::to_owned);
@@ -245,7 +246,7 @@ impl Asking<'_> {
 
 	/// The answer after `turns[..from]`, `history` the model's read of what came before it, written into
 	/// the chat as it grows from `base`, and at its end, however it ends.
-	async fn answer(&self, by: Spender<ModelTokens>, turns: Vec<Turn>, from: usize, base: i64, history: Conversation) -> ApiResult<ChatDto> {
+	async fn answer(&self, by: Spender<ModelTokens, Wallet>, turns: Vec<Turn>, from: usize, base: i64, history: Conversation) -> ApiResult<ChatDto> {
 		let state = self.state;
 		let model = state.model.as_ref().ok_or_else(|| Refusal::new(Code::Unavailable, "the assistant is not connected"))?;
 		let chain = model.chain(&state.sign_in.panel, self.caller.user_id, self.caller.asker()).await?;
@@ -328,7 +329,7 @@ impl Asking<'_> {
 	#[expect(clippy::too_many_arguments, reason = "what one answer holds, lent by its one caller, which writes it whatever ends this")]
 	async fn rounds(
 		&self,
-		by: Spender<ModelTokens>,
+		by: Spender<ModelTokens, Wallet>,
 		chain: &Chain<'_>,
 		history: &Conversation,
 		asked: &[Turn],
@@ -482,7 +483,8 @@ impl Asking<'_> {
 			answer.actions.push(action(&label, Target::Call(Box::new(c.clone())), ActionState::Done));
 		}
 		let step = format!("Called {}", c.operation);
-		match self.state.tools.call(self.headers, c).await {
+		// r[impl wallet.automated]
+		match self.state.tools.call(self.headers, c, Start::Automation).await {
 			Ok(a) if StatusCode::from_u16(a.status).is_ok_and(|s| s.is_success()) => (a.body, step),
 			Ok(a) => (json!({ "status": a.status, "error": a.body }), step),
 			Err(e) => (json!({ "error": e }), step),

@@ -179,7 +179,7 @@ impl World {
 	async fn balance(&mut self) -> i64 {
 		let (status, tokens) = self.call(Method::GET, "/api/v1/tokens", None).await;
 		assert_eq!(status, StatusCode::OK, "{tokens}");
-		tokens["balance"].as_i64().unwrap()
+		tokens["credits"].as_i64().unwrap()
 	}
 }
 
@@ -206,13 +206,17 @@ async fn a_panorama_is_charged_at_its_price_and_refused_on_credit() {
 	w.price(7).await;
 	let (status, bought) = w.open().await;
 	assert_eq!(status, StatusCode::OK, "{bought}");
-	assert_eq!(bought["balance"], start - 7);
-	assert_eq!(w.balance().await, start - 7);
+	assert_eq!(bought["balance"], start - 7000);
+	assert_eq!(w.balance().await, start - 7000);
 
-	w.price(start).await;
+	w.price(start / 1000).await;
 	let (status, refused) = w.open().await;
-	assert_eq!(status, StatusCode::CONFLICT, "the balance below the price: {refused}");
-	assert_eq!(w.balance().await, start - 7, "nothing charged when refused");
+	assert_eq!(
+		(status, &refused["code"]),
+		(StatusCode::PAYMENT_REQUIRED, &json!("unaffordable")),
+		"the balance below the price: {refused}"
+	);
+	assert_eq!(w.balance().await, start - 7000, "nothing charged when refused");
 
 	let (status, _) = w.call(Method::POST, "/api/v1/map/street_view", Some(json!({ "lat": 91.0, "lng": 0.0 }))).await;
 	assert_eq!(status, StatusCode::BAD_REQUEST);

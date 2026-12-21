@@ -6,7 +6,7 @@ import { Copy, PenLine } from "lucide-react";
 import { useState } from "react";
 
 import { windowKeys } from "@/entities/gmb";
-import { useSpendConfirm, useTokens } from "@/entities/tokens";
+import { usd, useSpendConfirm, useTokens } from "@/entities/tokens";
 import { Refused, api, ok } from "@/shared/api";
 import type { ReviewReplies, ReviewReply } from "@/shared/api/schema";
 import type { ReviewDto } from "@/shared/api/services/review_archive";
@@ -32,14 +32,14 @@ const written = (r: Replies, review: ReviewDto, again: boolean) => ok(api.POST("
 
 const draftOf = (r: Replies, review: ReviewDto): ReviewReply | undefined => r.drafts.find((d) => d.review === review.source_review_id);
 
-const price = (r: Replies, n: number, t: T) => (r.own ? t(windowKeys.reviews.replyOwn, "on your own model") : r.reply === null ? null : t(windowKeys.reviews.replyCost, "≈ {n} tokens", { n: n * r.reply }));
+const price = (r: Replies, n: number, t: T) => (r.own ? t(windowKeys.reviews.replyOwn, "on your own model") : r.reply === null ? null : t(windowKeys.reviews.replyCost, "≈ {n}", { n: usd(n * r.reply) }));
 
 /** Writing at its price, told and agreed to first; `blocked`: why not now. */
 function useWriting(r: Replies) {
   const t = useT();
   const held = useTokens();
   const spend = useSpendConfirm();
-  const blocked = r.stuck ?? (!r.own && held.status === "ok" && held.data.balance <= 0 ? t(windowKeys.reviews.replyBroke, "No tokens left") : null);
+  const blocked = r.stuck ?? (!r.own && held.status === "ok" && held.data.reach <= 0 ? t(windowKeys.reviews.replyBroke, "Nothing left to spend") : null);
   return { ready: held.status === "ok", blocked, dialog: spend.dialog, ask: (n: number, act: () => Promise<void>) => void spend.ask(r.reply === null ? undefined : n * r.reply, act) };
 }
 

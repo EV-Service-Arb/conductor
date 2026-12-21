@@ -13,7 +13,7 @@ use std::{path::Path, sync::Arc, time::Duration};
 
 use eyre::WrapErr;
 use jiff::Timestamp;
-use sa_wire::prices::{Item, PhoneTime};
+use sa_wire::prices::{Item, PhoneTime, Start, Wallet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -51,7 +51,7 @@ impl MobileMinutes {
 }
 
 pub(crate) struct Run {
-	pub(crate) user: Uuid,
+	pub(crate) payer: Wallet,
 	pub(crate) token: Token,
 	pub(crate) phone: String,
 	pub(crate) geo: Option<(f64, f64)>,
@@ -70,6 +70,8 @@ struct Record {
 	since: Timestamp,
 	/// Whom its minutes are charged to.
 	user: Uuid,
+	/// Who started it; none in a record written before it was carried.
+	start: Option<Start>,
 }
 
 // r[impl browsers.phone-stops]
@@ -78,7 +80,8 @@ pub(crate) async fn life(runner: &Runner, gmail: i64, run: Run, ends: &mut Ends<
 		phone: run.phone.clone(),
 		token: run.token.clone(),
 		since: Timestamp::now(),
-		user: run.user,
+		user: run.payer.user,
+		start: Some(run.payer.start),
 	};
 	remember(runner, &record)?;
 	let start = runner.0.multilogin.start(&run.token, &run.phone, &runner.0.minutes).await;
@@ -103,7 +106,15 @@ fn counted(runner: &Runner, r: &Record) -> eyre::Result<()> {
 	let at = Timestamp::now();
 	// a clock stepped back since its start still leaves the minute it started
 	let secs = at.duration_since(r.since).as_secs().max(1);
-	runner.0.usage.record(Item::Phone(PhoneTime::Running), (secs as u64).div_ceil(60) as i64, at, r.user)
+	runner.0.usage.record(
+		Item::Phone(PhoneTime::Running),
+		(secs as u64).div_ceil(60) as i64,
+		at,
+		Wallet {
+			user: r.user,
+			start: r.start.unwrap_or(Start::Automation), // a record from before starts were carried: its launch's is not known, and the phone is stopped all the same
+		},
+	)
 }
 
 async fn started(runner: &Runner, gmail: i64, run: &Run, start: &Value, ends: &mut Ends<'_>) -> eyre::Result<()> {

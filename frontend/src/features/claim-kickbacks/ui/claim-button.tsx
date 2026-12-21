@@ -3,7 +3,7 @@
 import { Button, toast } from "@evinvest/uikit";
 import { useState } from "react";
 
-import { tokens } from "@/entities/tokens";
+import { tokens, usd } from "@/entities/tokens";
 import { api, ok } from "@/shared/api";
 import { useT } from "@/shared/i18n";
 import { notifyFailure } from "@/shared/ui/notify";
@@ -17,7 +17,7 @@ export function ClaimButton({ total, onClaimed }: { total: number; onClaimed: ()
     setBusy(true);
     try {
       await ok(api.POST("/tokens/claim"));
-      toast.positive(t(tokens.claimed, "{n} tokens claimed", { n: total }));
+      toast.positive(t(tokens.claimed, "{n} claimed", { n: usd(total) }));
       onClaimed();
     } catch (e) {
       notifyFailure(e, t);

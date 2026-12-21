@@ -4,7 +4,7 @@ import { Button, Card, CardContent, InputGroup, InputGroupAddon, InputGroupInput
 import { ArrowDown, ArrowUp, ArrowUpDown, Search } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import { tokens } from "@/entities/tokens";
+import { tokens, usd } from "@/entities/tokens";
 import type { TokenHolder } from "@/shared/api/schema";
 import { useLocale, useT } from "@/shared/i18n";
 import { age } from "@/shared/lib/time";
@@ -61,7 +61,7 @@ export function HoldersCard({ holders, onChange }: { holders: TokenHolder[]; onC
           <TableHeader className="sticky top-0 z-10 bg-card">
             <TableRow>
               {head("person", t(tokens.admin.user, "Person"))}
-              {head("balance", t(tokens.admin.balance, "Tokens"), true)}
+              {head("balance", t(tokens.admin.balance, "Credits"), true)}
               {head("spent", t(tokens.admin.spent, "Spent"), true)}
               {head("age", t(tokens.admin.age, "Age"), true)}
               <TableHead>
@@ -76,8 +76,8 @@ export function HoldersCard({ holders, onChange }: { holders: TokenHolder[]; onC
                   <span className="text-ink">{label(h)}</span>
                   {h.name && <span className="ml-2 text-ink-soft">{h.email}</span>}
                 </TableCell>
-                <TableCell align="end">{h.balance}</TableCell>
-                <TableCell align="end">{h.spent}</TableCell>
+                <TableCell align="end" className="tabular-nums">{usd(h.balance)}</TableCell>
+                <TableCell align="end" className="tabular-nums">{usd(h.spent)}</TableCell>
                 <TableCell align="end" className="text-ink-soft" title={h.first_seen}>
                   {age(h.first_seen, locale)}
                 </TableCell>

@@ -6,7 +6,7 @@
 //!                                a listing's Via named, a Maps pack's none ─▶ queued
 //! Run ─ each listing and place of its Via (bought.rs), a Maps pack of whoever answers it, charged at the buy
 //!       ─▶ each cell kept as it answers, one refused with why
-//!     ─▶ done | partial (a point refused, the balance spent) | cancelled | failed
+//!     ─▶ done | partial (a point refused, nothing left within reach) | cancelled | failed
 //! ```
 
 use std::{
@@ -25,17 +25,14 @@ use gmaps_scan_core::{
 use gmaps_scan_listing::Listings;
 use jiff::{SignedDuration, Timestamp};
 use sa_core::gbp::State as GbpState;
-use sa_wire::prices::{Item, ListingAsk, MapsAsk, PlaceAsk};
+use sa_wire::prices::{Item, ListingAsk, MapsAsk, PlaceAsk, Start, Wallet};
 use strum::VariantArray;
 use uuid::Uuid;
 
 use crate::{
 	Panel, Refused,
 	bought::{BuyError, Purse, listing_item, place_item},
-	store::{
-		gmbs as gmb_db, rank_scans as db,
-		tokens::{self as ledger},
-	},
+	store::{gmbs as gmb_db, rank_scans as db, tokens as ledger},
 	tokens::is_open,
 };
 
@@ -60,7 +57,7 @@ pub struct Scan {
 	/// Listings and places bought.
 	pub searches: i64,
 	pub rivals: i64,
-	/// Tokens charged for those.
+	/// Millionths of a dollar charged for those.
 	pub spent: i64,
 	/// Cells kept: answered or refused.
 	pub cells: usize,
@@ -137,13 +134,13 @@ pub enum State {
 	Running,
 	/// Every cell answered.
 	Done,
-	/// Ended with cells Google refused, or the balance spent: a resume asks only what it lacks.
+	/// Ended with cells Google refused, or nothing left within reach: a resume asks only what it lacks.
 	Partial,
 	Cancelled,
 	Failed,
 }
 
-/// What a scan's items cost a person, in tokens, and what they hold.
+/// What a scan's items cost a person, in millionths of a dollar, and what reaches.
 #[derive(Clone, Debug)]
 pub struct Prices {
 	of: BTreeMap<Item, i64>,
@@ -180,7 +177,7 @@ pub struct Run {
 	/// As it began.
 	of: Scan,
 	scan: i64,
-	by: Uuid,
+	by: Wallet,
 	/// Its GBP's gmail, whose Maps key is tried first.
 	gmail: Option<i64>,
 	counts: Arc<Counts>,
@@ -198,14 +195,14 @@ impl Run {
 				_ => "a point",
 			}
 		);
-		let Some(tokens) = self.panel.listed(listings, ask, via, fresh_since, self.gmail, Purse::Of(self.by), &label).await? else {
+		let Some(charged) = self.panel.listed(listings, ask, via, fresh_since, self.gmail, Purse::Of(self.by), &label).await? else {
 			return Ok(());
 		};
 		match ask {
 			Ask::Place { .. } => self.counts.rivals.fetch_add(1, Ordering::SeqCst),
 			_ => self.counts.searches.fetch_add(1, Ordering::SeqCst),
 		};
-		self.counts.spent.fetch_add(tokens, Ordering::SeqCst);
+		self.counts.spent.fetch_add(charged, Ordering::SeqCst);
 		let mut tx = self.panel.store.begin_write().await?;
 		self.counted(&mut tx).await?;
 		tx.commit().await.wrap_err("committing a listing's count")?;
@@ -322,12 +319,12 @@ pub(crate) struct Scans {
 
 impl Panel {
 	/// `setup` of the owner's GBP `gmb` over `via`, queued for the host to run.
-	pub async fn start_scan(&self, owner: Uuid, gmb: i64, setup: Setup, via: Option<Via>, now: Timestamp) -> eyre::Result<Result<Scan, Refused>> {
+	pub async fn start_scan(&self, by: Wallet, gmb: i64, setup: Setup, via: Option<Via>, now: Timestamp) -> eyre::Result<Result<Scan, Refused>> {
 		let mut tx = self.store.begin_write().await?;
-		if let Err(r) = startable(&mut tx, owner, gmb, &setup, via).await? {
+		if let Err(r) = startable(&mut tx, by.user, gmb, &setup, via).await? {
 			return Ok(Err(r));
 		}
-		let id = db::insert(&mut tx, Some(gmb), owner, &setup, via, None, None, now).await?;
+		let id = db::insert(&mut tx, Some(gmb), by, &setup, via, None, None, now).await?;
 		let scan = db::scan(&mut tx, id).await?.expect("written above");
 		tx.commit().await.wrap_err("committing a rank scan")?;
 		self.scans.due.notify_one();
@@ -481,19 +478,39 @@ impl Panel {
 	/// scanned for, or whose person cannot afford a run's first searches, stopped and its person told.
 	/// When the next is due.
 	pub async fn run_schedules(&self, now: Timestamp) -> eyre::Result<Option<Timestamp>> {
+		let mut rooms = BTreeMap::new();
+		let due = {
+			let mut conn = self.store.pool().acquire().await.wrap_err("a connection for the rank scan schedules due")?;
+			db::schedules_due(&mut conn, now).await?
+		};
+		for s in &due {
+			// r[impl wallet.automated]
+			let by = Wallet {
+				user: s.by,
+				start: Start::Automation,
+			};
+			if !rooms.contains_key(&by) {
+				rooms.insert(by, self.room(by).await?);
+			}
+		}
 		let mut tx = self.store.begin_write().await?;
 		let due = db::schedules_due(&mut tx, now).await?;
 		let prices = prices(&mut tx).await?;
 		for s in &due {
+			let by = Wallet {
+				user: s.by,
+				start: Start::Automation,
+			};
+			let Some(room) = rooms.get(&by) else { continue }; // made due since its read: the next run takes it
 			let name = gmb_db::gmb_of(&mut tx, None, s.gmb_id)
 				.await?
 				.map(|g| g.name)
 				.ok_or_else(|| eyre::eyre!("schedule {} of a GBP gone", s.id))?;
-			let balance = ledger::renewed(&mut tx, s.by, now, &self.renewal).await?;
+			let reach = room.reach(&mut tx, &self.renewal, now).await?;
 			let stopped = match (startable(&mut tx, s.by, s.gmb_id, &s.setup, s.via).await?, first_cost(&prices, &s.setup, s.via)) {
 				(Err(r), _) => Some(r.to_string()),
 				(Ok(()), Err(why)) => Some(why),
-				(Ok(()), Ok(cost)) if balance < cost => Some(format!("a run costs up to {cost} tokens and you hold {balance}")),
+				(Ok(()), Ok(cost)) if reach.total() < cost => Some(format!("a run: {}", room.short(&reach, cost))),
 				(Ok(()), Ok(_)) => None,
 			};
 			if let Some(why) = stopped {
@@ -501,7 +518,7 @@ impl Panel {
 				self.tell_rank_scan_failed(&mut tx, s.by, (s.gmb_id, &name), &format!("schedule:{}", s.id), &why, now).await?;
 				continue;
 			}
-			db::insert(&mut tx, Some(s.gmb_id), s.by, &s.setup, s.via, Some(s.id), None, now).await?;
+			db::insert(&mut tx, Some(s.gmb_id), by, &s.setup, s.via, Some(s.id), None, now).await?;
 			let after = s.next_at + SignedDuration::from_hours(24 * i64::from(s.every_days));
 			db::set_next(
 				&mut tx,
@@ -528,7 +545,7 @@ impl Panel {
 	#[expect(clippy::too_many_arguments, reason = "each is the batch's")]
 	pub async fn start_batch(
 		&self,
-		owner: Uuid,
+		by: Wallet,
 		kind: BatchKind,
 		title: String,
 		category: Option<(String, String)>,
@@ -543,6 +560,8 @@ impl Panel {
 		if title.trim().is_empty() || category.is_some() != (kind == BatchKind::Category) {
 			return Ok(Err(Refused::Invalid(format!("a {} batch's title {title:?} or category {category:?}", <&str>::from(kind)))));
 		}
+		let owner = by.user;
+		let room = self.room(by).await?;
 		let mut tx = self.store.begin_write().await?;
 		let prices = prices(&mut tx).await?;
 		let mut cost = 0;
@@ -572,11 +591,9 @@ impl Panel {
 				Err(why) => return Ok(Err(Refused::Invalid(why))),
 			};
 		}
-		let balance = ledger::renewed(&mut tx, owner, now, &self.renewal).await?;
-		if balance < cost {
-			return Ok(Err(Refused::Conflict(format!(
-				"the batch's first searches cost {cost} tokens and you hold {balance}: cut it to fit"
-			))));
+		let reach = room.reach(&mut tx, &self.renewal, now).await?;
+		if reach.total() < cost {
+			return Ok(Err(Refused::Unaffordable(format!("the batch's first searches: {}; or cut it to fit", room.short(&reach, cost)))));
 		}
 		let mut b = Batch {
 			id: 0,
@@ -590,7 +607,7 @@ impl Panel {
 		b.id = db::insert_batch(&mut tx, &b).await?;
 		let mut out = Vec::with_capacity(scans.len());
 		for (gmb, setup) in &scans {
-			let id = db::insert(&mut tx, *gmb, owner, setup, via, None, Some(b.id), now).await?;
+			let id = db::insert(&mut tx, *gmb, by, setup, via, None, Some(b.id), now).await?;
 			out.push(db::scan(&mut tx, id).await?.expect("written above"));
 		}
 		tx.commit().await.wrap_err("committing a rank scan batch")?;
@@ -614,11 +631,12 @@ impl Panel {
 		db::batches(&mut conn, owner).await
 	}
 
-	/// What a scan's items cost §owner§ on our accounts, and what they hold.
-	pub async fn scan_prices(&self, owner: Uuid) -> eyre::Result<Prices> {
+	/// What a scan's items cost `by` on our accounts, and what reaches.
+	pub async fn scan_prices(&self, by: Wallet) -> eyre::Result<Prices> {
+		let room = self.room(by).await?;
 		let mut tx = self.store.begin_write().await?;
 		let mut prices = prices(&mut tx).await?;
-		prices.balance = ledger::renewed(&mut tx, owner, Timestamp::now(), &self.renewal).await?;
+		prices.balance = room.reach(&mut tx, &self.renewal, Timestamp::now()).await?.total();
 		tx.commit().await.wrap_err("committing a renewal")?;
 		Ok(prices)
 	}
@@ -638,6 +656,7 @@ impl Panel {
 	pub async fn run_scan(&self, scan: &Scan) -> eyre::Result<Run> {
 		let mut tx = self.store.begin_write().await?;
 		db::set_state(&mut tx, scan.id, State::Running, None, None).await?;
+		let start = db::started(&mut tx, scan.id).await?;
 		let gmail = match scan.gmb_id {
 			Some(g) =>
 				gmb_db::gmb_of(&mut tx, None, g)
@@ -651,7 +670,7 @@ impl Panel {
 			panel: self.clone(),
 			of: scan.clone(),
 			scan: scan.id,
-			by: scan.by,
+			by: Wallet { user: scan.by, start },
 			gmail,
 			counts: Arc::new(Counts {
 				searches: AtomicI64::new(scan.searches),

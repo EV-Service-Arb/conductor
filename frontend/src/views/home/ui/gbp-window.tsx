@@ -8,7 +8,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { CategoryChip, GmbNote, NewBrand, type KeyOf, type Listed, LiveReviews, ROLE_NAME, STATE_NAME, STATE_TONE, closeWindow, gmbPhotoSrc, googleName, TradeName, useGoogleList, narrowed, openWindow, readyCount, under, syncGmb, useBrands, useGmails, useGmbTags, useOnMap, gmbs as gmbsKeys, windowKeys } from "@/entities/gmb";
 import { GbpLog } from "@/features/gbp-log";
-import { useSpendConfirm, useTokens } from "@/entities/tokens";
+import { usd, useSpendConfirm, useTokens } from "@/entities/tokens";
 import { api, ok } from "@/shared/api";
 import { type Closed, type Country, type GbpRole, type Gmail, type Gmb, type GmbEdit, type Tab, gbpRoleValues, mustHaveValues } from "@/shared/api/schema";
 import { type T, useLocale, useT } from "@/shared/i18n";
@@ -597,7 +597,7 @@ function Actions({ listed: { gmb, gmail } }: { listed: Listed }) {
         </button>
       )}
       {gmb.state === "verified" && (
-        <button type="button" className={item} disabled={syncing} onClick={sync} title={syncCost === undefined ? undefined : t(windowKeys.profile.syncCost, "up to {n} tokens", { n: syncCost })}>
+        <button type="button" className={item} disabled={syncing} onClick={sync} title={syncCost === undefined ? undefined : t(windowKeys.profile.syncCost, "up to {n}", { n: usd(syncCost) })}>
           <span className={disc}>
             <RefreshCw aria-hidden className={cn(syncing && "animate-spin")} />
           </span>

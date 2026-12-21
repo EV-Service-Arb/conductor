@@ -35,7 +35,7 @@ use sa_panel::{
 	seal::DataKey,
 	session::{RefreshError, Refresher, Tokens},
 	telegram::{Account, CallbackId, Chat, Kind, Update},
-	testing::{self as aliases, TestDb, settled, told, topics},
+	testing::{self as aliases, TestDb, own, settled, told, topics},
 	tokens::User,
 };
 use sa_server::{
@@ -43,10 +43,7 @@ use sa_server::{
 	outlets::Networks,
 	testing::{Browser, Log, SEED, upstream},
 };
-use sa_wire::{
-	gbp::{Country, OnGoogle},
-	prices::Spender,
-};
+use sa_wire::gbp::{Country, OnGoogle};
 use serde_json::{Value, json};
 use social_networks_adapters::notify::{Entity, Rich, telegram, webhook};
 use uuid::Uuid;
@@ -356,7 +353,11 @@ impl Setup {
 
 	/// A note sites made at `now`; its event id.
 	fn note(&self, rule: &str, now: Timestamp, text: Value, text_pii: Value, skip_user: Option<Uuid>, buttons: Value) -> Uuid {
-		self.note_of(&self.sites, rule, now, text, text_pii, json!({"skip_user": skip_user, "buttons": buttons}))
+		let mut extra = json!({"skip_user": skip_user, "buttons": buttons});
+		if rule == "contact_overdue" {
+			extra["step"] = json!(1);
+		}
+		self.note_of(&self.sites, rule, now, text, text_pii, extra)
 	}
 
 	/// A note review_archive made at `now` about `gmbs`.
@@ -478,7 +479,7 @@ impl Setup {
 			country: Some(Country::FR),
 			trade: Some("gcid:plumber".to_owned()),
 		};
-		let gmb = self.panel.add_gmb(Some(Spender::new(user)), existing, t0()).await.unwrap().unwrap();
+		let gmb = self.panel.add_gmb(Some(own(user)), existing, t0()).await.unwrap().unwrap();
 		(gmail.id, gmb.id)
 	}
 
@@ -786,6 +787,7 @@ async fn the_cursor_moves_only_once_the_notes_are_in_the_outbox() {
 
 	s.sites.with(|sites| {
 		sites.notes[1]["rule"] = json!("contact_overdue");
+		sites.notes[1]["step"] = json!(1);
 		sites.notes[1].as_object_mut().unwrap().remove("gmbs");
 	});
 	assert_eq!(s.fan_out(&s.n, t0()).await.unwrap(), 3);

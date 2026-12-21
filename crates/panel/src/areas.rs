@@ -6,7 +6,7 @@ use jiff::Timestamp;
 use sa_places::{LatLng, Locality, Suggestion};
 use sa_wire::{
 	gbp::Country,
-	prices::{PlacesRequest, Spender},
+	prices::{PlacesRequest, Spender, Wallet},
 };
 use uuid::Uuid;
 
@@ -62,8 +62,8 @@ impl Panel {
 
 	/// Area `slug` drawn as `new` asks, over what it was if `user` drew it; its country its city's
 	/// (Places), else its centre's.
-	pub async fn put_area(&self, by: Spender<PlacesRequest>, slug: &str, new: NewArea, now: Timestamp) -> eyre::Result<Result<Area, Refused>> {
-		let user = by.user();
+	pub async fn put_area(&self, by: Spender<PlacesRequest, Wallet>, slug: &str, new: NewArea, now: Timestamp) -> eyre::Result<Result<Area, Refused>> {
+		let user = by.user().user;
 		if !sa_wire::ids::is_slug(slug) || slug.contains('_') {
 			return Ok(Err(Refused::Invalid(format!("{slug:?}: an area's link is lowercase letters, digits and dashes"))));
 		}
@@ -82,7 +82,7 @@ impl Panel {
 			},
 			None => {
 				let purse = self.purse(by);
-				let payer = self.payer(by.user(), None, Some(&purse)).await?;
+				let payer = self.payer(by.user().user, None, Some(&purse)).await?;
 				match self.google.country_at(center, &payer).await {
 					Ok(Some(c)) => c,
 					Ok(None) => return Ok(Err(Refused::Invalid("an area's centre is in a country".to_owned()))),
@@ -114,9 +114,9 @@ impl Panel {
 	}
 
 	/// Cities and towns `input` may be heading for, in the countries served; paid by `by`.
-	pub async fn cities(&self, by: Spender<PlacesRequest>, input: &str) -> eyre::Result<Result<Vec<Suggestion>, Refused>> {
+	pub async fn cities(&self, by: Spender<PlacesRequest, Wallet>, input: &str) -> eyre::Result<Result<Vec<Suggestion>, Refused>> {
 		let purse = self.purse(by);
-		let payer = self.payer(by.user(), None, Some(&purse)).await?;
+		let payer = self.payer(by.user().user, None, Some(&purse)).await?;
 		let regions: Vec<&str> = <Country as strum::VariantArray>::VARIANTS.iter().map(|c| c.as_str()).collect();
 		match self.google.suggest(input, &regions, &["(cities)"], &payer).await {
 			Ok(found) => Ok(Ok(found)),
@@ -124,9 +124,9 @@ impl Panel {
 		}
 	}
 
-	pub async fn locality(&self, by: Spender<PlacesRequest>, place_id: &str) -> eyre::Result<Result<Locality, Refused>> {
+	pub async fn locality(&self, by: Spender<PlacesRequest, Wallet>, place_id: &str) -> eyre::Result<Result<Locality, Refused>> {
 		let purse = self.purse(by);
-		let payer = self.payer(by.user(), None, Some(&purse)).await?;
+		let payer = self.payer(by.user().user, None, Some(&purse)).await?;
 		match self.google.locality(place_id, &payer).await {
 			Ok(l) => Ok(Ok(l)),
 			Err(e) => Ok(Err(crate::gmbs::places_error(e)?)),
@@ -134,9 +134,9 @@ impl Panel {
 	}
 
 	/// The city or town `at` lies in; `None` outside any.
-	pub async fn locality_at(&self, by: Spender<PlacesRequest>, at: LatLng) -> eyre::Result<Result<Option<Locality>, Refused>> {
+	pub async fn locality_at(&self, by: Spender<PlacesRequest, Wallet>, at: LatLng) -> eyre::Result<Result<Option<Locality>, Refused>> {
 		let purse = self.purse(by);
-		let payer = self.payer(by.user(), None, Some(&purse)).await?;
+		let payer = self.payer(by.user().user, None, Some(&purse)).await?;
 		match self.google.locality_at(at, &payer).await {
 			Ok(l) => Ok(Ok(l)),
 			Err(e) => Ok(Err(crate::gmbs::places_error(e)?)),

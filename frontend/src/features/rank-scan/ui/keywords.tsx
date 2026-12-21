@@ -5,7 +5,7 @@ import { Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { LANG } from "@/entities/gmb";
-import { useSpendConfirm, useTokens } from "@/entities/tokens";
+import { usd, useSpendConfirm, useTokens } from "@/entities/tokens";
 import { api, ok } from "@/shared/api";
 import type { Gmb, KeywordIdea, KeywordVolume } from "@/shared/api/schema";
 import { useT } from "@/shared/i18n";
@@ -80,7 +80,7 @@ export function Suggestions({ gmb, seeds, tracked, scan, keep }: { gmb: Gmb; see
         <span className="flex-1" />
         {where !== null && seeds.length > 0 && (
           <Button variant="outline" size={button("xs")} disabled={asking || price === undefined} onClick={ask}>
-            {t(scanKeys.suggest.ask, "Ask Google Ads · {n} tokens", { n: price ?? "…" })}
+            {t(scanKeys.suggest.ask, "Ask Google Ads · {n}", { n: price === undefined ? "…" : usd(price) })}
           </Button>
         )}
       </h4>

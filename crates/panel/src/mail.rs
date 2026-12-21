@@ -306,7 +306,7 @@ pub struct Brief {
 	pub gmb: Option<Gmb>,
 	/// Google's other readings of its GBP, oldest first.
 	pub record: Vec<(Timestamp, Reading)>,
-	/// What its owner was charged for it, in tokens: its messages read, its replies written.
+	/// What its owner was charged for it, in millionths of a dollar: its messages read, its replies written.
 	pub spent: i64,
 }
 

@@ -18,7 +18,7 @@ use sa_panel::{
 	own_models::{Own, Owned, Purpose},
 	usage::Tab,
 };
-use sa_wire::prices::{ModelTokens, Spender};
+use sa_wire::prices::{ModelTokens, Spender, Wallet};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -257,14 +257,14 @@ impl Chain<'_> {
 	}
 
 	/// `of` answered `by`: its tokens counted, on ours charged. Why no further round runs on ours.
-	pub(crate) async fn used(&self, by: Spender<ModelTokens>, of: Provider, answer: &Response, tab: Option<&mut Tab>) -> eyre::Result<Option<String>> {
+	pub(crate) async fn used(&self, by: Spender<ModelTokens, Wallet>, of: Provider, answer: &Response, tab: Option<&mut Tab>) -> eyre::Result<Option<String>> {
 		self.model.resting().remove(&(self.whose(), of));
 		self.panel.model_used(by, &answer.model, of.used(counts(answer.usage)), tab, Timestamp::now()).await
 	}
 
 	/// What of it failed: what it was billed counted, a person's refused credential marked, an account that
 	/// failed let rest, and what its asker is told.
-	pub(crate) async fn failed(&self, by: Spender<ModelTokens>, fell: &[Attempt], mut tab: Option<&mut Tab>) -> eyre::Result<Failed> {
+	pub(crate) async fn failed(&self, by: Spender<ModelTokens, Wallet>, fell: &[Attempt], mut tab: Option<&mut Tab>) -> eyre::Result<Failed> {
 		let now = Timestamp::now();
 		let mut failed = Failed {
 			said: String::new(),
@@ -454,8 +454,8 @@ pub(crate) struct Asked<'a> {
 
 /// The model's answer, of `a.shape`, on `by`'s own models, else the panel's, charged to them.
 // structured outputs: the model refuses a forced tool
-pub(crate) async fn answered<T: serde::de::DeserializeOwned>(panel: &Panel, model: &Model, by: Spender<ModelTokens>, a: Asked<'_>) -> Result<T, Unanswered> {
-	let chain = model.chain(panel, by.user(), a.on).await?.map_err(Unanswered::Stuck)?.awake().map_err(Unanswered::Stuck)?;
+pub(crate) async fn answered<T: serde::de::DeserializeOwned>(panel: &Panel, model: &Model, by: Spender<ModelTokens, Wallet>, a: Asked<'_>) -> Result<T, Unanswered> {
+	let chain = model.chain(panel, by.user().user, a.on).await?.map_err(Unanswered::Stuck)?.awake().map_err(Unanswered::Stuck)?;
 	let mut tab = match chain.bill {
 		Bill::Theirs => None,
 		Bill::Ours => Some(panel.model_tab(by, &a.key, a.label, Timestamp::now()).await?.map_err(Unanswered::Stuck)?),

@@ -3,6 +3,7 @@
 import { Button, Input, NativeSelect, NativeSelectOption, RadioGroup, RadioGroupItem, cn } from "@evinvest/uikit";
 import { useEffect, useState } from "react";
 
+import { usd } from "@/entities/tokens";
 import type { RankScanAlerts, RankScanSchedule, Setup, Via } from "@/shared/api/schema";
 import { useLocale, useT } from "@/shared/i18n";
 import { notifyFailure } from "@/shared/ui/notify";
@@ -13,7 +14,7 @@ import { quoteScan, scanKeys, scheduleScan, stopSchedule, useSchedules } from ".
 const EVERY = [1, 7, 14, 30] as const;
 
 /** Tokens a schedule's runs cost a week and a month, at a run's orderings. */
-const paced = (run: number, every: number) => ({ week: Math.ceil((run * 7) / every), month: Math.ceil((run * 30) / every) });
+const paced = (run: number, every: number) => ({ week: usd(Math.ceil((run * 7) / every)), month: usd(Math.ceil((run * 30) / every)) });
 
 /**
  * GBP `gmb`'s schedules, each with its cost a week and a month, its alerts and its next run; and `setup` (the scan
@@ -36,7 +37,7 @@ export function Schedules({ gmb, setup, via }: { gmb: number; setup: Setup | nul
               <span className="min-w-0 flex-1 truncate text-ink">
                 {s.setup.terms.join(", ")} · {s.setup.shape.kind === "square" ? `${s.setup.shape.side}×${s.setup.shape.side}` : `◎${s.setup.shape.rings}`} · {t(scanKeys.every, "every {n, plural, one {day} other {# days}}", { n: s.every_days })}
               </span>
-              <span className="tabular-nums">{t(scanKeys.paced, "{week} tokens a week · {month} a month", paced(s.run, s.every_days))}</span>
+              <span className="tabular-nums">{t(scanKeys.paced, "{week} a week · {month} a month", paced(s.run, s.every_days))}</span>
               <span>{alertsName(s.alerts, t)}</span>
               {s.stopped_at === null ? (
                 <>
@@ -115,7 +116,7 @@ function Repeat({ gmb, setup, via, scheduled, onMade }: { gmb: number; setup: Se
           {t(scanKeys.alerts.places, "places")}
         </span>
       </div>
-      {cost !== null && <p className="text-xs text-ink-soft tabular-nums">{t(scanKeys.paced.run, "{run} tokens a run: {week} a week, {month} a month", { run: run!, ...cost })}</p>}
+      {cost !== null && <p className="text-xs text-ink-soft tabular-nums">{t(scanKeys.paced.run, "{run} a run: {week} a week, {month} a month", { run: usd(run!), ...cost })}</p>}
       <Button
         size={button("sm")}
         disabled={every === null || said === null || making}

@@ -36,11 +36,13 @@ const CAROL: &str = "carol@localhost";
 const PLUMBER: &str = "/api/v1/categories/gcid:plumber/FR";
 /// A Places request a pull's listing spends, in tokens.
 const PRICE: i64 = 8;
-/// A Places request of clermont's, a point: [`PRICE`] at the unshared premium.
-const SEARCH: i64 = 10;
+/// A Places request of clermont's, a point, in µ$: [`PRICE`] at the unshared premium.
+const SEARCH: i64 = 9600;
+/// What each of them holds, in µ$.
+const HELD: i64 = 1_000_000;
 
 /// One conductor, placement over its fixture and central Clermont drawn; Ann, Bob and Carol signed
-/// in with `permissions`, each holding 1000 tokens. Places answers every page with one plumber.
+/// in with `permissions`, each holding [`HELD`]. Places answers every page with one plumber.
 struct Shelf {
 	_db: TestDb,
 	_dir: tempfile::TempDir,
@@ -103,7 +105,7 @@ impl Shelf {
 			let mut b = Browser::default();
 			b.sign_in_as(&app, email).await;
 			b.call(&app, Method::GET, "/api/v1/tokens", None).await; // the gate records who they are
-			p.change_balance(DevIdentity::named(email), Change::Set { n: 1000, note: None }, "admin@localhost", now)
+			p.change_balance(DevIdentity::named(email), Change::Set { n: HELD, note: None }, "admin@localhost", now)
 				.await
 				.unwrap()
 				.unwrap();
@@ -167,7 +169,7 @@ impl Shelf {
 	}
 
 	async fn balance(&mut self, who: &str) -> i64 {
-		self.call(who, Method::GET, "/api/v1/tokens", Value::Null).await.1["balance"].as_i64().unwrap()
+		self.call(who, Method::GET, "/api/v1/tokens", Value::Null).await.1["credits"].as_i64().unwrap()
 	}
 }
 
@@ -369,7 +371,7 @@ async fn a_published_study_loads_for_anyone_and_their_pull_is_theirs() {
 
 	let (status, payload) = s.call(BOB, Method::GET, &uri, Value::Null).await;
 	assert_eq!(status, StatusCode::OK, "{payload}");
-	assert_eq!((s.searched.load(Ordering::SeqCst), s.balance(BOB).await), (0, 1000), "a read buys nothing");
+	assert_eq!((s.searched.load(Ordering::SeqCst), s.balance(BOB).await), (0, HELD), "a read buys nothing");
 
 	let (status, pulled) = s.call(BOB, Method::POST, &format!("{uri}/pull?depth=20&via=places"), Value::Null).await;
 	assert_eq!(status, StatusCode::OK, "{pulled}");
@@ -377,7 +379,7 @@ async fn a_published_study_loads_for_anyone_and_their_pull_is_theirs() {
 	assert!(bought > 0, "the sweep was lacking");
 	assert_eq!(
 		(s.balance(BOB).await, s.balance(ANN).await),
-		(1000 - SEARCH * i64::try_from(bought).unwrap(), 1000),
+		(HELD - SEARCH * i64::try_from(bought).unwrap(), HELD),
 		"charged to whoever pulls"
 	);
 
@@ -387,7 +389,7 @@ async fn a_published_study_loads_for_anyone_and_their_pull_is_theirs() {
 	let asked = i64::try_from(s.searched.load(Ordering::SeqCst) - bought).unwrap();
 	assert_eq!(
 		(status, s.balance(CAROL).await, s.balance(BOB).await),
-		(StatusCode::OK, 1000 - SEARCH * asked, 1000 - SEARCH * i64::try_from(bought).unwrap()),
+		(StatusCode::OK, HELD - SEARCH * asked, HELD - SEARCH * i64::try_from(bought).unwrap()),
 		"a pull asks again, at whoever pulls"
 	);
 }

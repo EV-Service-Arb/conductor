@@ -873,7 +873,7 @@ panel() {
 		PANEL_GRAFANA_SERVER="$PANEL_GRAFANA_SERVER" \
 		PANEL_GRAFANA_DIR="$state/grafana" \
 		PANEL_PLAYBOOK_URL="$playbook_origin" \
-		TOKENS_START_CAP_MULTIPLE=1 \
+		CREDITS_START_CAP_MULTIPLE=1 \
 		"$PANEL_BIN" --config "$conductor_config" ${spend_flag:+"$spend_flag"} "$@"
 }
 # What a profile wrote and prod has not taken yet goes up before anything runs (docs/LOCAL.md, A prod profile).

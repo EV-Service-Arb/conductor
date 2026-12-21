@@ -15,9 +15,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use eyre::WrapErr;
 use jiff::Timestamp;
-use sa_core::{prices::Rate, usage::Bill};
+use sa_core::{
+	prices::{Rate, Usd},
+	usage::Bill,
+};
 use sa_wire::{
-	prices::{Item, MapLoad, ModelTokens, Scope, Spender, Tool},
+	prices::{Item, MapLoad, ModelTokens, Scope, Spender, Tool, Wallet},
 	usage::UsagePage,
 };
 
@@ -25,10 +28,11 @@ pub use crate::store::usage::{Cost, Day};
 use crate::{
 	Panel, Refused,
 	store::{
-		tokens::{self as ledger, Charged, Entry, Kind},
+		tokens::{self as ledger, Charged},
 		usage::{self as db, CONDUCTOR, Use},
 	},
 	tokens::is_open,
+	wallet::Spend,
 };
 
 /// What an answer on our models has run up for its asker.
@@ -39,27 +43,32 @@ pub struct Tab {
 	/// What its charges are called.
 	label: &'static str,
 	rates: BTreeMap<Item, Rate>,
-	/// Tokens × price, in [`Item::per`]ths of a token.
+	/// Model tokens × price, in [`Item::per`]ths of a millionth of a dollar.
 	owed: i64,
 	/// What the rounds since its last charge cost us, in millionths of a dollar: on its next charge.
 	cost: i64,
-	/// `owed` rounded up, to tokens: what was charged, and let go past a spent balance.
+	/// `owed` rounded up: what was charged, and let go past what reached.
 	billed: i64,
+	/// Millionths of a dollar.
 	pub charged: i64,
 }
 
-fn spent(balance: i64) -> String {
-	format!("you hold {balance} tokens: connect your own Claude or OpenAI and answers cost nothing here, or ask for tokens")
+fn spent(left: i64) -> String {
+	format!(
+		"{} left for SA: connect your own Claude or OpenAI and answers cost nothing here, or allocate more to SA",
+		Usd(left)
+	)
 }
 
 impl Panel {
 	/// The user's browser builds a map on `account`'s browser key: bought, or refused before it
-	/// loads. Their balance then.
-	pub async fn buy_map(&self, by: Spender<MapLoad>, account: &str, now: Timestamp) -> eyre::Result<Result<i64, Refused>> {
-		let user = by.user();
+	/// loads. What they reach then.
+	pub async fn buy_map(&self, by: Spender<MapLoad, Wallet>, account: &str, now: Timestamp) -> eyre::Result<Result<i64, Refused>> {
+		let user = by.user().user;
 		if self.accounts.get(account).is_none_or(|a| a.provides.browser.is_none()) {
 			return Ok(Err(Refused::Invalid(format!("{account:?} is no Google account with a browser key"))));
 		}
+		let room = self.room(by.user()).await?;
 		let mut tx = self.store.begin_write().await?;
 		if !is_open(&mut tx).await? {
 			return Ok(Err(Refused::Closed));
@@ -67,10 +76,19 @@ impl Panel {
 		let item = Item::from(MapLoad::Map);
 		let rate = ledger::rate(&mut tx, item).await?;
 		let price = rate.price();
-		let balance = ledger::renewed(&mut tx, user, now, &self.renewal).await?;
-		if balance < price {
-			return Ok(Err(Refused::Conflict(format!("the map costs {price} tokens, and you hold {balance}"))));
-		}
+		let spend = Spend {
+			at: now,
+			label: Charged {
+				service: item.tool().to_owned(),
+				key: now.to_string(),
+				label: Some("The map".to_owned()),
+			},
+			cost: Some(rate.cost_of(item, 1)),
+		};
+		let left = match room.spend(&mut tx, &self.renewal, price, spend).await? {
+			Ok(left) => left,
+			Err(short) => return Ok(Err(Refused::Unaffordable(format!("The map: {short}")))),
+		};
 		let used = Use {
 			at: now,
 			item,
@@ -82,34 +100,19 @@ impl Panel {
 			key: None,
 		};
 		db::record(&mut tx, &used).await?;
-		if price > 0 {
-			let entry = Entry {
-				at: now,
-				delta: -price,
-				kind: Kind::Charge,
-				charged: Some(Charged {
-					service: item.tool().to_owned(),
-					key: now.to_string(),
-					label: Some("The map".to_owned()),
-				}),
-				cost: Some(rate.cost_of(item, 1)),
-				by: None,
-				note: None,
-			};
-			ledger::append(&mut tx, user, &entry).await?;
-		}
 		tx.commit().await.wrap_err("committing a map bought")?;
 		if price > 0 {
-			tracing::info!(user_id = %user, tokens = price, "a map bought");
-			self.snapshot_due.notify_one();
+			tracing::info!(user_id = %user, usd_micros = price, "a map bought");
+			self.spent();
 		}
-		Ok(Ok(balance - price))
+		Ok(Ok(left))
 	}
 
 	//@codestyle::skip(swappable-args)
 	/// The tab `by`'s answer `answer`, a `label`, runs up on our models, at the prices in effect now; refused
-	/// while one of its items is unpriced or their balance is spent.
-	pub async fn model_tab(&self, by: Spender<ModelTokens>, answer: &str, label: &'static str, now: Timestamp) -> eyre::Result<Result<Tab, String>> {
+	/// while one of its items is unpriced or nothing reaches.
+	pub async fn model_tab(&self, by: Spender<ModelTokens, Wallet>, answer: &str, label: &'static str, now: Timestamp) -> eyre::Result<Result<Tab, String>> {
+		let room = self.room(by.user()).await?;
 		let mut tx = self.store.begin_write().await?;
 		if !is_open(&mut tx).await? {
 			return Ok(Err(Refused::Closed.to_string()));
@@ -118,10 +121,10 @@ impl Panel {
 		for item in ModelTokens::items() {
 			rates.insert(item, ledger::rate(&mut tx, item).await?);
 		}
-		let balance = ledger::renewed(&mut tx, by.user(), now, &self.renewal).await?;
+		let reach = room.reach(&mut tx, &self.renewal, now).await?;
 		tx.commit().await.wrap_err("committing a renewal")?;
-		if balance <= 0 {
-			return Ok(Err(spent(balance)));
+		if reach.total() <= 0 {
+			return Ok(Err(spent(reach.total())));
 		}
 		Ok(Ok(Tab {
 			answer: answer.to_owned(),
@@ -135,8 +138,12 @@ impl Panel {
 	}
 
 	/// `model` answered `by`, reading and writing `used`: on our credentials (`tab`),
-	/// charged in the same write. Why no further round runs on ours, once their balance is spent.
-	pub async fn model_used(&self, by: Spender<ModelTokens>, model: &str, used: [(Item, i64); 4], tab: Option<&mut Tab>, now: Timestamp) -> eyre::Result<Option<String>> {
+	/// charged in the same write. Why no further round runs on ours, once nothing reaches.
+	pub async fn model_used(&self, by: Spender<ModelTokens, Wallet>, model: &str, used: [(Item, i64); 4], tab: Option<&mut Tab>, now: Timestamp) -> eyre::Result<Option<String>> {
+		let room = match tab {
+			Some(_) => Some(self.room(by.user()).await?),
+			None => None,
+		};
 		let mut tx = self.store.begin_write().await?;
 		for (item, units) in used.into_iter().filter(|(_, n)| *n > 0) {
 			let used = Use {
@@ -146,12 +153,12 @@ impl Panel {
 				bill: if tab.is_some() { Bill::Ours } else { Bill::Theirs },
 				account: None,
 				source: CONDUCTOR.to_owned(),
-				user: Some(by.user()),
+				user: Some(by.user().user),
 				key: Some(model.to_owned()),
 			};
 			db::record(&mut tx, &used).await?;
 		}
-		let Some(tab) = tab else {
+		let (Some(tab), Some(room)) = (tab, room) else {
 			tx.commit().await.wrap_err("committing a model's tokens")?;
 			return Ok(None);
 		};
@@ -160,25 +167,18 @@ impl Panel {
 		let (of, _) = used[0];
 		let per = of.per();
 		let due = (tab.owed + per - 1).div_euclid(per) - tab.billed;
-		let balance = ledger::renewed(&mut tx, by.user(), now, &self.renewal).await?;
-		// a round's cost is known only once it is done: what it costs past the balance is let go
-		let charge = due.min(balance.max(0));
-		if charge > 0 {
-			let entry = Entry {
-				at: now,
-				delta: -charge,
-				kind: Kind::Charge,
-				charged: Some(Charged {
-					service: of.tool().to_owned(),
-					key: tab.answer.clone(),
-					label: Some(tab.label.to_owned()),
-				}),
-				cost: Some(tab.cost),
-				by: None,
-				note: None,
-			};
-			ledger::append(&mut tx, by.user(), &entry).await?;
-		}
+		let spend = Spend {
+			at: now,
+			label: Charged {
+				service: of.tool().to_owned(),
+				key: tab.answer.clone(),
+				label: Some(tab.label.to_owned()),
+			},
+			cost: Some(tab.cost),
+		};
+		// a round's cost is known only once it is done: what it costs past reach is let go
+		let charge = room.spend_up_to(&mut tx, &self.renewal, due, spend).await?;
+		let left = room.reach(&mut tx, &self.renewal, now).await?.total();
 		tx.commit().await.wrap_err("committing a model's tokens and their charge")?;
 		tab.billed += due;
 		tab.charged += charge;
@@ -186,10 +186,10 @@ impl Panel {
 			tab.cost = 0;
 		}
 		if charge > 0 {
-			tracing::info!(user_id = %by.user(), tokens = charge, "a model's answer charged");
-			self.snapshot_due.notify_one();
+			tracing::info!(user_id = %by.user().user, usd_micros = charge, "a model's answer charged");
+			self.spent();
 		}
-		Ok((balance - charge <= 0).then(|| spent(balance - charge)))
+		Ok((left <= 0).then(|| spent(left)))
 	}
 
 	/// Where `service`'s usage feed is read up to.
@@ -199,7 +199,7 @@ impl Panel {
 	}
 
 	/// A page of `service`'s usage feed, asked for after `after`, counted, each use naming whom it
-	/// was made for charged to them at its price up to their balance, and the cursor moved, in one
+	/// was made for charged to them at its price up to their reach, and the cursor moved, in one
 	/// write; a page that does not start at the cursor, names an item another service does, names a
 	/// person for a use charged otherwise or none for one charged here, or charges an unpriced item,
 	/// fails whole. How many uses were taken.
@@ -212,6 +212,11 @@ impl Panel {
 			eyre::ensure!(u.units > 0, "{service}'s use {} of {} units", u.id, u.units);
 			eyre::ensure!(items.contains(&u.item), "{service}'s use {} is of {}, not its", u.id, u.item);
 			eyre::ensure!(
+				u.user.is_some() == u.start.is_some(),
+				"{service}'s use {} names whom it is for without who started it, or the reverse",
+				u.id
+			);
+			eyre::ensure!(
 				u.user.is_some() == (u.item.scope() == Scope::Browsers),
 				"{service}'s use {} of {} names {:?}: a use is for a person exactly when it is charged as it is taken",
 				u.id,
@@ -222,6 +227,14 @@ impl Panel {
 		}
 		if page.used.is_empty() {
 			return Ok(0);
+		}
+		let mut rooms = BTreeMap::new();
+		for u in &page.used {
+			let (Some(user), Some(start)) = (u.user, u.start) else { continue };
+			let wallet = Wallet { user, start };
+			if !rooms.contains_key(&wallet) {
+				rooms.insert(wallet, self.room(wallet).await?);
+			}
 		}
 		let mut tx = self.store.begin_write().await?;
 		let mut charged = false;
@@ -237,38 +250,32 @@ impl Panel {
 				key: None,
 			};
 			db::record(&mut tx, &used).await?;
-			let Some(user) = u.user else { continue };
+			let (Some(user), Some(start)) = (u.user, u.start) else { continue };
+			let room = &rooms[&Wallet { user, start }];
 			let rate = ledger::rate(&mut tx, u.item).await?;
 			let per = u.item.per();
 			let due = (u.units * rate.price() + per - 1).div_euclid(per);
-			let balance = ledger::renewed(&mut tx, user, Timestamp::now(), &self.renewal).await?;
-			// its cost is known only once it is done: what it costs past the balance is let go
-			let charge = due.min(balance.max(0));
-			if charge > 0 {
-				let entry = Entry {
-					at: u.at,
-					delta: -charge,
-					kind: Kind::Charge,
-					charged: Some(Charged {
-						service: u.item.tool().to_owned(),
-						key: format!("{service}:{}", u.id),
-						label: Some(format!("{} · {} {}", u.item.title(), u.units, u.item.unit())),
-					}),
-					cost: Some(rate.cost_of(u.item, u.units)),
-					by: None,
-					note: None,
-				};
-				ledger::append(&mut tx, user, &entry).await?;
-				charged = true;
-			}
-			if matches!(u.item, Item::Phone(_)) && balance - charge < rate.price() {
-				self.tell_phone_stopped(&mut tx, user, service, u.id, balance - charge, Timestamp::now()).await?;
+			let spend = Spend {
+				at: u.at,
+				label: Charged {
+					service: u.item.tool().to_owned(),
+					key: format!("{service}:{}", u.id),
+					label: Some(format!("{} · {} {}", u.item.title(), u.units, u.item.unit())),
+				},
+				cost: Some(rate.cost_of(u.item, u.units)),
+			};
+			// its cost is known only once it is done: what it costs past reach is let go
+			let charge = room.spend_up_to(&mut tx, &self.renewal, due, spend).await?;
+			charged |= charge > 0;
+			let left = room.reach(&mut tx, &self.renewal, Timestamp::now()).await?.total();
+			if matches!(u.item, Item::Phone(_)) && left < rate.price() {
+				self.tell_phone_stopped(&mut tx, user, service, u.id, left, Timestamp::now()).await?;
 			}
 		}
 		eyre::ensure!(db::move_cursor(&mut tx, service, after..page.next).await?, "{service}'s usage cursor moved meanwhile");
 		tx.commit().await.wrap_err("committing a page of usage")?;
 		if charged {
-			self.snapshot_due.notify_one();
+			self.spent();
 		}
 		Ok(page.used.len())
 	}

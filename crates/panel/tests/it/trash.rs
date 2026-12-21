@@ -6,14 +6,11 @@ use sa_panel::{
 	gmbs::Existing,
 	import::Export,
 	review_replies::ReviewReply,
-	testing::{TestDb, panel},
+	testing::{TestDb, own, panel},
 	tokens::User,
 	trash::Trash,
 };
-use sa_wire::{
-	gbp::{Country, OnGoogle},
-	prices::Spender,
-};
+use sa_wire::gbp::{Country, OnGoogle};
 use uuid::Uuid;
 
 const ONE: &str = "ChIJLU7jZClu5kcR4PcOOO6p3I0";
@@ -107,9 +104,9 @@ async fn a_removed_gmail_waits_in_the_trash_and_comes_back_with_what_went_with_i
 	let (p, owner) = opened(&db).await;
 	let trade = "gcid:plumber";
 	let gmail = p.add_gmail(owner, "a@gmail.com", now()).await.unwrap().unwrap();
-	let one = p.add_gmb(Some(Spender::new(owner)), existing(trade, gmail.id, ONE, "One"), now()).await.unwrap().unwrap();
-	let two = p.add_gmb(Some(Spender::new(owner)), existing(trade, gmail.id, TWO, "Two"), now()).await.unwrap().unwrap();
-	let loose = p.add_gmb(Some(Spender::new(owner)), existing(trade, gmail.id, LOOSE, "Loose"), now()).await.unwrap().unwrap();
+	let one = p.add_gmb(Some(own(owner)), existing(trade, gmail.id, ONE, "One"), now()).await.unwrap().unwrap();
+	let two = p.add_gmb(Some(own(owner)), existing(trade, gmail.id, TWO, "Two"), now()).await.unwrap().unwrap();
+	let loose = p.add_gmb(Some(own(owner)), existing(trade, gmail.id, LOOSE, "Loose"), now()).await.unwrap().unwrap();
 	connect(&db, gmail.id).await;
 
 	p.remove_gmb(owner, loose.id, now()).await.unwrap().unwrap();
@@ -146,9 +143,9 @@ async fn a_restore_is_refused_while_a_live_gbp_holds_its_place_or_a_live_gmail_i
 	let (p, owner) = opened(&db).await;
 	let trade = "gcid:plumber";
 	let gmail = p.add_gmail(owner, "a@gmail.com", now()).await.unwrap().unwrap();
-	let one = p.add_gmb(Some(Spender::new(owner)), existing(trade, gmail.id, ONE, "One"), now()).await.unwrap().unwrap();
+	let one = p.add_gmb(Some(own(owner)), existing(trade, gmail.id, ONE, "One"), now()).await.unwrap().unwrap();
 	p.remove_gmb(owner, one.id, now()).await.unwrap().unwrap();
-	p.add_gmb(Some(Spender::new(owner)), existing(trade, gmail.id, ONE, "One again"), now()).await.unwrap().unwrap();
+	p.add_gmb(Some(own(owner)), existing(trade, gmail.id, ONE, "One again"), now()).await.unwrap().unwrap();
 
 	let trash = p.trash(owner, false).await.unwrap();
 	assert!(trash.gmbs[0].blocked.as_deref().is_some_and(|b| b.contains(ONE)), "{:?}", trash.gmbs[0].blocked);
@@ -166,7 +163,7 @@ async fn the_purge_ends_a_restore_once_the_kept_days_pass() {
 	let (p, owner) = opened(&db).await;
 	let trade = "gcid:plumber";
 	let gmail = p.add_gmail(owner, "a@gmail.com", now()).await.unwrap().unwrap();
-	let one = p.add_gmb(Some(Spender::new(owner)), existing(trade, gmail.id, ONE, "One"), now()).await.unwrap().unwrap();
+	let one = p.add_gmb(Some(own(owner)), existing(trade, gmail.id, ONE, "One"), now()).await.unwrap().unwrap();
 	connect(&db, gmail.id).await;
 	p.set_gmb_note(owner, owner, one.id, Some("the corner shop")).await.unwrap().unwrap();
 	let drafted = ReviewReply {
@@ -228,9 +225,9 @@ async fn an_erase_is_gone_for_good_at_once() {
 	let trade = "gcid:plumber";
 	let gmail = p.add_gmail(owner, "a@gmail.com", now()).await.unwrap().unwrap();
 	let other = p.add_gmail(owner, "b@gmail.com", now()).await.unwrap().unwrap();
-	let one = p.add_gmb(Some(Spender::new(owner)), existing(trade, gmail.id, ONE, "One"), now()).await.unwrap().unwrap();
-	let loose = p.add_gmb(Some(Spender::new(owner)), existing(trade, gmail.id, LOOSE, "Loose"), now()).await.unwrap().unwrap();
-	let two = p.add_gmb(Some(Spender::new(owner)), existing(trade, other.id, TWO, "Two"), now()).await.unwrap().unwrap();
+	let one = p.add_gmb(Some(own(owner)), existing(trade, gmail.id, ONE, "One"), now()).await.unwrap().unwrap();
+	let loose = p.add_gmb(Some(own(owner)), existing(trade, gmail.id, LOOSE, "Loose"), now()).await.unwrap().unwrap();
+	let two = p.add_gmb(Some(own(owner)), existing(trade, other.id, TWO, "Two"), now()).await.unwrap().unwrap();
 	connect(&db, gmail.id).await;
 	for b in [one.id, loose.id, two.id] {
 		p.set_gmb_note(owner, owner, b, Some("the corner shop")).await.unwrap().unwrap();

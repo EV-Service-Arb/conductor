@@ -4,9 +4,11 @@ import { ConfirmDialog } from "@evinvest/uikit";
 import { type ReactNode, useState } from "react";
 
 import { useT } from "@/shared/i18n";
+import { MandateOffer } from "@/shared/ui/mandate";
 
 import { tokens as keys } from "./i18n";
 import { useTokens } from "./use-tokens";
+import { usd } from "./usd";
 
 type Act = () => Promise<void>;
 
@@ -32,8 +34,13 @@ export function useSpendConfirm(): { ask: (cost: number | undefined, act: Act) =
     <ConfirmDialog
       open
       onOpenChange={(open) => !open && answer(false)}
-      title={t(keys.confirm, "Spend ≈ {cost} tokens?", { cost: asked.cost })}
-      description={t(keys.confirm.body, "This costs ≈ {cost} tokens of your {balance}.", { cost: asked.cost, balance: held.data.balance })}
+      title={t(keys.confirm, "Spend ≈ {cost}?", { cost: usd(asked.cost) })}
+      description={
+        <>
+          {t(keys.confirm.body, "This costs ≈ {cost} of the {reach} you can spend.", { cost: usd(asked.cost), reach: usd(held.data.reach) })}
+          {asked.cost > held.data.reach && <MandateOffer />}
+        </>
+      }
       confirmLabel={t(keys.confirm.spend, "Spend")}
       labels={{ cancel: t(keys.confirm.cancel, "Cancel") }}
       onConfirm={() => answer(true)}

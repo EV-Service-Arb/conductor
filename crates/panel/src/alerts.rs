@@ -168,7 +168,7 @@ impl Routed for Rule {
 			Self::Job => Family::Jobs,
 			Self::ReviewNew | Self::ReviewChanged | Self::ReviewGone | Self::ReviewReappeared | Self::ScanFailed => Family::Reviews,
 			Self::GoogleMail | Self::ConnectionLost | Self::RankDrop | Self::RankScanFailed => Family::Profiles,
-			Self::TokensLow | Self::BrowserStopped | Self::Kickback => Family::Money,
+			Self::TokensLow | Self::BrowserStopped | Self::Kickback | Self::Spilled => Family::Money,
 			Self::AssistantWaiting | Self::AccessGranted | Self::ReleaseOut | Self::TrashPurge => Family::Panel,
 			Self::AccessRequested | Self::SourceSilent | Self::FeedStalled | Self::MeterHeld => Family::Team,
 		}

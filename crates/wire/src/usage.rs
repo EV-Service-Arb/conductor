@@ -21,6 +21,9 @@ pub struct Used {
 	/// Whom it was made for, charged as it is taken; none for one charged otherwise (review_archive's
 	/// walks, through its charge feed).
 	pub user: Option<Uuid>,
+	/// Who started what it is part of (a launch): present exactly when `user` is.
+	#[serde(default)]
+	pub start: Option<crate::prices::Start>,
 }
 
 /// A page of a usage feed.

@@ -26,7 +26,7 @@ use sa_panel::{
 	kit::Target,
 	seal::DataKey,
 	store::users::User,
-	testing::{SourceKey, TestDb, operator, panel_on, sign, sign_get},
+	testing::{SourceKey, TestDb, operator, own, panel_on, sign, sign_get},
 };
 use sa_places::{Google, Keys};
 use sa_server::{
@@ -37,7 +37,7 @@ use sa_server::{
 use sa_wire::{
 	gbp::{Country, OnGoogle},
 	ids::{BrandId, SiteOrigin},
-	prices::{Item, PlacesRequest, Spender},
+	prices::{Item, PlacesRequest},
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -209,7 +209,7 @@ pub(super) async fn kit(db: &TestDb) -> Kit {
 			country: Some(Country::FR),
 			trade: Some(key.trade.id.to_owned()),
 		};
-		panel.add_gmb(Some(Spender::new(owner)), e, now).await.unwrap().unwrap().id
+		panel.add_gmb(Some(own(owner)), e, now).await.unwrap().unwrap().id
 	};
 	let (seven, three) = (gmb(SEVEN, "Lyon 7").await, gmb(THREE, "Lyon 3").await);
 	pages.lock().unwrap().extend([(seven, "lyon-7"), (three, "lyon-3")]);
@@ -337,16 +337,12 @@ async fn the_kit_off_and_another_brands_key_find_nothing() {
 	let k = kit(&db).await;
 	let owner = DevIdentity::named("dev@localhost");
 
-	k.panel.set_kit_target(Spender::new(owner), k.seven, None, Timestamp::now()).await.unwrap().unwrap();
+	k.panel.set_kit_target(own(owner), k.seven, None, Timestamp::now()).await.unwrap().unwrap();
 	let (status, _) = k.get("/api/kit/v1/offer?brand=aquafix&slug=lyon-7").await;
 	assert_eq!(status, StatusCode::NOT_FOUND, "the kit is off");
 	let (status, _) = k.get("/api/kit/v1/offer?brand=vifnet&slug=lyon-3").await;
 	assert_eq!(status, StatusCode::NOT_FOUND, "the key writes for aquafix only");
-	k.panel
-		.set_kit_target(Spender::new(owner), k.seven, Some(Target::OneTap), Timestamp::now())
-		.await
-		.unwrap()
-		.unwrap();
+	k.panel.set_kit_target(own(owner), k.seven, Some(Target::OneTap), Timestamp::now()).await.unwrap().unwrap();
 	let (_, offered) = k.offer("lyon-7").await;
 	assert_eq!(k.numbers(&offered), [1], "one tap: the top draft");
 }

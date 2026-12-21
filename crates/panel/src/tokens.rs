@@ -1,10 +1,11 @@
-//! People's tokens: a ledger whose rows are only ever added, renewed a day's worth at a time
-//! whenever a balance is read ([`sa_core::tokens`]).
+//! People's house credits — a ledger whose rows are only ever added, renewed a day's worth at a time
+//! whenever it is read ([`sa_core::tokens`]) — and what review_archive charges against them and their
+//! wallets ([`crate::wallet`]).
 //!
 //! ```text
 //! review_archive GET /api/conductor/charges?after=<cursor> ─ a page ─ one write: payers renewed,
-//!   each charge split over them within their balances, kick-backs owed, the cursor moved
-//! every change, every page, every 60 s ─ snapshot (GMBs, balances, the cursor) ─ PUT /api/conductor/gmbs
+//!   each charge split over them within their reach, kick-backs owed, the cursor moved
+//! every change, every page, every 60 s ─ snapshot (GMBs, reaches, the cursor) ─ PUT /api/conductor/gmbs
 //! ```
 //!
 //! **A charge is in the ledger before the cursor passes it**, and the page is taken only from
@@ -22,7 +23,7 @@ use sa_core::{
 };
 use sa_wire::{
 	gbp::{Allowance, Snapshot},
-	prices::{Item, Scope},
+	prices::{Item, Scope, Start, Wallet},
 	tokens::{Charge, ChargePage},
 };
 use sqlx::SqliteConnection;
@@ -38,8 +39,9 @@ use crate::{
 	store::{
 		gmbs as gmbs_db,
 		tokens::{self as db, REVIEW_ARCHIVE},
-		usage, users,
+		usage, users, wallet as wallet_db,
 	},
+	wallet::{Banked, Spend},
 };
 
 /// How many days `usage` reads, today's included.
@@ -54,13 +56,25 @@ pub struct Priced {
 }
 
 impl Priced {
-	/// Tokens for [`Item::per`] units.
+	/// Millionths of a dollar for [`Item::per`] units.
 	pub fn price(&self) -> i64 {
 		Rate::new(self.cost.usd_micros, self.multiplier.permille).price()
 	}
 }
 
-/// A user's balance, renewed, beside every token they were charged.
+/// A person's money as they read it, in millionths of a dollar.
+#[derive(Clone, Debug)]
+pub struct Money {
+	pub credits: i64,
+	/// What an action they start reaches: credits and their wallet, less what banking has not counted.
+	pub reach: i64,
+	pub bank: Banked,
+	/// A token's worth.
+	pub rate: i64,
+	pub kickbacks: Vec<Kickback>,
+}
+
+/// A user's credits, renewed, beside every charge to them.
 #[derive(Clone, Debug)]
 pub struct Holder {
 	pub user: User,
@@ -80,12 +94,12 @@ pub enum Change {
 	Grant { n: i64, note: String },
 }
 
-/// Charges and tokens of one UTC day.
+/// Charges of one UTC day, and what they took, in millionths of a dollar.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct UsageDay {
 	pub day: Date,
 	pub charges: i64,
-	pub tokens: i64,
+	pub usd_micros: i64,
 }
 
 /// Whether the import has opened tokens and GMBs.
@@ -125,40 +139,52 @@ impl Panel {
 		}
 	}
 
-	/// The user's balance, renewed, and their kick-backs not claimed yet.
-	pub async fn tokens(&self, user: Uuid, now: Timestamp) -> eyre::Result<Result<(i64, Vec<Kickback>), Refused>> {
+	/// The user's money as they read it: credits renewed, their wallet as banking reads it for what they start
+	/// themselves less what it has not counted yet, a token's worth, and their kick-backs not claimed yet.
+	pub async fn tokens(&self, user: Uuid, now: Timestamp) -> eyre::Result<Result<Money, Refused>> {
+		let room = self.room(Wallet { user, start: Start::Person }).await?;
 		let mut tx = self.store.begin_write().await?;
 		if !is_open(&mut tx).await? {
 			return Ok(Err(Refused::Closed));
 		}
-		let balance = db::renewed(&mut tx, user, now, &self.renewal).await?;
+		let reach = room.reach(&mut tx, &self.renewal, now).await?;
 		let pending = db::pending(&mut tx, user).await?;
+		let rate = wallet_db::rate(&mut tx).await?;
 		tx.commit().await.wrap_err("committing a renewal")?;
-		Ok(Ok((balance, pending)))
+		Ok(Ok(Money {
+			credits: reach.credits,
+			reach: reach.total(),
+			bank: room.bank,
+			rate,
+			kickbacks: pending,
+		}))
 	}
 
-	/// The user's kick-backs into their balance: as [`Self::tokens`] then.
-	pub async fn claim(&self, user: Uuid, now: Timestamp) -> eyre::Result<Result<(i64, Vec<Kickback>), Refused>> {
+	/// The user's kick-backs into their credits: as [`Self::tokens`] then.
+	pub async fn claim(&self, user: Uuid, now: Timestamp) -> eyre::Result<Result<Money, Refused>> {
 		let mut tx = self.store.begin_write().await?;
 		if !is_open(&mut tx).await? {
 			return Ok(Err(Refused::Closed));
 		}
-		let balance = db::renewed(&mut tx, user, now, &self.renewal).await?;
+		db::renewed(&mut tx, user, now, &self.renewal).await?;
 		let added = db::claim(&mut tx, user, now).await?;
 		tx.commit().await.wrap_err("committing a claim")?;
 		if added > 0 {
 			self.snapshot_due.notify_one();
 		}
-		Ok(Ok((balance + added, Vec::new())))
+		self.tokens(user, now).await
 	}
 
-	/// Up to `limit` of the user's ledger before the entry `before`, newest first.
-	pub async fn ledger(&self, user: Uuid, before: Option<i64>, limit: i64) -> eyre::Result<Result<Vec<(i64, Entry)>, Refused>> {
+	/// Up to `limit` of the user's ledger before the entry `before`, newest first: each row with what it
+	/// debited their wallet.
+	pub async fn ledger(&self, user: Uuid, before: Option<i64>, limit: i64) -> eyre::Result<Result<Vec<(i64, Entry, i64)>, Refused>> {
 		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a ledger")?;
 		if !is_open(&mut conn).await? {
 			return Ok(Err(Refused::Closed));
 		}
-		Ok(Ok(db::ledger(&mut conn, user, before, limit).await?))
+		let rows = db::ledger(&mut conn, user, before, limit).await?;
+		let debited: BTreeMap<i64, i64> = wallet_db::debited(&mut conn, &rows.iter().map(|(id, _)| *id).collect::<Vec<_>>()).await?.into_iter().collect();
+		Ok(Ok(rows.into_iter().map(|(id, e)| (id, e, debited.get(&id).copied().unwrap_or(0))).collect())) // a row without a debit took credits alone
 	}
 
 	/// The user's charges by UTC day, over the [`USAGE_DAYS`] up to `now`, oldest first.
@@ -178,8 +204,8 @@ impl Panel {
 			.map(|day| {
 				let n = epoch_day(day).wrap_err("a day's start")?;
 				// a day without a charge row charged nothing
-				let (charges, tokens) = charged.iter().find(|(d, ..)| *d == n).map_or((0, 0), |&(_, c, t)| (c, t));
-				Ok(UsageDay { day, charges, tokens })
+				let (charges, usd_micros) = charged.iter().find(|(d, ..)| *d == n).map_or((0, 0), |&(_, c, t)| (c, t));
+				Ok(UsageDay { day, charges, usd_micros })
 			})
 			.collect::<eyre::Result<_>>()
 			.map(Ok)
@@ -333,6 +359,13 @@ impl Panel {
 		if page.charges.is_empty() {
 			return Ok(0);
 		}
+		let mut rooms = BTreeMap::new();
+		for p in page.charges.iter().filter(|c| !c.kick_back).flat_map(|c| &c.payers) {
+			if !rooms.contains_key(p) {
+				// r[impl wallet.automated]
+				rooms.insert(*p, self.room(Wallet { user: *p, start: Start::Automation }).await?);
+			}
+		}
 		let mut tx = self.store.begin_write().await?;
 		match db::cursor(&mut tx).await? {
 			Some(at) if at == after => {}
@@ -340,38 +373,54 @@ impl Panel {
 		}
 		let mut owed = BTreeSet::new();
 		for c in &page.charges {
-			let mut balances = Vec::with_capacity(c.payers.len());
+			let mut reaches = Vec::with_capacity(c.payers.len());
 			for p in &c.payers {
 				eyre::ensure!(users::exists(&mut tx, *p).await?, "charge {}: payer {p} is no user here", c.id);
-				balances.push((*p, db::renewed(&mut tx, *p, now, &self.renewal).await?));
+				// a charge owed back at once is the house's: credits alone, never a wallet
+				let reach = match c.kick_back {
+					true => db::renewed(&mut tx, *p, now, &self.renewal).await?,
+					false => rooms[p].reach(&mut tx, &self.renewal, now).await?.total(),
+				};
+				reaches.push((*p, reach));
 			}
-			let charged = Charged {
+			let label = Charged {
 				service: REVIEW_ARCHIVE.to_owned(),
 				key: c.key.clone(),
 				label: Some(c.label.clone()),
 			};
 			let cost = charge_cost(&mut tx, c).await?;
 			let spent = charge_price(&mut tx, c).await?;
-			let paid = split(spent, &balances);
+			let paid = split(spent, &reaches);
 			let short = spent - paid.iter().map(|(_, p)| p).sum::<i64>();
 			if short > 0 {
-				tracing::info!(charge = c.id, short, "tokens: a charge past its payers' balances, clamped");
+				tracing::info!(charge = c.id, short, "a charge past its payers' reach, clamped");
 			}
 			for (p, n) in paid {
-				let entry = Entry {
-					at: c.at,
-					delta: -n,
-					kind: Kind::Charge,
-					charged: Some(charged.clone()),
-					cost: cost.map(|cost| (cost * n).div_euclid(spent)),
-					by: None,
-					note: None,
-				};
-				db::append(&mut tx, p, &entry).await?;
+				let cost = cost.map(|cost| (cost * n).div_euclid(spent));
 				if c.kick_back {
-					db::owe(&mut tx, p, c.at, n, &Owed::Charge(charged.clone())).await?;
-					owed.insert(p);
+					let entry = Entry {
+						at: c.at,
+						delta: -n,
+						kind: Kind::Charge,
+						charged: Some(label.clone()),
+						cost,
+						by: None,
+						note: None,
+					};
+					db::append(&mut tx, p, &entry).await?;
+					if n > 0 {
+						db::owe(&mut tx, p, c.at, n, &Owed::Charge(label.clone())).await?;
+						owed.insert(p);
+					}
+					continue;
 				}
+				let spend = Spend {
+					at: c.at,
+					label: label.clone(),
+					cost,
+				};
+				let charged = rooms[&p].spend_up_to(&mut tx, &self.renewal, n, spend).await?;
+				assert_eq!(charged, n, "split within each payer's reach");
 			}
 		}
 		for p in owed {
@@ -380,20 +429,32 @@ impl Panel {
 		}
 		eyre::ensure!(db::move_cursor(&mut tx, after..page.next).await?, "the charges' cursor moved meanwhile");
 		tx.commit().await.wrap_err("committing a page of charges")?;
-		self.snapshot_due.notify_one();
+		self.spent();
 		Ok(page.charges.len())
 	}
 
-	/// What review_archive is told, every balance renewed in the transaction that reads the
-	/// cursor; `None` before the import.
+	/// What review_archive is told: what each person's walks reach — credits renewed in the transaction
+	/// that reads the cursor, and what is allocated to SA (docs/spec/wallet.md); `None` before the import.
 	pub async fn snapshot(&self, now: Timestamp) -> eyre::Result<Option<Snapshot>> {
+		let people = {
+			let mut conn = self.store.pool().acquire().await.wrap_err("a connection for the snapshot's people")?;
+			users::all(&mut conn).await?
+		};
+		// r[impl wallet.automated]
+		let rooms = futures::future::try_join_all(people.iter().map(|(u, _)| {
+			self.room(Wallet {
+				user: u.user_id,
+				start: Start::Automation,
+			})
+		}))
+		.await?;
 		let mut tx = self.store.begin_write().await?;
 		let Some(charges_through) = db::cursor(&mut tx).await? else {
 			return Ok(None);
 		};
 		let mut balances = BTreeMap::new();
-		for (u, _) in users::all(&mut tx).await? {
-			balances.insert(u.user_id, db::renewed(&mut tx, u.user_id, now, &self.renewal).await?);
+		for room in &rooms {
+			balances.insert(room.wallet.user, room.reach(&mut tx, &self.renewal, now).await?.total());
 		}
 		self.tell_low(&mut tx, &balances, now).await?;
 		let gmbs = gmbs_db::managed(&mut tx).await?;
@@ -405,7 +466,7 @@ impl Panel {
 			.max()
 			.expect("init_rates terms every walk step on open");
 		tx.commit().await.wrap_err("committing the snapshot's renewals")?;
-		// at the dearest step: a walk's mix of steps never spends past the balance
+		// at the dearest step: a walk's mix of steps never spends past reach
 		let allowances = balances
 			.into_iter()
 			.map(|(u, b)| (u, if dearest == 0 { Allowance::Unbounded } else { Allowance::Steps(b.div_euclid(dearest)) }))

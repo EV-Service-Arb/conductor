@@ -153,7 +153,7 @@ impl World {
 	}
 
 	async fn balance(&self) -> i64 {
-		self.panel.tokens(DevIdentity::named(EMAIL), Timestamp::now()).await.unwrap().unwrap().0
+		self.panel.tokens(DevIdentity::named(EMAIL), Timestamp::now()).await.unwrap().unwrap().credits
 	}
 
 	/// The last ask's bearers, probes left out.
@@ -226,11 +226,11 @@ async fn an_answer_runs_on_whose_claude_and_says_what_it_cost() {
 			"model": "claude-opus-5-5",
 			"tokens": { "input": 100_000, "cache_write": 0, "cache_read": 900_000, "output": 40_000 },
 			"usd_micros": 1_380_000,
-			"charged": 4,
+			"charged": 3_900,
 		}),
-		"(100k × 10 + 900k × 1 + 40k × 50) / 1M, rounded up"
+		"(100k × 10 + 900k × 1 + 40k × 50) / 1M tokens, in µ$, rounded up"
 	);
-	assert_eq!(w.balance().await, start - 4);
+	assert_eq!(w.balance().await, start - 3_900);
 
 	let (_, state) = w.connect().await;
 	w.call(Method::PUT, "/api/v1/me/claude", Some(json!({ "code": format!("mine#{state}") }))).await;
@@ -239,7 +239,7 @@ async fn an_answer_runs_on_whose_claude_and_says_what_it_cost() {
 	assert_eq!(w.bearers(), ["mine-token"]);
 	assert_eq!(theirs["cost"]["bill"], "theirs");
 	assert_eq!(theirs["cost"]["charged"], 0);
-	assert_eq!(w.balance().await, start - 4, "free on their own");
+	assert_eq!(w.balance().await, start - 3_900, "free on their own");
 	let bills: Vec<(Bill, i64)> = w
 		.panel
 		.used(Timestamp::from_second(0).unwrap(), Timestamp::now())
@@ -261,5 +261,5 @@ async fn an_answer_runs_on_whose_claude_and_says_what_it_cost() {
 	let (_, status) = w.call(Method::GET, "/api/v1/me/claude", None).await;
 	assert_eq!(status["checked"]["error"], "Claude no longer takes it: connect it again.");
 	assert_eq!(refused["connect"], true);
-	assert_eq!(w.balance().await, start - 4);
+	assert_eq!(w.balance().await, start - 3_900);
 }

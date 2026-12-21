@@ -7,10 +7,10 @@ use sa_panel::{
 	Refused,
 	gmbs::Existing,
 	import::Export,
-	testing::{TestDb, panel},
+	testing::{TestDb, own, panel},
 	tokens::User,
 };
-use sa_wire::{gbp::Country, prices::Spender};
+use sa_wire::gbp::Country;
 use uuid::Uuid;
 
 fn now() -> Timestamp {
@@ -62,16 +62,8 @@ async fn a_gmb_is_switched_by_its_owner_and_review_archive_is_told() {
 		country: Some(Country::FR),
 		trade: Some(trade.clone()),
 	};
-	let one = p
-		.add_gmb(Some(Spender::new(owner)), existing("ChIJLU7jZClu5kcR4PcOOO6p3I0", "One"), now())
-		.await
-		.unwrap()
-		.unwrap();
-	let two = p
-		.add_gmb(Some(Spender::new(owner)), existing("ChIJD7fiBh9u5kcRYJSMaMOCCwQ", "Two"), now())
-		.await
-		.unwrap()
-		.unwrap();
+	let one = p.add_gmb(Some(own(owner)), existing("ChIJLU7jZClu5kcR4PcOOO6p3I0", "One"), now()).await.unwrap().unwrap();
+	let two = p.add_gmb(Some(own(owner)), existing("ChIJD7fiBh9u5kcRYJSMaMOCCwQ", "Two"), now()).await.unwrap().unwrap();
 	assert!(snapshot_switch(&p, one.id).await, "a GMB starts on");
 
 	p.switch_gmbs(owner, &[one.id, two.id], false).await.unwrap().unwrap();
@@ -125,7 +117,7 @@ async fn the_gbps_logs_are_their_owners_alone() {
 				country: Some(Country::FR),
 				trade: Some("gcid:plumber".to_owned()),
 			};
-			p.add_gmb(Some(Spender::new(who)), existing, now()).await.unwrap().unwrap()
+			p.add_gmb(Some(own(who)), existing, now()).await.unwrap().unwrap()
 		}
 	};
 	let mine = p.add_gmail(owner, "a@gmail.com", now()).await.unwrap().unwrap();

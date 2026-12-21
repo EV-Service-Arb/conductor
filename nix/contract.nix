@@ -1,8 +1,14 @@
 # The conductor's deploy contract, beside what `container.implement` records; a file of its own for crates/server/tests/it/contract.rs.
 let
-  # what the config file reads: the file itself (/etc/settings/sa_conductor.json) and each Google account's secret
-  # slots, which a config that names them cannot load without; devops builds both from google_env.nix
-  configSecretEnv = { "sa_conductor.json" = "required"; } // builtins.mapAttrs (_: _: "required") (import ./google_env.nix "SA_GOOGLE").vars;
+  # the files read at boot: the config (/etc/settings/sa_conductor.json) and each Google account's secret slots,
+  # which a config that names them cannot load without (devops builds both from google_env.nix); banking's CA and
+  # the conductor's client certificate and key, mounted at /etc/settings/<KEY>, the SCOPE_LEDGER_TLS_*_PEM_FILE paths
+  configSecretEnv = {
+    "sa_conductor.json" = "required";
+    SCOPE_LEDGER_TLS_CA_PEM = "required";
+    SCOPE_LEDGER_TLS_CERT_PEM = "required";
+    SCOPE_LEDGER_TLS_KEY_PEM = "required";
+  } // builtins.mapAttrs (_: _: "required") (import ./google_env.nix "SA_GOOGLE").vars;
 in
 {
   inherit configSecretEnv;
@@ -32,7 +38,7 @@ in
   deploy = {
     # With secretEnv's "required" from the binary's settings, Settings::required_var_names("production"): the pod
     # exits 78 without any of them. PANEL_DB_PATH and PANEL_HISTORY_DB_PATH are the container's own env (the flake's).
-    requiredEnv = [ "PANEL_DB_PATH" "PANEL_HISTORY_DB_PATH" "PANEL_CUSTODY_URL" "PANEL_CUSTODY_TOKEN_FILE" "PANEL_CUSTODY_PROVIDER" "PANEL_CUSTODY_CALLER" "PANEL_PUBLIC_ORIGIN" "CONCIERGE_PUBLIC_ORIGIN" "CONCIERGE_GRPC_ADDR" "PANEL_REVIEW_ARCHIVE_URL" "PANEL_PLAYBOOK_URL" "PANEL_SITES_URL" "TOKENS_START_CAP_MULTIPLE" ];
+    requiredEnv = [ "PANEL_DB_PATH" "PANEL_HISTORY_DB_PATH" "PANEL_CUSTODY_URL" "PANEL_CUSTODY_TOKEN_FILE" "PANEL_CUSTODY_PROVIDER" "PANEL_CUSTODY_CALLER" "PANEL_PUBLIC_ORIGIN" "CONCIERGE_PUBLIC_ORIGIN" "CONCIERGE_GRPC_ADDR" "PANEL_REVIEW_ARCHIVE_URL" "PANEL_PLAYBOOK_URL" "PANEL_SITES_URL" "CREDITS_START_CAP_MULTIPLE" "SCOPE_LEDGER_ADDR" "SCOPE_LEDGER_TLS_CA_PEM_FILE" "SCOPE_LEDGER_TLS_CERT_PEM_FILE" "SCOPE_LEDGER_TLS_KEY_PEM_FILE" "MANDATE_CAP_PER_OP" "MANDATE_CAP_24H" ];
     optionalEnv = [
       "TELEGRAM_BOT_USERNAME"
       "TELEGRAM_LOCALE"
@@ -41,9 +47,9 @@ in
       "SMTP_PORT"
       "SMTP_USERNAME"
       "MAIL_FROM"
-      # 15 and 500 by default
-      "TOKENS_DAILY"
-      "TOKENS_CAP"
+      # $0.015 and $0.50 by default, in millionths
+      "CREDITS_DAILY"
+      "CREDITS_CAP"
       # the gmails' browsers: the runner (sa_browsers), GoLogin by its token, Multilogin each person's own;
       # unset, their routes answer 503
       "PANEL_BROWSERS_URL"
@@ -74,8 +80,8 @@ in
       rateLimitPathPrefixes = [ "/auth" "/api/alerts" "/api/csp" "/api/hooks/booking" "/mcp/register" "/mcp/authorize" "/mcp/token" ];
     };
     egress = {
-      # concierge's gRPC, at the address it names
-      grpcEnv = [ "CONCIERGE_GRPC_ADDR" ];
+      # concierge's gRPC and banking's ScopeLedger, at the addresses they name
+      grpcEnv = [ "CONCIERGE_GRPC_ADDR" "SCOPE_LEDGER_ADDR" ];
       # the Bot API; the Places API (the accounts' Places keys); GoLogin's (GOLOGIN_TOKEN) and
       # Multilogin's (people's own tokens) APIs; the Claude API (CLAUDE_CODE_OAUTH_TOKEN) and its sign-in;
       # OpenAI's (PANEL_OPENAI_KEY, and people's own keys); DataForSEO's API and sandbox (DATAFORSEO_ORIGIN)

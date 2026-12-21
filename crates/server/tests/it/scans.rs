@@ -27,7 +27,7 @@ use sa_panel::{
 	gmbs::Existing,
 	import::Export,
 	seal::DataKey,
-	testing::{TestDb, admin, panel_on},
+	testing::{TestDb, admin, own, panel_on},
 	tokens::Change,
 };
 use sa_places::{Google, Keys};
@@ -38,7 +38,7 @@ use sa_server::{
 };
 use sa_wire::{
 	gbp::{Country, OnGoogle},
-	prices::{Item, KeywordsAsk, ListingAsk, MapsAsk, PlaceAsk, PlacesRequest, Spender},
+	prices::{Item, KeywordsAsk, ListingAsk, MapsAsk, PlaceAsk, PlacesRequest},
 };
 use serde_json::{Value, json};
 
@@ -70,7 +70,7 @@ struct Scanning {
 impl Scanning {
 	/// Places ranks a rival, then the GBP, at every point; it fails every search of "refused". So does
 	/// DataForSEO's Maps SERP, an ad above both; a Maps pack is of it when the conductor attached it
-	/// (`maps_pack`). A Places request costs 1, a rival's details 3, a SERP 2 of the 100 tokens held.
+	/// (`maps_pack`). A Places request costs $0.001, a rival's details $0.003, a SERP $0.002 of the $0.10 held.
 	async fn new(maps_pack: bool) -> Self {
 		let db = TestDb::create().await;
 		let searched = Arc::<AtomicUsize>::default();
@@ -108,7 +108,7 @@ impl Scanning {
 				_ =>
 					json!({"status_code": 20000, "result": [{"items_count": 3, "items": [item("maps_paid_item", 1, "ChIJanAdLyonPlombier00001"), item("maps_search", 1, RIVAL), item("maps_search", 2, ME)]}]}),
 			};
-			Json(json!({"status_code": 20000, "status_message": "Ok.", "tasks": [task]}))
+			Json(json!({"status_code": 20000, "status_message": "Ok.", "cost": 0.002, "tasks": [task]}))
 		};
 		let (places, _) = upstream(
 			Router::new()
@@ -216,7 +216,11 @@ impl Scanning {
 		s.call(Method::GET, "/api/v1/tokens", Value::Null).await; // the gate records who they are
 		let owner = DevIdentity::named(EMAIL);
 		let now = Timestamp::now();
-		panel.change_balance(owner, Change::Set { n: 100, note: None }, "admin@localhost", now).await.unwrap().unwrap();
+		panel
+			.change_balance(owner, Change::Set { n: 100_000, note: None }, "admin@localhost", now)
+			.await
+			.unwrap()
+			.unwrap();
 		let gmail = panel.add_gmail(owner, "lyon@gmail.com", now).await.unwrap().unwrap().id;
 		let e = Existing {
 			gmail_id: gmail,
@@ -226,7 +230,7 @@ impl Scanning {
 			country: Some(Country::FR),
 			trade: None,
 		};
-		s.gmb = panel.add_gmb(Some(Spender::new(owner)), e, now).await.unwrap().unwrap().id;
+		s.gmb = panel.add_gmb(Some(own(owner)), e, now).await.unwrap().unwrap().id;
 		s
 	}
 
@@ -270,7 +274,7 @@ impl Scanning {
 	}
 
 	async fn balance(&mut self) -> i64 {
-		self.call(Method::GET, "/api/v1/tokens", Value::Null).await.1["balance"].as_i64().unwrap()
+		self.call(Method::GET, "/api/v1/tokens", Value::Null).await.1["credits"].as_i64().unwrap()
 	}
 }
 
@@ -301,7 +305,7 @@ async fn a_scan_asks_each_point_and_rival_once_and_charges_each_buy() {
 	assert_eq!(status, StatusCode::OK, "{quote}");
 	assert_eq!(
 		(quote["searches"]["first"].as_u64(), quote["search"].as_i64(), quote["rival"].as_i64()),
-		(Some(8), Some(1), Some(3))
+		(Some(8), Some(1000), Some(3000))
 	);
 	let before = s.balance().await;
 	let read = s.scanned(&setup(&["plombier"]), Some("places")).await;
@@ -312,10 +316,10 @@ async fn a_scan_asks_each_point_and_rival_once_and_charges_each_buy() {
 	assert_eq!(read["read"]["places"].as_array().unwrap().len(), 2, "both named have their details");
 	assert_eq!(
 		(read["scan"]["searches"].as_i64(), read["scan"]["rivals"].as_i64(), read["scan"]["spent"].as_i64()),
-		(Some(8), Some(2), Some(14))
+		(Some(8), Some(2), Some(14_000))
 	);
 	assert_eq!(s.searched.load(Ordering::SeqCst), 8);
-	assert_eq!(before - s.balance().await, 14);
+	assert_eq!(before - s.balance().await, 14_000);
 }
 
 /// A search Google refuses is its cell's refusal, the scan partial and the rest kept; a resume asks
@@ -352,7 +356,7 @@ async fn a_gbp_google_is_verifying_is_not_scanned() {
 		country: Some(Country::FR),
 		trade: None,
 	};
-	let pending = s.panel.add_gmb(Some(Spender::new(owner)), e, Timestamp::now()).await.unwrap().unwrap().id;
+	let pending = s.panel.add_gmb(Some(own(owner)), e, Timestamp::now()).await.unwrap().unwrap().id;
 	let (status, body) = s
 		.call(Method::POST, &format!("/api/v1/gmbs/{pending}/scans"), json!({"setup": setup(&["plombier"]), "via": "places"}))
 		.await;
@@ -378,7 +382,7 @@ async fn a_maps_pack_scan_buys_one_serp_per_cell_and_reads_the_pack() {
 	let (_, quote) = s.call(Method::POST, "/api/v1/scans/quote", json!({"setup": maps(&["plombier"]), "via": null})).await;
 	assert_eq!(
 		(quote["searches"]["at_most"].as_u64(), quote["search"].as_i64(), &quote["rival"]),
-		(Some(8), Some(2), &Value::Null),
+		(Some(8), Some(2000), &Value::Null),
 		"{quote}"
 	);
 	let before = s.balance().await;
@@ -401,8 +405,8 @@ async fn a_maps_pack_scan_buys_one_serp_per_cell_and_reads_the_pack() {
 	let names: Vec<&str> = read["read"]["places"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
 	assert_eq!(names.len(), 2, "{names:?}");
 	assert_eq!((s.serped.load(Ordering::SeqCst), s.searched.load(Ordering::SeqCst)), (24, 0));
-	assert_eq!((read["scan"]["searches"].as_i64(), read["scan"]["spent"].as_i64()), (Some(8), Some(16)));
-	assert_eq!(before - s.balance().await, 16);
+	assert_eq!((read["scan"]["searches"].as_i64(), read["scan"]["spent"].as_i64()), (Some(8), Some(16_000)));
+	assert_eq!(before - s.balance().await, 16_000);
 	let id = read["scan"]["id"].as_i64().unwrap();
 	let (status, _) = s.call(Method::POST, &format!("/api/v1/scans/{id}/resume"), Value::Null).await;
 	assert_eq!(status, StatusCode::NO_CONTENT);
@@ -416,7 +420,7 @@ async fn a_maps_pack_scan_buys_one_serp_per_cell_and_reads_the_pack() {
 async fn a_scan_over_dataforseo_buys_a_task_a_cell_and_no_rival() {
 	let mut s = Scanning::new(false).await;
 	let (_, quote) = s.call(Method::POST, "/api/v1/scans/quote", json!({"setup": setup(&["plombier"]), "via": "data_for_seo"})).await;
-	assert_eq!((quote["search"].as_i64(), quote["rival"].as_i64()), (Some(2), Some(0)), "{quote}");
+	assert_eq!((quote["search"].as_i64(), quote["rival"].as_i64()), (Some(2000), Some(0)), "{quote}");
 	let before = s.balance().await;
 	let read = s.scanned(&setup(&["plombier"]), Some("data_for_seo")).await;
 	assert_eq!(read["scan"]["state"], "done", "{read}");
@@ -429,9 +433,9 @@ async fn a_scan_over_dataforseo_buys_a_task_a_cell_and_no_rival() {
 	assert_eq!((s.serped.load(Ordering::SeqCst), s.searched.load(Ordering::SeqCst)), (8, 0));
 	assert_eq!(
 		(read["scan"]["searches"].as_i64(), read["scan"]["rivals"].as_i64(), read["scan"]["spent"].as_i64()),
-		(Some(8), Some(0), Some(16))
+		(Some(8), Some(0), Some(16_000))
 	);
-	assert_eq!(before - s.balance().await, 16);
+	assert_eq!(before - s.balance().await, 16_000);
 	let (status, body) = s
 		.call(Method::POST, &format!("/api/v1/gmbs/{}/scans", s.gmb), json!({"setup": setup(&["plombier"]), "via": null}))
 		.await;
@@ -465,7 +469,7 @@ async fn a_schedule_runs_tells_a_drop_and_stops_when_unaffordable() {
 		)
 		.await;
 	assert_eq!(status, StatusCode::CREATED, "{schedule}");
-	assert_eq!((schedule["run"].as_i64(), &schedule["alerts"]), (Some(8), &json!({"kind": "drop_by", "places": 1.0})));
+	assert_eq!((schedule["run"].as_i64(), &schedule["alerts"]), (Some(8000), &json!({"kind": "drop_by", "places": 1.0})));
 	let (status, missing) = s
 		.call(
 			Method::POST,
@@ -503,7 +507,7 @@ async fn a_schedule_runs_tells_a_drop_and_stops_when_unaffordable() {
 	s.due_now().await;
 	s.panel.run_schedules(Timestamp::now()).await.unwrap();
 	let (_, all) = s.call(Method::GET, &format!("/api/v1/gmbs/{}/schedules", s.gmb), Value::Null).await;
-	assert!(all["schedules"][0]["why"].as_str().unwrap().contains("you hold 0"), "{all}");
+	assert!(all["schedules"][0]["why"].as_str().unwrap().contains("past your $0.00 of credits"), "{all}");
 	let (_, inbox) = s.call(Method::GET, "/api/v1/alerts/inbox", Value::Null).await;
 	assert!(inbox["alerts"].as_array().unwrap().iter().any(|a| a["rule"] == "rank_scan_failed"), "{inbox}");
 }
@@ -548,13 +552,13 @@ async fn a_batch_runs_its_scans_and_an_area_ranks_rivals_alone() {
 
 	let owner = DevIdentity::named(EMAIL);
 	s.panel
-		.change_balance(owner, Change::Set { n: 3, note: None }, "admin@localhost", Timestamp::now())
+		.change_balance(owner, Change::Set { n: 3000, note: None }, "admin@localhost", Timestamp::now())
 		.await
 		.unwrap()
 		.unwrap();
 	let (status, body) = s.call(Method::POST, "/api/v1/scans/batches", many).await;
-	assert_eq!(status, StatusCode::CONFLICT, "{body}");
-	assert!(body["error"].as_str().unwrap().contains("cost 8 tokens and you hold 3"), "{body}");
+	assert_eq!(status, StatusCode::PAYMENT_REQUIRED, "{body}");
+	assert!(body["error"].as_str().unwrap().contains("it costs $0.008, past your $0.003 of credits"), "{body}");
 }
 
 /// Keyword ideas grow from seeds, the seeds left out, most searched first, each with why; a task held is
@@ -570,11 +574,11 @@ async fn keyword_ideas_are_bought_once_and_say_why() {
 	assert_eq!(words, ["fuite d'eau", "plombier urgence"], "the seed left out, most searched first");
 	assert_eq!(
 		(ideas["charged"].as_i64(), ideas["ideas"][0]["why"].as_str()),
-		(Some(5), Some("Google Ads relates it to plombier"))
+		(Some(5000), Some("Google Ads relates it to plombier"))
 	);
 	let (_, again) = s.call(Method::POST, "/api/v1/keywords/ideas", ask.clone()).await;
 	assert_eq!(again["charged"], Value::Null, "held: not bought again");
 	let (_, volumes) = s.call(Method::POST, "/api/v1/keywords/volumes", ask).await;
-	assert_eq!((volumes["volumes"][0]["volume"].as_u64(), volumes["charged"].as_i64()), (Some(9900), Some(5)));
-	assert_eq!(before - s.balance().await, 10);
+	assert_eq!((volumes["volumes"][0]["volume"].as_u64(), volumes["charged"].as_i64()), (Some(9900), Some(5000)));
+	assert_eq!(before - s.balance().await, 10_000);
 }

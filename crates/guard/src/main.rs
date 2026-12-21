@@ -548,17 +548,14 @@ fn plan(read: &Read) -> Vec<Result<(Vec<Row>, Vec<Act>)>> {
 				let projects = carrying.iter().map(|q| q.project.as_str()).collect::<BTreeSet<_>>().len() as f64;
 				(m.free as f64 - exported.max(counted as f64)).max(0.0) / projects
 			};
+			let through = |q: &Quota| meters::ALL.iter().filter(|m| m.api == q.api && m.quotas.contains(&q.id.as_str())).collect::<Vec<_>>(); // a request counting on `q` may be billed to any of them, as its field mask picks
 			let held: Vec<&Quota> = seen
 				.quotas
 				.iter()
-				.filter(|q| metered.contains(&(q.project.as_str(), q.api.as_str())) && meters::through(&q.api, &q.id).next().is_some())
+				.filter(|q| metered.contains(&(q.project.as_str(), q.api.as_str())) && !through(q).is_empty())
 				.collect();
 			for q in &seen.quotas {
-				let on: Vec<&meters::Meter> = if metered.contains(&(q.project.as_str(), q.api.as_str())) {
-					meters::through(&q.api, &q.id).collect()
-				} else {
-					Vec::new()
-				};
+				let on: Vec<&meters::Meter> = if metered.contains(&(q.project.as_str(), q.api.as_str())) { through(q) } else { Vec::new() };
 				let value = match on.iter().map(|m| m.price).max() {
 					None => 0,
 					Some(price) => {

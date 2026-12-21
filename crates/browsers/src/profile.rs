@@ -148,7 +148,7 @@ pub(crate) async fn run(runner: Runner, start: Start, mut stopping: watch::Recei
 			orbita(
 				&runner,
 				gmail,
-				launch.user,
+				launch.payer,
 				&dir,
 				Orbita {
 					preferences,
@@ -162,7 +162,7 @@ pub(crate) async fn run(runner: Runner, start: Start, mut stopping: watch::Recei
 			)
 			.await,
 		Browser::MultiloginBrowser { token, folder, profile } =>
-			mimic::life(&runner, gmail, launch.user, &Token { v: token }, mimic::Ids { folder: &folder, profile: &profile }, &mut ends).await,
+			mimic::life(&runner, gmail, launch.payer, &Token { v: token }, mimic::Ids { folder: &folder, profile: &profile }, &mut ends).await,
 		Browser::MultiloginPhone {
 			token,
 			phone,
@@ -175,7 +175,7 @@ pub(crate) async fn run(runner: Runner, start: Start, mut stopping: watch::Recei
 				&runner,
 				gmail,
 				phone::Run {
-					user: launch.user,
+					payer: launch.payer,
 					token: Token { v: token },
 					phone,
 					geo,
@@ -261,7 +261,7 @@ struct Orbita {
 	screen: (u32, u32),
 }
 
-async fn orbita(runner: &Runner, gmail: i64, user: uuid::Uuid, dir: &Path, o: Orbita, ends: &mut Ends<'_>) -> eyre::Result<()> {
+async fn orbita(runner: &Runner, gmail: i64, payer: sa_wire::prices::Wallet, dir: &Path, o: Orbita, ends: &mut Ends<'_>) -> eyre::Result<()> {
 	let Orbita {
 		preferences,
 		config,
@@ -328,7 +328,7 @@ async fn orbita(runner: &Runner, gmail: i64, user: uuid::Uuid, dir: &Path, o: Or
 		status = child.wait() => eyre::bail!("it exited ({}) before it was up; see {}/orbita.log", status?, dir.display()),
 	};
 	up(runner, gmail, Up::Devtools(devtools.clone()));
-	runner.0.usage.record(Item::Browser(BrowserStart::Gologin), 1, jiff::Timestamp::now(), user)?;
+	runner.0.usage.record(Item::Browser(BrowserStart::Gologin), 1, jiff::Timestamp::now(), payer)?;
 	let facing = async {
 		match with_film {
 			true => film::facing(&devtools).await,

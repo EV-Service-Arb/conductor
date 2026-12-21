@@ -22,7 +22,7 @@ pub(crate) struct Ids<'a> {
 	pub(crate) profile: &'a str,
 }
 
-pub(crate) async fn life(runner: &Runner, gmail: i64, user: uuid::Uuid, token: &Token, Ids { folder, profile }: Ids<'_>, ends: &mut Ends<'_>) -> eyre::Result<()> {
+pub(crate) async fn life(runner: &Runner, gmail: i64, payer: sa_wire::prices::Wallet, token: &Token, Ids { folder, profile }: Ids<'_>, ends: &mut Ends<'_>) -> eyre::Result<()> {
 	let started = tokio::time::timeout(UP_WITHIN, async {
 		//LOOP: until the launcher has Mimic and starts it; UP_WITHIN bounds it
 		loop {
@@ -56,7 +56,7 @@ pub(crate) async fn life(runner: &Runner, gmail: i64, user: uuid::Uuid, token: &
 			.ok_or_else(|| eyre::eyre!("Mimic's /json/version names no socket: {version}"))?
 			.to_owned();
 		up(runner, gmail, Up::Devtools(devtools));
-		runner.0.usage.record(Item::Browser(BrowserStart::Mimic), 1, jiff::Timestamp::now(), user)?;
+		runner.0.usage.record(Item::Browser(BrowserStart::Mimic), 1, jiff::Timestamp::now(), payer)?;
 		let gone = async {
 			//LOOP: until its devtools stop answering
 			loop {

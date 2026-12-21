@@ -42,8 +42,10 @@ const EMAIL: &str = "dev-admin@localhost";
 /// The listings of the sweep over central Clermont: its two terms from each of its lattice's 21 nodes. A page
 /// more lies behind the first of them.
 const NEED: usize = 42;
-/// A Places request of clermont's at price 8: a point, its lattice its own, at the unshared premium.
-const SEARCH: i64 = 10;
+/// A Places request of clermont's at price 8, in µ$: a point, its lattice its own, at the unshared premium.
+const SEARCH: i64 = 9600;
+/// What the caller holds unless a test says otherwise, in µ$.
+const HELD: i64 = 1_000_000;
 /// Each listing read to two pages: the first page and the one behind it.
 const DEPTH: &str = "depth=40";
 /// What Places answers a key whose project spent today's quota of searches.
@@ -72,7 +74,7 @@ struct Conductor {
 
 impl Conductor {
 	/// Placement over its fixture, Places and DataForSEO up, central Clermont drawn, a listing's unit priced
-	/// as given, the caller holding `balance`. Places answers every first page with one plumber, and the
+	/// as given (in tokens), the caller holding `balance` µ$. Places answers every first page with one plumber, and the
 	/// first of them with a page behind it; DataForSEO's Maps SERP the same plumber.
 	async fn new(permissions: PermissionSet, price: i64, balance: i64) -> Self {
 		let db = TestDb::create().await;
@@ -103,7 +105,7 @@ impl Conductor {
 			counted.fetch_add(1, Ordering::SeqCst);
 			let plumber = json!({"type": "maps_search", "rank_group": 1, "place_id": "dupont", "title": "Dupont plombier", "latitude": testing::CENTER.lat,
 				"longitude": testing::CENTER.lng, "rating": {"value": 4.5, "votes_count": 10}, "category": "Plombier", "category_ids": ["plumber"]});
-			Json(json!({"status_code": 20000, "tasks": [{"status_code": 20000, "result": [{"items_count": 1, "items": [plumber]}]}]}))
+			Json(json!({"status_code": 20000, "cost": 0.002, "tasks": [{"status_code": 20000, "result": [{"items_count": 1, "items": [plumber]}]}]}))
 		};
 		let (places, log) = upstream(
 			Router::new()
@@ -227,7 +229,7 @@ impl Conductor {
 	}
 
 	async fn balance(&mut self) -> Value {
-		self.call(Method::GET, "/api/v1/tokens", Value::Null).await.1["balance"].clone()
+		self.call(Method::GET, "/api/v1/tokens", Value::Null).await.1["credits"].clone()
 	}
 
 	fn searched(&self) -> usize {
@@ -256,7 +258,7 @@ fn plumbing() -> Value {
 
 #[tokio::test]
 async fn a_study_is_built_from_the_conductors_rows() {
-	let mut c = Conductor::new(operator(), 8, 1000).await;
+	let mut c = Conductor::new(operator(), 8, HELD).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 
 	let (status, payload) = c.call(Method::GET, &format!("/api/v1/placement/study?area=clermont&version={plumbing}"), Value::Null).await;
@@ -280,7 +282,7 @@ async fn a_study_is_built_from_the_conductors_rows() {
 
 #[tokio::test]
 async fn a_category_not_to_be_studied_is_refused_by_why() {
-	let mut c = Conductor::new(operator(), 8, 1000).await;
+	let mut c = Conductor::new(operator(), 8, HELD).await;
 	let version = c.category(PLUMBER, "US", settings(&[("plumber", Some(1.))], Value::Null)).await;
 	let (status, body) = c.call(Method::GET, &format!("/api/v1/placement/study?area=clermont&version={version}"), Value::Null).await;
 	assert_eq!((status, &body["code"]), (StatusCode::UNPROCESSABLE_ENTITY, &json!("another_country")), "{body}");
@@ -305,7 +307,7 @@ async fn a_category_not_to_be_studied_is_refused_by_why() {
 
 #[tokio::test]
 async fn a_pull_buys_what_the_study_lacks_and_is_charged_for_it() {
-	let mut c = Conductor::new(admin(), 8, 1000).await;
+	let mut c = Conductor::new(admin(), 8, HELD).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 	let study = format!("/api/v1/placement/study?area=clermont&version={plumbing}");
 	assert_eq!(c.call(Method::GET, &study, Value::Null).await.1["notice"]["missing"], NEED, "read, and kept");
@@ -323,7 +325,7 @@ async fn a_pull_buys_what_the_study_lacks_and_is_charged_for_it() {
 	assert_eq!(c.searched(), NEED + 1, "asked again after each round, until none is lacking");
 	assert_eq!(c.call(Method::GET, &study, Value::Null).await.1, payload, "the pull's build is the one read since");
 
-	assert_eq!(c.balance().await, 1000 - (NEED as i64 + 1) * SEARCH);
+	assert_eq!(c.balance().await, HELD - (NEED as i64 + 1) * SEARCH);
 	let (_, ledger) = c.call(Method::GET, "/api/v1/tokens/ledger?limit=1", Value::Null).await;
 	let charge = &ledger["entries"][0];
 	assert_eq!(
@@ -337,7 +339,7 @@ async fn a_pull_buys_what_the_study_lacks_and_is_charged_for_it() {
 /// moves a competitor out of its tier, and what a pull lacks is said before one.
 #[tokio::test]
 async fn tiers_file_a_staged_category_over_what_is_held() {
-	let mut c = Conductor::new(admin(), 8, 1000).await;
+	let mut c = Conductor::new(admin(), 8, HELD).await;
 	let tiers = "/api/v1/placement/tiers?area=clermont&trade=gcid:plumber&country=FR";
 	let (status, unpulled) = c.call(Method::POST, tiers, plumbing()).await;
 	assert_eq!(status, StatusCode::OK, "{unpulled}");
@@ -382,7 +384,7 @@ async fn tiers_file_a_staged_category_over_what_is_held() {
 /// point's lattice is its own, and each of its searches is sold at the unshared premium.
 #[tokio::test]
 async fn a_point_pull_pays_the_unshared_premium_over_a_city_pull() {
-	let mut c = Conductor::new(admin(), 10, 10_000).await;
+	let mut c = Conductor::new(admin(), 10, 10 * HELD).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 	let mut per_search = Vec::new();
 	for area in ["clermont", "chamalieres"] {
@@ -399,12 +401,12 @@ async fn a_point_pull_pays_the_unshared_premium_over_a_city_pull() {
 		assert!(bought > 0, "{area} bought nothing");
 		per_search.push((balance - c.balance().await.as_i64().unwrap()).div_euclid(bought));
 	}
-	assert_eq!(per_search, [12, 10], "the point at 1.2 times the city");
+	assert_eq!(per_search, [12_000, 10_000], "the point at 1.2 times the city");
 }
 
 #[tokio::test]
 async fn a_pull_buys_on_its_callers_own_maps_key_first_and_charges_only_the_rotation() {
-	let mut c = Conductor::new(admin(), 8, 1000).await;
+	let mut c = Conductor::new(admin(), 8, HELD).await;
 	let (status, gmail) = c.call(Method::POST, "/api/v1/gmails", json!({ "gmail": "a@gmail.com" })).await;
 	assert_eq!(status, StatusCode::CREATED, "{gmail}");
 	let (status, set) = c.call(Method::PUT, &format!("/api/v1/gmails/{}/maps_key", gmail["id"]), json!({ "key": "own-key-1234" })).await;
@@ -428,12 +430,12 @@ async fn a_pull_buys_on_its_callers_own_maps_key_first_and_charges_only_the_rota
 		.map(|s| s.headers["x-goog-api-key"].to_str().unwrap().to_owned())
 		.collect();
 	assert_eq!(keys, vec!["own-key-1234"; NEED + 1], "every search on the caller's own key");
-	assert_eq!(c.balance().await, 1000, "which is free");
+	assert_eq!(c.balance().await, HELD, "which is free");
 }
 
 #[tokio::test]
 async fn a_balance_below_the_first_round_buys_nothing_and_is_told_the_need() {
-	let mut c = Conductor::new(admin(), 8, 20).await;
+	let mut c = Conductor::new(admin(), 8, 20_000).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 
 	let (status, body) = c
@@ -447,10 +449,10 @@ async fn a_balance_below_the_first_round_buys_nothing_and_is_told_the_need() {
 		(status, body),
 		(
 			StatusCode::PAYMENT_REQUIRED,
-			json!({ "code": "unaffordable", "error": "this pull needs up to 840 tokens of Google Places, and you hold 20" })
+			json!({ "code": "unaffordable", "error": "this pull of Google Places: it costs $0.8064, past your $0.02 of credits: let SA charge your wallet" })
 		)
 	);
-	assert_eq!((c.searched(), c.balance().await), (0, json!(20)));
+	assert_eq!((c.searched(), c.balance().await), (0, json!(20_000)));
 }
 
 /// The budget holds at every listing, not only at the first round: past it, a pull ends short of its
@@ -464,21 +466,21 @@ async fn a_pull_past_its_budget_ends_short_and_its_retry_buys_only_the_rest() {
 	assert_eq!(c.pull(&uri).await, (StatusCode::OK, Some("4".to_owned())), "the quadrants of the tile cut short, not bought");
 	assert_eq!(c.searched(), NEED, "the round's listings, and not the quadrants behind the one cut short");
 	let (_, tokens) = c.call(Method::GET, "/api/v1/tokens", Value::Null).await;
-	assert_eq!((&tokens["balance"], &tokens["kickbacks"]), (&json!(0), &json!([])), "charged, and owed nothing: {tokens}");
+	assert_eq!((&tokens["credits"], &tokens["kickbacks"]), (&json!(0), &json!([])), "charged, and owed nothing: {tokens}");
 	let study = format!("/api/v1/placement/study?area=clermont&version={plumbing}");
 	assert_eq!(c.call(Method::GET, &study, Value::Null).await.1["trade"]["pois"][0]["id"], "dupont", "built of what it bought");
 
 	c.panel
-		.change_balance(DevIdentity::named(EMAIL), Change::Set { n: 100, note: None }, "admin@localhost", Timestamp::now())
+		.change_balance(DevIdentity::named(EMAIL), Change::Set { n: 100_000, note: None }, "admin@localhost", Timestamp::now())
 		.await
 		.unwrap()
 		.unwrap();
 	assert_eq!(c.pull(&uri).await, (StatusCode::OK, None));
 	assert_eq!(c.searched(), NEED + 4, "what the short pull bought is held");
-	assert_eq!(c.balance().await, 100 - 4 * SEARCH);
+	assert_eq!(c.balance().await, 100_000 - 4 * SEARCH);
 
 	c.panel
-		.change_balance(DevIdentity::named(EMAIL), Change::Set { n: 1000, note: None }, "admin@localhost", Timestamp::now())
+		.change_balance(DevIdentity::named(EMAIL), Change::Set { n: HELD, note: None }, "admin@localhost", Timestamp::now())
 		.await
 		.unwrap()
 		.unwrap();
@@ -494,7 +496,7 @@ async fn a_pull_past_its_budget_ends_short_and_its_retry_buys_only_the_rest() {
 /// up to every tile at the depth, and once held, what it was answered with. Places reads no further than 60.
 #[tokio::test]
 async fn a_quote_is_what_a_pull_at_a_reach_buys_in_each_vias_units() {
-	let mut c = Conductor::new(admin(), 8, 1000).await;
+	let mut c = Conductor::new(admin(), 8, HELD).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 	let quote = |reach: &str| format!("/api/v1/placement/study/quote?area=clermont&version={plumbing}&{reach}");
 	let via = |via: &str, unit: &str, units: Value, refused: Value| json!({ "via": via, "unit": unit, "price": SEARCH, "units": units, "refused": refused });
@@ -532,7 +534,7 @@ async fn a_quote_is_what_a_pull_at_a_reach_buys_in_each_vias_units() {
 /// A study is pulled over DataForSEO as over Places: a task a listing, charged at its price, built the same.
 #[tokio::test]
 async fn a_pull_over_dataforseo_buys_a_task_a_listing() {
-	let mut c = Conductor::new(admin(), 8, 1000).await;
+	let mut c = Conductor::new(admin(), 8, HELD).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 	let (status, payload) = c
 		.call(
@@ -544,14 +546,14 @@ async fn a_pull_over_dataforseo_buys_a_task_a_listing() {
 	assert_eq!(status, StatusCode::OK, "{payload}");
 	assert_eq!(payload["trade"]["pois"][0]["id"], "dupont", "{payload}");
 	assert_eq!((c.searched(), c.serped.load(Ordering::SeqCst)), (0, NEED), "a task a listing, and nothing of Places");
-	assert_eq!(c.balance().await, 1000 - NEED as i64 * SEARCH);
+	assert_eq!(c.balance().await, HELD - NEED as i64 * SEARCH);
 }
 
 /// A Places key spent for its quota ends a pull on the quota's sentence, charged nothing; the same study
 /// pulled over DataForSEO then completes, and builds.
 #[tokio::test]
 async fn a_spent_places_quota_is_said_and_the_pull_completes_over_dataforseo() {
-	let mut c = Conductor::new(admin(), 8, 1000).await;
+	let mut c = Conductor::new(admin(), 8, HELD).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 	c.spent.store(true, Ordering::SeqCst);
 	let (status, body) = c
@@ -569,7 +571,7 @@ async fn a_spent_places_quota_is_said_and_the_pull_completes_over_dataforseo() {
 			.contains("Google Places' quota is spent: this key's project is allowed 100 by SearchTextRequestPerDayPerProject"),
 		"{body}"
 	);
-	assert_eq!(c.balance().await, 1000, "a refusal bills nothing");
+	assert_eq!(c.balance().await, HELD, "a refusal bills nothing");
 
 	let (status, payload) = c
 		.call(
@@ -584,7 +586,7 @@ async fn a_spent_places_quota_is_said_and_the_pull_completes_over_dataforseo() {
 
 #[tokio::test]
 async fn a_failed_pull_is_charged_what_it_bought_and_owes_it_all_back() {
-	let mut c = Conductor::new(admin(), 8, 1000).await;
+	let mut c = Conductor::new(admin(), 8, HELD).await;
 	let unknown = json!({ "expr": "no_such_column", "columns": [], "layers": [] });
 	let fails = c.category(PLUMBER, "FR", settings(&[("plombier", Some(1.))], unknown)).await;
 
@@ -599,7 +601,7 @@ async fn a_failed_pull_is_charged_what_it_bought_and_owes_it_all_back() {
 	let (_, tokens) = c.call(Method::GET, "/api/v1/tokens", Value::Null).await;
 	let bought = NEED.div_euclid(2) + 1; // one term from every node, and the page behind the first
 	assert_eq!(c.searched(), bought);
-	assert_eq!(tokens["balance"], 1000 - bought as i64 * SEARCH);
+	assert_eq!(tokens["credits"], HELD - bought as i64 * SEARCH);
 	let owed = &tokens["kickbacks"][0];
 	assert_eq!(
 		(&owed["amount"], &owed["service"], &owed["key"]),
@@ -610,7 +612,7 @@ async fn a_failed_pull_is_charged_what_it_bought_and_owes_it_all_back() {
 
 #[tokio::test]
 async fn reading_studies_is_not_pulling_them() {
-	let mut c = Conductor::new(operator(), 8, 1000).await;
+	let mut c = Conductor::new(operator(), 8, HELD).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 
 	let (status, _) = c
@@ -626,18 +628,21 @@ async fn reading_studies_is_not_pulling_them() {
 
 #[tokio::test]
 async fn a_person_reads_the_prices_and_sets_above_what_they_are_asked() {
-	let mut c = Conductor::new(admin(), 8, 1000).await;
+	let mut c = Conductor::new(admin(), 8, HELD).await;
 
 	let (_, tokens) = c.call(Method::GET, "/api/v1/tokens", Value::Null).await;
 	assert_eq!(
 		(&tokens["prices"]["listing.places"], &tokens["unshared_premium"], &tokens["confirm_above"]),
-		(&json!(8), &json!(1200), &json!(100)),
+		(&json!(8000), &json!(1200), &json!(100_000)),
 		"{tokens}"
 	);
 
-	assert_eq!(c.send(Method::PUT, "/api/v1/tokens/settings", json!({ "confirm_above": 250 })).await.0, StatusCode::NO_CONTENT);
+	assert_eq!(
+		c.send(Method::PUT, "/api/v1/tokens/settings", json!({ "confirm_above": 250_000 })).await.0,
+		StatusCode::NO_CONTENT
+	);
 	assert_eq!(c.send(Method::PUT, "/api/v1/tokens/settings", json!({ "confirm_above": -1 })).await.0, StatusCode::BAD_REQUEST);
-	assert_eq!(c.call(Method::GET, "/api/v1/tokens", Value::Null).await.1["confirm_above"], 250);
+	assert_eq!(c.call(Method::GET, "/api/v1/tokens", Value::Null).await.1["confirm_above"], 250_000);
 }
 
 #[tokio::test]

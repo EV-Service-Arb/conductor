@@ -2,11 +2,11 @@
 //! and grant (`business`), each checked before it is
 //! stored, sealed, and never read back out but by the conductor's own use. And who a Places
 //! request is made for: the gmail's key, its owner's other gmails', then the shared rotation, paid
-//! in tokens at the price an admin sets ([`sa_places::Payer`]).
+//! at the price an admin sets ([`sa_places::Payer`], [`crate::wallet`]).
 //!
 //! ```text
-//! own keys ── free ──▶ the rotation: purse(user) holds — price set, balance ≥ price, else refused
-//!                      before anything is sent — the buy, its charge in the ledger
+//! own keys ── free ──▶ the rotation: purse(wallet) holds — price set, within reach, else refused
+//!                      before anything is sent — the buy, its charge
 //! ```
 
 use std::sync::{Arc, Mutex};
@@ -15,7 +15,7 @@ use eyre::WrapErr;
 use jiff::Timestamp;
 use sa_core::{prices::Rate, usage::Bill};
 use sa_places::{Bought, Hold, Payer, Pending, Purse};
-use sa_wire::prices::{Item, PlacesRequest, Spender, Units};
+use sa_wire::prices::{Item, PlacesRequest, Spender, Units, Wallet};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -31,10 +31,11 @@ use crate::{
 		browsers as browsers_db,
 		connections::{self as db, Inbox, Sealed},
 		gmbs as gmbs_db, inbox as inbox_db, mail as mail_db,
-		tokens::{self as ledger, Charged, Entry, Kind},
+		tokens::{self as ledger, Charged},
 		usage::{self as usage_db, Use},
 	},
 	tokens::is_open,
+	wallet::{Room, Spend},
 };
 
 /// The ledger's name for what the shared Places keys charge.
@@ -55,8 +56,8 @@ pub(crate) type Purses = Arc<Mutex<std::collections::HashMap<Uuid, Arc<tokio::sy
 /// A Places key handed another service for one call ([`Panel::hand`]).
 pub struct Handed {
 	pub key: Zeroizing<String>,
-	/// The rotation's account it is on; `None`, a key of the caller's own.
-	account: Option<String>,
+	/// The rotation's account it is on, and the room it was quoted in; `None`, a key of the caller's own.
+	account: Option<(String, Room)>,
 	user: Uuid,
 	/// The caller's purse, held from the quote to the charge.
 	turn: tokio::sync::OwnedMutexGuard<()>,
@@ -404,11 +405,12 @@ impl Panel {
 	}
 
 	// r[impl google.key-per-call]
-	/// A key to hand another service for one call of `user`'s buying at most `quote` (Places
-	/// items): theirs (their GBP `gbp`'s gmail's first), else the rotation's, quoted in their tokens,
+	/// A key to hand another service for one call of `by`'s buying at most `quote` (Places
+	/// items): theirs (their GBP `gbp`'s gmail's first), else the rotation's, quoted within their reach,
 	/// none of `tried`. Their purse is held until it is [settled](Self::settle). `None`: none to
 	/// hand, as this conductor buys nothing, or holds no key.
-	pub async fn hand(&self, user: Uuid, gbp: Option<i64>, quote: &Units, tried: &[Zeroizing<String>]) -> eyre::Result<Result<Option<Handed>, Unhanded>> {
+	pub async fn hand(&self, by: Wallet, gbp: Option<i64>, quote: &Units, tried: &[Zeroizing<String>]) -> eyre::Result<Result<Option<Handed>, Unhanded>> {
+		let user = by.user;
 		let sku = quote
 			.keys()
 			.find_map(|i| match i {
@@ -436,17 +438,23 @@ impl Panel {
 			Err(e @ sa_places::Error::Exhausted(_)) => return Ok(Err(Unhanded::Spent(e.to_string()))),
 			Err(e) => return Err(eyre::eyre!(e).wrap_err("choosing a Places key to hand")),
 		};
-		if account.is_some() {
-			let mut tx = self.store.begin_write().await?;
-			let price = priced(&mut tx, quote).await?.0;
-			let balance = ledger::renewed(&mut tx, user, Timestamp::now(), &self.renewal).await?;
-			tx.commit().await.wrap_err("committing a quote's renewal")?;
-			if balance < price {
-				return Ok(Err(Unhanded::Unaffordable(format!(
-					"this costs up to {price} tokens on the shared Places keys, and you hold {balance}: add a Maps key to one of your gmails, or ask for tokens"
-				))));
+		let account = match account {
+			None => None,
+			Some(account) => {
+				let room = self.room(by).await?;
+				let mut tx = self.store.begin_write().await?;
+				let price = priced(&mut tx, quote).await?.0;
+				let reach = room.reach(&mut tx, &self.renewal, Timestamp::now()).await?;
+				tx.commit().await.wrap_err("committing a quote's renewal")?;
+				if reach.total() < price {
+					return Ok(Err(Unhanded::Unaffordable(format!(
+						"the shared Places keys: {}, or add a Maps key to one of your gmails",
+						room.short(&reach, price)
+					))));
+				}
+				Some((account, room))
 			}
-		}
+		};
 		Ok(Ok(Some(Handed { key, account, user, turn })))
 	}
 
@@ -454,7 +462,7 @@ impl Panel {
 	/// Google refused `handed`'s key on a call to `asked`: `Ok` once it sits out the window Google
 	/// says is spent, so the next is handed; else what to tell the caller.
 	pub fn refused_handed(&self, handed: &Handed, asked: String, status: u16, body: String) -> Result<(), Unhanded> {
-		match self.google.refused(&handed.key, handed.account.as_deref(), asked, status, body) {
+		match self.google.refused(&handed.key, handed.account.as_ref().map(|(a, _)| a.as_str()), asked, status, body) {
 			Ok(()) => Ok(()),
 			Err(e @ sa_places::Error::OwnKey { .. }) => Err(Unhanded::OwnKey(format!("{e}; replace it on its gmail's Connections"))),
 			Err(e) => Err(Unhanded::Places(e.to_string())),
@@ -462,7 +470,7 @@ impl Panel {
 	}
 
 	/// What `service` bought on `handed`'s key, counted as used and, on the rotation's, charged
-	/// to whom it was handed for at the prices now, never past their balance; their purse let go.
+	/// to whom it was handed for at the prices now, never past their reach; their purse let go.
 	pub async fn settle(&self, handed: Handed, spent: &Units, service: &str, now: Timestamp) -> eyre::Result<()> {
 		let Handed { account, user, turn, .. } = handed;
 		assert!(spent.iter().all(|(i, n)| matches!(i, Item::Places(_)) && *n > 0), "bought on a Places key: {spent:?}");
@@ -477,7 +485,7 @@ impl Panel {
 				item,
 				units,
 				bill: if account.is_some() { Bill::Ours } else { Bill::Theirs },
-				account: account.clone(),
+				account: account.as_ref().map(|(a, _)| a.clone()),
 				source: service.to_owned(),
 				user: Some(user),
 				key: None,
@@ -485,42 +493,34 @@ impl Panel {
 			usage_db::record(&mut tx, &used).await?;
 		}
 		let mut charged = 0;
-		if account.is_some() {
+		if let Some((_, room)) = &account {
 			let (price, cost) = priced(&mut tx, spent).await?;
-			let balance = ledger::renewed(&mut tx, user, now, &self.renewal).await?;
-			charged = price.min(balance);
-			if charged > 0 {
-				let label = spent.iter().map(|(i, n)| format!("{n} × {}", i.title())).collect::<Vec<_>>().join(", ");
-				let entry = Entry {
-					at: now,
-					delta: -charged,
-					kind: Kind::Charge,
-					charged: Some(Charged {
-						service: PLACES.to_owned(),
-						key: format!("{service}:{now}"),
-						label: Some(format!("{service} · Places {label}")),
-					}),
-					cost: Some(cost),
-					by: None,
-					note: None,
-				};
-				ledger::append(&mut tx, user, &entry).await?;
-			}
+			let label = spent.iter().map(|(i, n)| format!("{n} × {}", i.title())).collect::<Vec<_>>().join(", ");
+			let spend = Spend {
+				at: now,
+				label: Charged {
+					service: PLACES.to_owned(),
+					key: format!("{service}:{now}"),
+					label: Some(format!("{service} · Places {label}")),
+				},
+				cost: Some(cost),
+			};
+			charged = room.spend_up_to(&mut tx, &self.renewal, price, spend).await?;
 		}
 		tx.commit().await.wrap_err("committing what a handed key bought")?;
 		drop(turn);
 		if charged > 0 {
-			tracing::info!(user_id = %user, tokens = charged, service, ?spent, "Places bought on a handed key, charged");
-			self.snapshot_due.notify_one();
+			tracing::info!(user_id = %user, usd_micros = charged, service, ?spent, "Places bought on a handed key, charged");
+			self.spent();
 		}
 		Ok(())
 	}
 
-	/// The tokens of `by` paying for buys on the rotation.
-	pub(crate) fn purse(&self, by: Spender<PlacesRequest>) -> Tokens {
+	/// `by`'s money paying for buys on the rotation.
+	pub(crate) fn purse(&self, by: Spender<PlacesRequest, Wallet>) -> Tokens {
 		Tokens {
 			panel: self.clone(),
-			user: by.user(),
+			wallet: by.user(),
 		}
 	}
 
@@ -549,44 +549,53 @@ impl Panel {
 	}
 }
 
-/// A person's tokens, as the purse of their buys on the shared keys.
+/// A person's money, as the purse of their buys on the shared keys.
 pub(crate) struct Tokens {
 	panel: Panel,
-	user: Uuid,
+	wallet: Wallet,
 }
 
 struct Held {
 	panel: Panel,
-	user: Uuid,
+	room: Room,
 	rate: Rate,
-	/// One buy on the rotation at a time per person, from the balance read to the charge written:
-	/// two cannot both pass on the one balance.
+	/// One buy on the rotation at a time per person, from the reach read to the charge written:
+	/// two cannot both pass on the one reach.
 	turn: tokio::sync::OwnedMutexGuard<()>,
 }
 
 impl Purse for Tokens {
 	fn hold(&self, sku: PlacesRequest) -> Pending<'_, Box<dyn Hold>> {
 		Box::pin(async move {
-			let turn = self.panel.purses.lock().expect("never poisoned: no panic while held").entry(self.user).or_default().clone();
+			let turn = self
+				.panel
+				.purses
+				.lock()
+				.expect("never poisoned: no panic while held")
+				.entry(self.wallet.user)
+				.or_default()
+				.clone();
 			let turn = turn.lock_owned().await;
 			let unpaid = |e: eyre::Report| sa_places::Error::Purse(format!("{e:#}"));
+			let room = self.panel.room(self.wallet).await.map_err(unpaid)?;
 			let mut tx = self.panel.store.begin_write().await.map_err(unpaid)?;
 			if !is_open(&mut tx).await.map_err(unpaid)? {
 				return Err(sa_places::Error::Unpaid(Refused::Closed.to_string()));
 			}
 			let rate = ledger::rate(&mut tx, sku.into()).await.map_err(unpaid)?;
-			let balance = ledger::renewed(&mut tx, self.user, Timestamp::now(), &self.panel.renewal).await.map_err(unpaid)?;
+			let reach = room.reach(&mut tx, &self.panel.renewal, Timestamp::now()).await.map_err(unpaid)?;
 			tx.commit().await.map_err(|e| unpaid(eyre::eyre!(e)))?;
 			let price = rate.price();
-			if balance < price {
+			if reach.total() < price {
 				return Err(sa_places::Error::Unpaid(format!(
-					"Places {} on the shared keys costs {price} tokens, and you hold {balance}: add a Maps key to one of your gmails, or ask for tokens",
-					Item::from(sku).title()
+					"Places {} on the shared keys: {}, or add a Maps key to one of your gmails",
+					Item::from(sku).title(),
+					room.short(&reach, price)
 				)));
 			}
 			Ok(Box::new(Held {
 				panel: self.panel.clone(),
-				user: self.user,
+				room,
 				rate,
 				turn,
 			}) as Box<dyn Hold>)
@@ -596,7 +605,7 @@ impl Purse for Tokens {
 
 impl Hold for Held {
 	fn paid(self: Box<Self>, bought: Bought) -> Pending<'static, ()> {
-		let Self { panel, user, rate, turn } = *self;
+		let Self { panel, room, rate, turn } = *self;
 		let price = rate.price();
 		Box::pin(async move {
 			if price == 0 {
@@ -604,25 +613,22 @@ impl Hold for Held {
 				return Ok(());
 			}
 			let store = |e: eyre::Report| sa_places::Error::Purse(format!("charging a Places buy: {e:#}"));
-			let entry = Entry {
+			let spend = Spend {
 				at: Timestamp::now(),
-				delta: -price,
-				kind: Kind::Charge,
-				charged: Some(Charged {
+				label: Charged {
 					service: PLACES.to_owned(),
 					key: bought.key.to_string(),
 					label: Some(bought.label),
-				}),
+				},
 				cost: Some(rate.cost_of(bought.sku.into(), 1)),
-				by: None,
-				note: None,
 			};
 			let mut tx = panel.store.begin_write().await.map_err(store)?;
-			ledger::append(&mut tx, user, &entry).await.map_err(store)?;
+			// afforded under the turn: only a feed's charge since can cut it
+			let charged = room.spend_up_to(&mut tx, &panel.renewal, price, spend).await.map_err(store)?;
 			tx.commit().await.map_err(|e| store(eyre::eyre!(e)))?;
 			drop(turn);
-			tracing::info!(user_id = %user, tokens = price, item = %Item::from(bought.sku), "Places buy charged");
-			panel.snapshot_due.notify_one();
+			tracing::info!(user_id = %room.wallet.user, usd_micros = charged, item = %Item::from(bought.sku), "Places buy charged");
+			panel.spent();
 			Ok(())
 		})
 	}

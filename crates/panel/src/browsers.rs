@@ -18,7 +18,7 @@ use eyre::WrapErr;
 use icu_locale::{LanguageIdentifier, LocaleExpander};
 use jiff::Timestamp;
 use sa_browsers::{Device, Launch};
-use sa_wire::prices::{BrowserStart, Item, PhoneTime, Spender};
+use sa_wire::prices::{BrowserStart, Item, PhoneTime, Spender, Wallet};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -375,9 +375,9 @@ impl Panel {
 
 	/// What sa_browsers starts the gmail's browser with: at `gmb`'s point, else with the position
 	/// blocked; GoLogin's profile made the first time. Refused while its start (a phone: its
-	/// minute) is unpriced or past the balance; a phone runs no longer than the balance affords.
-	pub async fn launch(&self, b: &Browsers, by: Spender<(PhoneTime, BrowserStart)>, id: i64, gmb: Option<i64>, now: Timestamp) -> eyre::Result<Result<Launch, Refused>> {
-		let owner = by.user();
+	/// minute) is unpriced or past reach; a phone runs no longer than its reach affords.
+	pub async fn launch(&self, b: &Browsers, by: Spender<(PhoneTime, BrowserStart), Wallet>, id: i64, gmb: Option<i64>, now: Timestamp) -> eyre::Result<Result<Launch, Refused>> {
+		let owner = by.user().user;
 		let (gmail, browser, sealed, gmb) = {
 			let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a launch")?;
 			if !is_open(&mut conn).await? {
@@ -414,15 +414,16 @@ impl Panel {
 			Provider::Multilogin => PhoneTime::Running.into(),
 		};
 		assert_eq!(item.per(), 1, "a start and a phone's minute are priced one by one");
-		let (price, balance) = {
+		let room = self.room(by.user()).await?;
+		let (price, reach) = {
 			let mut tx = self.store.begin_write().await?;
 			let price = ledger::rate(&mut tx, item).await?.price();
-			let balance = ledger::renewed(&mut tx, owner, now, &self.renewal).await?;
+			let reach = room.reach(&mut tx, &self.renewal, now).await?;
 			tx.commit().await.wrap_err("committing a renewal")?;
-			(price, balance)
+			(price, reach)
 		};
-		if balance < price {
-			return Ok(Err(Refused::Conflict(format!("{} costs {price} tokens a {}, and you hold {balance}", item.title(), item.unit()))));
+		if reach.total() < price {
+			return Ok(Err(Refused::Unaffordable(format!("{} a {}: {}", item.title(), item.unit(), room.short(&reach, price)))));
 		}
 		let place = match &gmb {
 			Some(g) => {
@@ -479,14 +480,14 @@ impl Panel {
 				country: browser.exit.country,
 				minutes: match price {
 					0 => u64::MAX,
-					price => u64::try_from(balance.div_euclid(price)).expect("a balance at its price or above"),
+					price => u64::try_from(reach.total().div_euclid(price)).expect("a reach at its price or above"),
 				},
 			},
 			(p, device, profile) => eyre::bail!("gmail {id}'s {p} browser is stored as {device} with profile {profile:?}"),
 		};
 		Ok(Ok(Launch {
 			run,
-			user: owner,
+			payer: by.user(),
 			browser: browser_of,
 		}))
 	}

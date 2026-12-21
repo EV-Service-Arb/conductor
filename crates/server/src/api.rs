@@ -97,6 +97,7 @@ impl Refuses<Refused> for Code {
 			Refused::Unreleased(_) => Self::UnreleasedCategory,
 			Refused::TooLarge(_) => Self::TooLarge,
 			Refused::Unavailable(_) | Refused::Closed => Self::Unavailable,
+			Refused::Unaffordable(_) => Self::Unaffordable,
 		};
 		Refusal::new(code, r.to_string())
 	}

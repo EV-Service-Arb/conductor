@@ -18,7 +18,7 @@ use sa_panel::{
 	gmbs::{Existing, Gmb, Unplaced},
 	import::Export,
 	seal::DataKey,
-	testing::{TestDb, account, admin, operator, panel_on},
+	testing::{TestDb, account, admin, operator, own, panel_on},
 };
 use sa_places::{Google, Keys};
 use sa_server::{
@@ -29,7 +29,7 @@ use sa_server::{
 };
 use sa_wire::{
 	gbp::{Country, OnGoogle},
-	prices::{Item, PlacesRequest, Spender},
+	prices::{Item, PlacesRequest},
 };
 use serde_json::{Value, json};
 
@@ -316,7 +316,7 @@ async fn add(p: &Panel, owner: uuid::Uuid, gmail_id: i64, place: &str) -> Gmb {
 		country: Some(Country::FR),
 		trade: Some(PLUMBER.to_owned()),
 	};
-	p.add_gmb(Some(Spender::new(owner)), existing, jiff::Timestamp::now()).await.unwrap().unwrap()
+	p.add_gmb(Some(own(owner)), existing, jiff::Timestamp::now()).await.unwrap().unwrap()
 }
 
 async fn seen(p: &Panel, email: &str) -> uuid::Uuid {

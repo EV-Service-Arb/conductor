@@ -18,8 +18,8 @@ use super::{from_db, to_db};
 /// The service whose charges the ledger follows, as its rows name it.
 pub const REVIEW_ARCHIVE: &str = "review_archive";
 
-/// Above what an action costing tokens asks its person first, when they never said.
-pub const CONFIRM_ABOVE: i64 = 100;
+/// Above what an action asks its person first, in millionths of a dollar, when they never said.
+pub const CONFIRM_ABOVE: i64 = 100_000;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, schemars::JsonSchema, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -103,11 +103,12 @@ pub struct Kickback {
 	pub why: Owed,
 }
 
-pub async fn append(conn: &mut SqliteConnection, user: Uuid, e: &Entry) -> eyre::Result<()> {
+/// The row's id.
+pub async fn append(conn: &mut SqliteConnection, user: Uuid, e: &Entry) -> eyre::Result<i64> {
 	let c = e.charged.as_ref();
 	assert!(e.cost.is_none() || e.kind == Kind::Charge, "only a charge has a cost: {e:?}");
 	assert!(e.cost.is_none_or(|c| c >= 0), "a cost is 0 or more: {e:?}");
-	sqlx::query("INSERT INTO token_ledger (user_id, at, delta, kind, service, key, label, by_email, note, cost_usd_micros) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)")
+	let done = sqlx::query("INSERT INTO token_ledger (user_id, at, delta, kind, service, key, label, by_email, note, cost_usd_micros) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)")
 		.bind(user)
 		.bind(to_db(e.at))
 		.bind(e.delta)
@@ -121,7 +122,7 @@ pub async fn append(conn: &mut SqliteConnection, user: Uuid, e: &Entry) -> eyre:
 		.execute(&mut *conn)
 		.await
 		.wrap_err("writing to the ledger")?;
-	Ok(())
+	Ok(done.last_insert_rowid())
 }
 
 /// The user's balance, renewed up to `now` inside the caller's write. Seen for the first time,
@@ -247,11 +248,12 @@ pub async fn ledger(conn: &mut SqliteConnection, user: Uuid, before: Option<i64>
 		.collect()
 }
 
-/// The user's charges since `since` by UTC day (days since the epoch): how many, and their tokens.
+/// The user's charges since `since` by UTC day (days since the epoch): how many, and what they took of
+/// credits and wallet, in millionths of a dollar.
 pub async fn charges_by_day(conn: &mut SqliteConnection, user: Uuid, since: Timestamp) -> eyre::Result<Vec<(i64, i64, i64)>> {
 	sqlx::query_as(
-		"SELECT at / 86400000000 AS day, COUNT(*), -SUM(delta) FROM token_ledger \
-		 WHERE user_id = $1 AND kind = 'charge' AND at >= $2 GROUP BY day ORDER BY day",
+		"SELECT l.at / 86400000000 AS day, COUNT(*), -SUM(l.delta) + COALESCE(SUM(d.usd_micros), 0) FROM token_ledger l \
+		 LEFT JOIN debits d ON d.ledger_id = l.id WHERE l.user_id = $1 AND l.kind = 'charge' AND l.at >= $2 GROUP BY day ORDER BY day",
 	)
 	.bind(user)
 	.bind(to_db(since))
@@ -260,13 +262,16 @@ pub async fn charges_by_day(conn: &mut SqliteConnection, user: Uuid, since: Time
 	.wrap_err("summing charges by day")
 }
 
-/// Every token the user was ever charged.
+/// What the user was ever charged, of credits and wallet.
 pub async fn spent(conn: &mut SqliteConnection, user: Uuid) -> eyre::Result<i64> {
-	sqlx::query_scalar("SELECT COALESCE(-SUM(delta), 0) FROM token_ledger WHERE user_id = $1 AND kind = 'charge'")
-		.bind(user)
-		.fetch_one(&mut *conn)
-		.await
-		.wrap_err("summing a user's charges")
+	sqlx::query_scalar(
+		"SELECT COALESCE(-SUM(l.delta), 0) + COALESCE(SUM(d.usd_micros), 0) FROM token_ledger l LEFT JOIN debits d ON d.ledger_id = l.id \
+		 WHERE l.user_id = $1 AND l.kind = 'charge'",
+	)
+	.bind(user)
+	.fetch_one(&mut *conn)
+	.await
+	.wrap_err("summing a user's charges")
 }
 
 /// The last of review_archive's charges in the ledger; `None` before the import.
@@ -401,8 +406,9 @@ pub async fn set_multiplier(conn: &mut SqliteConnection, item: Item, permille: i
 pub async fn flows(conn: &mut SqliteConnection, from: Timestamp, to: Timestamp) -> eyre::Result<Vec<Flow>> {
 	type Row = (i64, String, String, String, i64, Option<String>, Option<String>, Option<String>, Option<String>, Option<i64>);
 	let rows: Vec<Row> = sqlx::query_as(
-		"SELECT l.at, u.email, u.name, l.kind, l.delta, l.service, l.label, l.by_email, l.note, l.cost_usd_micros \
-		 FROM token_ledger l JOIN users u USING (user_id) WHERE l.delta != 0 AND l.at >= $1 AND l.at < $2 \
+		"SELECT l.at, u.email, u.name, l.kind, l.delta - COALESCE(d.usd_micros, 0), l.service, l.label, l.by_email, l.note, l.cost_usd_micros \
+		 FROM token_ledger l JOIN users u USING (user_id) LEFT JOIN debits d ON d.ledger_id = l.id \
+		 WHERE l.delta - COALESCE(d.usd_micros, 0) != 0 AND l.at >= $1 AND l.at < $2 \
 		 UNION ALL \
 		 SELECT k.at, u.email, u.name, 'grant', k.amount, NULL, NULL, k.by_email, k.note, NULL \
 		 FROM token_kickbacks k JOIN users u USING (user_id) WHERE k.by_email IS NOT NULL AND k.at >= $1 AND k.at < $2 \

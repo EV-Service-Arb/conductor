@@ -23,7 +23,6 @@ pub mod view;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use uuid::Uuid;
 
 /// The Chrome major of the Orbita the runner runs (the flake's `orbita`); every device's UA says it.
 pub const CHROME: &str = "151";
@@ -112,8 +111,9 @@ pub struct Launch {
 	/// What this run is for (a GBP's point, or the gmail alone): a launch for another while it
 	/// runs is refused, never folded into it.
 	pub run: String,
-	/// Whom its uses are charged to.
-	pub user: Uuid,
+	/// Whom its uses are charged to, and who started it: `user` and `start` on the wire.
+	#[serde(flatten)]
+	pub payer: sa_wire::prices::Wallet,
 	pub browser: Browser,
 }
 

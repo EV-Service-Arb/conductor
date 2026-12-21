@@ -12,7 +12,7 @@ use sa_panel::{
 	tokens::User,
 };
 use sa_wire::{
-	prices::{BrowserStart, Item, PhoneTime, Scope, WalkStep},
+	prices::{BrowserStart, Item, PhoneTime, Scope, Start, WalkStep},
 	tokens::{Charge, ChargePage},
 	usage::{UsagePage, Used},
 };
@@ -42,6 +42,7 @@ fn used(id: i64, item: impl Into<Item>, units: i64, user: Option<Uuid>) -> Used 
 		units,
 		at: Timestamp::now(),
 		user,
+		start: user.map(|_| Start::Person),
 	}
 }
 
@@ -63,7 +64,7 @@ async fn person(p: &Panel) -> Uuid {
 }
 
 async fn balance(p: &Panel, user: Uuid) -> i64 {
-	p.tokens(user, Timestamp::now()).await.unwrap().unwrap().0
+	p.tokens(user, Timestamp::now()).await.unwrap().unwrap().credits
 }
 
 #[tokio::test]
@@ -79,11 +80,11 @@ async fn a_runners_use_is_charged_to_whom_it_names_and_past_the_balance_let_go()
 		used(3, PhoneTime::Running, 1000, Some(b)),
 	];
 	assert_eq!(take(&p, Scope::Browsers, page, 0).await.unwrap(), 3);
-	assert_eq!(balance(&p, a).await, start - 3 * 4);
+	assert_eq!(balance(&p, a).await, start - 3 * 4_000);
 	assert_eq!(balance(&p, b).await, 0, "a start, then minutes past what is left");
-	let (_, entry) = &p.ledger(a, None, 1).await.unwrap().unwrap()[0];
+	let (_, entry, _) = &p.ledger(a, None, 1).await.unwrap().unwrap()[0];
 	let charged = entry.charged.as_ref().unwrap();
-	assert_eq!((entry.delta, charged.service.as_str(), charged.key.as_str()), (-12, "phone", "browsers:1"));
+	assert_eq!((entry.delta, charged.service.as_str(), charged.key.as_str()), (-12_000, "phone", "browsers:1"));
 }
 
 #[tokio::test]
@@ -124,11 +125,11 @@ async fn a_walks_charge_keeps_what_its_steps_cost_us_split_as_it_is_paid() {
 	};
 	assert_eq!(p.take_charges(ChargePage { charges: vec![charge], next: 1 }, 0, Timestamp::now()).await.unwrap(), 1);
 	for who in [a, b] {
-		let (_, entry) = &p.ledger(who, None, 1).await.unwrap().unwrap()[0];
+		let (_, entry, _) = &p.ledger(who, None, 1).await.unwrap().unwrap()[0];
 		assert_eq!(
 			(entry.delta, entry.cost),
-			(-10, Some(10_000)),
-			"at the conductor's prices: 2 opens at 1 token and 9 steps at 2, 20 tokens, halved"
+			(-10_000, Some(10_000)),
+			"at the conductor's prices: 2 opens at $0.001 and 9 steps at $0.002, $0.02, halved"
 		);
 	}
 }

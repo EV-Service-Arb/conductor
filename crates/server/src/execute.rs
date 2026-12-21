@@ -15,7 +15,7 @@ use std::{
 use axum::http::HeaderMap;
 use futures::{FutureExt, StreamExt, future::BoxFuture, stream::FuturesUnordered};
 use sa_sandbox::{Answer, CALLS, Call, Down, Ended, IDLE, LIMIT, MAX, OUTPUT, Until, Up, WAIT, WORKER};
-use sa_wire::agent::Approval;
+use sa_wire::{agent::Approval, prices::Start};
 use serde::Serialize;
 use tokio::{
 	io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
@@ -530,10 +530,14 @@ async fn relay(s: &Session, tools: &Tools, call: Call) -> Option<Answer> {
 		}
 		(credentials, c.approval, c.pause)
 	};
-	match tools.gate(&call, approval) {
+	// r[impl wallet.automated]
+	let start = match tools.gate(&call, approval) {
 		Err(e) => return refused(e),
-		Ok(Gate::Runs) => {}
-		Ok(Gate::OnItsOwn) => s.state.lock().expect("never held across a panic").cell.as_mut().expect("still running").done.push(call.clone()),
+		Ok(Gate::Runs) => Start::Automation,
+		Ok(Gate::OnItsOwn) => {
+			s.state.lock().expect("never held across a panic").cell.as_mut().expect("still running").done.push(call.clone());
+			Start::Automation
+		}
 		Ok(Gate::Held) => {
 			if !pause {
 				let proposal = tools.proposal(&call).map_or_else(|| call.operation.clone(), |p| p.to_string());
@@ -556,10 +560,11 @@ async fn relay(s: &Session, tools: &Tools, call: Call) -> Option<Answer> {
 				Ok(Err(_)) => unreachable!("the held call is taken only to be decided"),
 				Err(_) => return refused(format!("no one agreed to {} within {} s: it did not run", call.operation, PAUSE.as_secs())),
 			}
+			Start::Person // they agreed to it
 		}
-	}
+	};
 	let operation = call.operation.clone();
-	match tools.call(&credentials, call).await {
+	match tools.call(&credentials, call, start).await {
 		Ok(a) if a.status == 401 => None,
 		Ok(a) => Some(a),
 		Err(e) => refused(format!("{operation}: {e}")),

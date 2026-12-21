@@ -24,11 +24,12 @@ conductor ◀── pulls (Conductor) ── sites /api/conductor/{changes, noti
                                                           internal-reads, places}
 conductor ◀── pulls (Conductor) ── review_archive /api/conductor/{charges, notifications,
                                                                    captures/<sha>.png, gmbs/<id>/gone}
-conductor ─── pushes (Conductor) ─▶ review_archive /api/conductor/gmbs   GMBs, balances, the cursor
+conductor ─── pushes (Conductor) ─▶ review_archive /api/conductor/gmbs   GMBs, allowances, the cursor
 conductor ── GET <origin>/.well-known/sa-site, public :443 ──────▶ each site key's landing
 landings ──────────────────────── direct, in-cluster ────────────▶ sites /api/internal
 conductor ─── (Conductor) launch, stop, devtools ─────────────────▶ sa_browsers /profiles/{gmail}/…
 conductor ── its pod's ID token, wrap / unwrap a DEK ──────────────▶ custody (Cloud Run, out of the cluster)
+conductor ── mTLS + service token (client conductor, scope sa) ───▶ banking's ScopeLedger: unit, balances, charges
 ```
 
 A cargo workspace; dependencies point inwards only.
@@ -60,7 +61,8 @@ crates/panel/            the engine: `Panel` (sources and their authentication, 
                          reviews), `own_models` (a person's own Claude and OpenAI key), `custody` (custody's client),
                          `browsers` (a gmail's browser: its proxy checked and sealed, Multilogin and
                          GoLogin, a launch),
-                         `tokens` (the ledger, review_archive's charges, the snapshot), `street_view`
+                         `tokens` (the ledger, review_archive's charges, the snapshot), `wallet` (a spend:
+                         credits, then banking under the person's mandate, who started it), `street_view`
                          (a panorama bought), `meters` (the vendors' readings, synced; a meter's
                          use on an account, an account's standing; Google's billing export read), `import`
                          (review_archive's, once), `assistant` (the assistant's chats), `trash`
@@ -130,7 +132,8 @@ crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`;
   src/browser.rs         /api/v1/gmails/{id}/browser{,/test,/start,/stop,/pull,/film,/thread}, /api/v1/me/multilogin;
                          the runner; the viewer's socket, the relay between it and a browser's devtools, a
                          phone's passed through
-  src/tokens.rs          /api/v1/tokens, /api/v1/admin/tokens; review_archive followed and told
+  src/tokens.rs          /api/v1/tokens, /api/v1/admin/tokens, /api/v1/wallet/mandate; review_archive followed and told
+  src/banking.rs         banking's ScopeLedger (scope sa): SA's unit, a person's wallet, the debits sent
   src/trash.rs           /api/v1/trash; the hourly purge
   src/usage.rs           /api/v1/map/load, /api/v1/admin/usage; the services' usage feeds followed
   src/meters.rs          /api/v1/admin/meters{,/readings,/bill,/accounts/{name}/hold}; each account's definition
@@ -766,6 +769,7 @@ POST   /alerts/inbox/read
 POST   /alerts/inbox/{id}/press                  fresh
 PUT    /alerts/rules/{rule}                      the caller's tier for it
 PUT    /alerts/hours
+PUT    /alerts/lead-step                         from which step a lead still waiting is told
 POST   /alerts/telegram/{link,chats}             own:credentials, fresh
 POST   /alerts/email{,/confirm}                  own:credentials, fresh
 POST   /alerts/{discord,slack,push,webhooks}   own:credentials, fresh
@@ -922,6 +926,8 @@ GET    /admin/tokens                        tokens:grant
 POST   /admin/tokens/{user_id}              tokens:grant, fresh
 GET    /admin/tokens/prices                 tokens:grant
 PUT    /admin/tokens/prices                 tokens:grant, fresh
+PUT    /admin/tokens/rate                   tokens:grant, fresh
+GET    /wallet/mandate                      own:payments
 GET    /admin/tokens/flows                  tokens:grant
 GET    /admin/usage                         tokens:grant
 GET    /admin/meters                        tokens:grant
@@ -1150,10 +1156,29 @@ closes              4401 the session ended   1001 the server is stopping
 
 A person's gmails and the GBPs each manages are the conductor's; the services store their ids. A
 GBP is on or off by its owner's switch (`gmbs_off`), which the services inherit for their own
-work: off, review_archive walks none of its tracks. Tokens are a ledger: a balance is its rows'
-sum, renewed a day's worth when read (`TOKENS_DAILY` up to `TOKENS_CAP`; a first balance
-`TOKENS_START_CAP_MULTIPLE` caps). review_archive's walks charge after the fact; the conductor's
-Places requests charge at the buy.
+work: off, review_archive walks none of its tracks.
+
+**Money is USD, in millionths** (`usd_micros`), spent in this order (docs/spec/wallet.md):
+
+```text
+credits     the house's, never withdrawn: renewal (CREDITS_DAILY up to CREDITS_CAP, a first CREDITS_START_CAP_MULTIPLE
+            caps), grants, kick-backs; the ledger (`token_ledger`), its rows' sum renewed a day's worth when read
+allocation  what the person moved to SA's compartment on banking, charged under their mandate (`Charge`, banking's
+            ScopeLedger, client `conductor`)
+main        their banking balance past the allocation: only for an action they started (`Start::Person`),
+            and they are told (`spilled`)
+```
+
+`Panel::room(Wallet)` reads banking (`GetUserBalance`) before the write; the write spends credits into the
+ledger and the rest as a `debits` row beside its ledger row, both or neither; once committed each debit
+is sent as `Charge` under its id (`debit:<id>`) until banking answers it, its refusal the house's loss.
+What banking has not counted yet (unanswered, or answered after the read) is taken off the read, so two
+writes never spend one read twice. Who started a spend is set where it enters (`sa_wire::prices::Wallet`):
+the session's own request is the person's; a bearer, an agent unconfirmed, a schedule, a feed's row
+(`Used.start`), a walk's charge are not. A person with no mandate is asked once, at the spend that needs
+it (`GET /wallet/mandate`: banking's grant page; its caps `MANDATE_CAP_PER_OP`, `MANDATE_CAP_24H`).
+review_archive's walks charge after the fact, cut at what credits and the allocation reach; the
+conductor's buys charge at the buy, refused past what the person reaches.
 
 **Who pays a Places request** about a GBP or a gmail: its gmail's own Maps key, then its owner's
 other gmails' keys, free; then the Google accounts' Places keys (below) at the admin's price per
@@ -1177,11 +1202,12 @@ POST /api/v1/placement/study/pull?via ─ prices set, the balance its budget ─
                     owes it all back, as a failed walk does: the failure is the house's
 ```
 
-A person's front end reads the prices with their balance, and an action costing more than
-their `confirm_above` (100 unsaid) asks them first.
+A person's front end reads the prices with what they reach, and an action costing more than
+their `confirm_above` ($0.10 unsaid) asks them first.
 
-**A price is a cost times a multiplier.** A token is worth what we spend for it
-(`sa_core::prices::TOKEN_USD_MICROS`: 1 000 tokens a dollar), so a balance reads as money. Every costly action
+**A price is a cost times a multiplier**, in USD. A token is a view of it: its worth is the admin's, dated
+(`token_rates`, `PUT /admin/tokens/rate`), and banking is told it first as SA's unit (`PublishUnit`), again
+at each boot, so the wallet shows SA's compartment in tokens too. Every costly action
 is an item of `sa_wire::prices`: each tool declares its items there once (an enum, a variant's message
 its name and its doc what it is) with where it happens, its unit and how many its cost is for (a
 model's tokens: a million). Both halves are the admin's:
@@ -1190,7 +1216,7 @@ model's tokens: a million). Both halves are the admin's:
 cost        what its units cost us, dated (`unit_costs`, append-only): a use costs what its unit did
             when it was done, the first cost ever set for a use before it
 multiplier  the premium over it (`token_multipliers`): 1 at cost, 0 free
-price       the cost now, in tokens, × the multiplier, rounded up (`Rate::price`); never stored
+price       the cost now × the multiplier, rounded up (`Rate::price`); never stored
 ```
 
 Every use of every item is charged to whom it was made for at its price, and the charge keeps what
@@ -1398,13 +1424,14 @@ follow (10 s)   GET review_archive /api/conductor/charges?after=<cursor>&limit=5
                 → an `sa_wire::tokens::ChargePage`
                 → one write transaction, taken only if the cursor is still `after`: each charge's
                 payers (subs) renewed, what it `used` priced (each item's cost when the run ended,
-                its multiplier now) and split over them within their balances, a
+                its multiplier now) and split over them within their credits and allocations, a
                 `charge` row each (service, key `run:<id>`, label), what a failed walk owes back
-                as kick-backs, the cursor moved; an unknown sub fails the page, the cursor stays
+                as kick-backs (credits only: a walk failing at once draws no wallet), the cursor
+                moved; an unknown sub fails the page, the cursor stays
 push (a change, a page, 60 s)
                 PUT review_archive /api/conductor/gmbs (Conductor), an `sa_wire::gbp::Snapshot`: every GBP that ever had a place
                 ({id, gmail_id, gmail, owner, place_id, state, country, name, address,
-                removed, enabled}), what every user's balance, renewed, affords of walks (`allowances`:
+                removed, enabled}), what every user's credits, renewed, and allocation afford of walks (`allowances`:
                 steps at the dearest `walk.*` price, or `unbounded` while every one is 0) and the cursor
                 they were read at, from one transaction; review_archive gives each live one its track
                 and stops its walks at those steps
@@ -1793,10 +1820,10 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
 - **No buy on credit.** A Places request on the shared keys (a service's on a key handed it too), a listing or a place on
   our accounts, a Street View panorama, a map, a browser's start or a study's pull for a person is charged at its price,
   the most it may spend, and refused before it is
-  sent when their balance is below it; a pull buys no listing past what the balance affords. Their
+  sent when what they reach is below it; a pull buys no listing past what they reach. Their
   own keys and the queries cache cost nothing. A round of the assistant on the panel's models, a message of Google's read or answered, or a review replied to on them, starts
-  only on a balance above 0, a cloud phone on one minute's; their cost, known once done, is charged
-  up to what they hold, and a phone runs no longer than its launch's balance affords.
+  only on a reach above 0, a cloud phone on one minute's; their cost, known once done, is charged
+  up to what they reach, and a phone runs no longer than its launch's reach affords.
 - **No Street View past the free ones.** No panorama opens on a browser key but one
   `POST /map/street_view` bought, and none is bought past its meter's free ones on that key's
   account.
@@ -1831,10 +1858,10 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   on every way its run ends (docs/spec/browsers.md).
 - **No two gmails share a proxy**: an exit two accounts share is a link Google can draw.
 - **The ledger is append-only, nothing a service stores an id of is deleted, and what is
-  released is released for good.** `token_ledger`, `gmb_events`, `category_versions`,
+  released is released for good.** `token_ledger`, `token_rates`, `gmb_events`, `category_versions`,
   `category_moves`, `listing_versions` and `published_studies` refuse UPDATE and DELETE (a
   published study and a listing get `withdrawn_at` once, a listing its curated rank); gmails and GBPs get `removed_at`, which a restore
-  clears until `purged_at`, set once; kick-backs only `claimed_at`, once.
+  clears until `purged_at`, set once; kick-backs only `claimed_at`, once; a debit only banking's answer, once.
 - **A GBP with a place is tracked in review_archive; it is walked only while Verified.** The
   snapshot carries every GBP with a place, its state and country; the archive derives the track.
 - **Two files, migrated on open.** `PANEL_DB_PATH` names the panel's (`/data/panel.db` in the
@@ -1848,7 +1875,7 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   `ev_lib::settings`, and the Google accounts' keys and readers, which the config file names
   (`{ env = "…" }`); a person's (a gmail's IMAP password, its Maps key, its proxy, its Business Profile client and grant, their Claude token, OpenAI key and Multilogin token) through the API, sealed at
   once; with `APP_ENV=production` the database, the data key, the four sign-in
-  variables, the forward's four, custody's four (the image's) and `TOKENS_START_CAP_MULTIPLE` are required at boot
+  variables, the forward's four, custody's four (the image's), banking's six and `CREDITS_START_CAP_MULTIPLE` are required at boot
   (`panel --print-required-vars` lists them), and `serve` a Google account in the config file.
 
 ## Deploy requirements

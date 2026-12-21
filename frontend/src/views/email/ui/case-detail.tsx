@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useNow } from "@/entities/alerts";
 import { gmbsOf, goes, pageOf, useGmails, useMailCases } from "@/entities/gmb";
 import { Automation, KINDS, KIND_NAME, Standing, TOPIC_NAME, TopicBadge, WHO_NAME, correctMail, editCase, mail, over, quietText, sentBy, settledText, subjectOf, unnamed, useAutos, useOpenThread } from "@/entities/mail";
+import { usd } from "@/entities/tokens";
 import { GbpOptions, Held, Likely, Note, Reply, Wanted, WhichGbp, Why } from "@/features/answer-mail";
 import { api } from "@/shared/api";
 import { type Gmails, type Gmb, type MailCase, type MailCaseDetail, type MailKind, type MailMessage, type MailTopic, mailTopicValues } from "@/shared/api/schema";
@@ -92,7 +93,7 @@ function Shown({ detail, gmails, reload }: { detail: MailCaseDetail; gmails: Gma
           {unnamed(c) && <WhichGbp c={c} onChanged={named} className="max-w-60" />}
           <span className="min-w-0 truncate">{gmail.gmail}</span>
           {c.numbers.length > 0 && <span className="font-mono text-xs">{c.numbers.join(" · ")}</span>}
-          {detail.cost.spent > 0 && <span className="text-xs tabular-nums">{t(mail.spent, "{n, plural, one {# token} other {# tokens}} spent", { n: detail.cost.spent })}</span>}
+          {detail.cost.spent > 0 && <span className="text-xs tabular-nums">{t(mail.spent, "{n} spent", { n: usd(detail.cost.spent) })}</span>}
         </p>
         {!over(c) && <Likely c={c} onChanged={named} />}
         {!over(c) && autos.status === "ok" && <Automation c={c} autos={autos.data} />}

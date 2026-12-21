@@ -24,7 +24,7 @@ use sa_core::{
 	usage::{Bill, Billed},
 };
 use sa_places::{Payer, QueriesCache};
-use sa_wire::prices::{Item, KeywordsAsk, ListingAsk, MapsAsk, PlaceAsk};
+use sa_wire::prices::{Item, KeywordsAsk, ListingAsk, MapsAsk, PlaceAsk, Wallet};
 use serde_json::Value;
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -32,14 +32,15 @@ use zeroize::Zeroizing;
 use crate::{
 	Panel, Refused,
 	placement::Pull,
-	store::tokens::{self as ledger, Charged, Entry, Kind},
+	store::tokens::{self as ledger, Charged},
 	tokens::is_open,
+	wallet::{Room, Spend},
 };
 
 /// Why an ask was not answered.
 #[derive(Debug, thiserror::Error)]
 pub enum BuyError {
-	/// The person's balance does not cover it.
+	/// What the person reaches does not cover it.
 	#[error("{0}")]
 	Unpaid(String),
 	/// This ask alone was refused, and billed nothing.
@@ -95,15 +96,15 @@ impl From<sa_places::Error> for BuyError {
 /// Who pays what an ask spends on our accounts.
 #[derive(Clone, Copy)]
 pub enum Purse<'a> {
-	/// The person, at each buy, their turn held from its balance read to its charge.
-	Of(Uuid),
+	/// The person, at each buy, their turn held from its reach read to its charge.
+	Of(Wallet),
 	/// A study's pull, which holds its person's turn, counts what it spends and charges it at its end.
 	Pull(&'a Pull),
 }
 impl Purse<'_> {
 	fn user(&self) -> Uuid {
 		match self {
-			Self::Of(by) => *by,
+			Self::Of(by) => by.user,
 			Self::Pull(p) => p.user(),
 		}
 	}
@@ -114,76 +115,72 @@ impl Purse<'_> {
 			Self::Pull(p) => return p.afford(item, most),
 			Self::Of(by) => *by,
 		};
-		let turn = panel.purses.lock().expect("never poisoned: no panic while held").entry(by).or_default().clone();
+		let turn = panel.purses.lock().expect("never poisoned: no panic while held").entry(by.user).or_default().clone();
 		let turn = turn.lock_owned().await;
+		let room = panel.room(by).await?;
 		let mut tx = panel.store.begin_write().await?;
 		if !is_open(&mut tx).await? {
 			return Err(BuyError::Unpaid(Refused::Closed.to_string()));
 		}
 		let rate = ledger::rate(&mut tx, item).await?;
-		let balance = ledger::renewed(&mut tx, by, Timestamp::now(), &panel.renewal).await?;
+		let reach = room.reach(&mut tx, &panel.renewal, Timestamp::now()).await?;
 		tx.commit().await.wrap_err("committing a renewal")?;
 		let need = rate.price() * i64::from(most);
-		if balance < need {
-			return Err(BuyError::Unpaid(format!(
-				"{} · {} costs up to {need} tokens, and you hold {balance}: ask for tokens",
-				item.tool_title(),
-				item.title()
-			)));
+		if reach.total() < need {
+			return Err(BuyError::Unpaid(format!("{} · {}: {}", item.tool_title(), item.title(), room.short(&reach, need))));
 		}
 		Ok(Afforded {
 			item,
 			price: rate.price(),
 			cost: rate.cost_of(item, 1),
-			turn: Some(turn),
+			held: Some((room, turn)),
 		})
 	}
 
-	/// `units` of what `a` made room for, bought as `key`, charged: the tokens.
+	/// `units` of what `a` made room for, bought as `key`, charged: millionths of a dollar.
 	async fn charge(&self, panel: &Panel, a: Afforded, units: u32, key: Key, label: &str) -> eyre::Result<i64> {
 		let units = i64::from(units);
-		let (tokens, by) = match self {
-			Self::Pull(p) => return Ok(p.count(&a, units)),
-			Self::Of(by) => (a.price * units, *by),
+		let Some((room, turn)) = a.held else {
+			let Self::Pull(p) = self else { unreachable!("a purse of its own holds its room") };
+			return Ok(p.count(&a, units));
 		};
-		if tokens > 0 {
-			let entry = Entry {
-				at: Timestamp::now(),
-				delta: -tokens,
-				kind: Kind::Charge,
-				charged: Some(Charged {
-					service: a.item.tool().to_owned(),
-					key: key.to_string(),
-					label: Some(label.to_owned()),
-				}),
-				cost: Some(a.cost * units),
-				by: None,
-				note: None,
-			};
-			let mut tx = panel.store.begin_write().await?;
-			ledger::append(&mut tx, by, &entry).await?;
-			tx.commit().await.wrap_err("committing a charge")?;
+		let spend = Spend {
+			at: Timestamp::now(),
+			label: Charged {
+				service: a.item.tool().to_owned(),
+				key: key.to_string(),
+				label: Some(label.to_owned()),
+			},
+			cost: Some(a.cost * units),
+		};
+		let mut tx = panel.store.begin_write().await?;
+		// afforded under the turn: only a feed's charge since can cut it
+		let charged = room.spend_up_to(&mut tx, &panel.renewal, a.price * units, spend).await?;
+		tx.commit().await.wrap_err("committing a charge")?;
+		drop(turn);
+		if charged > 0 {
+			panel.spent();
 		}
-		drop(a.turn);
-		Ok(tokens)
+		Ok(charged)
 	}
 }
 
 /// Room in a purse for one buy of `item`.
 pub(crate) struct Afforded {
 	pub(crate) item: Item,
-	/// A unit's, in tokens.
+	/// A unit's, in millionths of a dollar.
 	pub(crate) price: i64,
 	/// A unit's cost to us, in millionths of a dollar.
 	pub(crate) cost: i64,
-	turn: Option<tokio::sync::OwnedMutexGuard<()>>,
+	/// The person's room and turn; `None`, a pull's, which counts it.
+	held: Option<(Room, tokio::sync::OwnedMutexGuard<()>)>,
 }
 
 impl Afforded {
 	/// Room a pull counted, which holds no turn of its own.
 	//@codestyle::skip(swappable-args)
 	pub(crate) fn counted(item: Item, price: i64, cost: i64) -> Self {
-		Self { item, price, cost, turn: None }
+		Self { item, price, cost, held: None }
 	}
 }
 
@@ -223,7 +220,7 @@ pub(crate) fn place_item(via: Via) -> PlaceAsk {
 impl Panel {
 	/// A listing or a place, as the queries cache holds it fetched since `fresh_since`; else answered by
 	/// `via` and kept: of Places on the person's own Maps keys first (`gmail`'s the first, free), then on
-	/// the rotation, paid from `purse` as `label`. The tokens it was charged, none when it was held.
+	/// the rotation, paid from `purse` as `label`. What it was charged, none when it was held.
 	#[expect(clippy::too_many_arguments, reason = "each is the buy's")]
 	pub async fn listed(&self, listings: &Listings, ask: &Ask, via: Via, fresh_since: Timestamp, gmail: Option<i64>, purse: Purse<'_>, label: &str) -> Result<Option<i64>, BuyError> {
 		let item = item(ask, via);
@@ -294,15 +291,15 @@ impl Panel {
 	}
 
 	/// The Maps pack `at` asks, as the queries cache holds it fetched since `since`; else answered by `packs`,
-	/// kept, and charged to `by` at its item, said as `label`: with the tokens charged, none when it was held.
-	pub async fn pack(&self, packs: &Packs, by: Uuid, at: &PackAt, since: Timestamp, label: &str) -> Result<(Value, Option<i64>), BuyError> {
+	/// kept, and charged to `by` at its item, said as `label`: with what was charged, none when it was held.
+	pub async fn pack(&self, packs: &Packs, by: Wallet, at: &PackAt, since: Timestamp, label: &str) -> Result<(Value, Option<i64>), BuyError> {
 		let answer = async { Ok(serde_json::to_value(packs.answer(at).await?).expect("a pack serialises")) };
 		self.ours(&Ask::Pack(at.clone()), MapsAsk::Pack.into(), by, Some(since), label, answer).await
 	}
 
 	/// `ask` as the queries cache holds it, whenever it was fetched; else answered by `keywords`, kept, and
-	/// charged to `by` at its item, said as `label`: with the tokens charged, none when it was held.
-	pub async fn keywords(&self, keywords: &Keywords, by: Uuid, ask: &keywords::Ask, label: &str) -> Result<(Value, Option<i64>), BuyError> {
+	/// charged to `by` at its item, said as `label`: with what was charged, none when it was held.
+	pub async fn keywords(&self, keywords: &Keywords, by: Wallet, ask: &keywords::Ask, label: &str) -> Result<(Value, Option<i64>), BuyError> {
 		let item = match ask {
 			keywords::Ask::Ideas(_) => KeywordsAsk::Ideas,
 			keywords::Ask::Volumes(_) => KeywordsAsk::Volumes,
@@ -316,7 +313,7 @@ impl Panel {
 		&self,
 		ask: &Ask,
 		item: Item,
-		by: Uuid,
+		by: Wallet,
 		fresh_since: Option<Timestamp>,
 		label: &str,
 		answer: impl Future<Output = Result<Value, BuyError>>,
@@ -339,7 +336,7 @@ impl Panel {
 	}
 
 	/// `ask`'s answer as the queries cache holds it, fetched since `fresh_since` (none: whenever); else
-	/// `bought` under the claim on its key, kept, and charged to `purse` as `label`: with the tokens charged,
+	/// `bought` under the claim on its key, kept, and charged to `purse` as `label`: with what was charged,
 	/// none when it was held.
 	async fn kept<F: Future<Output = Result<Bought, BuyError>>>(
 		&self,
@@ -382,11 +379,11 @@ impl Panel {
 		if matches!(ask, Ask::Listing { .. }) {
 			self.keep_places(&answer, at).await?;
 		}
-		let tokens = match afforded {
+		let charged = match afforded {
 			Some(a) => purse.charge(self, a, units, key, label).await?,
 			None => 0,
 		};
-		Ok((answer, Some(tokens)))
+		Ok((answer, Some(charged)))
 	}
 
 	/// Each place a listing describes, kept as that place: one a listing described is not asked about again.

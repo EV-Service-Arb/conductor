@@ -257,7 +257,7 @@ async fn run(cli: Cli, settings: Settings, dev_sign_in: Option<settings::DevSign
 			Some(c) => c.check().await.wrap_err("custody does not answer: serve waits for it")?,
 			None => tracing::warn!("PANEL_CUSTODY_URL unset: nobody's own models connect or open"),
 		}
-		eyre::Ok(Panel::new(
+		let panel = Panel::new(
 			store,
 			settings.data_key()?,
 			settings.renewal()?,
@@ -266,7 +266,14 @@ async fn run(cli: Cli, settings: Settings, dev_sign_in: Option<settings::DevSign
 			smtp,
 			settings.app_env == "production",
 			custody,
-		))
+		);
+		eyre::Ok(match settings.banking()? {
+			Some(b) => panel.with_bank(Arc::new(sa_server::banking::Banking::connect(&b)?)),
+			None => {
+				tracing::warn!("SCOPE_LEDGER_ADDR unset: credits alone are spent, no wallet is charged");
+				panel
+			}
+		})
 	};
 	match cli.cmd {
 		Cmd::Migrate => {
@@ -665,6 +672,7 @@ async fn serve(
 				live::follow(services.clone(), bus.clone(), stopped.clone()).await;
 			}
 		};
+		let banking = sa_server::banking::run(engine.clone(), stopped.clone());
 		let usage = sa_server::usage::run(engine.clone(), services.clone(), browsers_followed, stopped.clone());
 		let inboxes = sa_server::connections::follow(engine.clone(), stopped.clone());
 		let connections = sa_server::connections::watch(engine.clone(), browsers_asked, stopped.clone());
@@ -700,7 +708,7 @@ async fn serve(
 			}
 		};
 		tokio::join!(
-			alerting, feed, usage, inboxes, connections, mail, tokens, grafana, purge, wrap, meters, catalog, workers, scope, scans, replica
+			alerting, feed, usage, inboxes, connections, mail, tokens, grafana, purge, wrap, meters, catalog, workers, scope, scans, replica, banking
 		);
 	};
 	let (served, ()) = tokio::join!(server, hubs);

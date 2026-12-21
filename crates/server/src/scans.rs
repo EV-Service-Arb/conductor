@@ -23,7 +23,7 @@ use sa_panel::{
 	bought::BuyError,
 	scans::{Batch, BatchKind, Cell, Cut, Scan, State as ScanState},
 };
-use sa_wire::prices::{ListingAsk, MapsAsk, PlaceAsk, Spends};
+use sa_wire::prices::{ListingAsk, MapsAsk, Payer, PlaceAsk, Spends};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -172,7 +172,7 @@ pub(crate) struct ScansDto {
 pub(crate) struct UnderWayDto {
 	scan: ScanDto,
 	gmb: String,
-	/// Tokens its orderings cost at most at today's prices: what it was quoted, rivals aside.
+	/// What its orderings cost at most at today's prices, in millionths of a dollar: what it was quoted, rivals aside.
 	quoted: i64,
 	/// Its batch's title, when it is one of many.
 	batch: Option<String>,
@@ -240,7 +240,7 @@ pub(crate) struct ScheduleDto {
 	next_at: String,
 	stopped_at: Option<String>,
 	why: Option<String>,
-	/// Tokens a run's orderings cost at most at today's prices, rivals aside.
+	/// What a run's orderings cost at most at today's prices, in millionths of a dollar, rivals aside.
 	run: i64,
 }
 
@@ -381,7 +381,7 @@ async fn start_rank_scan(
 	if let Some(why) = unavailable(&s, &setup.source, via) {
 		return Err(Refusal::new(Code::Unavailable, why));
 	}
-	let scan = s.sign_in.panel.start_scan(caller.user_id, id, setup, via, Timestamp::now()).await??;
+	let scan = s.sign_in.panel.start_scan(caller.payer(), id, setup, via, Timestamp::now()).await??;
 	tracing::info!(user_id = %caller.user_id, gmb = id, scan = scan.id, "rank scan queued");
 	Ok(Created(scan.into()))
 }
@@ -391,7 +391,7 @@ async fn start_rank_scan(
 /// 400 a setup no scan could be asked with, or a depth its Via cannot read.
 async fn quote_rank_scan(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Body(ScanIn { setup, via }): Body<ScanIn>) -> ApiResult<Json<QuoteDto>> {
 	setup.check().map_err(|e| Refusal::new(Code::BadRequest, e.to_string()))?;
-	let p = panel.scan_prices(caller.user_id).await?;
+	let p = panel.scan_prices(caller.payer()).await?;
 	let (search, rival) = p.of(&setup, via).map_err(|why| Refusal::new(Code::BadRequest, why))?;
 	Ok(Json(QuoteDto {
 		searches: setup.searches(),
@@ -404,7 +404,7 @@ async fn quote_rank_scan(State(panel): State<Panel>, Extension(caller): Extensio
 /// The caller's GBP's schedules, newest first, stopped ones too, each with what a run costs today.
 async fn rank_scan_schedules(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<Json<SchedulesDto>> {
 	let all = panel.schedules_of(caller.user_id, id).await??;
-	let p = panel.scan_prices(caller.user_id).await?;
+	let p = panel.scan_prices(caller.payer()).await?;
 	Ok(Json(SchedulesDto {
 		schedules: all.into_iter().map(|s| schedule_dto(s, &p)).collect::<ApiResult<_>>()?,
 	}))
@@ -431,7 +431,7 @@ async fn schedule_rank_scan(
 	let panel = &s.sign_in.panel;
 	let schedule = panel.schedule_scan(caller.user_id, id, b.setup, b.via, b.every_days, drop_by, Timestamp::now()).await??;
 	tracing::info!(user_id = %caller.user_id, gmb = id, schedule = schedule.id, "rank scan scheduled");
-	let p = panel.scan_prices(caller.user_id).await?;
+	let p = panel.scan_prices(caller.payer()).await?;
 	Ok(Created(schedule_dto(schedule, &p)?))
 }
 
@@ -460,7 +460,7 @@ async fn start_rank_scan_batch(Spends(caller, _): Spends<((ListingAsk, PlaceAsk)
 	let (batch, scans) = s
 		.sign_in
 		.panel
-		.start_batch(caller.user_id, b.kind, b.title, category, scans, b.via, b.cut, Timestamp::now())
+		.start_batch(caller.payer(), b.kind, b.title, category, scans, b.via, b.cut, Timestamp::now())
 		.await??;
 	tracing::info!(user_id = %caller.user_id, batch = batch.id, scans = scans.len(), "rank scan batch queued");
 	Ok(Created(batch_dto(batch, scans.into_iter().map(ScanDto::from).collect())))
@@ -555,7 +555,7 @@ fn unavailable(s: &ApiState, source: &Source, via: Option<Via>) -> Option<String
 /// The caller's rank scans queued or running.
 async fn rank_scans_under_way(State(panel): State<Panel>, Extension(caller): Extension<Caller>) -> ApiResult<Json<UnderWaysDto>> {
 	let scans = panel.scans_under_way(caller.user_id).await?;
-	let p = panel.scan_prices(caller.user_id).await?;
+	let p = panel.scan_prices(caller.payer()).await?;
 	let mut titles: std::collections::HashMap<i64, String> = std::collections::HashMap::new();
 	for b in scans.iter().filter_map(|(s, _)| s.batch) {
 		if let std::collections::hash_map::Entry::Vacant(e) = titles.entry(b) {

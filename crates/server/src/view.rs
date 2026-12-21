@@ -107,7 +107,7 @@ pub enum View {
 	/// Source keys and the sites they connect.
 	#[view("/admin/sources", needs = Sources::Manage, key = 'c')]
 	Sources,
-	/// The caller's tokens: balance, ledger, what they used.
+	/// The caller's money: credits, wallet, ledger, what they used.
 	#[view("/user/tokens", key = 't')]
 	Tokens,
 	/// Everyone's tokens, prices and flows.

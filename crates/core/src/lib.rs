@@ -11,7 +11,7 @@
 //!   how a delivery is retried;
 //! - [`prices`]: what an item costs us and is charged;
 //! - [`meters`]: a vendor's own count of what it bills, and its free units;
-//! - [`tokens`]: how a balance renews and a charge falls on its payers;
+//! - [`tokens`]: how house credits renew and a charge falls on its payers;
 //! - [`usage`]: whose bill a use lands on.
 
 pub mod alerts;

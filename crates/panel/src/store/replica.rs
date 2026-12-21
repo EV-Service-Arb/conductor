@@ -176,6 +176,11 @@ pub const TABLES: &[Table] = &[
 		class: Class::Prod,
 	},
 	Table {
+		name: "debits",
+		section: "Tokens",
+		class: Class::Prod,
+	},
+	Table {
 		name: "dock_layouts",
 		section: "Layouts",
 		class: Class::Owned {
@@ -611,6 +616,11 @@ pub const TABLES: &[Table] = &[
 		name: "token_ledger",
 		section: "Tokens",
 		class: Class::Money { down: "user_id = ?1" },
+	},
+	Table {
+		name: "token_rates",
+		section: "Tokens",
+		class: Class::Prod,
 	},
 	Table {
 		name: "token_multipliers",

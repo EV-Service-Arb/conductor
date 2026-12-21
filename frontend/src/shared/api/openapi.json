@@ -1034,7 +1034,7 @@
         "type": "object"
       },
       "Balance": {
-        "description": "The answer to a balance change.",
+        "description": "The answer to a balance change: their credits.",
         "properties": {
           "balance": {
             "format": "int64",
@@ -3510,17 +3510,17 @@
         "type": "object"
       },
       "Flow": {
-        "description": "One flow: `tokens` what the balance moved by, a grant's amount for `granted`.",
+        "description": "One flow: `usd_micros` what the credits moved by, a grant's amount for `granted`.",
         "properties": {
           "at": {
             "description": "RFC 3339.",
             "type": "string"
           },
           "at_cost": {
-            "description": "A spend's cost to us in tokens, signed as `tokens`; absent where unknown.",
-            "format": "double",
+            "description": "A spend's cost to us, signed as `usd_micros`; absent where unknown.",
+            "format": "int64",
             "type": [
-              "number",
+              "integer",
               "null"
             ]
           },
@@ -3558,7 +3558,7 @@
               "null"
             ]
           },
-          "tokens": {
+          "usd_micros": {
             "format": "int64",
             "type": "integer"
           }
@@ -3568,7 +3568,7 @@
           "email",
           "name",
           "kind",
-          "tokens",
+          "usd_micros",
           "service",
           "label",
           "by",
@@ -5507,6 +5507,11 @@
               "null"
             ]
           },
+          "debited": {
+            "description": "What of a charge banking was asked to take from their wallet; the rest, `delta`, was credits.",
+            "format": "int64",
+            "type": "integer"
+          },
           "delta": {
             "format": "int64",
             "type": "integer"
@@ -5548,6 +5553,7 @@
           "at",
           "delta",
           "kind",
+          "debited",
           "service",
           "key",
           "label",
@@ -6659,7 +6665,7 @@
         "type": "object"
       },
       "MailCost": {
-        "description": "What a case costs its caller, in tokens.",
+        "description": "What a case costs its caller, in millionths of a dollar.",
         "properties": {
           "own": {
             "description": "The caller's own models write, at no charge here.",
@@ -8233,6 +8239,19 @@
             "type": "object"
           }
         ]
+      },
+      "Mandate": {
+        "description": "`GET /wallet/mandate`.",
+        "properties": {
+          "grant_url": {
+            "description": "The page on evinvest.ltd where the caller grants SA its mandate.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "grant_url"
+        ],
+        "type": "object"
       },
       "MapConfig": {
         "description": "`GET /map`: the Maps JS key this page loads on, referrer-restricted, and its account, which the\npage's map loads and panoramas name.",
@@ -9862,7 +9881,7 @@
             "type": "integer"
           },
           "price": {
-            "description": "Tokens for `per` units: the cost in tokens × the multiplier, rounded up.",
+            "description": "For `per` units: the cost × the multiplier, rounded up.",
             "format": "int64",
             "type": "integer"
           },
@@ -9947,15 +9966,18 @@
             },
             "type": "array"
           },
-          "token_usd": {
-            "description": "What a token is worth, in dollars.",
-            "format": "double",
-            "type": "number"
+          "rate": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Rate"
+              }
+            ],
+            "description": "What a token is worth now, and who set it when."
           }
         },
         "required": [
           "prices",
-          "token_usd"
+          "rate"
         ],
         "type": "object"
       },
@@ -10943,7 +10965,7 @@
             "type": "string"
           },
           "run": {
-            "description": "Tokens a run's orderings cost at most at today's prices, rivals aside.",
+            "description": "What a run's orderings cost at most at today's prices, in millionths of a dollar, rivals aside.",
             "format": "int64",
             "type": "integer"
           },
@@ -11062,7 +11084,7 @@
         "type": "object"
       },
       "RankScanState": {
-        "description": "- `done`: Every cell answered.\n- `partial`: Ended with cells Google refused, or the balance spent: a resume asks only what it lacks.",
+        "description": "- `done`: Every cell answered.\n- `partial`: Ended with cells Google refused, or nothing left within reach: a resume asks only what it lacks.",
         "enum": [
           "queued",
           "running",
@@ -11087,7 +11109,7 @@
             "type": "string"
           },
           "quoted": {
-            "description": "Tokens its orderings cost at most at today's prices: what it was quoted, rivals aside.",
+            "description": "What its orderings cost at most at today's prices, in millionths of a dollar: what it was quoted, rivals aside.",
             "format": "int64",
             "type": "integer"
           },
@@ -11128,6 +11150,28 @@
         },
         "required": [
           "scans"
+        ],
+        "type": "object"
+      },
+      "Rate": {
+        "properties": {
+          "set_at": {
+            "description": "RFC 3339.",
+            "type": "string"
+          },
+          "set_by": {
+            "description": "The admin's email.",
+            "type": "string"
+          },
+          "usd_micros": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "usd_micros",
+          "set_by",
+          "set_at"
         ],
         "type": "object"
       },
@@ -11790,7 +11834,7 @@
             "type": "boolean"
           },
           "reply": {
-            "description": "What writing one now is charged, about, in tokens; `null`: none can be written.",
+            "description": "What writing one now is charged, about, in millionths of a dollar; `null`: none can be written.",
             "format": "int64",
             "type": [
               "integer",
@@ -11879,7 +11923,7 @@
         "type": "string"
       },
       "Rule": {
-        "description": "- `invoice_lost`: An invoice cancelled or expired, unpaid.\n- `calendar_lost`: A brand's Google Calendar no longer answers: its bookings are not read.\n- `lead_taken`: A lead that waited for its first contact was taken: what was told of it is settled.\n- `job`: A job given to its worker, moved, or taken from them: told to that worker.\n- `google_mail`: A case of Google's mail turned to a person.\n- `connection_lost`: A gmail's inbox no longer answers.\n- `assistant_waiting`: The assistant holds a call until the person agrees to it.\n- `release_out`: A newer version of a listing a category was taken from.\n- `trash_purge`: What was removed is about to be deleted for good.\n- `feed_stalled`: A service's feed keeps failing.\n- `meter_held`: A Google account's meter reached its stop, or its guard unlinked its billing.\n- `rank_drop`: A scheduled rank scan read its GBP's ATRP worse than the run before, by its schedule's threshold or more.\n- `rank_scan_failed`: A scheduled rank scan failed, or its schedule stopped.",
+        "description": "- `invoice_lost`: An invoice cancelled or expired, unpaid.\n- `calendar_lost`: A brand's Google Calendar no longer answers: its bookings are not read.\n- `lead_taken`: A lead that waited for its first contact was taken: what was told of it is settled.\n- `job`: A job given to its worker, moved, or taken from them: told to that worker.\n- `google_mail`: A case of Google's mail turned to a person.\n- `connection_lost`: A gmail's inbox no longer answers.\n- `spilled`: Their own action drew on their wallet past what is allocated to SA.\n- `assistant_waiting`: The assistant holds a call until the person agrees to it.\n- `release_out`: A newer version of a listing a category was taken from.\n- `trash_purge`: What was removed is about to be deleted for good.\n- `feed_stalled`: A service's feed keeps failing.\n- `meter_held`: A Google account's meter reached its stop, or its guard unlinked its billing.\n- `rank_drop`: A scheduled rank scan read its GBP's ATRP worse than the run before, by its schedule's threshold or more.\n- `rank_scan_failed`: A scheduled rank scan failed, or its schedule stopped.",
         "enum": [
           "new_lead",
           "contact_overdue",
@@ -11903,6 +11947,7 @@
           "job",
           "google_mail",
           "connection_lost",
+          "spilled",
           "assistant_waiting",
           "release_out",
           "trash_purge",
@@ -12323,7 +12368,7 @@
       },
       "SetPrices": {
         "additionalProperties": false,
-        "description": "The items given, each multiplied at 0 or more and costed at 0 tokens or more per `per` units,\nboth to three decimals; the others stay.",
+        "description": "The items given, each multiplied at 0 or more, to three decimals, and costed at 0 dollars or more per `per` units,\nto six; the others stay.",
         "properties": {
           "costs": {
             "additionalProperties": false,
@@ -13638,6 +13683,7 @@
       "TokenHolder": {
         "properties": {
           "balance": {
+            "description": "Their credits.",
             "format": "int64",
             "type": "integer"
           },
@@ -13652,7 +13698,7 @@
             "type": "string"
           },
           "spent": {
-            "description": "Every token they were charged.",
+            "description": "Every charge to them, credits and wallet.",
             "format": "int64",
             "type": "integer"
           },
@@ -13686,19 +13732,35 @@
         ],
         "type": "object"
       },
-      "Tokens": {
-        "description": "`GET /tokens`, `POST /tokens/claim`.",
+      "TokenRate": {
+        "additionalProperties": false,
+        "description": "`PUT /admin/tokens/rate`.",
         "properties": {
-          "balance": {
+          "usd_micros": {
+            "description": "What a token is worth, in millionths of a dollar; above 0.",
             "format": "int64",
             "type": "integer"
-          },
+          }
+        },
+        "required": [
+          "usd_micros"
+        ],
+        "type": "object"
+      },
+      "Tokens": {
+        "description": "`GET /tokens`, `POST /tokens/claim`: every amount in millionths of a dollar.",
+        "properties": {
           "cap": {
             "format": "int64",
             "type": "integer"
           },
           "confirm_above": {
             "description": "An action costing more asks first.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "credits": {
+            "description": "The house's credits, renewed: spent first, never withdrawn.",
             "format": "int64",
             "type": "integer"
           },
@@ -13715,7 +13777,7 @@
           },
           "prices": {
             "additionalProperties": false,
-            "description": "Each priced item: its tokens.",
+            "description": "Each priced item: its price.",
             "properties": {
               "ads.historical_metrics": {
                 "format": "int64",
@@ -13860,26 +13922,36 @@
             },
             "type": "object"
           },
-          "token_usd": {
-            "description": "What a token is worth, in dollars.",
-            "format": "double",
-            "type": "number"
+          "reach": {
+            "description": "What an action they start reaches now: credits, their allocation, then their main, less what banking has not counted yet.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "token_usd_micros": {
+            "description": "What a token is worth.",
+            "format": "int64",
+            "type": "integer"
           },
           "unshared_premium": {
             "description": "Thousandths over a listing's unit price (`listing.*`) for a study whose area is no city, rounded up per unit.",
             "format": "int64",
             "type": "integer"
+          },
+          "wallet": {
+            "$ref": "#/components/schemas/Wallet"
           }
         },
         "required": [
-          "balance",
+          "credits",
           "daily",
           "cap",
+          "wallet",
+          "reach",
+          "token_usd_micros",
           "kickbacks",
           "prices",
           "unshared_premium",
-          "confirm_above",
-          "token_usd"
+          "confirm_above"
         ],
         "type": "object"
       },
@@ -14468,14 +14540,14 @@
             "description": "The admin's email.",
             "type": "string"
           },
-          "tokens": {
-            "description": "Per `per` units, to three decimals.",
-            "format": "double",
-            "type": "number"
+          "usd_micros": {
+            "description": "For `per` units.",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
-          "tokens",
+          "usd_micros",
           "set_by",
           "set_at"
         ],
@@ -14540,7 +14612,7 @@
             "description": "`YYYY-MM-DD`, UTC.",
             "type": "string"
           },
-          "tokens": {
+          "usd_micros": {
             "format": "int64",
             "type": "integer"
           }
@@ -14548,7 +14620,7 @@
         "required": [
           "day",
           "charges",
-          "tokens"
+          "usd_micros"
         ],
         "type": "object"
       },
@@ -14655,6 +14727,80 @@
           "east"
         ],
         "type": "object"
+      },
+      "Wallet": {
+        "description": "A person's wallet on banking, as SA reads it.",
+        "oneOf": [
+          {
+            "description": "This conductor charges no wallet: credits alone.",
+            "properties": {
+              "state": {
+                "const": "off",
+                "type": "string"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "No mandate of theirs for SA: `GET /wallet/mandate` is where they grant one.",
+            "properties": {
+              "state": {
+                "const": "unlinked",
+                "type": "string"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "state": {
+                "const": "down",
+                "type": "string"
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "state",
+              "why"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "allocated": {
+                "description": "Allocated to SA, less what is held.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "main": {
+                "description": "Their main balance a spill could take; `null`: their mandate lets none.",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "state": {
+                "const": "linked",
+                "type": "string"
+              }
+            },
+            "required": [
+              "state",
+              "allocated",
+              "main"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "Why": {
         "description": "Why a category's head moved.\n\n- `edit`: A version of its own, applied.\n- `adopt`: A listing's version, taken.\n- `update`: Its listing's newer version, taken.\n- `revert`: Back to one of its own history's.",
@@ -16541,7 +16687,7 @@
             "description": "`unavailable`, `browsers_not_connected`"
           }
         },
-        "summary": "Every item of the price catalog (`sa_core::prices`): its cost in tokens, the multiplier over it and the price they make.",
+        "summary": "Every item of the price catalog (`sa_core::prices`): its cost, the multiplier over it and the price they make; and what a token is worth.",
         "tags": [
           "tokens"
         ],
@@ -16576,7 +16722,7 @@
               }
             }
           },
-          "description": "The items given, each multiplied at 0 or more and costed at 0 tokens or more per `per` units,\nboth to three decimals; the others stay.",
+          "description": "The items given, each multiplied at 0 or more, to three decimals, and costed at 0 dollars or more per `per` units,\nto six; the others stay.",
           "required": true
         },
         "responses": {
@@ -16711,7 +16857,7 @@
             "description": "`unavailable`, `browsers_not_connected`"
           }
         },
-        "summary": "Multiplies the items given, 0 or more, and costs them, 0 tokens or more per `per` units, both to three decimals; the others stay.",
+        "summary": "Multiplies the items given, 0 or more, to three decimals, and costs them, 0 dollars or more per `per` units, to six; the others stay.",
         "tags": [
           "tokens"
         ],
@@ -16736,30 +16882,18 @@
         "x-permission": "sa:admin:tokens:grant"
       }
     },
-    "/admin/tokens/{user_id}": {
-      "post": {
-        "operationId": "change_balance",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "user_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "style": "simple"
-          }
-        ],
+    "/admin/tokens/rate": {
+      "put": {
+        "operationId": "set_token_rate",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BalanceChange"
+                "$ref": "#/components/schemas/TokenRate"
               }
             }
           },
-          "description": "`POST /admin/tokens/{user_id}`: set to 0 or more, add 1 or more (a sale, its reference in\nthe note), or grant 1 or more, owed until claimed, saying what for.",
+          "description": "`PUT /admin/tokens/rate`.",
           "required": true
         },
         "responses": {
@@ -16767,11 +16901,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Balance"
+                  "$ref": "#/components/schemas/Prices"
                 }
               }
             },
-            "description": "The answer to a balance change."
+            "description": "Every item, in the catalog's order."
           },
           "400": {
             "content": {
@@ -16894,7 +17028,190 @@
             "description": "`unavailable`, `browsers_not_connected`"
           }
         },
-        "summary": "Sets a user's balance, adds to it, or grants tokens owed until they claim them.",
+        "summary": "Sets what a token is worth, banking told first.",
+        "tags": [
+          "tokens"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        },
+        "x-permission": "sa:admin:tokens:grant"
+      }
+    },
+    "/admin/tokens/{user_id}": {
+      "post": {
+        "operationId": "change_balance",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BalanceChange"
+              }
+            }
+          },
+          "description": "`POST /admin/tokens/{user_id}`: set to 0 or more, add 1 or more (a sale, its reference in\nthe note), or grant 1 or more, owed until claimed, saying what for.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Balance"
+                }
+              }
+            },
+            "description": "The answer to a balance change: their credits."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "Sets a user's credits, adds to them, or grants credits owed until they claim them.",
         "tags": [
           "tokens"
         ],
@@ -44721,7 +45038,7 @@
                 }
               }
             },
-            "description": "The answer to a balance change."
+            "description": "The answer to a balance change: their credits."
           },
           "400": {
             "content": {
@@ -44895,7 +45212,7 @@
                 }
               }
             },
-            "description": "The answer to a balance change."
+            "description": "The answer to a balance change: their credits."
           },
           "400": {
             "content": {
@@ -48979,7 +49296,7 @@
             "description": "`unavailable`, `browsers_not_connected`"
           }
         },
-        "summary": "Builds a published study again, buying what it lacks at the caller's tokens, as a pull does.",
+        "summary": "Builds a published study again, buying what it lacks at the caller's money, as a pull does.",
         "tags": [
           "placement"
         ],
@@ -49594,7 +49911,7 @@
             "description": "`unavailable`, `browsers_not_connected`"
           }
         },
-        "summary": "Builds a study again, buying the listings it lacks at a reach, of the Via named, at the caller's tokens.",
+        "summary": "Builds a study again, buying the listings it lacks at a reach, of the Via named, at the caller's money.",
         "tags": [
           "placement"
         ],
@@ -54531,7 +54848,7 @@
                 }
               }
             },
-            "description": "`GET /tokens`, `POST /tokens/claim`."
+            "description": "`GET /tokens`, `POST /tokens/claim`: every amount in millionths of a dollar."
           },
           "400": {
             "content": {
@@ -54654,7 +54971,7 @@
             "description": "`unavailable`, `browsers_not_connected`"
           }
         },
-        "summary": "The caller's balance, renewed a day's worth when read, the kick-backs not claimed, and what they read before spending.",
+        "summary": "The caller's credits, renewed a day's worth when read, their wallet, the kick-backs not claimed, and what they read before spending.",
         "x-errors": {
           "another_country": 422,
           "bad_gateway": 502,
@@ -54687,7 +55004,7 @@
                 }
               }
             },
-            "description": "`GET /tokens`, `POST /tokens/claim`."
+            "description": "`GET /tokens`, `POST /tokens/claim`: every amount in millionths of a dollar."
           },
           "400": {
             "content": {
@@ -55161,7 +55478,7 @@
             "description": "`unavailable`, `browsers_not_connected`"
           }
         },
-        "summary": "Above how many tokens an action asks the caller first.",
+        "summary": "Above how many millionths of a dollar an action asks the caller first.",
         "tags": [
           "tokens"
         ],
@@ -56321,6 +56638,166 @@
           "unreleased_category": 422,
           "unstudied": 422
         }
+      }
+    },
+    "/wallet/mandate": {
+      "get": {
+        "operationId": "mandate",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mandate"
+                }
+              }
+            },
+            "description": "`GET /wallet/mandate`."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "Where the caller grants SA the mandate its charges to their wallet stand on.",
+        "tags": [
+          "tokens"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        },
+        "x-permission": "sa:own:payments"
       }
     }
   },
@@ -57543,7 +58020,7 @@
         }
       },
       "tokens": {
-        "description": "The caller's tokens: balance, ledger, what they used.",
+        "description": "The caller's money: credits, wallet, ledger, what they used.",
         "key": "t",
         "params": {
           "properties": {},

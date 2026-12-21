@@ -7,7 +7,7 @@ import { useState } from "react";
 
 import { LiveReviews, type Listed, TradePicker, gmbsOf, setTrades, trades, useGmbTags, useGmails, useMailCases, useUndoable, windowKeys } from "@/entities/gmb";
 import { over } from "@/entities/mail";
-import { useSpendConfirm, useTokens } from "@/entities/tokens";
+import { usd, useSpendConfirm, useTokens } from "@/entities/tokens";
 import { DraftReplies, DraftReply, ReplyDraft, type Replies, useReplies } from "@/features/answer-review";
 import { ok, reviewArchive } from "@/shared/api";
 import type { Gmb, MailCase } from "@/shared/api/schema";
@@ -140,7 +140,7 @@ function Tracked({ gbp, track, reloadTrack, asked }: { gbp: Gmb; track: Location
         <Button size="sm" variant="outline" disabled={scanning} {...(scanBlocked !== undefined && { disabledReason: scanBlocked })} onClick={scan}>
           <RefreshCw aria-hidden className={cn(scanning && "animate-spin")} />
           {t(windowKeys.reviews.scan, "Scan now")}
-          {scanCost !== undefined && <span className="text-ink-soft">{t(windowKeys.reviews.scanCost, "· {n} tokens", { n: scanCost })}</span>}
+          {scanCost !== undefined && <span className="text-ink-soft">{t(windowKeys.reviews.scanCost, "· {n}", { n: usd(scanCost) })}</span>}
         </Button>
       </div>
       <div className="grid grid-cols-1 items-start gap-4 @3xl:grid-cols-[repeat(2,minmax(15rem,1fr))_16rem]">

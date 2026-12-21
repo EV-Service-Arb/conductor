@@ -61,6 +61,7 @@ pub mod testing;
 pub mod tokens;
 pub mod trash;
 pub mod usage;
+pub mod wallet;
 
 use std::{collections::BTreeSet, sync::Arc};
 
@@ -129,6 +130,9 @@ pub enum Refused {
 	/// Before the import from review_archive (see [`import`]).
 	#[error("tokens and GMBs open after the import from review_archive")]
 	Closed,
+	/// Past what the person's credits and wallet reach (see [`wallet`]).
+	#[error("{0}")]
+	Unaffordable(String),
 }
 
 /// A new source's credentials; the secret is shown once and never again.
@@ -162,6 +166,10 @@ pub struct Panel {
 	mail_named: inbox::NamedAs,
 	/// Told of every change review_archive's snapshot carries.
 	snapshot_due: Arc<tokio::sync::Notify>,
+	/// SA's client of banking; `None`: development without one, where credits alone are spent.
+	bank: Option<Arc<dyn wallet::Bank>>,
+	/// Told of every debit written.
+	debits_due: Arc<tokio::sync::Notify>,
 	/// What a person's own models open through; `None`: development without one, where none opens.
 	custody: Option<Arc<custody::Custody>>,
 	scans: Arc<scans::Scans>,
@@ -193,6 +201,8 @@ impl Panel {
 			inboxes_read: Arc::default(),
 			mail_named: Arc::default(),
 			snapshot_due: Arc::default(),
+			bank: None,
+			debits_due: Arc::default(),
 			custody: custody.map(Arc::new),
 			scans: Arc::default(),
 			upstream: None,
@@ -205,6 +215,11 @@ impl Panel {
 			upstream: Some(Arc::new(upstream)),
 			..self
 		}
+	}
+
+	/// This engine spending wallets on `bank`.
+	pub fn with_bank(self, bank: Arc<dyn wallet::Bank>) -> Self {
+		Self { bank: Some(bank), ..self }
 	}
 
 	pub fn store(&self) -> &Store {

@@ -25,7 +25,7 @@ use axum::{
 };
 use futures::{SinkExt, StreamExt, channel::mpsc};
 use sa_sandbox::{Call, Ended, IDLE, Until};
-use sa_wire::agent::Approval;
+use sa_wire::{agent::Approval, prices::Start};
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -358,7 +358,8 @@ async fn call(m: &Mcp, caller: &Caller, s: &Session, headers: &HeaderMap, params
 }
 
 async fn run(m: &Mcp, headers: &HeaderMap, c: Call, own: bool) -> Value {
-	match m.tools.call(&bearer(headers), c).await {
+	// r[impl wallet.automated]
+	match m.tools.call(&bearer(headers), c, Start::Automation).await {
 		Ok(a) => {
 			let ok = StatusCode::from_u16(a.status).is_ok_and(|s| s.is_success());
 			match a.body {

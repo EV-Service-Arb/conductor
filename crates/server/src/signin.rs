@@ -52,6 +52,7 @@ use sa_panel::{
 	Panel,
 	session::{PRELOGIN_TTL, Returned, SessionError, SessionKey},
 };
+use sa_wire::prices::{Start, Wallet};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -62,6 +63,7 @@ use crate::{
 	cookies::{self, Cookies},
 	grafana::Loopback,
 	http::{ApiState, Flags, Gate},
+	tools::Agent,
 };
 
 /// How long `GetMe` is trusted for a session: a grant revoked at concierge shuts the panel
@@ -167,6 +169,9 @@ pub struct Caller {
 	/// What an MCP client's grant lets it do without asking; `None`: a browser's, whose assistant is told with each question.
 	#[serde(skip)]
 	pub granted: Option<sa_wire::agent::Approval>,
+	/// Whether the person themselves started this request (docs/spec/wallet.md).
+	#[serde(skip)]
+	pub start: Start,
 }
 
 impl Caller {
@@ -198,10 +203,13 @@ impl<S: Send + Sync> FromRequestParts<S> for Caller {
 impl OperationInput for Caller {}
 
 impl sa_wire::prices::Payer for Caller {
-	type Who = Uuid;
+	type Who = Wallet;
 
-	fn payer(&self) -> Uuid {
-		self.user_id
+	fn payer(&self) -> Wallet {
+		Wallet {
+			user: self.user_id,
+			start: self.start,
+		}
 	}
 }
 
@@ -635,8 +643,12 @@ impl Vouch<Flags> for ApiState {
 
 	async fn vouch(&self, gate: &Gate, parts: &mut Parts) -> Result<Principal, Refusal<Code>> {
 		let caller = match parts.extensions.get::<Loopback>() {
-			Some(loopback) => loopback.viewer(parts).ok_or_else(|| Refusal::new(Code::Unauthenticated, "a viewer's token, on a GET"))?,
-			None => caller_of(&self.sign_in, &parts.method, &parts.headers, gate.flags.freshness).await?,
+			Some(loopback) => {
+				let viewer = loopback.viewer(parts).ok_or_else(|| Refusal::new(Code::Unauthenticated, "a viewer's token, on a GET"))?;
+				// r[impl wallet.automated]
+				Caller { start: Start::Automation, ..viewer } // a dashboard's query, not the person's action
+			}
+			None => caller_of(&self.sign_in, parts, gate.flags.freshness).await?,
 		};
 		let user = sa_auth::User {
 			sub: caller.user_id.to_string(),
@@ -653,15 +665,22 @@ impl Vouch<Flags> for ApiState {
 
 /// Who calls: an MCP client's bearer, else the session's cookie, with CSRF on anything that is
 /// not a read.
-pub(crate) async fn caller_of(s: &SignIn, method: &Method, headers: &HeaderMap, freshness: Freshness) -> Result<Caller, Refusal<Code>> {
-	if headers.contains_key(header::AUTHORIZATION) {
+pub(crate) async fn caller_of(s: &SignIn, parts: &Parts, freshness: Freshness) -> Result<Caller, Refusal<Code>> {
+	let headers = &parts.headers;
+	let mut caller = if headers.contains_key(header::AUTHORIZATION) {
 		// No cookie is read: nothing a cross-site request rides on.
-		return bearer(s, headers).await;
+		bearer(s, headers).await?
+	} else {
+		if !matches!(parts.method, Method::GET | Method::HEAD | Method::OPTIONS) && !s.cookies.csrf_ok(headers) {
+			return Err(Refusal::new(Code::Csrf, "the page is out of date: reload it"));
+		}
+		check(s, headers, freshness).await?
+	};
+	// r[impl wallet.automated]
+	if let Some(Agent(Start::Automation)) = parts.extensions.get::<Agent>() {
+		caller.start = Start::Automation;
 	}
-	if !matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) && !s.cookies.csrf_ok(headers) {
-		return Err(Refusal::new(Code::Csrf, "the page is out of date: reload it"));
-	}
-	check(s, headers, freshness).await
+	Ok(caller)
 }
 
 /// `GetMe`, asked once more when concierge did not answer (a timeout included): one slow
@@ -720,6 +739,8 @@ pub(crate) async fn bearer(s: &SignIn, headers: &HeaderMap) -> Result<Caller, Re
 			dev_sign_in: s.concierge.is_dev(),
 			actor: None,
 			granted: Some(granted.approval),
+			// r[impl wallet.automated]
+			start: Start::Automation,
 		});
 	};
 	if !standing.permissions.may(Members::ActAs) {
@@ -738,6 +759,7 @@ pub(crate) async fn bearer(s: &SignIn, headers: &HeaderMap) -> Result<Caller, Re
 			email: user.email,
 		}),
 		granted: Some(granted.approval),
+		start: Start::Automation,
 	})
 }
 
@@ -811,6 +833,8 @@ async fn caller(s: &SignIn, id: &str, freshness: Freshness) -> Result<Caller, Re
 		dev_sign_in: s.concierge.is_dev(),
 		actor: None,
 		granted: None,
+		// r[impl wallet.automated]
+		start: Start::Person,
 	};
 	let Some(subject) = session.acting_as else { return Ok(own) };
 	if !own.permissions.may(Members::ActAs) {
@@ -831,6 +855,8 @@ async fn caller(s: &SignIn, id: &str, freshness: Freshness) -> Result<Caller, Re
 			email: own.email,
 		}),
 		granted: None,
+		// r[impl wallet.automated]
+		start: Start::Automation, // the subject did not start it
 	})
 }
 

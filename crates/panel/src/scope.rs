@@ -25,6 +25,8 @@ pub enum Stream {
 
 /// What the scope's stream tells of a person.
 pub enum Told {
+	/// Their key on banking (`auth_subject`), as an event of theirs carries it.
+	Subject { user_id: Uuid, auth_subject: String },
 	/// Their whole concrete set of sa permissions.
 	Grants { user_id: Uuid, sequence: i64, permissions: Vec<String> },
 	/// They joined the scope: their lifecycle as of `lifecycle_sequence`.
@@ -85,6 +87,7 @@ impl Panel {
 				} => {
 					scope::lifecycle(&mut tx, *user_id, *lifecycle_sequence, !active, Some(*email_verified)).await?;
 				}
+				Told::Subject { user_id, auth_subject } => scope::subject(&mut tx, *user_id, auth_subject).await?,
 			}
 		}
 		scope::set_cursor(&mut tx, Stream::ScopeEvents, next).await?;

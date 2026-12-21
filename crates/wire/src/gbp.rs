@@ -129,7 +129,7 @@ pub struct Managed {
 pub struct Snapshot {
 	/// Removed ones included.
 	pub gmbs: Vec<Managed>,
-	/// By `sub`: what their balance, renewed up to the snapshot, affords of walks.
+	/// By `sub`: what their credits, renewed up to the snapshot, and their allocation afford of walks.
 	pub allowances: BTreeMap<Uuid, Allowance>,
 	/// The last of review_archive's charges these allowances are after.
 	pub charges_through: i64,

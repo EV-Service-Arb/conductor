@@ -15,7 +15,7 @@ use jiff::{SignedDuration, Timestamp};
 use sa_places::LatLng;
 use sa_wire::{
 	gbp::Country,
-	prices::{PlacesRequest, Spender},
+	prices::{PlacesRequest, Spender, Wallet},
 };
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -447,8 +447,8 @@ impl Panel {
 
 	/// The owner's GBP `gmb`'s QR leads to `target`; `None` turns the kit off. On, it needs a
 	/// place on Google: its review link is asked once (a Place Details, paid as a lookup).
-	pub async fn set_kit_target(&self, by: Spender<PlacesRequest>, gmb: i64, target: Option<Target>, now: Timestamp) -> eyre::Result<Result<(), Refused>> {
-		let owner = by.user();
+	pub async fn set_kit_target(&self, by: Spender<PlacesRequest, Wallet>, gmb: i64, target: Option<Target>, now: Timestamp) -> eyre::Result<Result<(), Refused>> {
+		let owner = by.user().user;
 		let g = {
 			let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a kit")?;
 			match gmbs_db::gmb_of(&mut conn, Some(owner), gmb).await? {

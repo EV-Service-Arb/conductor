@@ -4,7 +4,7 @@ import { Button, toast, NativeSelect, NativeSelectOption, Skeleton, Slider, Togg
 import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
 
 import { syncGmb, useGmails } from "@/entities/gmb";
-import { useSpendConfirm, useTokens } from "@/entities/tokens";
+import { usd, useSpendConfirm, useTokens } from "@/entities/tokens";
 import type { Gmb, LatLng, RankScan, RankScanRead, Place } from "@/shared/api/schema";
 import { useLocale, useT } from "@/shared/i18n";
 import { formatDistance } from "@/shared/lib/format";
@@ -299,7 +299,7 @@ function State({ scan, button, rerun, pin }: { scan: RankScan; button: ReturnTyp
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <span className={cn("rounded px-2 py-0.5 text-xs", running ? "bg-accent-info/20" : short ? "bg-accent-warn/20" : "bg-positive/20")}>{SCAN_STATE[scan.state](t)}</span>
-      <span className="tabular-nums text-ink-soft">{t(scanKeys.progress, "{n} of {of} answered · {spent} tokens", { n: scan.cells, of: scan.of, spent: scan.spent })}</span>
+      <span className="tabular-nums text-ink-soft">{t(scanKeys.progress, "{n} of {of} answered · {spent}", { n: scan.cells, of: scan.of, spent: usd(scan.spent) })}</span>
       {scan.why !== null && <span className="text-xs text-ink-soft">{scan.why}</span>}
       {running && (
         <Button variant="outline" size={button("xs")} onClick={() => void stopScan(scan.id).catch((e: unknown) => notifyFailure(e, t))}>
@@ -449,7 +449,7 @@ function Nowhere({ gmb, terms }: { gmb: Gmb; terms: readonly string[] }) {
       {spend.dialog}
       {gmb.state === "verified" && (
         <Button variant="outline" size={button("xs")} className="self-start" disabled={checking || price === undefined} onClick={check}>
-          {t(scanKeys.nowhere.check, "Check it is still on Maps · at most {n} tokens", { n: price ?? "…" })}
+          {t(scanKeys.nowhere.check, "Check it is still on Maps · at most {n}", { n: price === undefined ? "…" : usd(price) })}
         </Button>
       )}
     </section>

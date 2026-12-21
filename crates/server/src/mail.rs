@@ -26,7 +26,7 @@ use sa_wire::{
 	agent::Outward,
 	feeds::{GONE_MAX, GoneReview},
 	gbp::Country,
-	prices::{ModelTokens, Spender, Spends},
+	prices::{ModelTokens, Spender, Spends, Start, Wallet},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -314,7 +314,7 @@ pub struct CaseDetailDto {
 	pub cost: CostDto,
 }
 
-/// What a case costs its caller, in tokens.
+/// What a case costs its caller, in millionths of a dollar.
 #[derive(Clone, Copy, Debug, JsonSchema, Serialize)]
 #[schemars(rename = "MailCost")]
 pub struct CostDto {
@@ -550,7 +550,22 @@ impl Worker {
 					continue;
 				}
 			};
-			let written = match write(panel, model, (Spender::new(owner), MAIL), &brief, gone.as_ref(), None).await {
+			let written = match write(
+				panel,
+				model,
+				(
+					Spender::new(Wallet {
+						user: owner,
+						start: Start::Automation,
+					}),
+					MAIL,
+				),
+				&brief,
+				gone.as_ref(),
+				None,
+			)
+			.await
+			{
 				Ok(w) => w,
 				Err(Unanswered::Unread(why)) => Written::Failed(why),
 				Err(e) => return Err(e),
@@ -1206,7 +1221,16 @@ answer_within_hours: only when it says within how long Google answers, the longe
 		said: mail,
 		shape: &shape,
 	};
-	let reading: Reading = answered(panel, model, Spender::new(owner), asked).await?;
+	let reading: Reading = answered(
+		panel,
+		model,
+		Spender::new(Wallet {
+			user: owner,
+			start: Start::Automation,
+		}),
+		asked,
+	)
+	.await?;
 	// the schema can ask for neither
 	if !reading.summary.trim().contains(' ') {
 		return Err(Unanswered::Unread(format!("the model summed it up as {:?}", reading.summary)));
@@ -1380,7 +1404,7 @@ Answer with body and needs, nothing null; or, when no reply serves the goal, bod
 }
 
 /// A reply to the case of `b`, whose missing reviews are `gone`, as the operator's `instruction` says.
-async fn write(panel: &Panel, model: &Model, (by, on): (Spender<ModelTokens>, Asker), b: &Brief, gone: Option<&GoneDto>, instruction: Option<&str>) -> Result<Written, Unanswered> {
+async fn write(panel: &Panel, model: &Model, (by, on): (Spender<ModelTokens, Wallet>, Asker), b: &Brief, gone: Option<&GoneDto>, instruction: Option<&str>) -> Result<Written, Unanswered> {
 	#[derive(Deserialize)]
 	#[serde(deny_unknown_fields)]
 	struct Answer {

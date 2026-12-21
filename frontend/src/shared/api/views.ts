@@ -1654,14 +1654,63 @@ export const VIEWS = {
         "type": "object"
       }
     },
+    "sites.routing": {
+      "description": "A calendar's routing: how its workers stand, who the next request would go to, its settings.",
+      "needs": "sa:sites:work:read",
+      "params": {
+        "properties": {
+          "calendar": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "calendar"
+        ],
+        "type": "object"
+      },
+      "path": "/sites/calendar/{calendar}/routing",
+      "query": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      }
+    },
     "sites.start": {
-      "description": "Where the base leads: the leads for who works them, else the funnel.",
+      "description": "Where the base leads: the leads for who works them, else the funnel, else one's own jobs.",
       "params": {
         "properties": {},
         "required": [],
         "type": "object"
       },
       "path": "/sites",
+      "query": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      }
+    },
+    "sites.worker": {
+      "description": "A worker as a calendar's routing sees them: their score built up, their picks.",
+      "needs": "sa:sites:work:read",
+      "params": {
+        "properties": {
+          "calendar": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "worker": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "calendar",
+          "worker"
+        ],
+        "type": "object"
+      },
+      "path": "/sites/calendar/{calendar}/workers/{worker}",
       "query": {
         "properties": {},
         "required": [],
@@ -1685,7 +1734,7 @@ export const VIEWS = {
       }
     },
     "tokens": {
-      "description": "The caller's tokens: balance, ledger, what they used.",
+      "description": "The caller's money: credits, wallet, ledger, what they used.",
       "key": "t",
       "params": {
         "properties": {},

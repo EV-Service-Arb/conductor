@@ -7,15 +7,12 @@ use std::collections::BTreeMap;
 use sa_wire::prices::{ClaudeTokens, Item, OpenAiTokens};
 use strum::VariantArray;
 
-/// What a token is worth, in millionths of a dollar: a token buys exactly that much of what we spend.
-pub const TOKEN_USD_MICROS: i64 = 1_000;
-
 /// Thousandths over a listing's price ([`sa_wire::prices::ListingAsk`]), for a study on a lattice of its own (a point's, or
 /// a city's at a step of its own), so nothing it buys is another study's.
 pub const UNSHARED_PREMIUM: i64 = 1200;
 const _: () = assert!(UNSHARED_PREMIUM >= 1000, "a study sharing nothing never pays less than one that shares");
 
-/// What each item costs, in tokens ([`Rate::price`]); an item absent is refused.
+/// What each item costs, in millionths of a dollar ([`Rate::price`]); an item absent is refused.
 pub type Prices = BTreeMap<Item, i64>;
 
 /// An item's terms, both the admin's: what [`Item::per`] units cost us and the premium charged over it.
@@ -35,15 +32,32 @@ impl Rate {
 		Self { cost, multiplier }
 	}
 
-	/// Tokens charged for [`Item::per`] units, rounded up.
+	/// Millionths of a dollar charged for [`Item::per`] units, rounded up.
 	pub fn price(self) -> i64 {
-		let d = TOKEN_USD_MICROS * 1000;
-		(self.cost * self.multiplier + d - 1).div_euclid(d)
+		(self.cost * self.multiplier + 999).div_euclid(1000)
 	}
 
 	/// What `units` of `item` cost us, in millionths of a dollar.
 	pub fn cost_of(self, item: Item, units: i64) -> i64 {
 		(units * self.cost).div_euclid(item.per())
+	}
+}
+
+/// Millionths of a dollar, as a person reads them.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Usd(pub i64);
+
+impl std::fmt::Display for Usd {
+	/// Cents, and the rest of a sub-cent amount: `$12.30`, `$0.0017`.
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		let (sign, n) = if self.0 < 0 { ("-", -self.0) } else { ("", self.0) };
+		let (whole, frac) = (n / 1_000_000, n % 1_000_000);
+		let digits = format!("{frac:06}");
+		let shown = match digits.trim_end_matches('0').len() {
+			..=2 => &digits[..2],
+			n => &digits[..n],
+		};
+		write!(f, "{sign}${whole}.{shown}")
 	}
 }
 
@@ -80,12 +94,19 @@ mod tests {
 	use super::*;
 
 	#[test]
-	fn a_price_is_its_cost_in_tokens_times_the_multiplier_rounded_up() {
-		assert_eq!(Rate::new(17_000, 1_000).price(), 17);
-		assert_eq!(Rate::new(17_000, 1_500).price(), 26, "25.5");
-		assert_eq!(Rate::new(10_000, 1_100).price(), 11, "no float drift past a whole token");
-		assert_eq!(Rate::new(2_830, 1_000).price(), 3);
+	fn a_price_is_its_cost_times_the_multiplier_rounded_up() {
+		assert_eq!(Rate::new(17_000, 1_000).price(), 17_000);
+		assert_eq!(Rate::new(17_001, 1_500).price(), 25_502, "25 501.5");
+		assert_eq!(Rate::new(10_000, 1_100).price(), 11_000, "no float drift");
 		assert_eq!(Rate::new(0, 3_000).price(), 0);
+	}
+
+	#[test]
+	fn dollars_read_to_the_cent_and_below_one_only_as_far_as_they_go() {
+		assert_eq!(Usd(12_300_000).to_string(), "$12.30");
+		assert_eq!(Usd(1_700).to_string(), "$0.0017");
+		assert_eq!(Usd(0).to_string(), "$0.00");
+		assert_eq!(Usd(-20_000).to_string(), "-$0.02");
 	}
 
 	#[test]

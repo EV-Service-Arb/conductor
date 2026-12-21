@@ -88,14 +88,32 @@ ev_lib::settings! {
 		smtp_password: Option<String>,
 		/// Whom alerts' mail is from: `Service-Arb <alerts@…>`.
 		mail_from: Option<String>,
-		/// Tokens added to a balance per day, while it is under TOKENS_CAP.
-		tokens_daily: i64 = "15",
-		/// Where renewal stops; tokens added or granted above it stay.
-		tokens_cap: i64 = "500",
-		/// A person's first balance, in TOKENS_CAPs (e.g. `1`). Needed by every command but
-		/// `migrate`: there is no first balance by default.
+		/// House credits added per day, in millionths of a dollar, while under CREDITS_CAP.
+		credits_daily: i64 = "15000",
+		/// Where renewal stops; credits added or granted above it stay.
+		credits_cap: i64 = "500000",
+		/// A person's first credits, in CREDITS_CAPs (e.g. `1`). Needed by every command but
+		/// `migrate`: there are no first credits by default.
 		#[required_in("production")]
-		tokens_start_cap_multiple: Option<f64>,
+		credits_start_cap_multiple: Option<f64>,
+		/// banking's ScopeLedger listener, from inside the cluster, e.g. `https://banking-scope-ledger:50054`: a
+		/// person's wallet past their credits. With the five below, or none of them; unset, credits alone are spent.
+		#[required_in("production")]
+		scope_ledger_addr: Option<String>,
+		/// Paths, not secrets: the CA banking's server certificate chains to, and the client certificate and key,
+		/// mounted from the cluster's Secret.
+		#[required_in("production")]
+		scope_ledger_tls_ca_pem_file: Option<String>,
+		#[required_in("production")]
+		scope_ledger_tls_cert_pem_file: Option<String>,
+		#[required_in("production")]
+		scope_ledger_tls_key_pem_file: Option<String>,
+		/// The caps SA asks a person's mandate for, in dollars (e.g. `100`): the most one charge takes, and
+		/// the most charges take in 24 h.
+		#[required_in("production")]
+		mandate_cap_per_op: Option<String>,
+		#[required_in("production")]
+		mandate_cap_24h: Option<String>,
 		/// The panel's Claude subscription (`claude setup-token`): the assistant's answers for whoever
 		/// connected none of their own. Unset: only theirs.
 		#[secret]
@@ -193,13 +211,52 @@ impl Settings {
 	}
 
 	pub fn renewal(&self) -> eyre::Result<Renewal> {
-		let multiple = self.tokens_start_cap_multiple.ok_or_else(|| eyre::eyre!("TOKENS_START_CAP_MULTIPLE must be set"))?;
+		let multiple = self.credits_start_cap_multiple.ok_or_else(|| eyre::eyre!("CREDITS_START_CAP_MULTIPLE must be set"))?;
 		Ok(Renewal {
-			daily: self.tokens_daily,
-			cap: self.tokens_cap,
+			daily: self.credits_daily,
+			cap: self.credits_cap,
 			start_cap_multiple: multiple,
 		}
 		.validate()?)
+	}
+
+	/// banking's ScopeLedger: `None` when none of its variables is set, some but not all a mistake, named. The PEM
+	/// files are read here: one missing fails the boot, not the first charge.
+	pub fn banking(&self) -> eyre::Result<Option<sa_server::banking::BankingConfig>> {
+		let set = |v: &Option<String>| v.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned);
+		let vars = [
+			("SCOPE_LEDGER_ADDR", set(&self.scope_ledger_addr)),
+			("SCOPE_LEDGER_TLS_CA_PEM_FILE", set(&self.scope_ledger_tls_ca_pem_file)),
+			("SCOPE_LEDGER_TLS_CERT_PEM_FILE", set(&self.scope_ledger_tls_cert_pem_file)),
+			("SCOPE_LEDGER_TLS_KEY_PEM_FILE", set(&self.scope_ledger_tls_key_pem_file)),
+			("MANDATE_CAP_PER_OP", set(&self.mandate_cap_per_op)),
+			("MANDATE_CAP_24H", set(&self.mandate_cap_24h)),
+		];
+		let missing: Vec<&str> = vars.iter().filter(|(_, v)| v.is_none()).map(|(name, _)| *name).collect();
+		if missing.len() == vars.len() {
+			return Ok(None);
+		}
+		eyre::ensure!(missing.is_empty(), "banking needs {} too", missing.join(", "));
+		let [addr, ca, cert, key, cap_per_op, cap_24h] = vars.map(|(_, v)| v.expect("none missing"));
+		// never plain: the service token rides every call
+		let url = url::Url::parse(&addr).map_err(|e| eyre::eyre!("SCOPE_LEDGER_ADDR is not a URL: {e}"))?;
+		eyre::ensure!(
+			url.scheme() == "https" && url.host_str().is_some_and(|h| !h.is_empty()) && url.path() == "/" && url.query().is_none(),
+			"SCOPE_LEDGER_ADDR must be a bare https:// address, not {addr}"
+		);
+		let pem = |var: &str, path: &str| -> eyre::Result<String> {
+			let text = std::fs::read_to_string(path).map_err(|e| eyre::eyre!("{var}: {path}: {e}"))?;
+			eyre::ensure!(text.contains("-----BEGIN "), "{var}: {path} holds no PEM");
+			Ok(text)
+		};
+		Ok(Some(sa_server::banking::BankingConfig {
+			ca_pem: pem("SCOPE_LEDGER_TLS_CA_PEM_FILE", &ca)?,
+			client_cert_pem: pem("SCOPE_LEDGER_TLS_CERT_PEM_FILE", &cert)?,
+			client_key_pem: zeroize::Zeroizing::new(pem("SCOPE_LEDGER_TLS_KEY_PEM_FILE", &key)?),
+			addr,
+			cap_per_op,
+			cap_24h,
+		}))
 	}
 
 	/// The assistant's models.
@@ -636,6 +693,15 @@ mod tests {
 	/// The env surface is the deploy contract (the image env and the cluster Secret use these
 	/// names); a rename here must be deliberate.
 	/// What production's image sets of custody.
+	const BANKING: [(&str, &str); 6] = [
+		("SCOPE_LEDGER_ADDR", "https://banking-scope-ledger:50054"),
+		("SCOPE_LEDGER_TLS_CA_PEM_FILE", "/etc/settings/SCOPE_LEDGER_TLS_CA_PEM"),
+		("SCOPE_LEDGER_TLS_CERT_PEM_FILE", "/etc/settings/SCOPE_LEDGER_TLS_CERT_PEM"),
+		("SCOPE_LEDGER_TLS_KEY_PEM_FILE", "/etc/settings/SCOPE_LEDGER_TLS_KEY_PEM"),
+		("MANDATE_CAP_PER_OP", "100"),
+		("MANDATE_CAP_24H", "300"),
+	];
+
 	const CUSTODY: [(&str, &str); 4] = [
 		("PANEL_CUSTODY_URL", "https://custody-1.europe-west1.run.app"),
 		("PANEL_CUSTODY_TOKEN_FILE", "/var/run/secrets/custody/token"),
@@ -670,9 +736,15 @@ mod tests {
 				"SMTP_USERNAME",
 				"SMTP_PASSWORD",
 				"MAIL_FROM",
-				"TOKENS_DAILY",
-				"TOKENS_CAP",
-				"TOKENS_START_CAP_MULTIPLE",
+				"CREDITS_DAILY",
+				"CREDITS_CAP",
+				"CREDITS_START_CAP_MULTIPLE",
+				"SCOPE_LEDGER_ADDR",
+				"SCOPE_LEDGER_TLS_CA_PEM_FILE",
+				"SCOPE_LEDGER_TLS_CERT_PEM_FILE",
+				"SCOPE_LEDGER_TLS_KEY_PEM_FILE",
+				"MANDATE_CAP_PER_OP",
+				"MANDATE_CAP_24H",
 				"CLAUDE_CODE_OAUTH_TOKEN",
 				"ANTHROPIC_BASE_URL",
 				"PANEL_OPENAI_KEY",
@@ -714,7 +786,13 @@ mod tests {
 				"PANEL_REVIEW_ARCHIVE_URL",
 				"PANEL_PLAYBOOK_URL",
 				"PANEL_SITES_URL",
-				"TOKENS_START_CAP_MULTIPLE",
+				"CREDITS_START_CAP_MULTIPLE",
+				"SCOPE_LEDGER_ADDR",
+				"SCOPE_LEDGER_TLS_CA_PEM_FILE",
+				"SCOPE_LEDGER_TLS_CERT_PEM_FILE",
+				"SCOPE_LEDGER_TLS_KEY_PEM_FILE",
+				"MANDATE_CAP_PER_OP",
+				"MANDATE_CAP_24H",
 				"PANEL_CUSTODY_URL",
 				"PANEL_CUSTODY_TOKEN_FILE",
 				"PANEL_CUSTODY_PROVIDER",
@@ -806,7 +884,13 @@ mod tests {
 				("PANEL_REVIEW_ARCHIVE_URL", "http://review-archive:59110"),
 				("PANEL_PLAYBOOK_URL", "http://playbook-web.personal:59082"),
 				("PANEL_SITES_URL", "http://sites-panel:59121"),
-				("TOKENS_START_CAP_MULTIPLE", "1"),
+				("CREDITS_START_CAP_MULTIPLE", "1"),
+				BANKING[0],
+				BANKING[1],
+				BANKING[2],
+				BANKING[3],
+				BANKING[4],
+				BANKING[5],
 				CUSTODY[0],
 				CUSTODY[1],
 				CUSTODY[2],
@@ -945,7 +1029,13 @@ mod tests {
 				("PANEL_REVIEW_ARCHIVE_URL", "http://review-archive:59110"),
 				("PANEL_PLAYBOOK_URL", "http://playbook-web.personal:59082"),
 				("PANEL_SITES_URL", "http://sites-panel:59121"),
-				("TOKENS_START_CAP_MULTIPLE", "1"),
+				("CREDITS_START_CAP_MULTIPLE", "1"),
+				BANKING[0],
+				BANKING[1],
+				BANKING[2],
+				BANKING[3],
+				BANKING[4],
+				BANKING[5],
 				CUSTODY[0],
 				CUSTODY[1],
 				CUSTODY[2],

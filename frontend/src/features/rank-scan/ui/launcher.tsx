@@ -5,6 +5,7 @@ import { Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { LANG, type Listed } from "@/entities/gmb";
+import { usd } from "@/entities/tokens";
 import type { LatLng, RankScanQuote } from "@/shared/api/schema";
 import { useT } from "@/shared/i18n";
 import { notifyFailure } from "@/shared/ui/notify";
@@ -118,20 +119,20 @@ export function Launcher({ listed: { gmb }, offered, last, onStarted }: { listed
   };
   const quote = quoted !== null && quoted.of === key ? quoted.quote : null;
   const searches = quote === null ? null : quote.searches.first;
-  const tokens = quote === null ? null : quote.searches.first * quote.search;
+  const cost = quote === null ? null : quote.searches.first * quote.search;
   const most = quote === null ? null : quote.searches.at_most * quote.search;
   const grid = shape === null ? "" : shape.kind === "square" ? `${shape.side}×${shape.side}` : t(scanKeys.rings.n, "{n} rings", { n: shape.rings });
-  const fits = quote !== null && tokens !== null && tokens > quote.balance && shape?.kind === "square" && quote.search > 0
+  const fits = quote !== null && cost !== null && cost > quote.balance && shape?.kind === "square" && quote.search > 0
     ? SIDES.filter((s) => s * s * terms.length * quote.search <= quote.balance).at(-1)
     : undefined;
   const action =
     setup === null
       ? null
       : terms.length === 1
-        ? t(scanKeys.action.one, "Scan ‘{term}’ · {grid} · {points} pts · {tokens} tokens", { term: terms[0]!, grid, points: count, tokens: tokens ?? "…" })
+        ? t(scanKeys.action.one, "Scan ‘{term}’ · {grid} · {points} pts · {cost}", { term: terms[0]!, grid, points: count, cost: cost === null ? "…" : usd(cost) })
         : source?.kind === "maps_pack"
-          ? t(scanKeys.action.serps, "Scan {n} terms · {grid} · {searches} Maps packs · {tokens} tokens", { n: terms.length, grid, searches: searches ?? "…", tokens: tokens ?? "…" })
-          : t(scanKeys.action.many, "Scan {n} terms · {grid} · {searches} listings · {tokens} tokens", { n: terms.length, grid, searches: searches ?? "…", tokens: tokens ?? "…" });
+          ? t(scanKeys.action.serps, "Scan {n} terms · {grid} · {searches} Maps packs · {cost}", { n: terms.length, grid, searches: searches ?? "…", cost: cost === null ? "…" : usd(cost) })
+          : t(scanKeys.action.many, "Scan {n} terms · {grid} · {searches} listings · {cost}", { n: terms.length, grid, searches: searches ?? "…", cost: cost === null ? "…" : usd(cost) });
 
   return (
     <div className="flex flex-col gap-4">
@@ -246,7 +247,7 @@ export function Launcher({ listed: { gmb }, offered, last, onStarted }: { listed
         <div className="flex flex-col gap-1">
           <Button
             size={button("md")}
-            disabled={starting || (tokens !== null && tokens > quote.balance)}
+            disabled={starting || (cost !== null && cost > quote.balance)}
             onClick={() => {
               setStarting(true);
               startScan(gmb.id, setup!, via).then(
@@ -258,11 +259,11 @@ export function Launcher({ listed: { gmb }, offered, last, onStarted }: { listed
             {action}
           </Button>
           <p className="text-xs text-ink-soft">
-            {most !== null && most !== tokens && t(scanKeys.cost.most, "At most {n} tokens. ", { n: most })}
+            {most !== null && most !== cost && t(scanKeys.cost.most, "At most {n}. ", { n: usd(most) })}
             {quote.rival === null
               ? t(scanKeys.cost.serp, "One Maps pack per point and term; it describes every place in it.")
-              : t(scanKeys.cost.rival, "Each rival no listing described: {n} tokens, once. Your gmails' own Maps keys cost nothing.", { n: quote.rival })}
-            {tokens !== null && tokens > quote.balance && (fits === undefined ? ` ${t(scanKeys.cost.none, "You hold {n}: no grid of these terms fits.", { n: quote.balance })}` : ` ${t(scanKeys.cost.fits, "{side}×{side} fits your {n}.", { side: fits, n: quote.balance })}`)}
+              : t(scanKeys.cost.rival, "Each rival no listing described: {n}, once. Your gmails' own Maps keys cost nothing.", { n: usd(quote.rival) })}
+            {cost !== null && cost > quote.balance && (fits === undefined ? ` ${t(scanKeys.cost.none, "You can spend {n}: no grid of these terms fits.", { n: usd(quote.balance) })}` : ` ${t(scanKeys.cost.fits, "{side}×{side} fits your {n}.", { side: fits, n: usd(quote.balance) })}`)}
           </p>
           <p className="text-xs text-ink-soft">
             {source?.kind === "maps_pack"

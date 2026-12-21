@@ -61,6 +61,8 @@ pub enum Rule {
 	TokensLow,
 	BrowserStopped,
 	Kickback,
+	/// Their own action drew on their wallet past what is allocated to SA.
+	Spilled,
 	/// The assistant holds a call until the person agrees to it.
 	AssistantWaiting,
 	AccessGranted,
@@ -92,6 +94,7 @@ impl Rule {
 			| Self::TokensLow
 			| Self::BrowserStopped
 			| Self::Kickback
+			| Self::Spilled
 			| Self::AssistantWaiting
 			| Self::AccessGranted
 			| Self::ReleaseOut
@@ -133,6 +136,7 @@ impl Rule {
 			| Self::ReviewReappeared
 			| Self::ScanFailed
 			| Self::Kickback
+			| Self::Spilled
 			| Self::AccessGranted
 			| Self::ReleaseOut
 			| Self::TrashPurge => Tier::Info,

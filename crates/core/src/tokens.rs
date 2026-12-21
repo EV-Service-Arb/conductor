@@ -1,16 +1,16 @@
-//! A person's tokens: how a balance renews, and how a charge falls on its payers. Balances are a
-//! ledger's sum; this is the arithmetic, the ledger is the engine's.
+//! A person's house credits, in millionths of a dollar: how they renew, and how a charge falls on its
+//! payers. Credits are a ledger's sum; this is the arithmetic, the ledger is the engine's.
 
 use jiff::{SignedDuration, Timestamp};
 
-/// How balances renew.
+/// How credits renew, in millionths of a dollar.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Renewal {
 	/// Added per day, while a balance is under `cap`.
 	pub daily: i64,
-	/// Renewal stops here; tokens added or granted above it stay.
+	/// Renewal stops here; credits added or granted above it stay.
 	pub cap: i64,
-	/// A person's first balance, in `cap`s.
+	/// A person's first credits, in `cap`s.
 	pub start_cap_multiple: f64,
 }
 
@@ -18,15 +18,17 @@ impl Renewal {
 	pub fn validate(self) -> Result<Self, sa_wire::Invalid> {
 		let Self { daily, cap, start_cap_multiple } = self;
 		if daily < 0 || cap < 0 {
-			return Err(sa_wire::Invalid::new(format!("TOKENS_DAILY ({daily}) and TOKENS_CAP ({cap}) are 0 or more")));
+			return Err(sa_wire::Invalid::new(format!("CREDITS_DAILY ({daily}) and CREDITS_CAP ({cap}) are 0 or more")));
 		}
 		if !start_cap_multiple.is_finite() || start_cap_multiple < 0. {
-			return Err(sa_wire::Invalid::new(format!("TOKENS_START_CAP_MULTIPLE ({start_cap_multiple}) is a finite multiple, 0 or more")));
+			return Err(sa_wire::Invalid::new(format!(
+				"CREDITS_START_CAP_MULTIPLE ({start_cap_multiple}) is a finite multiple, 0 or more"
+			)));
 		}
 		Ok(self)
 	}
 
-	/// A person's first balance.
+	/// A person's first credits.
 	pub fn start(&self) -> i64 {
 		(self.cap as f64 * self.start_cap_multiple).round() as i64
 	}
@@ -84,7 +86,7 @@ mod tests {
 		assert_eq!(accrue(0, day(0), day(1) - SignedDuration::from_secs(1), &r), (0, day(0)));
 		assert_eq!(accrue(0, day(0), day(3) + SignedDuration::from_hours(5), &r), (45, day(3)));
 		assert_eq!(accrue(290, day(0), day(30), &r), (10, day(30)));
-		assert_eq!(accrue(500, day(0), day(2), &r), (0, day(2)), "bought tokens above the cap stay");
+		assert_eq!(accrue(500, day(0), day(2), &r), (0, day(2)), "credits added above the cap stay");
 	}
 
 	#[test]

@@ -123,10 +123,10 @@ fn tokens(doc: &OpenApi) -> Value {
   $rows := flows[kind in ["spend", "purchase", "granted", "renewal", "refund"]];
   [$distinct($rows.kind).(
     $k := $;
-    {"kind": $k, "tokens": $abs($sum($rows[kind = $k].tokens))}
+    {"kind": $k, "usd": $abs($sum($rows[kind = $k].usd_micros)) / 1000000}
   )]
 )"##,
-				columns: &[("kind", Column::String), ("tokens", Column::Number)],
+				columns: &[("kind", Column::String), ("usd", Column::Number)],
 			},
 		),
 		stat(
@@ -134,8 +134,8 @@ fn tokens(doc: &OpenApi) -> Value {
 			true,
 			TextMode::ValueAndName,
 			json!({
-				"unit": "none",
-				"decimals": 0,
+				"unit": "currencyUSD",
+				"decimals": 2,
 				"displayName": "${__data.fields.kind}"
 			}),
 		),
@@ -150,7 +150,7 @@ fn tokens(doc: &OpenApi) -> Value {
 		},
 		r#"flows[kind in ["spend"]]"#,
 		"service",
-		r#""tokens": -("${measure}" = "at_cost" ? $sum($r.at_cost) : $sum($r.tokens))"#,
+		r#""usd": -("${measure}" = "at_cost" ? $sum($r.at_cost) : $sum($r.usd_micros)) / 1000000"#,
 	);
 	tokens_per_day(
 		board,
@@ -162,7 +162,7 @@ fn tokens(doc: &OpenApi) -> Value {
 		},
 		r#"flows[kind in ["purchase", "granted", "renewal", "refund"]]"#,
 		"kind",
-		r#""tokens": $sum($r.tokens)"#,
+		r#""usd": $sum($r.usd_micros) / 1000000"#,
 	)
 	.panel(
 		Panel {
@@ -179,7 +179,7 @@ fn tokens(doc: &OpenApi) -> Value {
   [$distinct($rows.email).(
     $e := $;
     $r := $rows[email = $e];
-    {"who": $r[0].name ? $r[0].name : $e, "spent": -("${measure}" = "at_cost" ? $sum($r.at_cost) : $sum($r.tokens))}
+    {"who": $r[0].name ? $r[0].name : $e, "spent": -("${measure}" = "at_cost" ? $sum($r.at_cost) : $sum($r.usd_micros)) / 1000000}
   )]^(>spent)
 )"##,
 				columns: &[("who", Column::String), ("spent", Column::Number)],
@@ -209,8 +209,8 @@ fn tokens(doc: &OpenApi) -> Value {
 				},
 				"fieldConfig": {
 				"defaults": {
-					"unit": "none",
-					"decimals": 0,
+					"unit": "currencyUSD",
+					"decimals": 2,
 					"min": 0,
 					"color": {
 						"mode": "fixed",
@@ -236,10 +236,10 @@ fn tokens(doc: &OpenApi) -> Value {
   [$distinct($rows.(service & "|" & label)).(
     $k := $;
     $r := $rows[service & "|" & label = $k];
-    {"service": $r[0].service, "what": $r[0].label, "times": $count($r), "tokens": -("${measure}" = "at_cost" ? $sum($r.at_cost) : $sum($r.tokens))}
-  )]^(>tokens)
+    {"service": $r[0].service, "what": $r[0].label, "times": $count($r), "usd": -("${measure}" = "at_cost" ? $sum($r.at_cost) : $sum($r.usd_micros)) / 1000000}
+  )]^(>usd)
 )"##,
-				columns: &[("service", Column::String), ("what", Column::String), ("times", Column::Number), ("tokens", Column::Number)],
+				columns: &[("service", Column::String), ("what", Column::String), ("times", Column::Number), ("usd", Column::Number)],
 			},
 		),
 		json!({
@@ -259,11 +259,11 @@ fn tokens(doc: &OpenApi) -> Value {
 				"overrides": [
 					width("service", 130),
 					width("times", 70),
-					width("tokens", 80)
+					width("usd", 80)
 				]
 				},
 				"transformations": [
-				order(&["what", "service", "times", "tokens"])
+				order(&["what", "service", "times", "usd"])
 				]
 		}),
 	)
@@ -278,13 +278,13 @@ fn tokens(doc: &OpenApi) -> Value {
 			op_id(crate::tokens::token_flows),
 			Select {
 				root_selector: r##"[flows[kind in ["purchase", "granted", "grant_claimed", "set"]].{
-  "at": at, "who": name ? name : email, "kind": kind, "tokens": tokens, "by": by, "note": note
+  "at": at, "who": name ? name : email, "kind": kind, "usd": usd_micros / 1000000, "by": by, "note": note
 }]^(>at)"##,
 				columns: &[
 					("at", Column::Timestamp),
 					("who", Column::String),
 					("kind", Column::String),
-					("tokens", Column::Number),
+					("usd", Column::Number),
 					("by", Column::String),
 					("note", Column::String),
 				],
@@ -307,11 +307,11 @@ fn tokens(doc: &OpenApi) -> Value {
 				"overrides": [
 					width("at", 170),
 					width("kind", 120),
-					width("tokens", 80)
+					width("usd", 80)
 				]
 				},
 				"transformations": [
-				order(&["at", "who", "kind", "tokens", "by", "note"])
+				order(&["at", "who", "kind", "usd", "by", "note"])
 				]
 		}),
 	)
@@ -489,10 +489,10 @@ fn tokens(doc: &OpenApi) -> Value {
 				"type": "custom",
 				"name": "measure",
 				"label": "Spent",
-				"query": "charged : tokens, at cost : at_cost",
-				"current": { "text": "charged", "value": "tokens" },
+				"query": "charged : usd_micros, at cost : at_cost",
+				"current": { "text": "charged", "value": "usd_micros" },
 				"options": [
-					{ "text": "charged", "value": "tokens", "selected": true },
+					{ "text": "charged", "value": "usd_micros", "selected": true },
 					{ "text": "at cost", "value": "at_cost", "selected": false }
 				],
 				"hide": 0,
@@ -784,10 +784,10 @@ fn tokens_per_day<'a>(board: Board<'a>, panel: Panel, rows: &str, series: &str, 
 			op_id(crate::tokens::token_flows),
 			Select {
 				root_selector: &selector,
-				columns: &[("day", Column::Timestamp), ("series", Column::String), ("tokens", Column::Number)],
+				columns: &[("day", Column::Timestamp), ("series", Column::String), ("usd", Column::Number)],
 			},
 		),
-		bars_per_day("tokens", Unit::Plain, 0),
+		bars_per_day("usd", Unit::Usd, 2),
 	)
 }
 

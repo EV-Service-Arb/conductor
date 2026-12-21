@@ -12,7 +12,7 @@ use axum::{Json, extract::State, http::Method};
 use ev_lib::api::{Body, JsonSchema, Refusal};
 use gmaps_scan_core::keywords;
 use sa_panel::bought::BuyError;
-use sa_wire::prices::{KeywordsAsk, Spends};
+use sa_wire::prices::{KeywordsAsk, Payer, Spends, Wallet};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -92,7 +92,7 @@ async fn keyword_ideas(Spends(caller, _): Spends<KeywordsAsk, Caller>, State(s):
 	}
 	let ask = keywords::Ask::Ideas(terms(&b)?);
 	let seeds = b.keywords;
-	let (answer, charged) = buy(&s, caller.user_id, &ask, "Keyword ideas").await?;
+	let (answer, charged) = buy(&s, caller.payer(), &ask, "Keyword ideas").await?;
 	let mut ideas: Vec<VolumeDto> = answer.into_iter().filter(|v| !seeds.iter().any(|x| x.eq_ignore_ascii_case(&v.keyword))).collect();
 	ideas.sort_by(|a, b| b.volume.cmp(&a.volume).then_with(|| a.keyword.cmp(&b.keyword)));
 	ideas.truncate(IDEAS_KEPT);
@@ -111,7 +111,7 @@ async fn keyword_volumes(Spends(caller, _): Spends<KeywordsAsk, Caller>, State(s
 		return Err(Refusal::new(Code::BadRequest, format!("{} keywords: a volume is asked of 1 to {MAX_TERMS}", b.keywords.len())));
 	}
 	let ask = keywords::Ask::Volumes(terms(&b)?);
-	let (answer, charged) = buy(&s, caller.user_id, &ask, "Keyword volumes").await?;
+	let (answer, charged) = buy(&s, caller.payer(), &ask, "Keyword volumes").await?;
 	Ok(Json(VolumesDto { volumes: answer, charged }))
 }
 
@@ -122,7 +122,7 @@ fn terms(b: &KeywordsIn) -> ApiResult<keywords::Terms> {
 }
 
 /// `ask` bought for `owner`, or held already; with what was charged.
-async fn buy(s: &ApiState, owner: uuid::Uuid, ask: &keywords::Ask, label: &str) -> ApiResult<(Vec<VolumeDto>, Option<i64>)> {
+async fn buy(s: &ApiState, owner: Wallet, ask: &keywords::Ask, label: &str) -> ApiResult<(Vec<VolumeDto>, Option<i64>)> {
 	let p = connected(s)?;
 	let source = p
 		.keywords
