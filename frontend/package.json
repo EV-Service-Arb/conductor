@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "next dev --port ${PANEL_WEB_PORT:?the dev shell sets it}",
-    "build": "npm run i18n && evinvest-i18n-check --exclude out,public,messages,tests,tmp && next build",
+    "build": "npm run i18n && evinvest-i18n-check --exclude out,public,messages,tests,tmp && next build --webpack",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",

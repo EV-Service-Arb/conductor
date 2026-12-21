@@ -45,6 +45,10 @@ use crate::{api::Code, http::Limits, view::View};
 /// platform's whole origin, Turnstile, and Maps JS.
 const SCRIPT_SOURCES: &str = "https://evinvest.ltd/mfe/concierge/ https://evinvest.ltd/mfe/banking/ https://challenges.cloudflare.com https://maps.googleapis.com";
 
+/// The Trusted Types policies a page may create, each its element's or library's own: none is a pass-through
+/// 'default', and none may be created twice.
+const POLICIES: &str = "panel-mfe evinvest-mfe concierge-turnstile sites-wallet-bundle banking-remote-element nextjs#bundler @googlemaps/js-api-loader google-maps-api-loader";
+
 /// Where a violation is reported.
 const REPORTS: &str = "/api/csp";
 
@@ -86,7 +90,7 @@ fn csp(inline: &BTreeSet<String>) -> String {
 	let hashes: String = inline.iter().map(|h| format!(" '{h}'")).collect();
 	format!(
 		"script-src 'self'{hashes} 'wasm-unsafe-eval' {SCRIPT_SOURCES}; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; \
-		 frame-ancestors 'none'; form-action 'self'; require-trusted-types-for 'script'; report-uri {REPORTS}"
+		 frame-ancestors 'none'; form-action 'self'; require-trusted-types-for 'script'; trusted-types {POLICIES}; report-uri {REPORTS}"
 	)
 }
 

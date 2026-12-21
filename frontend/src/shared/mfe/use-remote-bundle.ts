@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { containRemoteStyles } from "./contain-remote-styles";
+import { scriptSrc } from "./script-src";
 
 // Loads a remote's ESM bundle once per URL (one bundle may define several tags); true once `tag`
 // is defined, false while loading or after a failure (the caller shows its fallback).
@@ -27,7 +28,7 @@ export function useRemoteBundle(tag: string, scriptUrl: string): boolean {
 
     const script = document.createElement("script");
     script.type = "module";
-    script.src = scriptUrl;
+    script.src = scriptSrc(scriptUrl);
     script.dataset.mfe = scriptUrl;
     // A failed script leaves the DOM, or the guard above would take it for loaded; kept on
     // unmount, so a failure after it still lets a later mount retry.
