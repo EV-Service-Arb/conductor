@@ -155,7 +155,8 @@
           containerRelease = { };
           figma = { on = "publish"; }; # the render needs .local's data, the peers and a browser key, which only a developer's machine has
           jobs.default = true;
-          jobs.errors.install.packages = [ "ffmpeg" ]; # crates/browsers/tests/runner.rs cuts its films with ffmpeg
+          jobs.errors.install.packages = [ "ffmpeg" "protobuf" ]; # ffmpeg: crates/browsers/tests/runner.rs cuts its films; protobuf: evbanking_contracts' build
+          jobs.warnings.install.packages = [ "protobuf" ];
           jobs.errors.exclude = [ "frontend-typecheck" ];
           jobs.errors.augment = [ (e2e // { ciCache = [ e2e.ciCache rs.ciCache ]; }) frontendTypecheck ]; # e2e: local-stack's conductor build
           jobs.warnings.exclude = [ "code-duplication" ];
@@ -341,7 +342,7 @@
             src = lib.cleanSource ./frontend;
             filter = path: _type: !(builtins.elem (baseNameOf path) [ "node_modules" ".next" "out" ]);
           };
-          npmDepsHash = "sha256-5e0vQMJJWJmVT93eKEVO7vyr9G3rPoIjOsVK+iYkZ+8=";
+          npmDepsHash = "sha256-Cr6UQ/jusR2ZiXjMsHS720RdEIE2fhLILbMZyAglK+8=";
           env = {
             NEXT_TELEMETRY_DISABLED = "1";
           };

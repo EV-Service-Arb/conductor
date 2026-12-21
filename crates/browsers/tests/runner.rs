@@ -131,7 +131,7 @@ impl Runner {
 	}
 
 	async fn launch(&self, gmail: i64, run: &str) -> (u16, String) {
-		let launch = json!({ "run": run, "user": USER, "browser": { "provider": "orbita",
+		let launch = json!({ "run": run, "user": USER, "start": "person", "browser": { "provider": "orbita",
 			"preferences": { "gologin": { "proxy": { "username": "u", "password": "secret-of-u" }, "profile_token": "three-minute-token", "name": "a@gmail.com" } },
 			"config": { "gologin": { "profile_token": "three-minute-token" } },
 			"proxy": "http://203.0.113.9:8080", "zone": "Europe/Paris", "locale": "fr-FR", "screen": [412, 915] } });
@@ -149,7 +149,7 @@ impl Runner {
 	}
 
 	async fn launch_phone_for(&self, gmail: i64, phone: &str, minutes: u64) -> (u16, String) {
-		let launch = json!({ "run": "gmb:7", "user": USER, "browser": { "provider": "multilogin_phone", "token": "run-token", "phone": phone,
+		let launch = json!({ "run": "gmb:7", "user": USER, "start": "automation", "browser": { "provider": "multilogin_phone", "token": "run-token", "phone": phone,
 			"geo": [45.764, 4.8357], "zone": "Europe/Paris", "country": "FR", "minutes": minutes } });
 		self.call(reqwest::Method::POST, &format!("/profiles/{gmail}/launch"), Some(launch), true).await
 	}
@@ -537,7 +537,11 @@ async fn the_feed_resumes_after_its_cursor_and_outlives_the_runner() {
 		(json!(2), json!("phone.running"), json!(1), json!(2))
 	);
 	assert!(phone["at"].as_str().unwrap().parse::<jiff::Timestamp>().unwrap() > before, "at its stop: {phone}");
-	assert_eq!((&first["used"][0]["user"], &phone["user"]), (&json!(USER), &json!(USER)), "each for whom it was launched");
+	assert_eq!(
+		[(&first["used"][0]["user"], &first["used"][0]["start"]), (&phone["user"], &phone["start"])],
+		[(&json!(USER), &json!("person")), (&json!(USER), &json!("automation"))],
+		"each for whom it was launched, and who started it"
+	);
 	assert_eq!(r.usage(2, 10).await, json!({ "used": [], "next": 2 }), "nothing new: the cursor stays");
 	assert_eq!(r.call(reqwest::Method::GET, "/usage?after=-1&limit=10", None, true).await.0, 400);
 	assert_eq!(r.call(reqwest::Method::POST, "/profiles/1/stop", None, true).await.0, 204);
