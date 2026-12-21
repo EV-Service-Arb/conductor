@@ -764,6 +764,77 @@
         ],
         "type": "string"
       },
+      "Closer": {
+        "properties": {
+          "first_contact": {
+            "$ref": "#/components/schemas/FirstContactDto"
+          },
+          "leads": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "description": "Their name, else the email they were seen under; null: never seen.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quoted": {
+            "$ref": "#/components/schemas/Share"
+          },
+          "under_60s": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Share"
+              }
+            ],
+            "description": "Of their leads: contacted within 60 s, quoted, won."
+          },
+          "user": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "won": {
+            "$ref": "#/components/schemas/Share"
+          }
+        },
+        "required": [
+          "user",
+          "name",
+          "leads",
+          "first_contact",
+          "under_60s",
+          "quoted",
+          "won"
+        ],
+        "type": "object"
+      },
+      "Closers": {
+        "properties": {
+          "closers": {
+            "items": {
+              "$ref": "#/components/schemas/Closer"
+            },
+            "type": "array"
+          },
+          "from": {
+            "format": "date",
+            "type": "string"
+          },
+          "to": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "closers"
+        ],
+        "type": "object"
+      },
       "Commission": {
         "additionalProperties": false,
         "properties": {
@@ -1284,6 +1355,24 @@
         },
         "required": [
           "experiments"
+        ],
+        "type": "object"
+      },
+      "FirstContactDto": {
+        "description": "From a lead's creation to its first contact, in whole seconds.",
+        "properties": {
+          "median_s": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "p90_s": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "median_s",
+          "p90_s"
         ],
         "type": "object"
       },
@@ -2078,6 +2167,60 @@
         "required": [
           "worker",
           "jobs"
+        ],
+        "type": "object"
+      },
+      "JobsMe": {
+        "properties": {
+          "calendars": {
+            "description": "The calendars they are a member of, as the calendars are listed.",
+            "items": {
+              "$ref": "#/components/schemas/OwnCalendar"
+            },
+            "type": "array"
+          },
+          "worker": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobsMeWorker"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who the caller is; null: no worker has their verified email."
+          }
+        },
+        "required": [
+          "worker",
+          "calendars"
+        ],
+        "type": "object"
+      },
+      "JobsMeWorker": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "phone"
         ],
         "type": "object"
       },
@@ -3172,6 +3315,134 @@
           "days",
           "opens",
           "closes"
+        ],
+        "type": "object"
+      },
+      "OwnCalendar": {
+        "description": "A calendar of the caller's: their week, coverage and share there, and their own record in it.",
+        "properties": {
+          "active": {
+            "description": "Given slots.",
+            "type": "boolean"
+          },
+          "calendar_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "commission_bp": {
+            "description": "Our share of what they collect, in basis points; null: not agreed, and their payments are\nrefused.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "counted_from": {
+            "description": "The record counts the slots started in `[counted_from, counted_to)`.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "counted_to": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/Coverage"
+          },
+          "currency": {
+            "description": "ISO 4217: what `record`'s money is counted in.",
+            "type": "string"
+          },
+          "hours": {
+            "description": "Their week, in the calendar's time zone.",
+            "items": {
+              "$ref": "#/components/schemas/OpeningHours"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "record": {
+            "$ref": "#/components/schemas/OwnRecord"
+          },
+          "time_off": {
+            "items": {
+              "$ref": "#/components/schemas/TimeOff"
+            },
+            "type": "array"
+          },
+          "time_zone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "calendar_id",
+          "name",
+          "time_zone",
+          "currency",
+          "active",
+          "hours",
+          "time_off",
+          "coverage",
+          "commission_bp",
+          "counted_from",
+          "counted_to",
+          "record"
+        ],
+        "type": "object"
+      },
+      "OwnRecord": {
+        "description": "A worker's own counted assignments: closed done, no-show, still booked, with a payment, done\nwithout one; what the payments billed and the commission they brought, in minor units.",
+        "properties": {
+          "assignments": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "billed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "commission": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "done": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "done_unpaid": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "no_show": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "open": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "paid": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "assignments",
+          "done",
+          "no_show",
+          "open",
+          "paid",
+          "done_unpaid",
+          "billed",
+          "commission"
         ],
         "type": "object"
       },
@@ -9332,6 +9603,240 @@
         "x-permission": "sa:sites:work:places:edit"
       }
     },
+    "/closers": {
+      "get": {
+        "operationId": "closers",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "brand",
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/BrandId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "style": "form"
+          },
+          {
+            "description": "A UTC day; 29 days before `to` when absent.",
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "A UTC day; 29 days before `to` when absent.",
+              "format": "date",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "gmb",
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Gmbs"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "style": "form"
+          },
+          {
+            "description": "A UTC day, included; today when absent.",
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "A UTC day, included; today when absent.",
+              "format": "date",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Closers"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`already_attached`, `already_decided`, `arrived`, `booking_done`, `commission_unsaid`, `consent_expired`, `email_taken`, `gmb_taken`, `google_refused`, `idempotency_conflict`, `idempotency_key_taken`, `invoice_not_open`, `invoice_processing`, `ledger_refused`, `no_booking`, `no_calendar`, `no_deposit`, `no_won_job`, `not_arrived`, `not_booked`, `not_done`, `not_held`, `not_no_show`, `photo_limit`, `photo_required`, `place_exists`, `place_taken`, `routing_currency_in_use`, `scope_frozen`, `stale`, `worker_busy`, `worker_unavailable`"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`gone`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`invalid_calendar`, `invalid_pricing`, `invalid_settings`, `native_without_calendar`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`google_unavailable`, `invoices_unavailable`, `ledger_unavailable`, `not_granted`, `payments_unavailable`"
+          }
+        },
+        "summary": "Who contacted the leads created within a window of UTC days first, and how fast: a lead is its first `lead.contacted`'s writer's, whoever moved it on; one contacted outside the panel is nobody's.",
+        "tags": [
+          "api"
+        ],
+        "x-errors": {
+          "already_attached": 409,
+          "already_decided": 409,
+          "arrived": 409,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "booking_done": 409,
+          "commission_unsaid": 409,
+          "consent_expired": 409,
+          "csrf": 403,
+          "email_taken": 409,
+          "forbidden": 403,
+          "gmb_taken": 409,
+          "gone": 410,
+          "google_refused": 409,
+          "google_unavailable": 503,
+          "idempotency_conflict": 409,
+          "idempotency_key_taken": 409,
+          "internal": 500,
+          "invalid_calendar": 422,
+          "invalid_pricing": 422,
+          "invalid_settings": 422,
+          "invoice_not_open": 409,
+          "invoice_processing": 409,
+          "invoices_unavailable": 503,
+          "ledger_refused": 409,
+          "ledger_unavailable": 503,
+          "native_without_calendar": 422,
+          "no_booking": 409,
+          "no_calendar": 409,
+          "no_deposit": 409,
+          "no_won_job": 409,
+          "not_arrived": 409,
+          "not_booked": 409,
+          "not_done": 409,
+          "not_found": 404,
+          "not_granted": 503,
+          "not_held": 409,
+          "not_no_show": 409,
+          "payments_unavailable": 503,
+          "photo_limit": 409,
+          "photo_required": 409,
+          "place_exists": 409,
+          "place_taken": 409,
+          "routing_currency_in_use": 409,
+          "scope_frozen": 409,
+          "stale": 409,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "worker_busy": 409,
+          "worker_unavailable": 409
+        },
+        "x-permission": "sa:sites:analysis:read"
+      }
+    },
     "/coverage": {
       "get": {
         "operationId": "coverage",
@@ -11103,6 +11608,180 @@
           }
         },
         "summary": "Who the caller is, and their own slots starting in `[from, to)` with their customers' contact: the appointments given to the worker their verified email makes them.",
+        "tags": [
+          "calendars"
+        ],
+        "x-errors": {
+          "already_attached": 409,
+          "already_decided": 409,
+          "arrived": 409,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "booking_done": 409,
+          "commission_unsaid": 409,
+          "consent_expired": 409,
+          "csrf": 403,
+          "email_taken": 409,
+          "forbidden": 403,
+          "gmb_taken": 409,
+          "gone": 410,
+          "google_refused": 409,
+          "google_unavailable": 503,
+          "idempotency_conflict": 409,
+          "idempotency_key_taken": 409,
+          "internal": 500,
+          "invalid_calendar": 422,
+          "invalid_pricing": 422,
+          "invalid_settings": 422,
+          "invoice_not_open": 409,
+          "invoice_processing": 409,
+          "invoices_unavailable": 503,
+          "ledger_refused": 409,
+          "ledger_unavailable": 503,
+          "native_without_calendar": 422,
+          "no_booking": 409,
+          "no_calendar": 409,
+          "no_deposit": 409,
+          "no_won_job": 409,
+          "not_arrived": 409,
+          "not_booked": 409,
+          "not_done": 409,
+          "not_found": 404,
+          "not_granted": 503,
+          "not_held": 409,
+          "not_no_show": 409,
+          "payments_unavailable": 503,
+          "photo_limit": 409,
+          "photo_required": 409,
+          "place_exists": 409,
+          "place_taken": 409,
+          "routing_currency_in_use": 409,
+          "scope_frozen": 409,
+          "stale": 409,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "worker_busy": 409,
+          "worker_unavailable": 409
+        },
+        "x-permission": "sa:sites:jobs:own"
+      }
+    },
+    "/jobs/me": {
+      "get": {
+        "operationId": "jobs_me",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobsMe"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`already_attached`, `already_decided`, `arrived`, `booking_done`, `commission_unsaid`, `consent_expired`, `email_taken`, `gmb_taken`, `google_refused`, `idempotency_conflict`, `idempotency_key_taken`, `invoice_not_open`, `invoice_processing`, `ledger_refused`, `no_booking`, `no_calendar`, `no_deposit`, `no_won_job`, `not_arrived`, `not_booked`, `not_done`, `not_held`, `not_no_show`, `photo_limit`, `photo_required`, `place_exists`, `place_taken`, `routing_currency_in_use`, `scope_frozen`, `stale`, `worker_busy`, `worker_unavailable`"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`gone`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`invalid_calendar`, `invalid_pricing`, `invalid_settings`, `native_without_calendar`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`google_unavailable`, `invoices_unavailable`, `ledger_unavailable`, `not_granted`, `payments_unavailable`"
+          }
+        },
+        "summary": "Who the caller is, and where they work: each calendar's hours, coverage and share, and their own record there. Nothing routing weighs them by against the others (rank, score, ev, priority, the random share, the calendar's mean) is the worker's to read.",
         "tags": [
           "calendars"
         ],
@@ -20244,6 +20923,49 @@
           "type": "object"
         }
       },
+      "calendar_jobs": {
+        "description": "A calendar's jobs, by day.",
+        "needs": "sa:sites:work:read",
+        "params": {
+          "properties": {
+            "calendar": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "calendar"
+          ],
+          "type": "object"
+        },
+        "path": "/calendar/{calendar}/jobs",
+        "query": {
+          "properties": {
+            "day": {
+              "description": "The week shown holds this day; absent: this week.",
+              "format": "date",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "show": {
+              "description": "Absent: every job of the week.",
+              "enum": [
+                "coming",
+                "closed",
+                null
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [],
+          "type": "object"
+        }
+      },
       "experiments": {
         "description": "The landings' experiments and their overrides, of every brand or one.",
         "key": "e",
@@ -20289,7 +21011,7 @@
         }
       },
       "jobs": {
-        "description": "A subcontracted worker's own appointments.",
+        "description": "A subcontracted worker's own appointments: today's, a week's, or who they are.",
         "key": "j",
         "needs": "sa:sites:jobs:own",
         "params": {
@@ -20299,7 +21021,28 @@
         },
         "path": "/jobs",
         "query": {
-          "properties": {},
+          "properties": {
+            "day": {
+              "description": "The week shown holds this day; absent: this week.",
+              "format": "date",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tab": {
+              "description": "Absent: today.",
+              "enum": [
+                "week",
+                "me",
+                null
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
           "required": [],
           "type": "object"
         }

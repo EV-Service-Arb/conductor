@@ -1199,8 +1199,8 @@ it (`GET /wallet/mandate`: banking's grant page; its caps `MANDATE_CAP_PER_OP`, 
 review_archive's walks charge after the fact, cut at what credits and the allocation reach; the
 conductor's buys charge at the buy, refused past what the person reaches. What fails to deliver (a failed
 walk, a failed pull) is charged the same way and owed back where it was taken from: its credits as a
-kick-back, its debit, once charged, by banking's `Payout` (`PAYOUT_REASON_REFUND`, from `conductor:spent`
-into their compartment; banking returns a spilled part to main).
+kick-back, its debit, once charged, by banking's `Payout` (`PAYOUT_REASON_REFUND` of its charge, from
+`conductor:spent`: what the charge spilled back to main, the rest to their compartment).
 
 **Who pays a Places request** about a GBP or a gmail: its gmail's own Maps key, then its owner's
 other gmails' keys, free; then the Google accounts' Places keys (below) at the admin's price per
@@ -1749,7 +1749,8 @@ hours             the person's, in their time zone: quiet hours and snooze hold 
                   it as one message
 read              in the panel, by its link, by a button pressed: read everywhere, and what was still
                   waiting for it is given up; a note's `settles` (its feed's earlier events) does the same
-                  for everyone's
+                  for everyone's, and each of their Telegram messages sent alone is edited: its
+                  first line under it, the buttons gone
 lead step         a lead still waiting is told at new_lead, then at each contact_overdue step
                   (sa_alerts::LEAD_STEPS); a person is told from the step they chose (0: all of them),
                   who chose later being whom it escalates to

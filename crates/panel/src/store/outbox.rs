@@ -294,6 +294,40 @@ pub async fn message(conn: &mut SqliteConnection, OutboxId { v: id }: OutboxId) 
 	Ok(row.map(|(user_id, note_id, lane)| Sent { user_id, note_id, lane }))
 }
 
+/// A message sent on its own, as its network names it.
+#[derive(Clone, Debug)]
+pub struct SentAlone {
+	pub user_id: Uuid,
+	pub destination_id: i64,
+	pub note_id: i64,
+	pub remote_id: String,
+}
+
+/// The messages sent on their own of the notes of `rules` told for `events`.
+pub async fn sent_alone(conn: &mut SqliteConnection, rules: &[Rule], events: &[Uuid]) -> eyre::Result<Vec<SentAlone>> {
+	let rules: Vec<&str> = rules.iter().map(AsRef::as_ref).collect();
+	let mut sent = Vec::new();
+	for event in events {
+		let rows: Vec<(Uuid, i64, i64, String)> = sqlx::query_as(
+			"SELECT o.user_id, o.destination_id, o.note_id, o.remote_id FROM alert_outbox o JOIN alert_notes n ON n.id = o.note_id \
+			 WHERE n.rule IN (SELECT value FROM json_each($1)) AND n.event_id = $2 AND o.state = 'sent' AND NOT o.together AND o.remote_id IS NOT NULL \
+			 ORDER BY o.id",
+		)
+		.bind(sqlx::types::Json(&rules))
+		.bind(event)
+		.fetch_all(&mut *conn)
+		.await
+		.wrap_err("finding the messages of settled notes")?;
+		sent.extend(rows.into_iter().map(|(user_id, destination_id, note_id, remote_id)| SentAlone {
+			user_id,
+			destination_id,
+			note_id,
+			remote_id,
+		}));
+	}
+	Ok(sent)
+}
+
 /// What became of a note's message to one of a person's destinations.
 #[derive(Clone, Debug, Eq, PartialEq, schemars::JsonSchema, serde::Serialize)]
 pub struct Told {

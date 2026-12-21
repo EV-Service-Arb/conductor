@@ -31,7 +31,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "re
 
 import { ReplicaChips } from "@/entities/replica";
 import { ActingAsBadge, DevSignInBadge, useMe } from "@/entities/session";
-import { held, usd, useTokens } from "@/entities/tokens";
+import { held, usd, useTokens, tokens as tokensKeys } from "@/entities/tokens";
 import { AccountChip } from "@/features/account-chip";
 import { AlertBell } from "@/features/alert-bell";
 import { AssistantToggle } from "@/features/assistant";
@@ -328,7 +328,7 @@ function ScreensMenu() {
   );
 }
 
-/** The caller's own screens; Tokens is labelled with what they hold, credits and wallet, in dollars. */
+/** The caller's own screens; Tokens is labelled with what they hold, credits and wallet, in dollars and tokens beneath. */
 function OwnScreens({ bar = false, className, onNavigate }: { bar?: boolean; className?: string; onNavigate?: () => void }) {
   const t = useT();
   const me = useMe();
@@ -336,7 +336,15 @@ function OwnScreens({ bar = false, className, onNavigate }: { bar?: boolean; cla
   const at = useAt();
   const label = {
     usage: t(usage.title, "Usage"),
-    tokens: tokens.status === "ok" ? usd(held(tokens.data)) : t(nav.tokens, "Tokens"),
+    tokens:
+      tokens.status === "ok" ? (
+        <span className="flex flex-col items-start leading-tight">
+          {usd(held(tokens.data))}
+          <span className="text-[0.625rem] text-ink-soft">{t(tokensKeys.worth, "≈ {n} tokens", { n: Math.round(held(tokens.data) / tokens.data.token_usd_micros) })}</span>
+        </span>
+      ) : (
+        t(nav.tokens, "Tokens")
+      ),
     wallet: t(nav.wallet, "Wallet"),
   };
   return (

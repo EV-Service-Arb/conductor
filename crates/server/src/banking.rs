@@ -282,7 +282,7 @@ impl Bank for Banking {
 		})
 	}
 
-	fn refund<'a>(&'a self, d: &'a Debit) -> Pending<'a, Result<String, BankError>> {
+	fn refund<'a>(&'a self, d: &'a Debit, charge_id: &'a str) -> Pending<'a, Result<String, BankError>> {
 		Box::pin(async move {
 			let message = pb::PayoutRequest {
 				scope: SCOPE.to_owned(),
@@ -295,6 +295,7 @@ impl Bank for Banking {
 				subject_ref: format!("sa_debit:{}", d.id),
 				memo: d.memo.clone(),
 				reason: pb::PayoutReason::Refund.into(),
+				refund_of_charge: charge_id.to_owned(),
 			};
 			let p = self
 				.send(&self.ledger, message, |mut c, r| async move { c.payout(r).await })

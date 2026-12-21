@@ -23,7 +23,7 @@ color-eyre = "0.6.5"
 concierge_iam = "0.1.2"
 ed25519-dalek = "3.0.0"
 ev_lib = { version = "0.34.1", default-features = false }
-evbanking_contracts = { git = "https://github.com/EV-Main/banking.git", rev = "a9189efa8e7158e33ffaedf7629850a5f66e9b3d" }
+evbanking_contracts = { git = "https://github.com/EV-Main/banking.git", rev = "457fe8401639136c0e02f1108afe34d5094ea204" }
 eyre = "0.6.14"
 futures = "0.3.34"
 getrandom = "0.4.3"

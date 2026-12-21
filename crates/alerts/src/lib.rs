@@ -209,13 +209,13 @@ pub struct Note {
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub link: Option<String>,
 	/// The one person a `job` is for: the sub concierge knows them by.
-	#[serde(default, skip_serializing_if = "Option::is_none")]
+	#[serde(deserialize_with = "Option::deserialize")] // stated, `null` when none: serde takes a missing Option for None
 	pub person: Option<Uuid>,
 	/// A `contact_overdue`'s step of [`LEAD_STEPS`], from 1.
-	#[serde(default, skip_serializing_if = "Option::is_none")]
+	#[serde(deserialize_with = "Option::deserialize")]
 	pub step: Option<u8>,
-	/// Earlier notes of this feed, by their `event_id`, that this one makes moot.
-	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	/// Earlier notes of this feed, by their `event_id`, that this one makes moot: their messages close
+	/// under this one's first line.
 	pub settles: Vec<Uuid>,
 }
 impl Note {
@@ -370,6 +370,17 @@ mod tests {
 		for elsewhere in ["https://evil.example", "//evil.example", "/\\evil.example", "/a b"] {
 			sites.link = Some(elsewhere.into());
 			assert!(sites.check(Service::Sites).is_err(), "{elsewhere}");
+		}
+	}
+
+	#[test]
+	fn a_note_states_its_person_step_and_settles() {
+		let wire = serde_json::to_value(note(Rule::NewLead)).unwrap();
+		assert!(serde_json::from_value::<Note>(wire.clone()).is_ok());
+		for field in ["person", "step", "settles"] {
+			let mut missing = wire.clone();
+			missing.as_object_mut().unwrap().remove(field);
+			assert!(serde_json::from_value::<Note>(missing).is_err(), "{field} missing");
 		}
 	}
 

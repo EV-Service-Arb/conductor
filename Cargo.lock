@@ -1660,7 +1660,7 @@ checksum = "25929004897f2bbab309121a60400d36992f6d911d09baa6c172f6cc55706601"
 [[package]]
 name = "evbanking_contracts"
 version = "0.1.0"
-source = "git+https://github.com/EV-Main/banking.git?rev=a9189efa8e7158e33ffaedf7629850a5f66e9b3d#a9189efa8e7158e33ffaedf7629850a5f66e9b3d"
+source = "git+https://github.com/EV-Main/banking.git?rev=457fe8401639136c0e02f1108afe34d5094ea204#457fe8401639136c0e02f1108afe34d5094ea204"
 dependencies = [
  "prost",
  "tonic",

@@ -64,16 +64,20 @@ pub(crate) async fn unanswered(conn: &mut SqliteConnection) -> eyre::Result<Vec<
 	listed(rows)
 }
 
-/// Every debit owed back that banking charged and has not refunded, oldest first.
-pub(crate) async fn unrefunded(conn: &mut SqliteConnection) -> eyre::Result<Vec<Debit>> {
-	let rows: Vec<Row> = sqlx::query_as(
-		"SELECT d.id, d.user_id, s.auth_subject, d.usd_micros, d.by_person, d.memo FROM debits d \
+/// Every debit owed back that banking charged and has not refunded, oldest first, with its charge there.
+pub(crate) async fn unrefunded(conn: &mut SqliteConnection) -> eyre::Result<Vec<(Debit, String)>> {
+	let rows: Vec<(Uuid, Uuid, Option<String>, i64, bool, String, String)> = sqlx::query_as(
+		"SELECT d.id, d.user_id, s.auth_subject, d.usd_micros, d.by_person, d.memo, d.charge_id FROM debits d \
 		 LEFT JOIN scope_users s USING (user_id) WHERE d.refund AND d.charge_id IS NOT NULL AND d.refunded_at IS NULL ORDER BY d.at",
 	)
 	.fetch_all(&mut *conn)
 	.await
 	.wrap_err("reading debits to refund")?;
-	listed(rows)
+	let (rows, charges): (Vec<Row>, Vec<String>) = rows
+		.into_iter()
+		.map(|(id, user, subject, n, by, memo, charge)| ((id, user, subject, n, by, memo), charge))
+		.unzip();
+	Ok(listed(rows)?.into_iter().zip(charges).collect())
 }
 
 fn listed(rows: Vec<Row>) -> eyre::Result<Vec<Debit>> {

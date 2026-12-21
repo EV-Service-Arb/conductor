@@ -90,8 +90,9 @@ impl crate::wallet::Bank for FakeBank {
 		})
 	}
 
-	fn refund<'a>(&'a self, d: &'a crate::wallet::Debit) -> crate::wallet::Pending<'a, Result<String, crate::wallet::BankError>> {
+	fn refund<'a>(&'a self, d: &'a crate::wallet::Debit, charge_id: &'a str) -> crate::wallet::Pending<'a, Result<String, crate::wallet::BankError>> {
 		Box::pin(async move {
+			assert_eq!(charge_id, format!("charge:{}", d.id), "a refund names its debit's charge");
 			let mut wallets = self.wallets.lock().expect("never poisoned");
 			let b = wallets.get_mut(&d.subject).ok_or_else(|| crate::wallet::BankError::Refused("not_found".to_owned()))?;
 			b.available += d.usd_micros;

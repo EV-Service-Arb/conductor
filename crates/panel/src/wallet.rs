@@ -35,8 +35,9 @@ pub trait Bank: std::fmt::Debug + Send + Sync {
 	/// `subject`'s money as a charge would see it now; `None`: no live mandate of theirs for SA.
 	fn balance<'a>(&'a self, subject: &'a str) -> Pending<'a, Result<Option<Balance>, BankError>>;
 	fn charge<'a>(&'a self, debit: &'a Debit) -> Pending<'a, Result<Charged, BankError>>;
-	/// `debit`, charged, given back whole to SA's compartment: its payout's id there.
-	fn refund<'a>(&'a self, debit: &'a Debit) -> Pending<'a, Result<String, BankError>>;
+	/// `debit`, charged as `charge_id`, given back whole: what it spilled to their main, the rest to SA's
+	/// compartment. Its payout's id there.
+	fn refund<'a>(&'a self, debit: &'a Debit, charge_id: &'a str) -> Pending<'a, Result<String, BankError>>;
 	/// Where a person grants SA the mandate its charges stand on.
 	fn mandate_url(&self) -> Pending<'_, Result<String, BankError>>;
 	/// A token's worth, in millionths of a dollar, as SA's unit.
@@ -382,8 +383,8 @@ impl Panel {
 			eyre::ensure!(unrefunded.is_empty(), "debits to refund, and no bank to refund them");
 			return Ok(());
 		};
-		for d in unrefunded {
-			let payout_id = match bank.refund(&d).await {
+		for (d, charge_id) in unrefunded {
+			let payout_id = match bank.refund(&d, &charge_id).await {
 				Ok(id) => id,
 				Err(BankError::Unavailable(e)) => {
 					tracing::warn!(debit = %d.id, error = format!("{e:#}"), "banking unanswered: the refund is sent again");

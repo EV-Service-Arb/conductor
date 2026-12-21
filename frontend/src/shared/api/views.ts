@@ -1376,6 +1376,49 @@ export const VIEWS = {
         "type": "object"
       }
     },
+    "sites.calendar_jobs": {
+      "description": "A calendar's jobs, by day.",
+      "needs": "sa:sites:work:read",
+      "params": {
+        "properties": {
+          "calendar": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "calendar"
+        ],
+        "type": "object"
+      },
+      "path": "/sites/calendar/{calendar}/jobs",
+      "query": {
+        "properties": {
+          "day": {
+            "description": "The week shown holds this day; absent: this week.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "show": {
+            "description": "Absent: every job of the week.",
+            "enum": [
+              "coming",
+              "closed",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [],
+        "type": "object"
+      }
+    },
     "sites.experiments": {
       "description": "The landings' experiments and their overrides, of every brand or one.",
       "needs": "sa:sites:analysis:read",
@@ -1419,7 +1462,7 @@ export const VIEWS = {
       }
     },
     "sites.jobs": {
-      "description": "A subcontracted worker's own appointments.",
+      "description": "A subcontracted worker's own appointments: today's, a week's, or who they are.",
       "needs": "sa:sites:jobs:own",
       "params": {
         "properties": {},
@@ -1428,7 +1471,28 @@ export const VIEWS = {
       },
       "path": "/sites/jobs",
       "query": {
-        "properties": {},
+        "properties": {
+          "day": {
+            "description": "The week shown holds this day; absent: this week.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tab": {
+            "description": "Absent: today.",
+            "enum": [
+              "week",
+              "me",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "required": [],
         "type": "object"
       }
