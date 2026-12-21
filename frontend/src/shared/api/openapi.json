@@ -1046,6 +1046,40 @@
         ],
         "type": "object"
       },
+      "Balance2": {
+        "description": "A person's wallet as banking reads it for SA, in millionths of a dollar.",
+        "properties": {
+          "available": {
+            "description": "Allocated to SA, less what is held and recorded unposted.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "cap_per_op": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "left_24h": {
+            "description": "The mandate's 24 h cap less what it counted in the last 24 h.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "main": {
+            "description": "What a spill could take from their main; `None`: their mandate does not let one.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "available",
+          "main",
+          "cap_per_op",
+          "left_24h"
+        ],
+        "type": "object"
+      },
       "BalanceChange": {
         "anyOf": [
           {
@@ -1105,6 +1139,45 @@
           }
         ],
         "description": "`POST /admin/tokens/{user_id}`: set to 0 or more, add 1 or more (a sale, its reference in\nthe note), or grant 1 or more, owed until claimed, saying what for."
+      },
+      "Banked": {
+        "description": "A person's wallet as banking read it.",
+        "oneOf": [
+          {
+            "const": "none",
+            "description": "This conductor has no bank: credits alone.",
+            "type": "string"
+          },
+          {
+            "const": "unlinked",
+            "description": "No live mandate of theirs, or concierge has not told their key on banking yet.",
+            "type": "string"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "down": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "down"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "linked": {
+                "$ref": "#/components/schemas/Balance2"
+              }
+            },
+            "required": [
+              "linked"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "BaseCountry": {
         "description": "ISO 3166-1 alpha-2, of the countries a base is compiled in for.",
@@ -4445,6 +4518,16 @@
           "credits"
         ],
         "type": "object"
+      },
+      "How": {
+        "description": "How a replica's spend is taken upstream: [`Room::reach`], [`Room::spend`], [`Room::spend_up_to`],\n[`Room::kick_back`].",
+        "enum": [
+          "reach",
+          "whole",
+          "up_to",
+          "back"
+        ],
+        "type": "string"
       },
       "Imap": {
         "properties": {
@@ -11310,6 +11393,31 @@
         ],
         "type": "object"
       },
+      "Reach": {
+        "description": "What a room reaches in a write.",
+        "properties": {
+          "bank": {
+            "description": "What banking would charge.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "credits": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unreached": {
+            "description": "Their main, past what an action they did not start reaches.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "credits",
+          "bank",
+          "unreached"
+        ],
+        "type": "object"
+      },
       "Read": {
         "description": "A scan as held: what each point answered for each term, and the places it names.",
         "properties": {
@@ -11755,6 +11863,83 @@
         },
         "required": [
           "tbl"
+        ],
+        "type": "object"
+      },
+      "ReplicaSpend": {
+        "additionalProperties": false,
+        "description": "A spend a replica asks upstream to take from its subject (docs/ARCHITECTURE.md, Profile replica).",
+        "properties": {
+          "how": {
+            "$ref": "#/components/schemas/How"
+          },
+          "key": {
+            "description": "Its charge's key and label in the ledger.",
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "of": {
+            "description": "Units of each item, priced at upstream's rates; one tool's items.",
+            "items": {
+              "items": [
+                {
+                  "$ref": "#/components/schemas/PricedItem"
+                },
+                {
+                  "format": "int64",
+                  "type": "integer"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "start": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Start"
+              }
+            ],
+            "description": "Who started it on the replica."
+          },
+          "unshared": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "start",
+          "how",
+          "of",
+          "unshared",
+          "key"
+        ],
+        "type": "object"
+      },
+      "ReplicaSpent": {
+        "description": "Upstream's answer to a replica's spend: what its way returns, what reaches after it.",
+        "properties": {
+          "bank": {
+            "$ref": "#/components/schemas/Banked"
+          },
+          "reach": {
+            "$ref": "#/components/schemas/Reach"
+          },
+          "value": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "value",
+          "reach",
+          "bank"
         ],
         "type": "object"
       },
@@ -13463,6 +13648,14 @@
           "lng"
         ],
         "type": "object"
+      },
+      "Start": {
+        "description": "Who started what spends (docs/spec/wallet.md): only a person's own action reaches past what they allocated.",
+        "enum": [
+          "person",
+          "automation"
+        ],
+        "type": "string"
       },
       "StartBrowser": {
         "additionalProperties": false,
@@ -52437,6 +52630,179 @@
         }
       }
     },
+    "/replica/prices": {
+      "get": {
+        "operationId": "replica_prices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "$ref": "#/components/schemas/PricedItem"
+                      },
+                      {
+                        "format": "int64",
+                        "type": "integer"
+                      }
+                    ],
+                    "type": "array"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "Every item's price a unit, in millionths of a dollar: what a replica checks its reach by.",
+        "tags": [
+          "replica"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        }
+      }
+    },
     "/replica/push": {
       "post": {
         "operationId": "push",
@@ -53252,6 +53618,176 @@
           }
         },
         "summary": "Every row of a section the caller's replica holds, as it is here: what it takes in place of its own. 400 for a table in no section that syncs.",
+        "tags": [
+          "replica"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        }
+      }
+    },
+    "/replica/spend": {
+      "post": {
+        "operationId": "replica_spend",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplicaSpend"
+              }
+            }
+          },
+          "description": "A spend a replica asks upstream to take from its subject (docs/ARCHITECTURE.md, Profile replica).",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplicaSpent"
+                }
+              }
+            },
+            "description": "Upstream's answer to a replica's spend: what its way returns, what reaches after it."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "A replica's spend, priced here and taken from the subject's money as whoever started it there (an actor's never their own); 402 for one refused whole, 403 for any caller but a replica grant.",
         "tags": [
           "replica"
         ],

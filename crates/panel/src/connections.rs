@@ -504,6 +504,8 @@ impl Panel {
 					label: Some(format!("{service} · Places {label}")),
 				},
 				cost: Some(cost),
+				of: spent.iter().map(|(i, n)| (*i, *n)).collect(),
+				unshared: false,
 			};
 			charged = room.spend_up_to(&mut tx, &self.renewal, price, spend).await?;
 		}
@@ -621,6 +623,8 @@ impl Hold for Held {
 					label: Some(bought.label),
 				},
 				cost: Some(rate.cost_of(bought.sku.into(), 1)),
+				of: vec![(bought.sku.into(), 1)],
+				unshared: false,
 			};
 			let mut tx = panel.store.begin_write().await.map_err(store)?;
 			// afforded under the turn: only a feed's charge since can cut it

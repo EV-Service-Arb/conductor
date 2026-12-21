@@ -396,6 +396,8 @@ impl Panel {
 					at: c.at,
 					label: label.clone(),
 					cost,
+					of: vec![], // review_archive's walks: upstream's own feed, never a replica's
+					unshared: false,
 				};
 				if c.kick_back {
 					if rooms[&p].kick_back(&mut tx, &self.renewal, n, spend).await? > 0 {

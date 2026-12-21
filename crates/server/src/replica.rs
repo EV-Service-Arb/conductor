@@ -11,12 +11,14 @@ use axum::{
 	routing::{MethodFilter, MethodRouter, on},
 };
 use ev_lib::api::{Body, JsonSchema, Refusal};
+use sa_auth::Queries;
 use sa_panel::{
 	Panel,
 	replica::{Push, SectionAsked},
 	store::replica::{Applied, Head, Section},
+	wallet::{Asked, Taken},
 };
-use sa_auth::Queries;
+use sa_wire::prices::Start;
 use serde::Deserialize;
 
 use crate::{
@@ -159,10 +161,35 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 		ApiRoute::new(M::GET, "/replica/state", USER, state),
 		ApiRoute::new(M::PUT, "/replica/accepted", USER, accept),
 		ApiRoute::new(M::POST, "/replica/conflicts", USER, resolve),
+		ApiRoute::new(M::GET, "/replica/prices", USER, replica_prices),
+		ApiRoute::new(M::POST, "/replica/spend", USER, replica_spend),
 		ApiRoute::new(M::GET, "/replica/queries", SLOW.needs(Queries::Sync), queries_index),
 		ApiRoute::new(M::POST, "/replica/queries/export", SLOW.needs(Queries::Sync), queries_export).layer(|h| h.layer(DefaultBodyLimit::max(MAX_PUSH))),
 		ApiRoute::new(M::POST, "/replica/queries/import", SLOW.needs(Queries::Sync), queries_import).layer(|h| h.layer(DefaultBodyLimit::max(MAX_PUSH))),
 	]
+}
+
+/// Every item's price a unit, in millionths of a dollar: what a replica checks its reach by.
+async fn replica_prices(State(panel): State<Panel>) -> ApiResult<Json<Vec<(sa_wire::prices::Item, i64)>>> {
+	Ok(Json(panel.replica_prices().await?))
+}
+
+/// A replica's spend, priced here and taken from the subject's money as whoever started it there (an actor's
+/// never their own); 402 for one refused whole, 403 for any caller but a replica grant.
+async fn replica_spend(State(panel): State<Panel>, Extension(caller): Extension<Caller>, headers: axum::http::HeaderMap, Body(b): Body<Asked>) -> ApiResult<Json<Taken>> {
+	let token = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer "));
+	let replica = match token {
+		Some(token) => panel.bearer(token, jiff::Timestamp::now()).await?.is_some_and(|g| g.acting_as.is_some()),
+		None => false,
+	};
+	if !replica {
+		return Err(Refusal::new(Code::Forbidden, "only a profile replica's grant spends through upstream"));
+	}
+	let start = if caller.actor.is_some() { Start::Automation } else { b.start };
+	let how = b.how;
+	let taken = panel.replica_spend(caller.user_id, Asked { start, ..b }, jiff::Timestamp::now()).await??;
+	tracing::info!(subject = %caller.user_id, actor = caller.actor.as_ref().map(|a| a.sub.as_str()), ?start, ?how, value = taken.value, "a replica's spend");
+	Ok(Json(taken))
 }
 
 /// JSON lines.

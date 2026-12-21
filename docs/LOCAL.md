@@ -149,8 +149,8 @@ What is written there goes up by itself (a row only added at once, the rest afte
 every profile's leftovers (`panel replica drain`), and `--reset` of a profile with rows not yet up is refused. A table
 whose migrations differ between this checkout and prod does not sync: the page asks before anything is written to it,
 and the top bar names it from then on. A row prod changed since the pull is a conflict, held with what was written
-after it until it is resolved in the top bar's conflicts. A replica buys nothing (`--spend-real-quota-i-am-certain` is
-refused with it). Its queries cache syncs with prod's as `.local`'s does.
+after it until it is resolved in the top bar's conflicts. What it buys is priced and charged by prod, from the profile's
+money there. Its queries cache syncs with prod's as `.local`'s does.
 
 ## URLs
 

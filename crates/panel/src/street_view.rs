@@ -55,6 +55,8 @@ impl Panel {
 				label: Some(format!("Street View · {lat:.5}, {lng:.5}")),
 			},
 			cost: Some(rate.cost_of(item, 1)),
+			of: vec![(item, 1)],
+			unshared: false,
 		};
 		let left = match room.spend(&mut tx, &self.renewal, price, spend).await? {
 			Ok(left) => left,

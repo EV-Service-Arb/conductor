@@ -84,6 +84,8 @@ impl Panel {
 				label: Some("The map".to_owned()),
 			},
 			cost: Some(rate.cost_of(item, 1)),
+			of: vec![(item, 1)],
+			unshared: false,
 		};
 		let left = match room.spend(&mut tx, &self.renewal, price, spend).await? {
 			Ok(left) => left,
@@ -175,6 +177,8 @@ impl Panel {
 				label: Some(tab.label.to_owned()),
 			},
 			cost: Some(tab.cost),
+			of: used.into_iter().filter(|(_, n)| *n > 0).collect(),
+			unshared: false,
 		};
 		// a round's cost is known only once it is done: what it costs past reach is let go
 		let charge = room.spend_up_to(&mut tx, &self.renewal, due, spend).await?;
@@ -263,6 +267,8 @@ impl Panel {
 					label: Some(format!("{} · {} {}", u.item.title(), u.units, u.item.unit())),
 				},
 				cost: Some(rate.cost_of(u.item, u.units)),
+				of: vec![(u.item, u.units)],
+				unshared: false,
 			};
 			// its cost is known only once it is done: what it costs past reach is let go
 			let charge = room.spend_up_to(&mut tx, &self.renewal, due, spend).await?;

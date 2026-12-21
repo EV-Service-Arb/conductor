@@ -10,12 +10,14 @@
 //!   ─ committed: each debit sent as banking's Charge under its id until answered; a spill told to its person
 //! ```
 
-use std::{future::Future, pin::Pin};
+use std::sync::Mutex;
+use std::{future::Future, pin::Pin, sync::Arc};
 
 use eyre::WrapErr;
 use jiff::Timestamp;
 use sa_core::{prices::Usd, tokens::Renewal};
-use sa_wire::prices::{Start, Wallet};
+use sa_wire::prices::{Item, Start, Wallet};
+use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
@@ -55,7 +57,7 @@ pub enum BankError {
 }
 
 /// A person's wallet as banking reads it for SA, in millionths of a dollar.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct Balance {
 	/// Allocated to SA, less what is held and recorded unposted.
 	pub available: i64,
@@ -88,7 +90,8 @@ pub struct Charged {
 }
 
 /// A person's wallet as banking read it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum Banked {
 	/// This conductor has no bank: credits alone.
 	None,
@@ -98,15 +101,71 @@ pub enum Banked {
 	Linked(Balance),
 }
 
+/// What a room reaches in a write.
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+pub struct Reach {
+	pub(crate) credits: i64,
+	/// What banking would charge.
+	bank: i64,
+	/// Their main, past what an action they did not start reaches.
+	unreached: i64,
+}
+impl Reach {
+	pub(crate) fn total(&self) -> i64 {
+		self.credits + self.bank
+	}
+}
+
+/// How a replica's spend is taken upstream: [`Room::reach`], [`Room::spend`], [`Room::spend_up_to`],
+/// [`Room::kick_back`].
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum How {
+	Reach,
+	Whole,
+	UpTo,
+	Back,
+}
+
+/// A spend a replica asks upstream to take from its subject (docs/ARCHITECTURE.md, Profile replica).
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "ReplicaSpend")]
+pub struct Asked {
+	/// Who started it on the replica.
+	pub start: Start,
+	pub how: How,
+	/// Units of each item, priced at upstream's rates; one tool's items.
+	pub of: Vec<(Item, i64)>,
+	pub unshared: bool,
+	/// Its charge's key and label in the ledger.
+	pub key: String,
+	pub label: Option<String>,
+}
+
+/// Upstream's answer to a replica's spend: what its way returns, what reaches after it.
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ReplicaSpent")]
+pub struct Taken {
+	pub value: i64,
+	pub reach: Reach,
+	pub bank: Banked,
+}
+
 /// What a wallet may spend, read off banking before the write that spends it.
 pub(crate) struct Room {
 	pub(crate) wallet: Wallet,
 	read_at: Timestamp,
 	pub(crate) bank: Banked,
+	/// A replica's: every spend priced and taken upstream, what reaches as it last answered.
+	upstream: Option<(Arc<crate::replica::Upstream>, Mutex<Reach>)>,
 }
 impl Room {
 	/// Credits renewed up to `now`, and what banking would charge: its read less the debits it may not count.
 	pub(crate) async fn reach(&self, tx: &mut SqliteConnection, renewal: &Renewal, now: Timestamp) -> eyre::Result<Reach> {
+		if let Some((_, reach)) = &self.upstream {
+			return Ok(reach.lock().expect("never poisoned: no panic while held").clone());
+		}
 		let credits = ledger::renewed(tx, self.wallet.user, now, renewal).await?;
 		assert!(credits >= 0, "credits are never spent past 0: {} holds {credits}", self.wallet.user);
 		let Banked::Linked(b) = &self.bank else {
@@ -123,8 +182,36 @@ impl Room {
 		Ok(Reach { credits, bank, unreached })
 	}
 
+	/// `spend` taken upstream `how`, upstream's price: what the way returns; `None` on no replica.
+	async fn upstream(&self, how: How, spend: &Spend) -> eyre::Result<Option<Result<i64, Short>>> {
+		let Some((link, reach)) = &self.upstream else { return Ok(None) };
+		eyre::ensure!(!spend.of.is_empty(), "a replica's spend names what it is for: {}", spend.label.key);
+		let asked = Asked {
+			start: self.wallet.start,
+			how,
+			of: spend.of.clone(),
+			unshared: spend.unshared,
+			key: spend.label.key.clone(),
+			label: spend.label.label.clone(),
+		};
+		Ok(Some(match link.spend(&asked).await? {
+			Ok(taken) => {
+				*reach.lock().expect("never poisoned: no panic while held") = taken.reach;
+				Ok(taken.value)
+			}
+			Err(why) => Err(Short {
+				need: 0,
+				credits: 0,
+				why: Lack::Upstream(why),
+			}),
+		}))
+	}
+
 	/// `price` spent whole, or refused with nothing written.
 	pub(crate) async fn spend(&self, tx: &mut SqliteConnection, renewal: &Renewal, price: i64, spend: Spend) -> eyre::Result<Result<i64, Short>> {
+		if let Some(taken) = self.upstream(How::Whole, &spend).await? {
+			return Ok(taken);
+		}
 		let reach = self.reach(tx, renewal, spend.at).await?;
 		if reach.total() < price {
 			return Ok(Err(self.short(&reach, price)));
@@ -134,6 +221,9 @@ impl Room {
 
 	/// What is spent after the fact: as much of `price` as reaches, the rest the house's. What was charged.
 	pub(crate) async fn spend_up_to(&self, tx: &mut SqliteConnection, renewal: &Renewal, price: i64, spend: Spend) -> eyre::Result<i64> {
+		if let Some(taken) = self.upstream(How::UpTo, &spend).await? {
+			return taken.map_err(|short| eyre::eyre!("upstream refused a spend after the fact: {short}"));
+		}
 		let reach = self.reach(tx, renewal, spend.at).await?;
 		let charged = price.min(reach.total());
 		self.take(tx, &reach, charged, spend, false).await?;
@@ -143,6 +233,9 @@ impl Room {
 	/// What failed to deliver, spent as [`Self::spend_up_to`] and owed back whole: its credits as a kick-back, its
 	/// debit refunded by banking once charged. What of it was credits.
 	pub(crate) async fn kick_back(&self, tx: &mut SqliteConnection, renewal: &Renewal, price: i64, spend: Spend) -> eyre::Result<i64> {
+		if let Some(taken) = self.upstream(How::Back, &spend).await? {
+			return taken.map_err(|short| eyre::eyre!("upstream refused a spend owed back: {short}"));
+		}
 		let reach = self.reach(tx, renewal, spend.at).await?;
 		let charged = price.min(reach.total());
 		self.take(tx, &reach, charged, spend, true).await?;
@@ -200,21 +293,6 @@ impl Room {
 	}
 }
 
-/// What a room reaches in a write.
-pub(crate) struct Reach {
-	pub(crate) credits: i64,
-	/// What banking would charge.
-	bank: i64,
-	/// Their main, past what an action they did not start reaches.
-	unreached: i64,
-}
-
-impl Reach {
-	pub(crate) fn total(&self) -> i64 {
-		self.credits + self.bank
-	}
-}
-
 /// Why a spend is refused.
 #[derive(Debug)]
 pub(crate) struct Short {
@@ -232,6 +310,8 @@ enum Lack {
 		bank: i64,
 		unreached: i64,
 	},
+	/// Upstream's refusal, as it said it.
+	Upstream(String),
 }
 
 impl std::fmt::Display for Short {
@@ -242,6 +322,7 @@ impl std::fmt::Display for Short {
 			Lack::Unlinked => write!(f, "it costs {need}, past your {credits} of credits: let SA charge your wallet"),
 			Lack::Down(e) => write!(f, "it costs {need}, past your {credits} of credits, and your wallet does not answer now: {e}"),
 			Lack::Under { bank, unreached: 0 } => write!(f, "it costs {need}: {credits} of credits and {} allocated to SA reach, so allocate more", Usd(*bank)),
+			Lack::Upstream(why) => write!(f, "{why}"),
 			Lack::Under { bank, .. } => write!(
 				f,
 				"it costs {need}: {credits} of credits and {} allocated to SA reach, and what runs without you spends no more than is allocated",
@@ -257,6 +338,10 @@ pub(crate) struct Spend {
 	pub(crate) label: Label,
 	/// What it cost us; `None`, an item had no cost.
 	pub(crate) cost: Option<i64>,
+	/// What it is for, in units of each item: what upstream prices a replica's by.
+	pub(crate) of: Vec<(Item, i64)>,
+	/// Priced at [`sa_core::prices::UNSHARED_PREMIUM`]: a study's lattice nobody else shares.
+	pub(crate) unshared: bool,
 }
 
 impl Panel {
@@ -304,6 +389,23 @@ impl Panel {
 	/// What `wallet` may spend now, read before the write that spends it.
 	pub(crate) async fn room(&self, wallet: Wallet) -> eyre::Result<Room> {
 		let read_at = Timestamp::now();
+		if let Some(link) = &self.upstream {
+			let reach = Asked {
+				start: wallet.start,
+				how: How::Reach,
+				of: vec![],
+				unshared: false,
+				key: String::new(),
+				label: None,
+			};
+			let taken = link.spend(&reach).await?.map_err(|why| eyre::eyre!("upstream refused to read a reach: {why}"))?;
+			return Ok(Room {
+				wallet,
+				read_at,
+				bank: taken.bank,
+				upstream: Some((link.clone(), Mutex::new(taken.reach))),
+			});
+		}
 		let bank = match &self.bank {
 			None => Banked::None,
 			Some(bank) => {
@@ -322,7 +424,59 @@ impl Panel {
 				}
 			}
 		};
-		Ok(Room { wallet, read_at, bank })
+		Ok(Room {
+			wallet,
+			read_at,
+			bank,
+			upstream: None,
+		})
+	}
+
+	/// A replica's spend for `user` (`subject`'s grant), priced here and taken as `asked.how`: refused only whole.
+	pub async fn replica_spend(&self, user: Uuid, asked: Asked, now: Timestamp) -> eyre::Result<Result<Taken, crate::Refused>> {
+		let room = self.room(Wallet { user, start: asked.start }).await?;
+		let mut tx = self.store.begin_write().await?;
+		if !crate::tokens::is_open(&mut tx).await? {
+			return Ok(Err(crate::Refused::Closed));
+		}
+		let per = asked.of.first().map_or(1, |(i, _)| i.per());
+		let (mut owed, mut cost) = (0, 0);
+		for &(item, units) in &asked.of {
+			if item.per() != per || item.tool() != asked.of[0].0.tool() || units < 0 {
+				return Ok(Err(crate::Refused::Invalid(format!("{units} of {item}: one tool's items, 0 or more of each"))));
+			}
+			let rate = ledger::rate(&mut tx, item).await?;
+			let price = if asked.unshared { crate::placement::unshared(rate.price()) } else { rate.price() };
+			owed += price * units;
+			cost += rate.cost_of(item, units);
+		}
+		let price = (owed + per - 1).div_euclid(per);
+		let spend = Spend {
+			at: now,
+			label: Label {
+				service: asked.of.first().map_or("", |(i, _)| i.tool()).to_owned(),
+				key: asked.key,
+				label: asked.label,
+			},
+			cost: Some(cost),
+			of: asked.of,
+			unshared: asked.unshared,
+		};
+		let value = match asked.how {
+			How::Reach => 0,
+			How::Whole => match room.spend(&mut tx, &self.renewal, price, spend).await? {
+				Ok(left) => left,
+				Err(short) => return Ok(Err(crate::Refused::Unaffordable(short.to_string()))),
+			},
+			How::UpTo => room.spend_up_to(&mut tx, &self.renewal, price, spend).await?,
+			How::Back => room.kick_back(&mut tx, &self.renewal, price, spend).await?,
+		};
+		let reach = room.reach(&mut tx, &self.renewal, now).await?;
+		tx.commit().await.wrap_err("committing a replica's spend")?;
+		if asked.how != How::Reach && price > 0 {
+			self.spent();
+		}
+		Ok(Ok(Taken { value, reach, bank: room.bank }))
 	}
 
 	/// A spend was written: banking and review_archive are told.

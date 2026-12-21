@@ -152,6 +152,8 @@ impl Purse<'_> {
 				label: Some(label.to_owned()),
 			},
 			cost: Some(a.cost * units),
+			of: vec![(a.item, units)],
+			unshared: false,
 		};
 		let mut tx = panel.store.begin_write().await?;
 		// afforded under the turn: only a feed's charge since can cut it

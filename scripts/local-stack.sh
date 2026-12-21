@@ -307,7 +307,6 @@ state="${LOCAL_STACK_DIR:-$root/.local}"
 # a conductor on a port of its own beside the usual one: never two on one panel.db
 [ -z "$own_port" ] || state="${LOCAL_STACK_DIR:-$root/result/port-$own_port}"
 [ -z "$profile" ] || state="${LOCAL_STACK_DIR:-$root/.local/profiles/$profile}"
-[ -z "$profile" ] || [ -z "$spend_flag" ] || die "--profile buys nothing: prod holds no buy for a replica yet"
 # What no live run holds goes: a port's state with its next dev dist, and the --fixed copies none serves but the newest, whose
 # Turbopack cache seeds the next copy. Untouched for 10 min: a run starting meanwhile has not written its pid file yet.
 holds() { ps -o args= -p "$(cat "$1/pid" 2>/dev/null)" 2>/dev/null | grep -q local-stack; }

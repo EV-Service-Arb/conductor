@@ -2,6 +2,7 @@
 //! upstream, and what is written there goes back up, durably, row by row against what it pulled; what one side's
 //! migrations alone touch does not sync.
 
+use std::sync::Arc;
 use std::path::{Path, PathBuf};
 
 use axum::{
@@ -16,7 +17,7 @@ use sa_panel::{
 	replica::{Link, Upstream},
 	seal::DataKey,
 	store::{Store, replica},
-	testing::{TestDb, admin, operator, panel, panel_with},
+	testing::{FakeBank, TestDb, admin, operator, panel, panel_with, priced},
 };
 use sa_server::{
 	concierge::DevIdentity,
@@ -42,6 +43,7 @@ fn settings(w: f64) -> Value {
 struct Prod {
 	_db: TestDb,
 	panel: Panel,
+	bank: Arc<FakeBank>,
 	app: Router,
 	origin: String,
 	ann: Browser,
@@ -53,7 +55,8 @@ impl Prod {
 	async fn new(permissions: sa_auth::PermissionSet) -> Self {
 		let (services_at, services) = testing::upstream(Router::new()).await;
 		let db = TestDb::create().await;
-		let panel = panel(&db).await;
+		let bank = Arc::new(FakeBank::default());
+		let panel = panel(&db).await.with_bank(bank.clone());
 		panel
 			.import_review_archive(Export {
 				people: vec![],
@@ -77,6 +80,7 @@ impl Prod {
 		Self {
 			_db: db,
 			panel,
+			bank,
 			app,
 			origin,
 			ann,
@@ -409,4 +413,69 @@ async fn the_queries_cache_crosses_the_link_both_ways_for_whom_upstream_lets_syn
 	let refused = profile.upstream().sync_queries(dev.store()).await.unwrap_err();
 	assert!(refused.to_string().contains("403"), "{refused:?}");
 	assert!(prod.panel.store().queries_index().await.unwrap().is_empty(), "nothing taken");
+}
+
+#[tokio::test]
+async fn a_replicas_spend_is_priced_and_taken_upstream_as_whoever_started_it_there_and_never_by_an_mcp_client() {
+	use sa_wire::prices::{ClaudeTokens, Item, Spender, Start, Wallet};
+	use strum::VariantArray;
+	let mut prod = Prod::new(admin()).await;
+	let ann = DevIdentity::named(ANN);
+	let claude: Vec<(Item, i64)> = ClaudeTokens::VARIANTS.iter().map(|v| (Item::Claude(*v), 3)).collect();
+	priced(&prod.panel, &claude).await; // 3 000 µ$ a million tokens
+	prod.panel
+		.apply_scope(
+			&[sa_panel::scope::Told::Subject {
+				user_id: ann,
+				auth_subject: "ann".to_owned(),
+			}],
+			1,
+		)
+		.await
+		.unwrap();
+	prod.bank.fund("ann", 0);
+	prod.panel
+		.change_balance(ann, sa_panel::tokens::Change::Set { n: 1_000, note: None }, "admin@localhost", jiff::Timestamp::now())
+		.await
+		.unwrap()
+		.unwrap();
+	let profile = Profile::pull(&mut prod).await;
+	let dev = profile.open().await;
+	assert_eq!(
+		dev.replica_prices().await.unwrap(),
+		prod.panel.replica_prices().await.unwrap(),
+		"the replica checks its reach at upstream's prices"
+	);
+	let by = |start| Spender::new(Wallet { user: ann, start });
+	let used = std::array::from_fn(|i| (Item::Claude(ClaudeTokens::VARIANTS[i]), if i == 0 { 1_000_000 } else { 0 }));
+
+	let mut tab = dev.model_tab(by(Start::Person), "answer-1", "An answer", jiff::Timestamp::now()).await.unwrap().unwrap();
+	dev.model_used(by(Start::Person), "claude", used, Some(&mut tab), jiff::Timestamp::now()).await.unwrap();
+	assert_eq!(tab.charged, 3_000, "upstream's price, the replica holding none of its own");
+	let money = prod.panel.tokens(ann, jiff::Timestamp::now()).await.unwrap().unwrap();
+	assert_eq!(money.credits, 0, "upstream's credits first");
+	prod.panel.send_debits().await.unwrap();
+	let [(debit, spilled)] = prod.bank.charged().try_into().unwrap();
+	assert_eq!((debit.usd_micros, debit.by_person, spilled), (2_000, true, 2_000), "a person's click there draws on their main");
+	assert_eq!(count(&profile.db(), "SELECT count(*) FROM debits").await, 0, "nothing spent on the replica's own books");
+
+	let refused = dev.model_tab(by(Start::Automation), "answer-2", "An answer", jiff::Timestamp::now()).await.unwrap();
+	assert!(refused.is_err(), "what runs without them reaches the allocation alone, and nothing is allocated: {refused:?}");
+
+	let mcp = testing::mcp_grant(&prod.app, "ask").await;
+	let reach = json!({ "start": "person", "how": "reach", "of": [], "unshared": false, "key": "", "label": null }).to_string();
+	let bearer = format!("Bearer {}", mcp.access);
+	let (status, _, _) = Browser::default()
+		.send_body(
+			&prod.app,
+			Method::POST,
+			"/api/v1/replica/spend",
+			&[("authorization", &bearer), ("content-type", "application/json")],
+			false,
+			Body::from(reach.clone()),
+		)
+		.await;
+	assert_eq!(status, StatusCode::FORBIDDEN, "an MCP client's grant spends nothing through the replica's path");
+	let (status, _) = prod.ann.call(&prod.app, Method::POST, "/api/v1/replica/spend", Some(serde_json::from_str(&reach).unwrap())).await;
+	assert_eq!(status, StatusCode::FORBIDDEN, "nor does a browser's session");
 }

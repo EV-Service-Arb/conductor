@@ -44,6 +44,8 @@ pub struct Pull {
 	reach: Reach,
 	/// What it bought on our accounts so far: units of each item.
 	bought: Mutex<BTreeMap<Item, i64>>,
+	/// Its area a point's, priced at the premium.
+	unshared: bool,
 	turn: tokio::sync::OwnedMutexGuard<()>,
 }
 impl Pull {
@@ -103,6 +105,7 @@ impl Pull {
 			bought,
 			turn,
 			via,
+			unshared,
 			..
 		} = self;
 		let user = room.wallet.user;
@@ -124,10 +127,16 @@ impl Pull {
 			key: sha.to_owned(),
 			label: Some(format!("Study pull of {via} · {what}")),
 		};
-		let at = Timestamp::now();
+		let spend = Spend {
+			at: Timestamp::now(),
+			label,
+			cost: Some(cost),
+			of: bought.into_iter().collect(),
+			unshared,
+		};
 		let charged = match end {
-			End::Failed => room.kick_back(&mut tx, &panel.renewal, price, Spend { at, label, cost: Some(cost) }).await?,
-			End::Whole | End::Short => room.spend_up_to(&mut tx, &panel.renewal, price, Spend { at, label, cost: Some(cost) }).await?,
+			End::Failed => room.kick_back(&mut tx, &panel.renewal, price, spend).await?,
+			End::Whole | End::Short => room.spend_up_to(&mut tx, &panel.renewal, price, spend).await?,
 		};
 		tx.commit().await.wrap_err("committing a pull's charge")?;
 		drop(turn);
@@ -151,8 +160,13 @@ pub enum End {
 fn priced(rate: i64, area: &Area) -> i64 {
 	match area {
 		Area::City { .. } => rate,
-		Area::Point { .. } => (rate * UNSHARED_PREMIUM + 999).div_euclid(1000),
+		Area::Point { .. } => unshared(rate),
 	}
+}
+
+/// A unit's price, of the rate's, for a study whose lattice nobody else shares.
+pub(crate) fn unshared(rate: i64) -> i64 {
+	(rate * UNSHARED_PREMIUM + 999).div_euclid(1000)
 }
 
 impl Panel {
@@ -197,6 +211,7 @@ impl Panel {
 			rates,
 			reach,
 			bought: Mutex::default(),
+			unshared: matches!(area, Area::Point { .. }),
 			turn,
 		}))
 	}

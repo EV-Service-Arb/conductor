@@ -9,6 +9,7 @@ use std::{
 
 use eyre::WrapErr;
 use jiff::Timestamp;
+use sa_wire::prices::Item;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 use uuid::Uuid;
@@ -19,6 +20,7 @@ use crate::{
 		Store,
 		replica::{self, Applied, Head, Migration, Pushed, Resolution},
 	},
+	wallet::{Asked, Taken},
 };
 
 /// Rows in one push.
@@ -153,8 +155,35 @@ impl Upstream {
 		if base {
 			replica::base_all(&mut conn).await?;
 		}
+		drop(conn);
+		// its own costs never come down: each item priced at upstream's price, at cost
+		let prices: Vec<(Item, i64)> = self.get("/replica/prices").await?.json().await.wrap_err("upstream's prices")?;
+		let now = Timestamp::now();
+		let mut tx = store.begin_write().await?;
+		for (item, price) in &prices {
+			crate::store::tokens::set_multiplier(&mut tx, *item, 1000, "upstream", now).await?;
+			crate::store::usage::set_cost(&mut tx, *item, *price, "upstream", now).await?;
+		}
+		tx.commit().await.wrap_err("committing upstream's prices")?;
 		tracing::info!(upstream = %self.origin, rev = head.rev, ?unsynced, "a replica of upstream");
 		Ok(())
+	}
+
+	/// `asked` taken from the subject's money upstream, priced there; its refusal as upstream said it.
+	pub(crate) async fn spend(&self, asked: &Asked) -> eyre::Result<Result<Taken, String>> {
+		let res = self.post("/replica/spend", asked).await?;
+		let status = res.status();
+		if status.is_success() {
+			return Ok(Ok(res.json().await.wrap_err("upstream's spend")?));
+		}
+		let body: serde_json::Value = res.json().await.wrap_err_with(|| format!("upstream's refusal of a spend, {status}"))?;
+		let why = body["error"]
+			.as_str()
+			.ok_or_else(|| eyre::eyre!("upstream refused a spend {status} without saying why: {body}"))?;
+		match status {
+			reqwest::StatusCode::PAYMENT_REQUIRED | reqwest::StatusCode::SERVICE_UNAVAILABLE => Ok(Err(why.to_owned())),
+			_ => eyre::bail!("upstream refused a spend {status}: {why}"),
+		}
 	}
 
 	/// Pushes what waits, one batch; how many rows went. Upstream moved: its head read again, none went.
@@ -408,6 +437,12 @@ impl Panel {
 	}
 
 	/// What this build is at.
+	/// Every item's price a unit now, what a replica prices its own reach checks by.
+	pub async fn replica_prices(&self) -> eyre::Result<Vec<(Item, i64)>> {
+		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for the prices")?;
+		Ok(crate::store::tokens::rates(&mut conn).await?.into_iter().map(|(i, r)| (i, r.price())).collect())
+	}
+
 	pub async fn replica_head(&self) -> eyre::Result<Head> {
 		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for the schema")?;
 		Ok(Head {

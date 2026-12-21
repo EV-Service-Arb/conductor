@@ -3112,6 +3112,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/replica/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every item's price a unit, in millionths of a dollar: what a replica checks its reach by. */
+        get: operations["replica_prices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/replica/push": {
         parameters: {
             query?: never;
@@ -3191,6 +3208,23 @@ export interface paths {
         put?: never;
         /** Every row of a section the caller's replica holds, as it is here: what it takes in place of its own. 400 for a table in no section that syncs. */
         post: operations["section"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/replica/spend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A replica's spend, priced here and taken from the subject's money as whoever started it there (an actor's never their own); 402 for one refused whole, 403 for any caller but a replica grant. */
+        post: operations["replica_spend"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4026,6 +4060,26 @@ export interface components {
             /** Format: int64 */
             balance: number;
         };
+        /** @description A person's wallet as banking reads it for SA, in millionths of a dollar. */
+        Balance2: {
+            /**
+             * Format: int64
+             * @description Allocated to SA, less what is held and recorded unposted.
+             */
+            available: number;
+            /** Format: int64 */
+            cap_per_op: number;
+            /**
+             * Format: int64
+             * @description The mandate's 24 h cap less what it counted in the last 24 h.
+             */
+            left_24h: number;
+            /**
+             * Format: int64
+             * @description What a spill could take from their main; `None`: their mandate does not let one.
+             */
+            main: number | null;
+        };
         /**
          * @description `POST /admin/tokens/{user_id}`: set to 0 or more, add 1 or more (a sale, its reference in
          *     the note), or grant 1 or more, owed until claimed, saying what for.
@@ -4042,6 +4096,12 @@ export interface components {
             /** Format: int64 */
             grant: number;
             note: string;
+        };
+        /** @description A person's wallet as banking read it. */
+        Banked: "none" | "unlinked" | {
+            down: string;
+        } | {
+            linked: components["schemas"]["Balance2"];
         };
         /**
          * @description ISO 3166-1 alpha-2, of the countries a base is compiled in for.
@@ -5129,6 +5189,12 @@ export interface components {
             /** @description APIs on its billed projects the guard leaves alone: spending with no lever but the backstop. */
             unguarded: string[];
         };
+        /**
+         * @description How a replica's spend is taken upstream: [`Room::reach`], [`Room::spend`], [`Room::spend_up_to`],
+         *     [`Room::kick_back`].
+         * @enum {string}
+         */
+        How: "reach" | "whole" | "up_to" | "back";
         Imap: {
             checked: components["schemas"]["Checked"];
             host: string;
@@ -7379,6 +7445,21 @@ export interface components {
             /** Format: int64 */
             usd_micros: number;
         };
+        /** @description What a room reaches in a write. */
+        Reach: {
+            /**
+             * Format: int64
+             * @description What banking would charge.
+             */
+            bank: number;
+            /** Format: int64 */
+            credits: number;
+            /**
+             * Format: int64
+             * @description Their main, past what an action they did not start reaches.
+             */
+            unreached: number;
+        };
         /** @description A scan as held: what each point answered for each term, and the places it names. */
         Read: {
             cells: (components["schemas"]["Answer"] | null)[][];
@@ -7505,6 +7586,28 @@ export interface components {
         ReplicaSectionAsked: {
             /** @description A table of the section. */
             tbl: string;
+        };
+        /** @description A spend a replica asks upstream to take from its subject (docs/ARCHITECTURE.md, Profile replica). */
+        ReplicaSpend: {
+            how: components["schemas"]["How"];
+            /** @description Its charge's key and label in the ledger. */
+            key: string;
+            label?: string | null;
+            /** @description Units of each item, priced at upstream's rates; one tool's items. */
+            of: [
+                components["schemas"]["PricedItem"],
+                number
+            ][];
+            /** @description Who started it on the replica. */
+            start: components["schemas"]["Start"];
+            unshared: boolean;
+        };
+        /** @description Upstream's answer to a replica's spend: what its way returns, what reaches after it. */
+        ReplicaSpent: {
+            bank: components["schemas"]["Banked"];
+            reach: components["schemas"]["Reach"];
+            /** Format: int64 */
+            value: number;
         };
         /** @description What a person sees of a replica. */
         ReplicaState: {
@@ -8115,6 +8218,11 @@ export interface components {
             lng: number;
             note?: string | null;
         };
+        /**
+         * @description Who started what spends (docs/spec/wallet.md): only a person's own action reaches past what they allocated.
+         * @enum {string}
+         */
+        Start: "person" | "automation";
         StartBrowser: {
             /**
              * Format: int64
@@ -8742,7 +8850,9 @@ export type Ask = components['schemas']['Ask'];
 export type Attachment = components['schemas']['Attachment'];
 export type AttachmentInput = components['schemas']['AttachmentInput'];
 export type Balance = components['schemas']['Balance'];
+export type Balance2 = components['schemas']['Balance2'];
 export type BalanceChange = components['schemas']['BalanceChange'];
+export type Banked = components['schemas']['Banked'];
 export type BaseCountry = components['schemas']['BaseCountry'];
 export type Bill = components['schemas']['Bill'];
 export type Bill2 = components['schemas']['Bill2'];
@@ -8842,6 +8952,7 @@ export type GoogleCategories = components['schemas']['GoogleCategories'];
 export type GoogleCategory = components['schemas']['GoogleCategory'];
 export type HeadIn = components['schemas']['HeadIn'];
 export type Hold = components['schemas']['Hold'];
+export type How = components['schemas']['How'];
 export type Imap = components['schemas']['Imap'];
 export type InternalReads = components['schemas']['InternalReads'];
 export type Invite = components['schemas']['Invite'];
@@ -9028,6 +9139,7 @@ export type RankScanUnderWay = components['schemas']['RankScanUnderWay'];
 export type RankScans = components['schemas']['RankScans'];
 export type RankScansUnderWay = components['schemas']['RankScansUnderWay'];
 export type Rate = components['schemas']['Rate'];
+export type Reach = components['schemas']['Reach'];
 export type Read = components['schemas']['Read'];
 export type ReadInternalReads = components['schemas']['ReadInternalReads'];
 export type ReadMapOfTimestamp = components['schemas']['ReadMap_of_Timestamp'];
@@ -9041,6 +9153,8 @@ export type ReplicaPush = components['schemas']['ReplicaPush'];
 export type ReplicaRow = components['schemas']['ReplicaRow'];
 export type ReplicaSection = components['schemas']['ReplicaSection'];
 export type ReplicaSectionAsked = components['schemas']['ReplicaSectionAsked'];
+export type ReplicaSpend = components['schemas']['ReplicaSpend'];
+export type ReplicaSpent = components['schemas']['ReplicaSpent'];
 export type ReplicaState = components['schemas']['ReplicaState'];
 export type ReplicaValue = components['schemas']['ReplicaValue'];
 export type ReportSources = components['schemas']['ReportSources'];
@@ -9093,6 +9207,7 @@ export type SpendDay = components['schemas']['SpendDay'];
 export type SpendingSettings = components['schemas']['SpendingSettings'];
 export type Spot = components['schemas']['Spot'];
 export type SpotInput = components['schemas']['SpotInput'];
+export type Start = components['schemas']['Start'];
 export type StartBrowser = components['schemas']['StartBrowser'];
 export type State = components['schemas']['State'];
 export type Status = components['schemas']['Status'];
@@ -37247,6 +37362,136 @@ export interface operations {
             };
         };
     };
+    replica_prices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": [
+                        components["schemas"]["PricedItem"],
+                        number
+                    ][];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     push: {
         parameters: {
             query?: never;
@@ -37792,6 +38037,139 @@ export interface operations {
                     "application/json": {
                         [key: string]: components["schemas"]["ReplicaValue"][][];
                     };
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    replica_spend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A spend a replica asks upstream to take from its subject (docs/ARCHITECTURE.md, Profile replica). */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplicaSpend"];
+            };
+        };
+        responses: {
+            /** @description Upstream's answer to a replica's spend: what its way returns, what reaches after it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplicaSpent"];
                 };
             };
             /** @description `bad_request` */
@@ -41675,6 +42053,7 @@ export const fieldValues: ReadonlyArray<FlattenedDeepRequired<components>["schem
 export const flowKindDtoValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FlowKindDto"]> = ["renewal", "purchase", "set", "spend", "grant_claimed", "refund", "granted"];
 export const gbpRoleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GbpRole"]> = ["owner", "manager"];
 export const generalAccessValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GeneralAccess"]> = ["none", "view"];
+export const howValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["How"]> = ["reach", "whole", "up_to", "back"];
 export const keyedSourceKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KeyedSourceKind"]> = ["site", "review_archive", "gbp", "posthog", "sheet", "telephony", "bot"];
 export const kitBlockValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KitBlock"]> = ["suspended", "draft", "verifying", "off", "no_page"];
 export const kitHappeningValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KitHappening"]> = ["shown", "scanned", "opened", "copied", "saved", "posted", "reviewed", "gone"];
@@ -41707,6 +42086,7 @@ export const scanDeviceValues: ReadonlyArray<FlattenedDeepRequired<components>["
 export const scopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Scope"]> = ["conductor", "review_archive", "browsers", "placement"];
 export const sortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Sort"]> = ["rank", "recent", "used"];
 export const sourceKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SourceKind"]> = ["site", "review_archive", "gbp", "posthog", "sheet", "telephony", "panel", "booking", "bot"];
+export const startValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Start"]> = ["person", "automation"];
 export const stateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["State"]> = ["draft", "verifying", "verified", "suspended"];
 export const statusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Status"]> = ["operational", "closed_temporarily", "closed_permanently"];
 export const stopValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Stop"]> = ["at_free", "never"];

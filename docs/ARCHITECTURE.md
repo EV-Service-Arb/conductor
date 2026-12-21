@@ -691,6 +691,7 @@ prod: `nix run .#dev -- --profile <email>` (docs/LOCAL.md). The dev conductor is
  │   outbox, in the write's own tx │◀─── 409: upstream moved ────────── its head read again
  │ conflict → take upstream's      │──── POST /api/v1/replica/section ─▶ the section's rows, as upstream holds them
  │ queries cache                   │◀─── /api/v1/replica/queries{,/export,/import} ─▶ each given what the other lacks
+ │ wallet::Room                    │──── POST /api/v1/replica/spend ──▶ units, start: priced, taken; 402 refused whole
  └─────────────────────────────────┘
 ```
 
@@ -715,8 +716,11 @@ prod: `nix run .#dev -- --profile <email>` (docs/LOCAL.md). The dev conductor is
   worker's (`http::upstream`: mail, a gmail's connections and browser, the person's models, tokens, alerts' destinations,
   rank scans, meters, sources), and the services' prefixes are sent to upstream's same path under the link's bearer,
   once this side's gate passed. Upstream answers as the subject; a replica runs no scan worker and no schedule.
-- **A buy is upstream's.** "No buy on credit" holds against upstream's balance alone, so a replica buys nothing until
-  upstream holds a buy for it.
+- **A buy is upstream's** (`wallet::Room`): a replica's room reads upstream's reach (`POST /replica/spend`, `reach`),
+  and its every spend goes there as units of each item and who started it on the replica, priced at upstream's rates
+  and taken by upstream's own spend path, whole or after the fact. Only a replica grant spends there; an actor's is
+  never a person's own. Upstream's prices come down at each open (`GET /replica/prices`), as a unit's price at cost:
+  what a replica checks its reach by. A buy made and not yet charged when its replica dies is the house's.
 
 ## The conductor's API, `/api/v1`
 
@@ -898,6 +902,8 @@ POST   /replica/section                     slow
 GET    /replica/state
 PUT    /replica/accepted
 POST   /replica/conflicts
+GET    /replica/prices                      a unit's price, each item
+POST   /replica/spend                       a replica grant's alone: priced and taken here
 GET    /replica/queries                     admin:queries:sync, slow: the queries cache's index
 POST   /replica/queries/{export,import}     admin:queries:sync, slow
 GET    /placement/catalog                   study:read
