@@ -13,7 +13,7 @@ import { type LiveStatus, useLiveStatus } from "@evinvest/api/react";
 import { useTakeover } from "@/features/alert-live";
 import { RunningBrowsers } from "@/features/browser-session";
 import { RunningScans, usePinnedScans } from "@/features/rank-scan";
-import { MapPanel, MapPreview, setMapPanelOpen, useMapPanelOpen } from "@/features/placement-overlay";
+import { MapPanel, MapPreview } from "@/features/placement-overlay";
 import { setBase, showPlaces, useBase, usePlacesShown } from "@/shared/map";
 import { FACES, useTrackOpen, useWindowLabel } from "@/views/windows";
 
@@ -58,12 +58,11 @@ export function PanelHotbar() {
       onClose: () => closeWindow(k),
     };
   });
-  const mapOpen = useMapPanelOpen();
   const pinned = usePinnedScans();
   const actions: HotbarAction[] = [
     ...(onMap
       ? [
-          { id: "map", label: t(placement.title, "Map"), icon: Layers, panel: <MapPanel />, open: mapOpen, onOpenChange: setMapPanelOpen, preview: <MapPreview /> },
+          { id: "map", label: t(placement.title, "Map"), icon: Layers, panel: <MapPanel />, preview: <MapPreview /> },
           { id: "base", label: t(hotbar.base, "Satellite"), icon: Satellite, binding: "base", pressed: satellite, onSelect: toggleBase },
           { id: "places", label: t(hotbar.places, "Google's places"), icon: MapPin, binding: "places", pressed: places, onSelect: togglePlaces },
           { id: "scan-area", label: t(hotbar.scanArea, "Scan this area"), icon: Crosshair, onSelect: () => openWindow({ kind: "scans", at: "area" }) },

@@ -102,6 +102,13 @@ pub enum Tokens {
 	Grant,
 }
 
+/// `Sync`: this conductor's queries cache and another's each given what the other lacks; an import is reused by everyone.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Permission)]
+#[permission("sa:admin:queries")]
+pub enum Queries {
+	Sync,
+}
+
 /// `Keep`: one's own trash never purged.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Permission)]
 #[permission("sa:admin:trash")]
@@ -170,6 +177,7 @@ alias!(
 		Sources::Manage,
 		Archive::Operate,
 		Tokens::Grant,
+		Queries::Sync,
 		Trash::Keep,
 		Members::ActAs,
 		Mcp::Use,

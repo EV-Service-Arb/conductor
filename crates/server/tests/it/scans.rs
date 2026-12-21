@@ -108,7 +108,7 @@ impl Scanning {
 				_ =>
 					json!({"status_code": 20000, "result": [{"items_count": 3, "items": [item("maps_paid_item", 1, "ChIJanAdLyonPlombier00001"), item("maps_search", 1, RIVAL), item("maps_search", 2, ME)]}]}),
 			};
-			Json(json!({"status_code": 20000, "status_message": "Ok.", "cost": 0.002, "tasks": [task]}))
+			Json(json!({"status_code": 20000, "status_message": "Ok.", "tasks": [task]}))
 		};
 		let (places, _) = upstream(
 			Router::new()

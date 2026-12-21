@@ -49,6 +49,10 @@ pub enum Rule {
 	LeadTaken,
 	/// A job given to its worker, moved, or taken from them: told to that worker.
 	Job,
+	/// A booked job's worker not on site past its start, or the later time they said.
+	JobLate,
+	/// A worker at the door found nobody: what becomes of a deposit is an operator's call.
+	NoShow,
 	ReviewNew,
 	ReviewChanged,
 	ReviewGone,
@@ -84,8 +88,17 @@ impl Rule {
 	/// The service whose feed publishes it; `None`: the conductor's own.
 	pub const fn feed(self) -> Option<Service> {
 		match self {
-			Self::NewLead | Self::ContactOverdue | Self::LeadTaken | Self::Job | Self::Booked | Self::PaymentReceived | Self::InvoicePaid | Self::InvoiceLost | Self::CalendarLost =>
-				Some(Service::Sites),
+			Self::NewLead
+			| Self::ContactOverdue
+			| Self::LeadTaken
+			| Self::Job
+			| Self::JobLate
+			| Self::NoShow
+			| Self::Booked
+			| Self::PaymentReceived
+			| Self::InvoicePaid
+			| Self::InvoiceLost
+			| Self::CalendarLost => Some(Service::Sites),
 			Self::ReviewNew | Self::ReviewChanged | Self::ReviewGone | Self::ReviewReappeared | Self::ScanFailed => Some(Service::ReviewArchive),
 			Self::GoogleMail
 			| Self::ConnectionLost
@@ -111,6 +124,8 @@ impl Rule {
 			Self::NewLead | Self::ContactOverdue => Tier::Urgent,
 			Self::Booked
 			| Self::Job
+			| Self::JobLate
+			| Self::NoShow
 			| Self::InvoiceLost
 			| Self::CalendarLost
 			| Self::ReviewGone

@@ -160,7 +160,7 @@ crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`;
                          lacks bought, charged
   src/scans.rs           /api/v1/gmbs/{id}/scans, /api/v1/scans: a GBP's rank scans; the worker `serve` runs them with
   src/premises.rs        /api/v1/premises
-  src/replica.rs         /api/v1/replica{,/head,/push,/section}, a replica's own /replica{/state,/accepted,/conflicts};
+  src/replica.rs         /api/v1/replica{,/head,/push,/section,/queries}, a replica's own /replica{/state,/accepted,/conflicts};
                          `panel replica link`: a replica grant through the browser
   src/alerts.rs          /api/v1/alerts; the services' feeds as the hub reads them; the hub's
                          work in `serve`
@@ -645,7 +645,7 @@ when the key is issued, or once with `PUT /sources/{key_id}/origin` for a key is
 ## Queries cache
 
 What a paid query was answered is kept here once per query, for whoever in this process asks it
-again: sa_places, and placement's studies and scans. Never over HTTP: a service buying on a key handed it (Forward) keeps its own.
+again: sa_places, and placement's studies and scans. Never to a service: one buying on a key handed it (Forward) keeps its own.
 
 - **A key is its query's SHA-256**, under its client's scheme: `places` (sa_places: method,
   URL, field mask, body) and `gop` (gmaps_scan's ask's `Key` text: a listing, a place, a Maps pack,
@@ -669,8 +669,8 @@ again: sa_places, and placement's studies and scans. Never over HTTP: a service 
 - **Prod's and every other conductor's give each other what the other lacks.** `panel
   queries-cache index` lists every version held, `export --except <index>` the ones that index
   lacks, a listing with the node it was first asked from, `import` keeps those, each as of its own
-  `fetched_at`, and notes the node: run both ways by `scripts/queries-cache-sync.sh` (docs/LOCAL.md,
-  Prod's data). A copy of prod's `panel.db`
+  `fetched_at`, and notes the node. Upstream's and a replica's cross its link both ways (`panel replica
+  queries`), for an account holding `sa:admin:queries:sync`: an import is everyone's answer (docs/LOCAL.md, Prod's data). A copy of prod's `panel.db`
   needs none of its history: what it lacks of it is excepted by prod's index.
 
 ## Profile replica
@@ -687,6 +687,7 @@ prod: `nix run .#dev -- --profile <email>` (docs/LOCAL.md). The dev conductor is
  │ capture triggers → upstream_    │──── POST /api/v1/replica/push ───▶ whole or not at all, each row against its base
  │   outbox, in the write's own tx │◀─── 409: upstream moved ────────── its head read again
  │ conflict → take upstream's      │──── POST /api/v1/replica/section ─▶ the section's rows, as upstream holds them
+ │ queries cache                   │◀─── /api/v1/replica/queries{,/export,/import} ─▶ each given what the other lacks
  └─────────────────────────────────┘
 ```
 
@@ -707,6 +708,10 @@ prod: `nix run .#dev -- --profile <email>` (docs/LOCAL.md). The dev conductor is
   The outbox is in the replica's database: every `.#dev` start pushes every profile's first.
 - **Drift is per table.** A table a migration of one side alone names (or one both have with other SQL) does not sync:
   writing it is refused until the person agrees, then stays on the machine, uncaptured. The UI names it by section.
+- **What only upstream holds is upstream's answer.** An `/api/v1` row whose rows are Prod or Money class, or a
+  worker's (`http::upstream`: mail, a gmail's connections and browser, the person's models, tokens, alerts' destinations,
+  rank scans, meters, sources), and the services' prefixes are sent to upstream's same path under the link's bearer,
+  once this side's gate passed. Upstream answers as the subject; a replica runs no scan worker and no schedule.
 - **A buy is upstream's.** "No buy on credit" holds against upstream's balance alone, so a replica buys nothing until
   upstream holds a buy for it.
 
@@ -773,7 +778,7 @@ POST   /alerts/inbox/read
 POST   /alerts/inbox/{id}/press                  fresh
 PUT    /alerts/rules/{rule}                      the caller's tier for it
 PUT    /alerts/hours
-PUT    /alerts/lead-step
+PUT    /alerts/lead-step                         the step a waiting lead is first told at
 POST   /alerts/telegram/{link,chats}             own:credentials, fresh
 POST   /alerts/email{,/confirm}                  own:credentials, fresh
 POST   /alerts/{discord,slack,push,webhooks}   own:credentials, fresh
@@ -889,6 +894,8 @@ POST   /replica/section                     slow
 GET    /replica/state
 PUT    /replica/accepted
 POST   /replica/conflicts
+GET    /replica/queries                     admin:queries:sync, slow: the queries cache's index
+POST   /replica/queries/{export,import}     admin:queries:sync, slow
 GET    /placement/catalog                   study:read
 GET    /placement/study                     study:read, slow
 POST   /placement/tiers                     study:read, slow

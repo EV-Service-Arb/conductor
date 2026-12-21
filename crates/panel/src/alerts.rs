@@ -164,7 +164,16 @@ pub enum Family {
 impl Routed for Rule {
 	fn family(self) -> Family {
 		match self {
-			Self::NewLead | Self::ContactOverdue | Self::LeadTaken | Self::Booked | Self::PaymentReceived | Self::InvoicePaid | Self::InvoiceLost | Self::CalendarLost => Family::Leads,
+			Self::NewLead
+			| Self::ContactOverdue
+			| Self::LeadTaken
+			| Self::Booked
+			| Self::JobLate
+			| Self::NoShow
+			| Self::PaymentReceived
+			| Self::InvoicePaid
+			| Self::InvoiceLost
+			| Self::CalendarLost => Family::Leads,
 			Self::Job => Family::Jobs,
 			Self::ReviewNew | Self::ReviewChanged | Self::ReviewGone | Self::ReviewReappeared | Self::ScanFailed => Family::Reviews,
 			Self::GoogleMail | Self::ConnectionLost | Self::RankDrop | Self::RankScanFailed => Family::Profiles,
@@ -184,7 +193,7 @@ impl Routed for Rule {
 
 	fn open_to(self, permissions: &PermissionSet) -> bool {
 		match self {
-			Self::NewLead | Self::ContactOverdue | Self::LeadTaken | Self::Booked => permissions.may(Leads::Edit),
+			Self::NewLead | Self::ContactOverdue | Self::LeadTaken | Self::Booked | Self::JobLate | Self::NoShow => permissions.may(Leads::Edit),
 			Self::InvoicePaid | Self::InvoiceLost => permissions.may(Invoices::Create),
 			Self::CalendarLost => permissions.may(Places::Edit),
 			Self::PaymentReceived | Self::SourceSilent | Self::FeedStalled | Self::MeterHeld => permissions.may(Sources::Manage),

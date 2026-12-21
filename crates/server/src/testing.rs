@@ -185,6 +185,12 @@ pub fn app_with_grafana(panel: Panel, permissions: PermissionSet, email: &str, b
 	(app, grafana.loopback(), grafana)
 }
 
+/// A profile replica's conductor on `panel`: no forward, its services upstream's.
+pub fn replica_app(panel: Panel, permissions: PermissionSet, email: &str) -> Router {
+	let (sign_in, _) = conductor(panel, permissions, email, &"http://127.0.0.1:9".parse().expect("a bare origin"));
+	http::app(sign_in, None, None, http::Limits::default(), None, None, None, sandbox(), None)
+}
+
 pub fn app(panel: Panel, permissions: PermissionSet, base: &str) -> Router {
 	app_with(
 		panel,

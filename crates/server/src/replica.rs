@@ -5,8 +5,10 @@ use std::path::Path;
 
 use axum::{
 	Extension, Json,
-	extract::{DefaultBodyLimit, State},
-	response::NoContent,
+	extract::{DefaultBodyLimit, Request, State},
+	http::{StatusCode, header},
+	response::{IntoResponse, NoContent, Response},
+	routing::{MethodFilter, MethodRouter, on},
 };
 use ev_lib::api::{Body, JsonSchema, Refusal};
 use sa_panel::{
@@ -14,11 +16,13 @@ use sa_panel::{
 	replica::{Push, SectionAsked},
 	store::replica::{Applied, Head, Section},
 };
+use sa_auth::Queries;
 use serde::Deserialize;
 
 use crate::{
 	api::{ApiResult, Code},
-	http::{ApiRoute, SLOW, USER},
+	forward::{DROPPED_DOWN, DROPPED_UP, escapes, strip},
+	http::{ApiRoute, ApiState, SLOW, USER},
 	kit::{Format, Payload},
 	signin::Caller,
 };
@@ -155,7 +159,36 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 		ApiRoute::new(M::GET, "/replica/state", USER, state),
 		ApiRoute::new(M::PUT, "/replica/accepted", USER, accept),
 		ApiRoute::new(M::POST, "/replica/conflicts", USER, resolve),
+		ApiRoute::new(M::GET, "/replica/queries", SLOW.needs(Queries::Sync), queries_index),
+		ApiRoute::new(M::POST, "/replica/queries/export", SLOW.needs(Queries::Sync), queries_export).layer(|h| h.layer(DefaultBodyLimit::max(MAX_PUSH))),
+		ApiRoute::new(M::POST, "/replica/queries/import", SLOW.needs(Queries::Sync), queries_import).layer(|h| h.layer(DefaultBodyLimit::max(MAX_PUSH))),
 	]
+}
+
+/// JSON lines.
+pub(crate) struct JsonLines;
+
+impl Format for JsonLines {
+	const CACHE: &'static str = "no-store";
+	const DESCRIPTION: &'static str = "JSON lines.";
+	const MIME: &'static str = "application/jsonl";
+}
+
+/// Every version of an answer the queries cache holds, a line `[scheme, key, fetched_at]` each.
+async fn queries_index(State(panel): State<Panel>) -> ApiResult<Payload<JsonLines>> {
+	Ok(Payload(panel.store().queries_index_lines().await?, JsonLines))
+}
+
+/// The versions held that the index in the body lacks, a gop one with the node it was first asked from.
+async fn queries_export(State(panel): State<Panel>, index: axum::body::Bytes) -> ApiResult<Payload<JsonLines>> {
+	Ok(Payload(panel.store().queries_lacking(&index).await?, JsonLines))
+}
+
+/// An export's lines, each kept as of its own `fetched_at`: how many.
+async fn queries_import(State(panel): State<Panel>, Extension(caller): Extension<Caller>, lines: axum::body::Bytes) -> ApiResult<Json<usize>> {
+	let kept = panel.store().queries_take(&lines).await?;
+	tracing::info!(actor = %caller.person(), versions = kept, "a queries cache's import");
+	Ok(Json(kept))
 }
 
 /// What this conductor is built from and at: a replica diffs its migrations with these.
@@ -250,4 +283,61 @@ async fn resolve(State(panel): State<Panel>, Body(b): Body<Resolve>) -> ApiResul
 		return Err(Refusal::new(Code::NotFound, "no such conflict"));
 	}
 	Ok(NoContent)
+}
+
+/// `r` on a replica: its gate here, then upstream's own answer (docs/ARCHITECTURE.md, Profile replica).
+pub(crate) fn upstream_row(r: &ApiRoute) -> MethodRouter<ApiState> {
+	use ev_lib::api::Guard;
+	let guard = r.guard;
+	on(
+		MethodFilter::try_from(r.method.clone()).expect("routes name standard methods"),
+		move |State(s): State<ApiState>, req: Request| async move {
+			let (mut parts, body) = req.into_parts();
+			if let Err(refused) = guard.admit(&mut parts, &s).await {
+				return refused.into_response();
+			}
+			proxy(&s.sign_in.panel, "/api/v1", Request::from_parts(parts, body)).await
+		},
+	)
+}
+
+/// `req`, under `base` on upstream as the link's account: streamed both ways, nothing of this side's sign-in going up.
+pub(crate) async fn proxy(panel: &Panel, base: &str, req: Request) -> Response {
+	let upstream = panel.upstream().expect("mounted on a replica alone");
+	let (mut parts, body) = req.into_parts();
+	let path = format!("{base}{}", parts.uri.path_and_query().map_or(parts.uri.path(), |p| p.as_str()));
+	if escapes(parts.uri.path()) {
+		return Refusal::new(Code::BadRequest, "not a forwardable path").into_response();
+	}
+	strip(&mut parts.headers, &DROPPED_UP);
+	for h in [header::HOST, header::AUTHORIZATION] {
+		parts.headers.remove(h);
+	}
+	parts.headers.remove(sa_wire::prices::KEY_HEADER);
+	let sent = async {
+		upstream
+			.to(parts.method, &path)
+			.await?
+			.headers(parts.headers)
+			.body(reqwest::Body::wrap_stream(body.into_data_stream()))
+			.send()
+			.await
+			.map_err(eyre::Report::from)
+	};
+	let res = match sent.await {
+		Ok(res) => res,
+		Err(e) => {
+			tracing::warn!(error = format!("{e:#}"), path, "upstream did not answer");
+			return Refusal::new(Code::BadGateway, format!("upstream did not answer: {e:#}")).into_response();
+		}
+	};
+	// upstream refusing the link is no sign-out here
+	if res.status() == StatusCode::UNAUTHORIZED {
+		return Refusal::new(Code::BadGateway, "upstream refused the link: link again (`panel replica link`)").into_response();
+	}
+	let mut down = Response::builder().status(res.status());
+	let mut headers = res.headers().clone();
+	strip(&mut headers, &DROPPED_DOWN);
+	*down.headers_mut().expect("a fresh builder") = headers;
+	down.body(axum::body::Body::from_stream(res.bytes_stream())).expect("a status and headers upstream sent")
 }

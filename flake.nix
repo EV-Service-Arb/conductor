@@ -53,26 +53,16 @@
           E2E_FIXED_STACK_PORT = local 11; # `nix run .#e2e -- -c tests/e2e/fixed.config.ts`'s (`dev --port --fixed`), the next one its own too
           CUSTODY_BIND = "127.0.0.1:${local 2}"; # custody's, a local key in place of KMS's
           BROWSERS_BIND = "127.0.0.1:${local 5}"; # sa_browsers' runner
-          PROD_SSH = prodSsh;
-          PROD_RESTORE = lib.getExe prodRestore;
-          QUERIES_CACHE_SYNC = lib.getExe queriesCacheSync;
         };
 
         # prod's host, as ~/.ssh/config names it
         prodSsh = "rpi5-ts";
-        # prod's SQLite files from their litestream replicas; local-stack's --from-prod, and whoever needs a copy
+        # prod's SQLite files from their litestream replicas, for whoever needs a copy
         prodRestore = pkgs.writeShellApplication {
           name = "prod-restore";
           runtimeInputs = with pkgs; [ coreutils git litestream sops yq-go ];
           text = builtins.readFile ./scripts/prod-restore.sh;
         };
-        # a state's queries cache and prod's, each given what the other lacks; PANEL_BIN the caller's, so local-stack builds no conductor of Nix's for it
-        queriesCacheSync = pkgs.writeShellApplication {
-          name = "queries-cache-sync";
-          runtimeInputs = with pkgs; [ coreutils openssh ];
-          text = "export PROD_SSH=${prodSsh}\n" + builtins.readFile ./scripts/queries-cache-sync.sh;
-        };
-
         # `nix run .#gen`: the conductor's OpenAPI document (crates/gen) and the front end's client
         # types generated from it, committed.
         gen = pkgs.writeShellApplication {
@@ -578,14 +568,6 @@
           e2e = { type = "app"; program = lib.getExe e2e.program; meta.description = "the front end's behaviour over a stack of its own (frontend/tests/e2e, the renders aside); args go to `playwright test`"; };
           figma = { type = "app"; program = lib.getExe figma; meta.description = "the front end's screens into Figma, crawled over a stack of its own on a copy of .local's data, gridded on a new page of figmaFile"; };
           prod-restore = { type = "app"; program = lib.getExe prodRestore; meta.description = "prod's SQLite files from their litestream replicas: <replica>=<path>…, GITOPS_DIR and DEVOPS_DIR set (docs/LOCAL.md)"; };
-          queries-cache-sync = {
-            type = "app";
-            program = lib.getExe (pkgs.writeShellApplication {
-              name = "queries-cache-sync";
-              text = ''PANEL_BIN="''${PANEL_BIN:-${bin}/bin/panel}" exec ${lib.getExe queriesCacheSync} "$@"'';
-            });
-            meta.description = "a local state's queries cache (<state>: its panel.db and queries_history.db) and prod's, each given what the other lacks (docs/LOCAL.md)";
-          };
           # Same service account locally, through impersonation, so a dry run reads with exactly the rights a tick has.
           guard = {
             type = "app";

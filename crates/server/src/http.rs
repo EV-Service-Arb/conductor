@@ -45,16 +45,19 @@ use crate::{
 pub(crate) const USER: Gate = sa_auth::Gate::USER.with(Flags {
 	freshness: Freshness::Cached,
 	slow: false,
+	upstream: false,
 });
 
 /// Asks concierge afresh: for what must not outlive a revoked permission by a minute.
 pub(crate) const FRESH: Gate = sa_auth::Gate::USER.with(Flags {
 	freshness: Freshness::Fresh,
 	slow: false,
+	upstream: false,
 });
 pub(crate) const SLOW: Gate = sa_auth::Gate::USER.with(Flags {
 	freshness: Freshness::Cached,
 	slow: true,
+	upstream: false,
 });
 /// One `/api/v1` operation.
 pub(crate) type ApiRoute = Route<ApiState, Gate>;
@@ -144,11 +147,15 @@ pub fn app(
 	};
 	// a socket's handshake has its own bound: the socket lives on after the 101, and a burst of
 	// reconnecting tabs must not shed the API's requests
+	let replica = sign_in.panel.upstream().is_some();
 	let mount = |socket: bool, slow: bool| {
 		api_routes()
 			.into_iter()
 			.filter(|r| r.socket() == socket && r.guard.flags.slow == slow)
-			.fold(Router::new(), |routes, r| routes.merge(Router::new().route(r.path, r.handler())))
+			.fold(Router::new(), |routes, r| {
+				let handler = if replica && r.guard.flags.upstream { replica::upstream_row(&r) } else { r.handler() };
+				routes.merge(Router::new().route(r.path, handler))
+			})
 			.with_state(state.clone())
 	};
 	if let Some(grafana) = grafana {
@@ -179,10 +186,13 @@ pub fn app(
 		.merge(crate::web::report_routes(&limits))
 		.nest("/api/v1", v1);
 	let app = match forward {
-		Some(forward) => app
-			.merge(ingest::routes(forward.clone(), &limits))
-			.merge(kit::landing_routes(sign_in.panel.clone(), pages.expect("made with the forward"), &limits))
-			.merge(forward.routes()),
+		Some(forward) => {
+			assert!(!replica, "a replica's services are upstream's: serve refuses the forward beside PANEL_UPSTREAM");
+			app.merge(ingest::routes(forward.clone(), &limits))
+				.merge(kit::landing_routes(sign_in.panel.clone(), pages.expect("made with the forward"), &limits))
+				.merge(forward.routes())
+		}
+		None if replica => app.merge(crate::forward::upstream_routes(sign_in.clone())),
 		None => app,
 	};
 	let app = match grafana {
@@ -200,6 +210,14 @@ pub(crate) struct Flags {
 	pub(crate) freshness: Freshness,
 	/// Waits on a browser or takes a film's bytes: 8 at once, 10 min each.
 	pub(crate) slow: bool,
+	/// Its rows are prod's alone (Prod or Money class, or a worker's): a replica answers it from upstream.
+	pub(crate) upstream: bool,
+}
+
+/// `r`, answered from upstream on a replica (docs/ARCHITECTURE.md, Profile replica).
+pub(crate) fn upstream(mut r: ApiRoute) -> ApiRoute {
+	r.guard.flags.upstream = true;
+	r
 }
 
 /// Every `/api/v1` route on `ApiState`.
@@ -208,30 +226,30 @@ pub(crate) fn api_routes() -> Vec<ApiRoute> {
 		api::routes(),
 		admin::routes(),
 		access::routes(),
-		oauth::api_routes(),
+		oauth::api_routes().into_iter().map(upstream).collect(),
 		alerts::routes(),
 		gmbs::routes(),
 		categories::routes(),
 		library::routes(),
-		connections::routes(),
+		connections::routes().into_iter().map(upstream).collect(),
 		mail::routes(),
 		review_replies::routes(),
-		browser::routes(),
+		browser::routes().into_iter().map(upstream).collect(),
 		tokens::routes(),
 		trash::routes(),
 		usage::routes(),
 		assistant::routes(),
-		claude::routes(),
-		openai::routes(),
+		claude::routes().into_iter().map(upstream).collect(),
+		openai::routes().into_iter().map(upstream).collect(),
 		kit::routes(),
 		layouts::routes(),
 		brands::routes(),
 		areas::routes(),
 		placement::routes(),
-		scans::routes(),
+		scans::routes().into_iter().map(upstream).collect(),
 		keywords::routes(),
 		premises::routes(),
-		meters::routes(),
+		meters::routes().into_iter().map(upstream).collect(),
 		live::routes(),
 		replica::routes(),
 	]

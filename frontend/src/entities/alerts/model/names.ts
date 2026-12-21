@@ -53,6 +53,8 @@ export const RULE_NAME: Named<Rule> = {
   contact_overdue: (t) => t(alerts.rule.contact_overdue, "Leads still waiting"),
   lead_taken: (t) => t(alerts.rule.lead_taken, "Leads taken"),
   job: (t) => t(alerts.rule.job, "Your jobs"),
+  job_late: (t) => t(alerts.rule.job_late, "Late workers"),
+  no_show: (t) => t(alerts.rule.no_show, "No-shows"),
   booked: (t) => t(alerts.rule.booked, "Bookings"),
   payment_received: (t) => t(alerts.rule.payment_received, "Payments"),
   invoice_paid: (t) => t(alerts.rule.invoice_paid, "Paid invoices"),
@@ -92,6 +94,8 @@ export const RULE_HINT: Partial<Named<Rule>> = {
   lead_taken: (t) => t(alerts.hint.lead_taken, "settles what was told of the lead"),
   contact_overdue: (t) => t(alerts.hint.contact_overdue, "told again at each step until someone calls; from your step on, it is yours to take"),
   invoice_lost: (t) => t(alerts.hint.invoice_lost, "cancelled or expired unpaid"),
+  job_late: (t) => t(alerts.hint.job_late, "not on site 10 minutes past the start, or the time they said"),
+  no_show: (t) => t(alerts.hint.no_show, "nobody at the door: keep, refund or rebook the deposit"),
   calendar_lost: (t) => t(alerts.hint.calendar_lost, "a brand's bookings not read"),
   connection_lost: (t) => t(alerts.hint.connection_lost, "inbox, Business Profile, Maps key, proxy"),
 };

@@ -17,7 +17,7 @@ use serde::Deserialize;
 use crate::{
 	api::{ApiResult, KeyId},
 	gmbs::GmailDto,
-	http::{ApiRoute, FRESH},
+	http::{ApiRoute, FRESH, upstream},
 	signin::Caller,
 };
 
@@ -28,7 +28,7 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 	use Method as M;
 	let big = |h: axum::routing::MethodRouter<_>| h.layer(DefaultBodyLimit::max(MAX_IMPORT));
 	vec![
-		ApiRoute::new(M::PUT, "/sources/{key_id}/origin", FRESH.needs(Sources::Manage), set_origin),
+		upstream(ApiRoute::new(M::PUT, "/sources/{key_id}/origin", FRESH.needs(Sources::Manage), set_origin)),
 		ApiRoute::new(M::POST, "/admin/gmails", FRESH.needs(Tokens::Grant), add_gmail_for),
 		ApiRoute::new(M::POST, "/admin/imports/review-archive", FRESH.needs(Tokens::Grant), import_review_archive).layer(big),
 	]

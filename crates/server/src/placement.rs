@@ -75,6 +75,7 @@ use crate::{
 const PULL: Gate = sa_auth::Gate::USER.with(Flags {
 	freshness: Freshness::Fresh,
 	slow: true,
+	upstream: false,
 });
 
 type Slot = Arc<tokio::sync::Mutex<Option<Bytes>>>;

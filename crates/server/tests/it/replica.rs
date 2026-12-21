@@ -38,7 +38,7 @@ fn settings(w: f64) -> Value {
 	})
 }
 
-/// Upstream: a conductor on a loopback port, Ann and Bob signed in, each with a plumber.
+/// Upstream: a conductor on a loopback port, Ann and Bob signed in, each with a plumber; its services one stand-in.
 struct Prod {
 	_db: TestDb,
 	panel: Panel,
@@ -46,10 +46,12 @@ struct Prod {
 	origin: String,
 	ann: Browser,
 	bob: Browser,
+	services: testing::Log,
 }
 
 impl Prod {
 	async fn new(permissions: sa_auth::PermissionSet) -> Self {
+		let (services_at, services) = testing::upstream(Router::new()).await;
 		let db = TestDb::create().await;
 		let panel = panel(&db).await;
 		panel
@@ -63,7 +65,7 @@ impl Prod {
 			.await
 			.unwrap()
 			.unwrap();
-		let app = testing::app_with(panel.clone(), permissions, "admin@localhost", &"http://127.0.0.1:9".parse().unwrap(), Default::default());
+		let app = testing::app_with(panel.clone(), permissions, "admin@localhost", &services_at.parse().unwrap(), Default::default());
 		let (origin, _) = testing::upstream(app.clone()).await;
 		let (mut ann, mut bob) = (Browser::default(), Browser::default());
 		ann.sign_in_as(&app, ANN).await;
@@ -79,6 +81,7 @@ impl Prod {
 			origin,
 			ann,
 			bob,
+			services,
 		}
 	}
 
@@ -188,7 +191,7 @@ impl Profile {
 	}
 
 	async fn app(panel: &Panel) -> (Router, Browser) {
-		let app = testing::app_with(panel.clone(), admin(), ANN, &"http://127.0.0.1:9".parse().unwrap(), Default::default());
+		let app = testing::replica_app(panel.clone(), admin(), ANN);
 		let mut b = Browser::default();
 		b.sign_in_as(&app, ANN).await;
 		(app, b)
@@ -340,4 +343,67 @@ async fn a_table_one_sides_migrations_alone_touch_does_not_sync_and_is_written_o
 	assert!(profile.upstream().state(dev.store()).await.unwrap().unsynced.is_empty(), "upstream's head as it is: one build");
 	assert!(profile.upstream().drain(dev.store()).await.unwrap() > 0);
 	assert_eq!(prod.plumber().await["head"]["keywords"][1]["weight"], 0.3);
+}
+
+#[tokio::test]
+async fn what_only_upstream_holds_is_answered_by_upstream_as_the_subject_never_on_this_sides_sign_in() {
+	let mut prod = Prod::new(admin()).await;
+	let profile = Profile::pull(&mut prod).await;
+	let dev = profile.open().await;
+	let (app, mut ann) = Profile::app(&dev).await;
+	let ann_id = DevIdentity::named(ANN);
+
+	let (status, body) = prod.ann.call(&prod.app, Method::POST, &format!("/api/v1/admin/tokens/{ann_id}"), Some(json!({ "set": 777, "note": null }))).await;
+	assert_eq!(status, StatusCode::OK, "{body}");
+	let (status, tokens) = ann.call(&app, Method::GET, "/api/v1/tokens", None).await;
+	assert_eq!(status, StatusCode::OK, "{tokens}");
+	assert_eq!(tokens["balance"], 777, "the ledger is upstream's: {tokens}");
+	let (status, connections) = ann.call(&app, Method::GET, "/api/v1/me/connections", None).await;
+	assert_eq!(status, StatusCode::FORBIDDEN, "upstream's answer to a grant: {connections}");
+
+	let (status, _) = ann.call(&app, Method::GET, "/api/sites/leads?limit=1", None).await;
+	assert_eq!(status, StatusCode::OK);
+	let seen = prod.services.lock().unwrap().pop().expect("the service was asked");
+	assert_eq!(seen.path_and_query, "/api/v1/leads?limit=1");
+	assert!(!seen.headers.contains_key("cookie"), "no cookie of either side goes up");
+	let sa_auth::Principal::User(user) = seen.assertion(sa_auth::Service::Sites, None).principal else {
+		panic!("a user's call")
+	};
+	assert_eq!(user.sub, ann_id.to_string(), "upstream vouches for the subject");
+
+	let before = prod.services.lock().unwrap().len();
+	let (status, _, _) = ann.send_body(&app, Method::POST, "/api/sites/leads", &[], false, Body::empty()).await;
+	assert_eq!(status, StatusCode::FORBIDDEN, "a write without this side's CSRF");
+	let (status, _, _) = ann.send_body(&app, Method::GET, "/api/sites/%2e%2e/v1/me", &[], false, Body::empty()).await;
+	assert_eq!(status, StatusCode::BAD_REQUEST, "nothing reaches above its prefix");
+	let (status, _, _) = Browser::default().send_body(&app, Method::GET, "/api/v1/tokens", &[], false, Body::empty()).await;
+	assert_eq!(status, StatusCode::UNAUTHORIZED, "signed in here first");
+	assert_eq!(prod.services.lock().unwrap().len(), before, "none of them went up");
+}
+
+#[tokio::test]
+async fn the_queries_cache_crosses_the_link_both_ways_for_whom_upstream_lets_sync_it() {
+	use sa_core::queries_cache::{Key, Scheme};
+	let at = jiff::Timestamp::from_second(1_800_000_000).unwrap();
+	async fn keep(store: &Store, request: &str, at: jiff::Timestamp) {
+		store.keep_query(Scheme::Places, Key::of(request), r#"{"places":[]}"#, request, None, at).await.unwrap().unwrap();
+	}
+
+	let mut prod = Prod::new(admin()).await;
+	let profile = Profile::pull(&mut prod).await;
+	let dev = profile.open().await;
+	keep(prod.panel.store(), "prod's", at).await;
+	keep(dev.store(), "the replica's", at).await;
+	keep(dev.store(), "prod's", at.checked_add(jiff::SignedDuration::from_secs(60)).unwrap()).await;
+	assert_eq!(profile.upstream().sync_queries(dev.store()).await.unwrap(), (2, 1), "each lacked what the other bought");
+	assert_eq!(prod.panel.store().queries_index().await.unwrap(), dev.store().queries_index().await.unwrap());
+	assert_eq!(profile.upstream().sync_queries(dev.store()).await.unwrap(), (0, 0), "nothing lacked twice");
+
+	let mut prod = Prod::new(operator()).await;
+	let profile = Profile::pull(&mut prod).await;
+	let dev = profile.open().await;
+	keep(dev.store(), "the replica's", at).await;
+	let refused = profile.upstream().sync_queries(dev.store()).await.unwrap_err();
+	assert!(refused.to_string().contains("403"), "{refused:?}");
+	assert!(prod.panel.store().queries_index().await.unwrap().is_empty(), "nothing taken");
 }
