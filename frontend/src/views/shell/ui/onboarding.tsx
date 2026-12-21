@@ -2,7 +2,7 @@
 
 import { useResource } from "@evinvest/api/react";
 import { Onboarding } from "@evinvest/uikit";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 
 import { useAlerts } from "@/entities/alerts";
 import { openWindow, useGmails } from "@/entities/gmb";
@@ -63,15 +63,15 @@ const STEPS: { id: string; title: (t: T) => string; description: (t: T) => strin
   },
 ];
 
-/** The ring around `children` (the account chip) while a step of `STEPS` is not done; `children` alone until all is read. */
-export function ShellOnboarding({ children }: { children: ReactNode }) {
+/** The ring while a step of `STEPS` is not done; nothing until all is read. */
+export function ShellOnboarding() {
   const t = useT();
   const gmails = useGmails();
   const alerts = useAlerts();
   const connections = useResource(api, "/me/connections");
   const [addingGmail, setAddingGmail] = useState(false);
   // a read that failed shows where it is used; the ring waits for all three
-  if (gmails.status !== "ok" || alerts.status !== "ok" || connections.status !== "ok") return children;
+  if (gmails.status !== "ok" || alerts.status !== "ok" || connections.status !== "ok") return null;
   const state: State = { gmails: gmails.data, alerts: alerts.data, connections: connections.data };
   return (
     <>
@@ -79,9 +79,7 @@ export function ShellOnboarding({ children }: { children: ReactNode }) {
         title={t(keys.title, "Getting started")}
         description={t(keys.description, "What gets you running")}
         steps={STEPS.map((s) => ({ id: s.id, title: s.title(t), description: s.description(t), done: s.done(state), onSelect: () => s.go(state, () => setAddingGmail(true)) }))}
-      >
-        {children}
-      </Onboarding>
+      />
       <AddGmailDialog open={addingGmail} onOpenChange={setAddingGmail} onAdded={gmails.reload} />
     </>
   );
