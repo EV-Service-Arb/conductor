@@ -1874,7 +1874,7 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   with a 404). `/cabinet` is held, and `/grafana` without Grafana: JSON 404s. `/_next/static/*` is `immutable`
   for a year, everything else `no-cache`; every page carries a CSP whose `script-src` admits
   this origin, the export's inline scripts by the hashes `serve` takes at boot, the platform's
-  element directories, Turnstile and Maps JS (`web.rs`), Trusted Types report-only, violations
+  element directories, Turnstile and Maps JS (`web.rs`), Trusted Types enforced, violations
   to `POST /api/csp`; a document of the origin without a policy of its own runs no script, Grafana
   sets its own (docs/spec/wallet.md); every answer `Referrer-Policy:
   strict-origin-when-cross-origin` (Maps JS checks its referrer-restricted key by the origin).

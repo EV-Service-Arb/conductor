@@ -48,9 +48,6 @@ const SCRIPT_SOURCES: &str = "https://evinvest.ltd/mfe/concierge/ https://evinve
 /// Where a violation is reported.
 const REPORTS: &str = "/api/csp";
 
-/// Trusted Types, reported only: the step before enforcing them (docs/spec/wallet.md).
-const TRUSTED_TYPES: &str = "require-trusted-types-for 'script'; report-uri /api/csp";
-
 /// Where the build puts what it names by content hash.
 const HASHED: &str = "/_next/static/";
 
@@ -89,7 +86,7 @@ fn csp(inline: &BTreeSet<String>) -> String {
 	let hashes: String = inline.iter().map(|h| format!(" '{h}'")).collect();
 	format!(
 		"script-src 'self'{hashes} 'wasm-unsafe-eval' {SCRIPT_SOURCES}; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; \
-		 frame-ancestors 'none'; form-action 'self'; report-uri {REPORTS}"
+		 frame-ancestors 'none'; form-action 'self'; require-trusted-types-for 'script'; report-uri {REPORTS}"
 	)
 }
 
@@ -228,7 +225,6 @@ fn dressed(mut res: Response, hashed: bool, csp: &HeaderValue) -> Response {
 	h.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
 	if html {
 		h.insert(header::CONTENT_SECURITY_POLICY, csp.clone());
-		h.insert(header::CONTENT_SECURITY_POLICY_REPORT_ONLY, HeaderValue::from_static(TRUSTED_TYPES));
 	}
 	res
 }
