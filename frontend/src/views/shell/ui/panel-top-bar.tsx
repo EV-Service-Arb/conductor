@@ -111,7 +111,7 @@ export function PanelTopBar() {
           </Sheet>
           <SidebarToggle />
           <AppSwitcher />
-          <DevSignInBadge className="hidden md:inline-flex" />
+          <DevSignInBadge className="hidden lg:inline-flex" />
           <NavigationMenu ref={appsNav} viewport={false} className="ml-4 hidden md:flex" aria-label={t(nav.primary, "Main navigation")}>
             <NavigationMenuList>
               {apps.map((a) => (
@@ -124,7 +124,7 @@ export function PanelTopBar() {
       end={
         <div className="flex items-center gap-1">
           <FindField className="mr-2 hidden w-56 xl:flex" />
-          <OwnScreens bar className="hidden md:flex" />
+          <OwnScreens bar className="hidden lg:flex" />
           {PANEL.assistant && at.view !== "assistant" && <AssistantToggle />}
           <ReplicaChips />
           <AlertBell />
@@ -298,13 +298,14 @@ function LanguageMenu({ className }: { className?: string }) {
 /** The caller's own screens, beside the account chip, left to right; the wallet as it is built. */
 const OWN: readonly ("usage" | "tokens" | "wallet")[] = ["usage", "tokens", ...(PANEL.walletPage ? (["wallet"] as const) : [])];
 
-/** The screens the bar keeps behind its menu; a phone's Sheet lists them with the rest. */
+/** The screens the bar keeps behind its menu at any width (the rest join them below lg); a phone's Sheet lists them all. */
 const inMenu = (id: string): id is "usage" => id === "usage";
 
 function ScreensMenu() {
   const t = useT();
   const at = useAt();
-  const label = { usage: t(usage.title, "Usage") };
+  const me = useMe();
+  const label = { usage: t(usage.title, "Usage"), tokens: t(nav.tokens, "Tokens"), wallet: t(nav.wallet, "Wallet") };
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -314,9 +315,9 @@ function ScreensMenu() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
         {OWN
-          .filter(inMenu)
+          .filter((id) => mayOpen(VIEWS, id, me.permissions))
           .map((id) => (
-            <DropdownMenuItem key={id} asChild>
+            <DropdownMenuItem key={id} asChild className={inMenu(id) ? undefined : "lg:hidden"}>
               <ViewLink to={{ view: id, params: {} }} aria-current={at.view === id ? "page" : undefined}>
                 {label[id]}
               </ViewLink>
