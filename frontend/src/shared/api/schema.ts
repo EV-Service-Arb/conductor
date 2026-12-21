@@ -2831,6 +2831,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/placement/studies/{sha}/postal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A published study's postal codes, as a study's. */
+        get: operations["published_postal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/placement/studies/{sha}/pull": {
         parameters: {
             query?: never;
@@ -2878,6 +2895,27 @@ export interface paths {
          *     an area where placement holds no base (`unstudied`); 503 placement not connected.
          */
         get: operations["study"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/placement/study/postal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The postal codes a study's cells are filed under: each one's communes, outline, and the demand its cells put in them. Of what is held, nothing bought.
+         * @description As a study is refused, and 422 `unstudied` an area outside France, whose grid files no cell
+         *     under a postal code.
+         */
+        get: operations["postal"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6579,6 +6617,10 @@ export interface components {
          * @enum {string}
          */
         MustHave: "name" | "areas" | "phone" | "film" | "gmail" | "category" | "site" | "hidden_address" | "profile";
+        Named: {
+            code: string;
+            name: string;
+        };
         /** @enum {string} */
         Need: "sa:admin:sources:manage" | "sa:admin:tokens:grant" | "sa:admin:trash:keep" | "sa:members:act_as" | "sa:own:credentials" | "sa:own:payments" | "sa:placement:library:curate" | "sa:placement:study:read" | "sa:placement:study:spend" | "sa:playbook:mcp:use" | "sa:review_archive:archive:operate" | "sa:sites:analysis:experiments:edit" | "sa:sites:analysis:read" | "sa:sites:jobs:own" | "sa:sites:work:invoices:create" | "sa:sites:work:leads:edit" | "sa:sites:work:pii:see" | "sa:sites:work:places:edit" | "sa:sites:work:pricing:edit" | "sa:sites:work:read" | "sa:admin" | "sa:contractor" | "sa:everyone" | "sa:operator";
         NewBrand: {
@@ -6781,6 +6823,24 @@ export interface components {
             lng: number;
             /** @description Placed by hand on the map, Google having none. */
             placed: boolean;
+        };
+        Postal: {
+            /** @description Every code a cell's commune is filed under, by code. */
+            areas: components["schemas"]["PostalArea"][];
+            /** @description Cells whose commune the list no longer holds (merged since the grid's vintage). */
+            unplaced: components["schemas"]["Unplaced"];
+        };
+        PostalArea: {
+            code: string;
+            /** @description Every commune filed under it, the cells' or not. */
+            communes: components["schemas"]["Named"][];
+            /**
+             * Format: double
+             * @description The cells' demand in its communes, a commune's shared equally among its codes; none without a demand.
+             */
+            demand: number | null;
+            /** @description The union of its communes, [lon, lat], each ring closed: outer rings counter-clockwise, holes clockwise. */
+            rings: number[][][];
         };
         Premises: {
             at: components["schemas"]["LatLng"];
@@ -8425,6 +8485,11 @@ export interface components {
             /** Format: double */
             units: number;
         };
+        Unplaced: {
+            communes: string[];
+            /** Format: double */
+            demand: number | null;
+        };
         /** @description `GET /tokens/usage`. */
         Usage: {
             days: components["schemas"]["UsageDay"][];
@@ -8778,6 +8843,7 @@ export type ModelUsed = components['schemas']['ModelUsed'];
 export type MultiloginToken = components['schemas']['MultiloginToken'];
 export type Multiplier = components['schemas']['Multiplier'];
 export type MustHave = components['schemas']['MustHave'];
+export type Named = components['schemas']['Named'];
 export type Need = components['schemas']['Need'];
 export type NewBrand = components['schemas']['NewBrand'];
 export type NewChat = components['schemas']['NewChat'];
@@ -8805,6 +8871,8 @@ export type Permission = components['schemas']['Permission'];
 export type Person = components['schemas']['Person'];
 export type Place = components['schemas']['Place'];
 export type Point = components['schemas']['Point'];
+export type Postal = components['schemas']['Postal'];
+export type PostalArea = components['schemas']['PostalArea'];
 export type Premises = components['schemas']['Premises'];
 export type PremisesList = components['schemas']['PremisesList'];
 export type PremisesSpec = components['schemas']['PremisesSpec'];
@@ -8947,6 +9015,7 @@ export type TurnInput = components['schemas']['TurnInput'];
 export type TurnsWrite = components['schemas']['TurnsWrite'];
 export type UnitCost = components['schemas']['UnitCost'];
 export type UnmeteredSku = components['schemas']['UnmeteredSku'];
+export type Unplaced = components['schemas']['Unplaced'];
 export type Usage = components['schemas']['Usage'];
 export type UsageDay = components['schemas']['UsageDay'];
 export type Vendor = components['schemas']['Vendor'];
@@ -34794,6 +34863,136 @@ export interface operations {
             };
         };
     };
+    published_postal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A published study's definition id. */
+                sha: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Postal"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     pull_published_study: {
         parameters: {
             query: {
@@ -35091,6 +35290,141 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    postal: {
+        parameters: {
+            query: {
+                /** @description The area's slug. */
+                area: string;
+                /**
+                 * @description A category version the caller may read: one of theirs, or a released one. None: the area's
+                 *     grid alone, nothing billed.
+                 */
+                version?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Postal"];
                 };
             };
             /** @description `bad_request` */

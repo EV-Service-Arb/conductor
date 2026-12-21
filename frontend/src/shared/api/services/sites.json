@@ -116,7 +116,7 @@
           "pick": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RoutingPick"
+                "$ref": "#/components/schemas/RoutingPicked"
               },
               {
                 "type": "null"
@@ -190,10 +190,18 @@
               "string",
               "null"
             ]
+          },
+          "by_name": {
+            "description": "The operator's name as the panel last saw them (their email when seen only acting in\nanother's account); null for the panel, or one not seen since it keeps names.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "by",
+          "by_name",
           "at"
         ],
         "type": "object"
@@ -998,6 +1006,14 @@
             "format": "int64",
             "type": "integer"
           },
+          "measured_millicents": {
+            "description": "Their own record's mean commission then; null: none counted.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "score_millicents": {
             "format": "int64",
             "type": "integer"
@@ -1006,7 +1022,8 @@
         "required": [
           "at",
           "ev_millicents",
-          "score_millicents"
+          "score_millicents",
+          "measured_millicents"
         ],
         "type": "object"
       },
@@ -3255,11 +3272,21 @@
       },
       "PickOutcomeDto": {
         "properties": {
+          "billed": {
+            "format": "int64",
+            "type": "integer"
+          },
           "brand_id": {
             "type": "string"
           },
+          "candidates": {
+            "description": "How many could take it.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "commission": {
-            "description": "Minor units of the calendar's routing currency.",
+            "description": "What its payments brought and billed, in minor units of the calendar's routing currency;\nwhether any was recorded.",
             "format": "int64",
             "type": "integer"
           },
@@ -3282,9 +3309,23 @@
             "minimum": 0,
             "type": "integer"
           },
+          "paid": {
+            "type": "boolean"
+          },
           "picked_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "postal_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PostalCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The lead's postal code; null: it said none."
           },
           "start_at": {
             "description": "The lead's slot now; null once canceled without one.",
@@ -3308,10 +3349,14 @@
           "picked_at",
           "mode",
           "p_ppm",
+          "postal_code",
+          "candidates",
           "start_at",
           "status",
           "still_theirs",
           "commission",
+          "billed",
+          "paid",
           "matures_at"
         ],
         "type": "object"
@@ -4249,10 +4294,32 @@
             "type": "string"
           },
           "by": {
+            "description": "Whoever made it, by the name the panel last saw them under.",
             "type": "string"
           },
           "changed": {
             "$ref": "#/components/schemas/Changed"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoutingSetting"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it moved, before and after: the routing settings (null before routing was brought\nin), `active`, the coverage or the priority; both null for a worker joining."
+          },
+          "to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoutingSetting"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "worker_id": {
             "description": "Null: the calendar's settings.",
@@ -4267,13 +4334,14 @@
           "at",
           "by",
           "worker_id",
-          "changed"
+          "changed",
+          "from",
+          "to"
         ],
         "type": "object"
       },
-      "RoutingPick": {
-        "additionalProperties": false,
-        "description": "Why a worker was given a request, as the panel journals it on its `booking.assigned`: what it\nranked, the draw, and who it left out. Read back, never recomputed.",
+      "RoutingPicked": {
+        "description": "The panel's pick of a lead's worker: its journaled why, whom it chose, and the calendar's\nsettings then.",
         "properties": {
           "area": {
             "anyOf": [
@@ -4328,13 +4396,36 @@
           "mode": {
             "$ref": "#/components/schemas/Mode"
           },
+          "picked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
           "prior_assignments": {
             "format": "uint32",
             "minimum": 0,
             "type": "integer"
+          },
+          "revision": {
+            "description": "The settings' revision then (1: as created), and their window.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "window_days": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "worker_id": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
+          "picked_at",
+          "worker_id",
+          "revision",
+          "window_days",
           "calendar_id",
           "mode",
           "draw",
@@ -4432,6 +4523,61 @@
           "what_if"
         ],
         "type": "object"
+      },
+      "RoutingRates": {
+        "description": "Rates over counted assignments; null where nothing is counted to divide by.",
+        "properties": {
+          "billed_per_paid": {
+            "description": "What a paid one billed on average, in minor units of `routing.currency`.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "no_show_ppm": {
+            "description": "Of the assignments, in millionths: the no-shows, and those with a payment.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "paid_ppm": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "no_show_ppm",
+          "paid_ppm",
+          "billed_per_paid"
+        ],
+        "type": "object"
+      },
+      "RoutingSetting": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/RoutingSettings"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "$ref": "#/components/schemas/Coverage"
+          },
+          {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        ],
+        "description": "What a change of a calendar moved, before or after it."
       },
       "RoutingSettings": {
         "additionalProperties": false,
@@ -4531,6 +4677,15 @@
             "format": "date-time",
             "type": "string"
           },
+          "done_unpaid_per_worker_milli": {
+            "description": "Done without a payment, per worker with a counted assignment, in thousandths.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "exploration": {
             "description": "The random share by local month, oldest first, every month of the window.",
             "items": {
@@ -4545,11 +4700,27 @@
             },
             "type": "array"
           },
+          "mean_millicents": {
+            "description": "Its mean commission per assignment, in thousandths of a minor unit: the prior every ev is\npulled toward; null: none counted.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "picks": {
             "description": "The panel's picks counted.",
             "format": "uint32",
             "minimum": 0,
             "type": "integer"
+          },
+          "rates": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RoutingRates"
+              }
+            ],
+            "description": "Over every counted assignment, against each worker's own."
           },
           "revised_at": {
             "format": "date-time",
@@ -4572,7 +4743,7 @@
             "type": "integer"
           },
           "workers": {
-            "description": "By rank, the first the one a pick would take with everyone free.",
+            "description": "In the order a pick would rank them with everyone free.",
             "items": {
               "$ref": "#/components/schemas/WorkerStanding"
             },
@@ -4589,6 +4760,9 @@
           "counted_to",
           "assignments",
           "value",
+          "mean_millicents",
+          "rates",
+          "done_unpaid_per_worker_milli",
           "picks",
           "markers",
           "exploration",
@@ -5139,9 +5313,54 @@
         ],
         "type": "object"
       },
+      "WorkerMembership": {
+        "properties": {
+          "calendar_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rank": {
+            "description": "Among its active workers, 1 the first; null: inactive there.",
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "routed": {
+            "description": "Its active workers.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "calendar_id",
+          "name",
+          "rank",
+          "routed"
+        ],
+        "type": "object"
+      },
       "WorkerPicks": {
         "description": "A worker's picks in a calendar and their ev over the window.",
         "properties": {
+          "joined_at": {
+            "description": "When they joined the calendar.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "memberships": {
+            "description": "Every calendar of theirs (with `gmb`, those holding a selected place), this one included,\nas the calendars are listed.",
+            "items": {
+              "$ref": "#/components/schemas/WorkerMembership"
+            },
+            "type": "array"
+          },
           "picks": {
             "description": "Newest first.",
             "items": {
@@ -5158,6 +5377,8 @@
           }
         },
         "required": [
+          "joined_at",
+          "memberships",
           "picks",
           "series"
         ],
@@ -5170,6 +5391,11 @@
           },
           "assignments": {
             "description": "Counted assignments, and the commission they brought (minor units of `routing.currency`).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "billed": {
+            "description": "What the counted ones' payments billed (minor units of `routing.currency`).",
             "format": "int64",
             "type": "integer"
           },
@@ -5201,6 +5427,14 @@
             "format": "int64",
             "type": "integer"
           },
+          "measured_millicents": {
+            "description": "The ev's split: their own record's mean commission (null: none counted), and its weight in\nmillionths against the calendar's mean (`mean_millicents`), which carries the rest.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "name": {
             "type": "string"
           },
@@ -5220,6 +5454,11 @@
             "minimum": 0,
             "type": "integer"
           },
+          "own_ppm": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "paid": {
             "format": "uint32",
             "minimum": 0,
@@ -5231,10 +5470,16 @@
             "type": "integer"
           },
           "rank": {
-            "description": "1 the first.",
+            "description": "Among the active, 1 the first; null: inactive.",
             "format": "uint",
             "minimum": 0,
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rates": {
+            "$ref": "#/components/schemas/RoutingRates"
           },
           "score_millicents": {
             "format": "int64",
@@ -5275,11 +5520,15 @@
           "value",
           "ev_millicents",
           "score_millicents",
+          "measured_millicents",
+          "own_ppm",
           "done",
           "no_show",
           "open",
           "paid",
           "done_unpaid",
+          "billed",
+          "rates",
           "explored_assignments",
           "explored_value",
           "shares",

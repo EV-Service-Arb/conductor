@@ -42,7 +42,7 @@ use ev_lib::api::{
 	openapi::{MediaType, Operation, Response as Answer, SchemaObject, StatusCode as Status},
 };
 use gmaps_scan::{Answered, Evidence, Held, Work};
-use gmaps_scan_core::{Area, Country, Cover, Definition, Key as AskKey, LatLng, Node, Reach, Sampling, Searches, Via, grid::Bbox};
+use gmaps_scan_core::{Area, Country, Cover, Definition, Key as AskKey, LatLng, Node, Reach, Sampling, Searches, Via, grid::Bbox, postal::Postal};
 use gmaps_scan_listing::Listings;
 use jiff::Timestamp;
 use sa_auth::Study;
@@ -163,10 +163,12 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 		ApiRoute::new(M::GET, "/placement/catalog", USER.needs(Study::Read), catalog),
 		ApiRoute::new(M::GET, "/placement/study", SLOW.needs(Study::Read), study),
 		ApiRoute::new(M::GET, "/placement/study/quote", SLOW.needs(Study::Spend), quote),
+		ApiRoute::new(M::GET, "/placement/study/postal", SLOW.needs(Study::Read), postal),
 		ApiRoute::new(M::POST, "/placement/study/pull", PULL.needs(Study::Spend), pull),
 		ApiRoute::new(M::POST, "/placement/tiers", SLOW.needs(Study::Read), tiers),
 		ApiRoute::new(M::GET, "/placement/studies/{sha}", SLOW.needs(Study::Read), published_study),
 		ApiRoute::new(M::GET, "/placement/studies/{sha}/quote", SLOW.needs(Study::Spend), quote_published_study),
+		ApiRoute::new(M::GET, "/placement/studies/{sha}/postal", SLOW.needs(Study::Read), published_postal),
 		ApiRoute::new(M::POST, "/placement/studies/{sha}/pull", PULL.needs(Study::Spend), pull_published_study),
 		ApiRoute::new(M::POST, "/library/studies", USER, publish_study),
 		ApiRoute::new(M::GET, "/library/studies", USER, published_studies),
@@ -493,6 +495,34 @@ async fn published_study(State(s): State<ApiState>, Extension(caller): Extension
 	let p = connected(&s)?.clone();
 	let def = s.sign_in.panel.published_study(caller.user_id, &sha, Timestamp::now()).await??.definition;
 	opened(&s, &p, def).await
+}
+
+/// The postal codes a study's cells are filed under: each one's communes, outline, and the demand
+/// its cells put in them. Of what is held, nothing bought.
+///
+/// As a study is refused, and 422 `unstudied` an area outside France, whose grid files no cell
+/// under a postal code.
+async fn postal(State(s): State<ApiState>, Extension(caller): Extension<Caller>, Params(at): Params<StudyIn>) -> ApiResult<Json<Postal>> {
+	let p = connected(&s)?.clone();
+	let def = define(&s, &caller, &at.area, at.version.map(Of::Version)).await?;
+	filed(&s, &p, def).await
+}
+
+/// A published study's postal codes, as a study's.
+async fn published_postal(State(s): State<ApiState>, Extension(caller): Extension<Caller>, Ids(ShaIn { sha }): Ids<ShaIn>) -> ApiResult<Json<Postal>> {
+	let p = connected(&s)?.clone();
+	let def = s.sign_in.panel.published_study(caller.user_id, &sha, Timestamp::now()).await??.definition;
+	filed(&s, &p, def).await
+}
+
+async fn filed(s: &ApiState, p: &Placement, def: Definition) -> ApiResult<Json<Postal>> {
+	if def.area.country() != Country::FR {
+		return Err(Refusal::new(
+			Code::Unstudied,
+			format!("{} is in {:?}, where no cell is filed under a postal code", def.area.slug(), def.area.country()),
+		));
+	}
+	Ok(Json(blocking(&s.sign_in.panel, p, None, move |work| gmaps_scan::load(&def)?.postal(work)).await?))
 }
 
 /// A pull's payload, and when it ended short of its reach, `x-pull-short`: the listings of its last round

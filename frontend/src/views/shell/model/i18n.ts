@@ -4,3 +4,4 @@ export const app = scope("app");
 export const apps = scope("apps");
 export const title = scope("title");
 export const live = scope("live");
+export const onboarding = scope("onboarding");

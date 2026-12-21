@@ -9034,6 +9034,21 @@
         ],
         "type": "string"
       },
+      "Named": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "type": "object"
+      },
       "Need": {
         "enum": [
           "sa:admin:sources:manage",
@@ -9763,6 +9778,75 @@
           "lat",
           "lng",
           "placed"
+        ],
+        "type": "object"
+      },
+      "Postal": {
+        "properties": {
+          "areas": {
+            "description": "Every code a cell's commune is filed under, by code.",
+            "items": {
+              "$ref": "#/components/schemas/PostalArea"
+            },
+            "type": "array"
+          },
+          "unplaced": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Unplaced"
+              }
+            ],
+            "description": "Cells whose commune the list no longer holds (merged since the grid's vintage)."
+          }
+        },
+        "required": [
+          "areas",
+          "unplaced"
+        ],
+        "type": "object"
+      },
+      "PostalArea": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "communes": {
+            "description": "Every commune filed under it, the cells' or not.",
+            "items": {
+              "$ref": "#/components/schemas/Named"
+            },
+            "type": "array"
+          },
+          "demand": {
+            "description": "The cells' demand in its communes, a commune's shared equally among its codes; none without a demand.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "rings": {
+            "description": "The union of its communes, [lon, lat], each ring closed: outer rings counter-clockwise, holes clockwise.",
+            "items": {
+              "items": {
+                "items": {
+                  "format": "double",
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "communes",
+          "rings",
+          "demand"
         ],
         "type": "object"
       },
@@ -14584,6 +14668,28 @@
           "sku",
           "units",
           "free_to"
+        ],
+        "type": "object"
+      },
+      "Unplaced": {
+        "properties": {
+          "communes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "demand": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "communes",
+          "demand"
         ],
         "type": "object"
       },
@@ -49113,6 +49219,179 @@
         "x-permission": "sa:placement:study:read"
       }
     },
+    "/placement/studies/{sha}/postal": {
+      "get": {
+        "operationId": "published_postal",
+        "parameters": [
+          {
+            "description": "A published study's definition id.",
+            "in": "path",
+            "name": "sha",
+            "required": true,
+            "schema": {
+              "description": "A published study's definition id.",
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Postal"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "A published study's postal codes, as a study's.",
+        "tags": [
+          "placement"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        },
+        "x-permission": "sa:placement:study:read"
+      }
+    },
     "/placement/studies/{sha}/pull": {
       "post": {
         "operationId": "pull_published_study",
@@ -49689,6 +49968,194 @@
           }
         },
         "summary": "A study of an area: under a category version the caller may read, or the area's grid alone; never spends. Built on the first read and kept, out of what is held: a study whose searches are not all there opens on what is, and its notice says how many it lacks.",
+        "tags": [
+          "placement"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        },
+        "x-permission": "sa:placement:study:read"
+      }
+    },
+    "/placement/study/postal": {
+      "get": {
+        "description": "As a study is refused, and 422 `unstudied` an area outside France, whose grid files no cell\nunder a postal code.",
+        "operationId": "postal",
+        "parameters": [
+          {
+            "description": "The area's slug.",
+            "in": "query",
+            "name": "area",
+            "required": true,
+            "schema": {
+              "description": "The area's slug.",
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "description": "A category version the caller may read: one of theirs, or a released one. None: the area's\ngrid alone, nothing billed.",
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "description": "A category version the caller may read: one of theirs, or a released one. None: the area's\ngrid alone, nothing billed.",
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Postal"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "The postal codes a study's cells are filed under: each one's communes, outline, and the demand its cells put in them. Of what is held, nothing bought.",
         "tags": [
           "placement"
         ],
@@ -57177,6 +57644,28 @@
           "type": "object"
         }
       },
+      "coverage": {
+        "description": "The coverage window as a page: as Home's `coverage`, its map aside.",
+        "params": {
+          "properties": {},
+          "required": [],
+          "type": "object"
+        },
+        "path": "/gbps/coverage",
+        "query": {
+          "properties": {
+            "calendar": {
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [],
+          "type": "object"
+        }
+      },
       "email": {
         "description": "Google's mail about the caller's GBPs, as cases.",
         "key": "i",
@@ -57571,6 +58060,21 @@
               ],
               "type": [
                 "string",
+                "null"
+              ]
+            },
+            "coverage": {
+              "description": "The coverage window: a calendar of the outline's GBPs, by its id; empty, the first of them.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "coverage_edit": {
+              "description": "The worker of it whose area is edited on the map.",
+              "format": "int64",
+              "type": [
+                "integer",
                 "null"
               ]
             },

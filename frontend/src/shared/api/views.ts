@@ -370,6 +370,28 @@ export const VIEWS = {
         "type": "object"
       }
     },
+    "coverage": {
+      "description": "The coverage window as a page: as Home's `coverage`, its map aside.",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "path": "/gbps/coverage",
+      "query": {
+        "properties": {
+          "calendar": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [],
+        "type": "object"
+      }
+    },
     "email": {
       "description": "Google's mail about the caller's GBPs, as cases.",
       "key": "i",
@@ -764,6 +786,21 @@ export const VIEWS = {
             ],
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "coverage": {
+            "description": "The coverage window: a calendar of the outline's GBPs, by its id; empty, the first of them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "coverage_edit": {
+            "description": "The worker of it whose area is edited on the map.",
+            "format": "int64",
+            "type": [
+              "integer",
               "null"
             ]
           },

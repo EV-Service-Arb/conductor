@@ -62,6 +62,14 @@ pub const TABLES: &[Table] = &[
 		class: Class::Prod,
 	},
 	Table {
+		name: "alert_lead_steps",
+		section: "Alerts",
+		class: Class::Owned {
+			down: "user_id = ?1",
+			up: "user_id = ?1",
+		},
+	},
+	Table {
 		name: "alert_notes",
 		section: "Alerts",
 		class: Class::Prod,

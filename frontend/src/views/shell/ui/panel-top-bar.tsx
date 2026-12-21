@@ -48,6 +48,7 @@ import { LOCALES, type Locale, chooseLocale, useLocale, useT, nav, keys as keysK
 
 import { toggleSidebar, useSidebarFolded } from "../model/sidebar";
 import { type App, useApps } from "./apps";
+import { ShellOnboarding } from "./onboarding";
 import { Outline } from "./outline";
 import { app as appKeys, apps as appsKeys } from "../model/i18n";
 
@@ -121,13 +122,14 @@ export function PanelTopBar() {
       }
       end={
         <div className="flex items-center gap-1">
-          <FindField className="mr-2 hidden w-56 md:flex" />
+          <FindField className="mr-2 hidden w-56 xl:flex" />
           <OwnScreens bar className="hidden md:flex" />
           {PANEL.assistant && at.view !== "assistant" && <AssistantToggle />}
           <ReplicaChips />
           <AlertBell />
           <LanguageMenu />
           <ActingAsBadge className="ml-1" />
+          <ShellOnboarding />
           <AccountChip me={me} onSignOut={signOut} className="ml-1" />
           <ScreensMenu />
         </div>

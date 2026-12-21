@@ -131,7 +131,15 @@
               i18n = {
                 enable = true;
                 name = "regenerate i18n catalogues";
-                entry = "bash -c 'npm --prefix frontend run --silent i18n && npm --prefix frontend run --silent i18n:translate && git add -A frontend/messages'";
+                entry = toString (pkgs.writeShellScript "i18n" ''
+                  npm --prefix frontend run --silent i18n || exit 1
+                  if (exec 3<>/dev/tcp/127.0.0.1/11434) 2>/dev/null; then # `ask_llm -m translate` is ollama's translategemma
+                    npm --prefix frontend run --silent i18n:translate || exit 1
+                  else
+                    echo "i18n: ollama is not listening on :11434, so the untranslated keys stay untranslated (served as English); \`ollama serve\` and rerun \`npm --prefix frontend run i18n:translate\` before a release" >&2
+                  fi
+                  git add -A frontend/messages
+                '');
                 pass_filenames = false;
                 require_serial = true;
                 files = "^frontend/(src|messages)/"; # the code the catalogues are read from, and the catalogues
