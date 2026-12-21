@@ -9,6 +9,16 @@ use serde_json::{Map, Value};
 use strum::{AsRefStr, Display, EnumString, VariantArray};
 use uuid::Uuid;
 
+/// How long a new lead has waited for its first contact when each `contact_overdue` step is told:
+/// step n at `LEAD_STEPS[n - 1]`, `new_lead` itself being step 0. Each person is told from the step
+/// they chose: who is told later is who the lead escalates to.
+pub const LEAD_STEPS: [SignedDuration; 4] = [
+	SignedDuration::from_mins(1),
+	SignedDuration::from_mins(3),
+	SignedDuration::from_mins(10),
+	SignedDuration::from_mins(30),
+];
+
 /// How much a note matters: what it may interrupt.
 #[derive(AsRefStr, Clone, Copy, Debug, Deserialize, EnumString, Eq, Hash, JsonSchema, Ord, PartialEq, PartialOrd, Serialize, VariantArray)]
 #[serde(rename_all = "snake_case")]
@@ -129,16 +139,6 @@ impl Rule {
 		}
 	}
 }
-
-/// How long a new lead has waited for its first contact when each `contact_overdue` step is told:
-/// step n at `LEAD_STEPS[n - 1]`, `new_lead` itself being step 0. Each person is told from the step
-/// they chose: who is told later is who the lead escalates to.
-pub const LEAD_STEPS: [SignedDuration; 4] = [
-	SignedDuration::from_mins(1),
-	SignedDuration::from_mins(3),
-	SignedDuration::from_mins(10),
-	SignedDuration::from_mins(30),
-];
 
 /// What pressing a button does: an operation of the note's service, as the user who pressed.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

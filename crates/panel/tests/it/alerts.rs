@@ -192,6 +192,47 @@ impl Setup {
 			.unwrap()
 			.dead
 	}
+
+	/// A destination of `user`'s, told of everything at once.
+	async fn person(&self, user: Uuid, permissions: &PermissionSet, address: Address, now: Timestamp) {
+		let id = self.hub.add(user, permissions, "Someone", &address, "there", now).await.unwrap().unwrap();
+		let settings = Settings {
+			title: None,
+			cadences: sa_core::alerts::Cadences {
+				urgent: Cadence::Now,
+				important: Cadence::Now,
+				info: Cadence::Now,
+			},
+			filter: Default::default(),
+			rules: BTreeMap::new(),
+		};
+		self.panel.alerts_set(user, permissions, id, &settings, now).await.unwrap().unwrap();
+		self.networks.taken();
+	}
+
+	/// Sites' note of `rule` about `event`, with `extra` fields, taken: how many messages it queued.
+	async fn note(&self, rule: &str, event: Uuid, extra: serde_json::Value, now: Timestamp) -> usize {
+		{
+			let mut leads = self.leads.0.lock().unwrap();
+			let mut note = json!({"seq": leads.len() + 1, "rule": rule, "event_id": event, "created_at": now, "skip_user": null, "buttons": [],
+				"text": {"text": rule, "entities": []}, "text_pii": null, "link": "/sites/leads"});
+			note.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+			leads.push(note);
+		}
+		self.hub.take_feed(Service::Sites, now).await.unwrap().unwrap()
+	}
+
+	/// Who was sent what since asked last: (address, rule).
+	fn sent(&self) -> Vec<(String, String)> {
+		let mut sent: Vec<(String, String)> = self
+			.networks
+			.taken()
+			.into_iter()
+			.map(|(a, m)| (format!("{a:?}"), m.rule.map_or("-".into(), |r| r.to_string())))
+			.collect();
+		sent.sort();
+		sent
+	}
 }
 
 fn operator() -> PermissionSet {
@@ -451,49 +492,6 @@ async fn a_browser_pushes_to_who_subscribed_it_last() {
 	s.hub.add(other, &operator(), "Oleg", &push, "Firefox", now).await.unwrap().unwrap();
 	assert!(s.panel.alerts(s.user, &operator()).await.unwrap().destinations.is_empty());
 	assert_eq!(s.panel.alerts(other, &operator()).await.unwrap().destinations.len(), 1);
-}
-
-impl Setup {
-	/// A destination of `user`'s, told of everything at once.
-	async fn person(&self, user: Uuid, permissions: &PermissionSet, address: Address, now: Timestamp) {
-		let id = self.hub.add(user, permissions, "Someone", &address, "there", now).await.unwrap().unwrap();
-		let settings = Settings {
-			title: None,
-			cadences: sa_core::alerts::Cadences {
-				urgent: Cadence::Now,
-				important: Cadence::Now,
-				info: Cadence::Now,
-			},
-			filter: Default::default(),
-			rules: BTreeMap::new(),
-		};
-		self.panel.alerts_set(user, permissions, id, &settings, now).await.unwrap().unwrap();
-		self.networks.taken();
-	}
-
-	/// Sites' note of `rule` about `event`, with `extra` fields, taken: how many messages it queued.
-	async fn note(&self, rule: &str, event: Uuid, extra: serde_json::Value, now: Timestamp) -> usize {
-		{
-			let mut leads = self.leads.0.lock().unwrap();
-			let mut note = json!({"seq": leads.len() + 1, "rule": rule, "event_id": event, "created_at": now, "skip_user": null, "buttons": [],
-				"text": {"text": rule, "entities": []}, "text_pii": null, "link": "/sites/leads"});
-			note.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
-			leads.push(note);
-		}
-		self.hub.take_feed(Service::Sites, now).await.unwrap().unwrap()
-	}
-
-	/// Who was sent what since asked last: (address, rule).
-	fn sent(&self) -> Vec<(String, String)> {
-		let mut sent: Vec<(String, String)> = self
-			.networks
-			.taken()
-			.into_iter()
-			.map(|(a, m)| (format!("{a:?}"), m.rule.map_or("-".into(), |r| r.to_string())))
-			.collect();
-		sent.sort();
-		sent
-	}
 }
 
 /// A lead left waiting is told again at each step; who chose a later step is told from it on, which
