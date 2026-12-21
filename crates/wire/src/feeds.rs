@@ -13,6 +13,7 @@
 //! GET  PLACES                   Places                                           sites
 //! GET  SOURCES_RECEIVED         Received                                         sites
 //! GET  INTERNAL_READS           InternalReads                                    sites
+//! GET  JOBS?after&limit         JobPage                                          sites
 //! ```
 
 use std::collections::BTreeMap;
@@ -31,6 +32,54 @@ pub const CAPTURES: &str = "/api/conductor/captures";
 pub const PLACES: &str = "/api/conductor/places";
 pub const SOURCES_RECEIVED: &str = "/api/conductor/sources/received";
 pub const INTERNAL_READS: &str = "/api/conductor/internal-reads";
+pub const JOBS: &str = "/api/conductor/jobs";
+
+/// A lead's job as it stands, again each time its worker, status or slot changes. No PII.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Job {
+	pub seq: i64,
+	pub brand: crate::ids::BrandId,
+	pub lead: String,
+	/// The GBP whose landing the lead's place is.
+	pub gmb: Option<i64>,
+	/// `None`: given to nobody now.
+	pub worker: Option<JobWorker>,
+	pub status: JobStatus,
+	pub start_at: Option<Timestamp>,
+	/// When the job was done.
+	pub done_at: Option<Timestamp>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct JobWorker {
+	pub id: i64,
+	/// Who signed in as them, once one did.
+	pub sub: Option<uuid::Uuid>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, strum::AsRefStr, strum::EnumString)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum JobStatus {
+	None,
+	Requested,
+	Held,
+	Booked,
+	Canceled,
+	Done,
+	NoShow,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct JobPage {
+	/// Ascending by `seq`; a lead once, at its latest.
+	pub jobs: Vec<Job>,
+	/// The last `seq` of the page; `after` for an empty one.
+	pub next: i64,
+}
 
 /// The most [`GONE`] answers.
 pub const GONE_MAX: u32 = 100;
