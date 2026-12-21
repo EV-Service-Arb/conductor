@@ -481,6 +481,26 @@ async fn too_many_sockets_are_refused() {
 }
 
 #[tokio::test]
+async fn a_connection_dropped_without_a_close_frame_gives_its_slot_back() {
+	let db = TestDb::create().await;
+	let limits = Limits {
+		live: LiveLimits { per_user: 1, ..Default::default() },
+		..Default::default()
+	};
+	let panel = panel(&db).await;
+	let (app, addr) = alone(panel.clone(), admin(), limits).await;
+	let b = signed_in(&app).await;
+	drop(open(addr, &b).await);
+	tokio::time::timeout(PATIENCE, async {
+		while Ws::connect(addr, Some(ORIGIN), b.cookie().as_deref()).await.is_err() {
+			tokio::time::sleep(Duration::from_millis(20)).await;
+		}
+	})
+	.await
+	.expect("the slot was given back");
+}
+
+#[tokio::test]
 async fn a_silent_peer_is_dropped() {
 	let db = TestDb::create().await;
 	let limits = Limits {
