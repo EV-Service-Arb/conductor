@@ -14,3 +14,14 @@ Grafana's documents included. No page takes markup from a string.
 r[wallet.pinned]
 
 `wallet.js` runs only at the bytes its SRI pin names.
+
+# What SA spends
+
+A person's money is their shared balance and what of it they allocated to SA; the split exists so
+that what runs without them has a limit.
+
+r[wallet.automated]
+
+Only an action a person starts may draw on their shared balance, only past what is allocated to
+SA, and it tells them it did. Anything else (a worker, a schedule, a service's walk, an MCP
+client, the assistant unconfirmed) spends only what is allocated.
