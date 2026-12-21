@@ -48,12 +48,13 @@ impl Rate {
 pub struct Usd(pub i64);
 
 impl std::fmt::Display for Usd {
-	/// Cents, and the rest of a sub-cent amount: `$12.30`, `$0.0017`.
+	/// Cents, and under a dollar the rest of a sub-cent amount: `$12.30` (of 12.304), `$0.0017`.
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
 		let (sign, n) = if self.0 < 0 { ("-", -self.0) } else { ("", self.0) };
 		let (whole, frac) = (n.div_euclid(1_000_000), n.rem_euclid(1_000_000));
 		let digits = format!("{frac:06}");
 		let shown = match digits.trim_end_matches('0').len() {
+			_ if whole > 0 => &digits[..2], // `$9.264` reads as nine thousand
 			..=2 => &digits[..2],
 			n => &digits[..n],
 		};
