@@ -8023,10 +8023,6 @@
     "en": "Usage",
     "t": "Использование"
   },
-  "wallet.description": {
-    "en": "Balances and recent activity of the Service-Arb compartment.",
-    "t": "Балансы и последние операции отсека Service-Arb."
-  },
   "wallet.off.body": {
     "en": "The wallet is not enabled for this panel yet.",
     "t": "Кошелёк для этой панели ещё не включён."

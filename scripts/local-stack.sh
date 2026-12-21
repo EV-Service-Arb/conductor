@@ -115,8 +115,8 @@ while [ $# -gt 0 ]; do
 		;;
 	-h | --help)
 		cat <<'EOF'
-local-stack [--reset] [--no-sites] [--watch] [--role admin|operator] [--port-offset <n>] [--link <email>] [--spend-real-quota-i-am-certain]
-dev [--port <n>] [--reset] [--role admin|operator] [--link <email>] [--no-peers] [--profile <email>] [--fixed|--frozen [<rev>]] [-o|--open]
+local-stack [--reset] [--no-sites] [--watch] [--role admin|operator|contractor] [--port-offset <n>] [--link <email>] [--spend-real-quota-i-am-certain]
+dev [--port <n>] [--reset] [--role admin|operator|contractor] [--link <email>] [--no-peers] [--profile <email>] [--fixed|--frozen [<rev>]] [-o|--open]
 
   The conductor (dev sign-in, its Grafana at /grafana/), sites_panel, review_archive, aquafix,
   vifnet and debouchage, wired together, each on the port its dev shell sets. State in .local/
@@ -154,9 +154,9 @@ EOF
 	shift
 done
 case "$role" in
-admin | operator) ;;
+admin | operator | contractor) ;;
 *)
-	echo "--role is admin or operator, not '$role'" >&2
+	echo "--role is admin, operator or contractor, not '$role'" >&2
 	exit 2
 	;;
 esac
@@ -205,6 +205,12 @@ fi
 # The others sit beside the conductor's main checkout (_sa/{conductor,review_archive,
 # sites/{panel,aquafix,vifnet,debouchage}}), also when this is one of its worktrees.
 main_checkout="$(dirname "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)")"
+# a checkout's path override ([patch] in .cargo/config.toml) has cargo write its lock in the path form a Nix build cannot vendor
+patched() { grep -qs '^\[patch' "$1/.cargo/config.toml"; }
+if [ "$watch" = 0 ] && [ "$fixed" = 0 ] && patched "$root"; then
+	fixed=1
+	say "this checkout overrides a dependency by path ([patch] in .cargo/config.toml): the conductor is built as --fixed builds it"
+fi
 # Where the conductor's code is built from. --fixed: a copy no one edits, in a dir named by its content, building into this
 # checkout's build dir, which tells sources apart by checksum (.cargo/config.toml, whose settings the copy inherits)
 src="$root"
@@ -512,7 +518,7 @@ drop_copy() {
 	rm -rf "$state/panel.db"* "$state/queries_history.db"* "$state/sites_panel.db"* "$state/sites_panel_photos" "$state/review_archive" "$state/secrets" "$state/data-key" "$state/local-at-copy"
 	mkdir -p "$state/secrets"
 }
-if [ "$fixed" = 1 ] && [ "$state" != "$root/.local" ] && [ -e "$root/.local/panel.db" ]; then
+if [ "$fixed" = 1 ] && [ "$dev" = 1 ] && [ "$state" != "$root/.local" ] && [ -e "$root/.local/panel.db" ]; then
 	drop_copy
 	say "--fixed: a copy of .local's state"
 	local_print >"$state/local-at-copy"
@@ -626,7 +632,7 @@ web_prep() {
 		timed overlay prefixed placement-overlay in_shell "$src" env CARGO_BUILD_BUILD_DIR="$root/target" placement-overlay
 		echo "$inputs" >"$out/.inputs-hash"
 	fi
-	[ "$fixed" = 0 ] || timed export prefixed web in_shell "$src" bash -c 'cd frontend && npm run -s i18n && PANEL_EXPORT_UNCHECKED=1 npx next build'
+	[ "$fixed" = 0 ] || timed export prefixed web in_shell "$src" bash -c 'cd frontend && npm run -s i18n && PANEL_EXPORT_UNCHECKED=1 npx next build --webpack'
 }
 web_prep_build=""
 if [ "$run_panel" = 1 ] && { [ "$watch" = 1 ] || [ "$fixed" = 1 ]; }; then
@@ -714,6 +720,12 @@ if [ "$copied" = 1 ] && ! migrated="$(on_dbs "$state" migrate 2>&1)"; then
 	echo "$migrated" >&2
 	drop_copy
 	copied=0
+fi
+if [ "$run_sites" = 1 ] && [ "$watch" = 0 ] && [ -z "${SITES_BIN:-}" ] && [ -z "${SITES_MFE_DIR:-}" ] && patched "$SITES_DIR"; then
+	say "building sites_panel from $SITES_DIR with cargo: it overrides a dependency by path ([patch] in .cargo/config.toml)"
+	timed sites_panel build_sites || die "sites_panel did not build"
+	SITES_BIN="$SITES_DIR/target/debug/sites_panel"
+	SITES_MFE_DIR="$SITES_DIR/frontend/dist"
 fi
 if [ "$run_sites" = 1 ] && [ "$watch" = 0 ] && [ -z "${SITES_BIN:-}" ]; then
 	[ -f "$SITES_DIR/flake.nix" ] || die "no sites_panel checkout at $SITES_DIR: _.siblings-local.json names it"
@@ -868,6 +880,8 @@ sites_panel() {
 		PANEL_ASSERTION_KEYS="$assertion_public" \
 		PANEL_PHOTOS=local \
 		PANEL_PHOTOS_DIR="$state/sites_panel_photos" \
+		STRIPE_SECRET_KEY=sk_test_local STRIPE_WEBHOOK_SECRET=whsec_local PANEL_PUBLIC_PAY_BASE="$sites_origin" \
+		`# no Stripe: a deposit's Checkout fails here; a webhook signed with whsec_local stands in for Stripe's` \
 		PANEL_MFE_DIR="$SITES_MFE_DIR" \
 		"$SITES_BIN" "$@"
 }
@@ -1263,6 +1277,7 @@ start_site() {
 		return 0
 	fi
 	say "starting $name from $dir on :$port"
+	[ ! -f "$dir/_.js-local.json" ] || in_shell "$dir" js-local # its dev app installs from the lock alone
 	(
 		cd "$dir"
 		prefixed "$name" env -u POSTHOG_KEY -u POSTHOG_HOST -u LEADS_DB_URL \

@@ -1453,6 +1453,8 @@
   "nav.sources": "Sources",
   "nav.tokens": "Tokens",
   "nav.wallet": "Wallet",
+  "onboarding.allocate": "Allocate to SA",
+  "onboarding.allocate.about": "What SA may spend from your wallet.",
   "onboarding.category": "Set its category and areas",
   "onboarding.category.about": "Its trade in its country, and where it serves.",
   "onboarding.claude": "Connect Claude",

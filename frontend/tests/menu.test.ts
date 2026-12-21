@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { panelGroups } from "@/features/account-chip/model/attributes";
-import { grants, seesSites } from "@/entities/session/model/access";
+import { grants, seesSites, worksJobsAlone } from "@/entities/session/model/access";
 import type { Caller, Need, Permission } from "@/shared/api/schema";
 import type { T } from "@/shared/i18n";
 
@@ -33,5 +33,15 @@ describe("the top bar, by what the caller holds", () => {
   it("shows Sites for either section its nav lists, and nothing for a sites write alone", () => {
     check(holding("sa:sites:analysis:read"), { sites: true, chip: [] });
     check(holding("sa:sites:work:leads:edit", "sa:sites:work:pii:see"), { sites: false, chip: [] });
+  });
+});
+
+describe("a worker's shell", () => {
+  it("is a contractor's, with what every member holds besides", () => {
+    expect(worksJobsAlone(holding(...grants("sa:contractor"), ...grants("sa:everyone")))).toBe(true);
+  });
+
+  it("is no operator's", () => {
+    expect(worksJobsAlone(holding(...grants("sa:operator"), ...grants("sa:everyone")))).toBe(false);
   });
 });
