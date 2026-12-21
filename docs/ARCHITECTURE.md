@@ -773,6 +773,7 @@ POST   /alerts/inbox/read
 POST   /alerts/inbox/{id}/press                  fresh
 PUT    /alerts/rules/{rule}                      the caller's tier for it
 PUT    /alerts/hours
+PUT    /alerts/lead-step
 POST   /alerts/telegram/{link,chats}             own:credentials, fresh
 POST   /alerts/email{,/confirm}                  own:credentials, fresh
 POST   /alerts/{discord,slack,push,webhooks}   own:credentials, fresh
