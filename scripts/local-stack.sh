@@ -509,7 +509,7 @@ local_print() {
 	done | sha256sum
 }
 drop_copy() {
-	rm -rf "$state/panel.db"* "$state/queries_history.db"* "$state/sites_panel.db"* "$state/review_archive" "$state/secrets" "$state/data-key" "$state/local-at-copy"
+	rm -rf "$state/panel.db"* "$state/queries_history.db"* "$state/sites_panel.db"* "$state/sites_panel_photos" "$state/review_archive" "$state/secrets" "$state/data-key" "$state/local-at-copy"
 	mkdir -p "$state/secrets"
 }
 if [ "$fixed" = 1 ] && [ "$state" != "$root/.local" ] && [ -e "$root/.local/panel.db" ]; then
@@ -860,11 +860,14 @@ if [ -n "$profile" ]; then
 	profile_sign_in="$(jq -er .permissions "$state/who.json")"
 fi
 sites_panel() {
+	mkdir -p "$state/sites_panel_photos"
 	env -u POSTHOG_PROJECT_API_KEY -u POSTHOG_PROJECT_ID -u SENTRY_DSN \
 		APP_ENV=development \
 		PANEL_DB_PATH="$state/sites_panel.db" \
 		PANEL_DATA_KEY="$(cat "$state/data-key")" \
 		PANEL_ASSERTION_KEYS="$assertion_public" \
+		PANEL_PHOTOS=local \
+		PANEL_PHOTOS_DIR="$state/sites_panel_photos" \
 		PANEL_MFE_DIR="$SITES_MFE_DIR" \
 		"$SITES_BIN" "$@"
 }

@@ -7449,6 +7449,8 @@ export interface components {
          *     - `calendar_lost`: A brand's Google Calendar no longer answers: its bookings are not read.
          *     - `lead_taken`: A lead that waited for its first contact was taken: what was told of it is settled.
          *     - `job`: A job given to its worker, moved, or taken from them: told to that worker.
+         *     - `job_late`: A booked job's worker not on site past its start, or the later time they said.
+         *     - `no_show`: A worker at the door found nobody: what becomes of a deposit is an operator's call.
          *     - `google_mail`: A case of Google's mail turned to a person.
          *     - `connection_lost`: A gmail's inbox no longer answers.
          *     - `assistant_waiting`: The assistant holds a call until the person agrees to it.
@@ -7460,7 +7462,7 @@ export interface components {
          *     - `rank_scan_failed`: A scheduled rank scan failed, or its schedule stopped.
          * @enum {string}
          */
-        Rule: "new_lead" | "contact_overdue" | "booked" | "payment_received" | "invoice_paid" | "review_new" | "review_changed" | "review_gone" | "review_reappeared" | "scan_failed" | "tokens_low" | "browser_stopped" | "kickback" | "access_granted" | "access_requested" | "source_silent" | "invoice_lost" | "calendar_lost" | "lead_taken" | "job" | "google_mail" | "connection_lost" | "assistant_waiting" | "release_out" | "trash_purge" | "feed_stalled" | "meter_held" | "rank_drop" | "rank_scan_failed";
+        Rule: "new_lead" | "contact_overdue" | "booked" | "payment_received" | "invoice_paid" | "review_new" | "review_changed" | "review_gone" | "review_reappeared" | "scan_failed" | "tokens_low" | "browser_stopped" | "kickback" | "access_granted" | "access_requested" | "source_silent" | "invoice_lost" | "calendar_lost" | "lead_taken" | "job" | "job_late" | "no_show" | "google_mail" | "connection_lost" | "assistant_waiting" | "release_out" | "trash_purge" | "feed_stalled" | "meter_held" | "rank_drop" | "rank_scan_failed";
         Running: {
             /** Format: int64 */
             gmb: number | null;
@@ -40804,7 +40806,7 @@ export const rankScanBatchKindValues: ReadonlyArray<FlattenedDeepRequired<compon
 export const rankScanStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankScanState"]> = ["queued", "running", "cancelled", "failed", "done", "partial"];
 export const replicaValueOneOf0Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ReplicaValue"]> = ["null"];
 export const roleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Role"]> = ["owner", "member", "viewer"];
-export const ruleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Rule"]> = ["new_lead", "contact_overdue", "booked", "payment_received", "invoice_paid", "review_new", "review_changed", "review_gone", "review_reappeared", "scan_failed", "tokens_low", "browser_stopped", "kickback", "access_granted", "access_requested", "source_silent", "invoice_lost", "calendar_lost", "lead_taken", "job", "google_mail", "connection_lost", "assistant_waiting", "release_out", "trash_purge", "feed_stalled", "meter_held", "rank_drop", "rank_scan_failed"];
+export const ruleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Rule"]> = ["new_lead", "contact_overdue", "booked", "payment_received", "invoice_paid", "review_new", "review_changed", "review_gone", "review_reappeared", "scan_failed", "tokens_low", "browser_stopped", "kickback", "access_granted", "access_requested", "source_silent", "invoice_lost", "calendar_lost", "lead_taken", "job", "job_late", "no_show", "google_mail", "connection_lost", "assistant_waiting", "release_out", "trash_purge", "feed_stalled", "meter_held", "rank_drop", "rank_scan_failed"];
 export const scaleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Scale"]> = ["linear", "percentile"];
 export const scanDeviceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ScanDevice"]> = ["desktop", "mobile"];
 export const scopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Scope"]> = ["conductor", "review_archive", "browsers", "placement"];
