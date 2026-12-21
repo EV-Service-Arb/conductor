@@ -175,15 +175,9 @@ impl Rule {
 			| Self::ReviewGone
 			| Self::GoogleMail
 			| Self::ConnectionLost
-			| Self::TokensLow
-			| Self::BrowserStopped
-			| Self::AssistantWaiting
-			| Self::AccessRequested
-			| Self::SourceSilent
-			| Self::FeedStalled
-			| Self::MeterHeld
-			| Self::RankDrop
-			| Self::RankScanFailed => Tier::Important,
+			| Self::TokensLow => Tier::Important,
+			Self::BrowserStopped | Self::AssistantWaiting | Self::AccessRequested | Self::SourceSilent | Self::FeedStalled | Self::MeterHeld | Self::RankDrop | Self::RankScanFailed =>
+				Tier::Important,
 			Self::PaymentReceived
 			| Self::LeadTaken
 			| Self::InvoicePaid

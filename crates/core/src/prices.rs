@@ -51,7 +51,7 @@ impl std::fmt::Display for Usd {
 	/// Cents, and the rest of a sub-cent amount: `$12.30`, `$0.0017`.
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
 		let (sign, n) = if self.0 < 0 { ("-", -self.0) } else { ("", self.0) };
-		let (whole, frac) = (n / 1_000_000, n % 1_000_000);
+		let (whole, frac) = (n.div_euclid(1_000_000), n.rem_euclid(1_000_000));
 		let digits = format!("{frac:06}");
 		let shown = match digits.trim_end_matches('0').len() {
 			..=2 => &digits[..2],

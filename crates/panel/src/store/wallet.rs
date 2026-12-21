@@ -10,6 +10,7 @@ use super::{from_db, to_db};
 use crate::wallet::{Charged, Debit};
 
 type Row = (Uuid, Uuid, Option<String>, i64, bool, String);
+type ChargedRow = (Uuid, Uuid, Option<String>, i64, bool, String, String);
 
 /// What banking is asked to charge, as written.
 pub(crate) struct New<'a> {
@@ -66,7 +67,7 @@ pub(crate) async fn unanswered(conn: &mut SqliteConnection) -> eyre::Result<Vec<
 
 /// Every debit owed back that banking charged and has not refunded, oldest first, with its charge there.
 pub(crate) async fn unrefunded(conn: &mut SqliteConnection) -> eyre::Result<Vec<(Debit, String)>> {
-	let rows: Vec<(Uuid, Uuid, Option<String>, i64, bool, String, String)> = sqlx::query_as(
+	let rows: Vec<ChargedRow> = sqlx::query_as(
 		"SELECT d.id, d.user_id, s.auth_subject, d.usd_micros, d.by_person, d.memo, d.charge_id FROM debits d \
 		 LEFT JOIN scope_users s USING (user_id) WHERE d.refund AND d.charge_id IS NOT NULL AND d.refunded_at IS NULL ORDER BY d.at",
 	)

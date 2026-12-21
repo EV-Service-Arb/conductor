@@ -3577,16 +3577,17 @@
           "brand_id": {
             "type": "string"
           },
-          "candidates": {
-            "description": "How many could take it.",
-            "format": "uint32",
-            "minimum": 0,
-            "type": "integer"
-          },
           "commission": {
             "description": "What its payments brought and billed, in minor units of the calendar's routing currency;\nwhether any was recorded.",
             "format": "int64",
             "type": "integer"
+          },
+          "given": {
+            "$ref": "#/components/schemas/WorkerGiven"
+          },
+          "given_at": {
+            "format": "date-time",
+            "type": "string"
           },
           "lead_id": {
             "type": "string"
@@ -3599,20 +3600,8 @@
               "null"
             ]
           },
-          "mode": {
-            "$ref": "#/components/schemas/Mode"
-          },
-          "p_ppm": {
-            "format": "uint32",
-            "minimum": 0,
-            "type": "integer"
-          },
           "paid": {
             "type": "boolean"
-          },
-          "picked_at": {
-            "format": "date-time",
-            "type": "string"
           },
           "postal_code": {
             "anyOf": [
@@ -3644,11 +3633,9 @@
         "required": [
           "brand_id",
           "lead_id",
-          "picked_at",
-          "mode",
-          "p_ppm",
+          "given_at",
+          "given",
           "postal_code",
-          "candidates",
           "start_at",
           "status",
           "still_theirs",
@@ -5611,6 +5598,73 @@
         ],
         "type": "object"
       },
+      "WorkerGiven": {
+        "description": "How they were given a slot.",
+        "oneOf": [
+          {
+            "description": "The panel's pick: its mode, their chance, how many could take it.",
+            "properties": {
+              "candidates": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "const": "pick",
+                "type": "string"
+              },
+              "mode": {
+                "$ref": "#/components/schemas/Mode"
+              },
+              "p_ppm": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "mode",
+              "p_ppm",
+              "candidates"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "An operator moved it to them; `by_name` null: one the panel has seen no name of.",
+            "properties": {
+              "by_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "const": "operator",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "by_name"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Journaled before routing said why.",
+            "properties": {
+              "kind": {
+                "const": "none",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "WorkerMembership": {
         "properties": {
           "calendar_id": {
@@ -5660,7 +5714,7 @@
             "type": "array"
           },
           "picks": {
-            "description": "Newest first.",
+            "description": "Newest first: the panel's picks, and the slots moved to them otherwise.",
             "items": {
               "$ref": "#/components/schemas/PickOutcomeDto"
             },
@@ -8906,7 +8960,7 @@
             "description": "`google_unavailable`, `invoices_unavailable`, `ledger_unavailable`, `not_granted`, `payments_unavailable`"
           }
         },
-        "summary": "The picks of the window that chose a worker, each with what became of its lead and when it counts; and their ev and score at each pick they were a candidate of.",
+        "summary": "The slots of the window given to a worker (the panel's picks, an operator's moves to them, those from before routing), each with what became of its lead and when it counts; and their ev and score at each pick they were a candidate of.",
         "tags": [
           "calendars"
         ],

@@ -229,7 +229,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The picks of the window that chose a worker, each with what became of its lead and when it counts; and their ev and score at each pick they were a candidate of.
+         * The slots of the window given to a worker (the panel's picks, an operator's moves to them, those from before routing), each with what became of its lead and when it counts; and their ev and score at each pick they were a candidate of.
          * @description 404 for a calendar not there or a worker not of it.
          */
         get: operations["worker_picks"];
@@ -2449,28 +2449,21 @@ export interface components {
             billed: number;
             brand_id: string;
             /**
-             * Format: uint32
-             * @description How many could take it.
-             */
-            candidates: number;
-            /**
              * Format: int64
              * @description What its payments brought and billed, in minor units of the calendar's routing currency;
              *     whether any was recorded.
              */
             commission: number;
+            given: components["schemas"]["WorkerGiven"];
+            /** Format: date-time */
+            given_at: string;
             lead_id: string;
             /**
              * Format: date-time
              * @description When its outcome counts toward their record: the slot's start plus the maturity.
              */
             matures_at: string | null;
-            mode: components["schemas"]["Mode"];
-            /** Format: uint32 */
-            p_ppm: number;
             paid: boolean;
-            /** Format: date-time */
-            picked_at: string;
             /** @description The lead's postal code; null: it said none. */
             postal_code: components["schemas"]["PostalCode"] | null;
             /**
@@ -3267,6 +3260,23 @@ export interface components {
             /** Format: int64 */
             worker_id: number;
         };
+        /** @description How they were given a slot. */
+        WorkerGiven: {
+            /** Format: uint32 */
+            candidates: number;
+            /** @constant */
+            kind: "pick";
+            mode: components["schemas"]["Mode"];
+            /** Format: uint32 */
+            p_ppm: number;
+        } | {
+            by_name: string | null;
+            /** @constant */
+            kind: "operator";
+        } | {
+            /** @constant */
+            kind: "none";
+        };
         WorkerMembership: {
             /** Format: int64 */
             calendar_id: number;
@@ -3294,7 +3304,7 @@ export interface components {
              *     as the calendars are listed.
              */
             memberships: components["schemas"]["WorkerMembership"][];
-            /** @description Newest first. */
+            /** @description Newest first: the panel's picks, and the slots moved to them otherwise. */
             picks: components["schemas"]["PickOutcomeDto"][];
             /** @description Oldest first: at each pick they were a candidate of, their ev and score then. */
             series: components["schemas"]["EvPointDto"][];
@@ -3571,6 +3581,7 @@ export type TimeOff = components['schemas']['TimeOff'];
 export type Variant = components['schemas']['Variant'];
 export type Worker = components['schemas']['Worker'];
 export type WorkerCount = components['schemas']['WorkerCount'];
+export type WorkerGiven = components['schemas']['WorkerGiven'];
 export type WorkerMembership = components['schemas']['WorkerMembership'];
 export type WorkerPicks = components['schemas']['WorkerPicks'];
 export type WorkerStanding = components['schemas']['WorkerStanding'];

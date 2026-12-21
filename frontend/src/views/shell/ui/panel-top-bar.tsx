@@ -340,7 +340,7 @@ function OwnScreens({ bar = false, className, onNavigate }: { bar?: boolean; cla
       tokens.status === "ok" ? (
         <span className="flex flex-col items-start leading-tight">
           {usd(held(tokens.data))}
-          <span className="text-[0.625rem] text-ink-soft">{t(tokensKeys.worth, "≈ {n} tokens", { n: Math.round(held(tokens.data) / tokens.data.token_usd_micros) })}</span>
+          <span className="text-xs text-ink-soft">{t(tokensKeys.worth, "≈ {n} tokens", { n: Math.round(held(tokens.data) / tokens.data.token_usd_micros) })}</span>
         </span>
       ) : (
         t(nav.tokens, "Tokens")

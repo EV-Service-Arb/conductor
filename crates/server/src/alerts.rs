@@ -302,7 +302,7 @@ async fn answer(panel: &Panel, a: Option<&Alerting>, caller: &Caller) -> ApiResu
 		destinations: alerts.destinations.into_iter().map(DestinationDto::from).collect(),
 		hours: alerts.hours,
 		lead_step: alerts.lead_step,
-		lead_steps: sa_alerts::LEAD_STEPS.iter().map(|d| i64::from(d.as_mins())).collect(),
+		lead_steps: sa_alerts::LEAD_STEPS.iter().map(|d| d.as_mins()).collect(),
 	})
 }
 

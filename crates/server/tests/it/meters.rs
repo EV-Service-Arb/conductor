@@ -209,7 +209,7 @@ async fn a_panorama_is_charged_at_its_price_and_refused_on_credit() {
 	assert_eq!(bought["balance"], start - 7000);
 	assert_eq!(w.balance().await, start - 7000);
 
-	w.price(start / 1000).await;
+	w.price(start.div_euclid(1000)).await;
 	let (status, refused) = w.open().await;
 	assert_eq!(
 		(status, &refused["code"]),

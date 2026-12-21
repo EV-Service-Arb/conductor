@@ -489,8 +489,8 @@ impl Panel {
 				user: s.by,
 				start: Start::Automation,
 			};
-			if !rooms.contains_key(&by) {
-				rooms.insert(by, self.room(by).await?);
+			if let std::collections::btree_map::Entry::Vacant(e) = rooms.entry(by) {
+				e.insert(self.room(by).await?);
 			}
 		}
 		let mut tx = self.store.begin_write().await?;

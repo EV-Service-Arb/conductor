@@ -1355,7 +1355,7 @@ pub async fn pending(conn: &mut SqliteConnection, limit: i64) -> eyre::Result<Ve
 }
 
 /// Whether to push now: a row only added waits for nothing; the rest wait until the outbox has been quiet
-/// [`QUIET`], or its oldest has waited [`AT_MOST`].
+/// for a while, or its oldest has waited too long.
 pub async fn due(conn: &mut SqliteConnection, now: jiff::Timestamp) -> eyre::Result<bool> {
 	let appended: Vec<&str> = TABLES.iter().filter(|t| matches!(t.class, Class::Appended { .. })).map(|t| t.name).collect();
 	let (count, oldest, latest, added): (i64, Option<i64>, Option<i64>, i64) = sqlx::query_as(

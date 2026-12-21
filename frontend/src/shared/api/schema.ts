@@ -5190,8 +5190,7 @@ export interface components {
             unguarded: string[];
         };
         /**
-         * @description How a replica's spend is taken upstream: [`Room::reach`], [`Room::spend`], [`Room::spend_up_to`],
-         *     [`Room::kick_back`].
+         * @description How a replica's spend is taken upstream.
          * @enum {string}
          */
         How: "reach" | "whole" | "up_to" | "back";

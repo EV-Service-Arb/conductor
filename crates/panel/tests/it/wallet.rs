@@ -36,7 +36,7 @@ async fn opened(db: &TestDb, bank: Arc<FakeBank>) -> Panel {
 		kickbacks: vec![],
 	};
 	p.import_review_archive(empty).await.unwrap().unwrap();
-	priced(&p, &[(Item::Phone(PhoneTime::Running), MINUTE / 1000)]).await;
+	priced(&p, &[(Item::Phone(PhoneTime::Running), MINUTE.div_euclid(1000))]).await;
 	p
 }
 
@@ -126,8 +126,8 @@ async fn what_fails_to_deliver_comes_back_its_credits_as_a_kick_back_its_debit_r
 	let db = TestDb::create().await;
 	let bank = Arc::new(FakeBank::default());
 	let p = opened(&db, bank.clone()).await;
-	let open = 7_000;
-	priced(&p, &[(WalkStep::Open.into(), open / 1000)]).await;
+	let open = 7_000_i64;
+	priced(&p, &[(WalkStep::Open.into(), open.div_euclid(1000))]).await;
 	let who = person(&p, &bank, 10_000, 1).await;
 	let credits = 2_000;
 	p.change_balance(who, Change::Set { n: credits, note: None }, "admin@localhost", Timestamp::now())

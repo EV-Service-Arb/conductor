@@ -193,8 +193,8 @@ impl Kind {
 			| Self::Suspended
 			| Self::AccountRestricted
 			| Self::AppealDenied
-			| Self::AppealVerification
-			| Self::ReviewsPaused
+			| Self::AppealVerification => Turn::Operator,
+			Self::ReviewsPaused
 			| Self::ReviewsRestricted
 			| Self::StillActive
 			| Self::AccessLost

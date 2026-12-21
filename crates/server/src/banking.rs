@@ -1,4 +1,4 @@
-//! banking's ScopeLedger over gRPC in the scope `sa`: the conductor's [`Bank`](sa_panel::wallet::Bank) — SA's
+//! banking's ScopeLedger over gRPC in the scope `sa`: the conductor's [`Bank`] — SA's
 //! unit, a person's wallet under their mandate, the debits charged to it and refunded — and the mandate a person is
 //! asked to grant.
 //!
@@ -179,7 +179,7 @@ impl Banking {
 		bearer.set_sensitive(true);
 		token.generations += 1;
 		let generation = token.generations;
-		token.held = Some((bearer.clone(), minted.expires_at, (lifetime / 5).clamp(MARGIN_SECS.0, MARGIN_SECS.1), generation));
+		token.held = Some((bearer.clone(), minted.expires_at, lifetime.div_euclid(5).clamp(MARGIN_SECS.0, MARGIN_SECS.1), generation));
 		Ok((bearer, generation))
 	}
 }
@@ -347,8 +347,8 @@ fn usdt(micros: i64) -> String {
 	let frac = format!("{:06}", m % 1_000_000);
 	let frac = frac.trim_end_matches('0');
 	match frac {
-		"" => format!("{sign}{}", m / 1_000_000),
-		f => format!("{sign}{}.{f}", m / 1_000_000),
+		"" => format!("{sign}{}", m.div_euclid(1_000_000)),
+		f => format!("{sign}{}.{f}", m.div_euclid(1_000_000)),
 	}
 }
 

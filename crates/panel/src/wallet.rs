@@ -10,8 +10,11 @@
 //!   ─ committed: each debit sent as banking's Charge under its id until answered; a spill told to its person
 //! ```
 
-use std::sync::Mutex;
-use std::{future::Future, pin::Pin, sync::Arc};
+use std::{
+	future::Future,
+	pin::Pin,
+	sync::{Arc, Mutex},
+};
 
 use eyre::WrapErr;
 use jiff::Timestamp;
@@ -116,8 +119,7 @@ impl Reach {
 	}
 }
 
-/// How a replica's spend is taken upstream: [`Room::reach`], [`Room::spend`], [`Room::spend_up_to`],
-/// [`Room::kick_back`].
+/// How a replica's spend is taken upstream.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum How {

@@ -233,14 +233,14 @@ async fn below_the_price_nothing_is_bought() {
 	let mut w = World::new().await;
 	let gmail = w.gmail("a@gmail.com").await;
 	let balance = w.balance().await;
-	w.price(balance / 1000 + 1).await;
+	w.price(balance.div_euclid(1000) + 1).await;
 	let (status, refused) = w.add_gbp(gmail, PROCOPE).await;
 	assert_eq!(status, StatusCode::CONFLICT, "{refused}");
 	assert!(refused["error"].as_str().unwrap().contains("Maps key"), "the remedy named: {refused}");
 	assert_eq!(w.billed(), Vec::<String>::new(), "Google never asked");
 	assert_eq!(w.balance().await, balance);
 
-	w.price(balance / 1000).await;
+	w.price(balance.div_euclid(1000)).await;
 	let (status, gbp) = w.add_gbp(gmail, PROCOPE).await;
 	assert_eq!(status, StatusCode::CREATED, "the whole balance is enough: {gbp}");
 	assert_eq!(w.balance().await, 0);
@@ -253,7 +253,7 @@ async fn a_map_is_bought_before_it_is_built() {
 	let (status, free) = w.load_map().await;
 	assert_eq!((status, &free["balance"]), (StatusCode::OK, &json!(balance)), "never priced: free, not refused: {free}");
 
-	w.price_map(balance / 1000 + 1).await;
+	w.price_map(balance.div_euclid(1000) + 1).await;
 	let (status, refused) = w.load_map().await;
 	assert_eq!((status, &refused["code"]), (StatusCode::PAYMENT_REQUIRED, &json!("unaffordable")), "{refused}");
 	assert_eq!(w.balance().await, balance);
@@ -539,7 +539,7 @@ async fn review_archive_is_handed_the_key_its_caller_pays_with_their_gbps_gmail_
 	let (_, ledger) = w.call(Method::GET, "/api/v1/tokens/ledger?limit=1", None).await;
 	assert_eq!(ledger["entries"][0]["label"], "review_archive · Places 1 × Lookup (details)", "{ledger}");
 
-	w.price(start / 1000).await;
+	w.price(start.div_euclid(1000)).await;
 	w.seen.lock().unwrap().clear();
 	let (status, refused) = w.call(Method::POST, &relink, None).await;
 	assert_eq!(status, StatusCode::PAYMENT_REQUIRED, "{refused}");

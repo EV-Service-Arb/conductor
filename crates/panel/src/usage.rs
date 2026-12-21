@@ -236,8 +236,8 @@ impl Panel {
 		for u in &page.used {
 			let (Some(user), Some(start)) = (u.user, u.start) else { continue };
 			let wallet = Wallet { user, start };
-			if !rooms.contains_key(&wallet) {
-				rooms.insert(wallet, self.room(wallet).await?);
+			if let std::collections::btree_map::Entry::Vacant(e) = rooms.entry(wallet) {
+				e.insert(self.room(wallet).await?);
 			}
 		}
 		let mut tx = self.store.begin_write().await?;

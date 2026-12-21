@@ -4520,7 +4520,7 @@
         "type": "object"
       },
       "How": {
-        "description": "How a replica's spend is taken upstream: [`Room::reach`], [`Room::spend`], [`Room::spend_up_to`],\n[`Room::kick_back`].",
+        "description": "How a replica's spend is taken upstream.",
         "enum": [
           "reach",
           "whole",

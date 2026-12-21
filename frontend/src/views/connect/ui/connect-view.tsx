@@ -1,4 +1,5 @@
 import { MCP_URL, SUPPORT_URL } from "@/shared/config/legal";
+import { cn } from "@evinvest/uikit";
 import { DocList, DocPage, DocSection } from "@/shared/ui/doc-page";
 
 const TOOLS: [string, string][] = [
@@ -24,6 +25,23 @@ const PROMPTS = [
   "What would a study of plumbers in Lyon cost?",
 ];
 
+function Rows({ rows, mono }: { rows: [string, string][]; mono?: boolean }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left">
+        <tbody>
+          {rows.map(([name, what]) => (
+            <tr key={name} className="border-b border-border align-top">
+              <th className={cn("py-2 pr-4 font-medium", mono && "font-mono")}>{name}</th>
+              <td className="py-2">{what}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function ConnectView() {
   return (
     <DocPage title="Service-Arb in Claude">
@@ -44,33 +62,11 @@ export function ConnectView() {
       </DocSection>
 
       <DocSection title="How far Claude acts on its own">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <tbody>
-              {LEVELS.map(([name, what]) => (
-                <tr key={name} className="border-b border-border align-top">
-                  <th className="py-2 pr-4 font-medium">{name}</th>
-                  <td className="py-2">{what}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Rows rows={LEVELS} />
       </DocSection>
 
       <DocSection title="Tools">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <tbody>
-              {TOOLS.map(([name, what]) => (
-                <tr key={name} className="border-b border-border align-top">
-                  <th className="py-2 pr-4 font-mono font-medium">{name}</th>
-                  <td className="py-2">{what}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Rows rows={TOOLS} mono />
       </DocSection>
 
       <DocSection title="Try asking">

@@ -244,7 +244,7 @@ impl Store {
 		Ok(out)
 	}
 
-	/// Versions held that the index `except` lacks, a JSON [`Line`] each.
+	/// Versions held that the index `except` lacks, a JSON line each.
 	pub async fn queries_lacking(&self, except: &[u8]) -> eyre::Result<Vec<u8>> {
 		let mut lacking = self.queries_index().await?;
 		for (n, line) in except.split(|b| *b == b'\n').enumerate().filter(|(_, l)| !l.is_empty()) {
