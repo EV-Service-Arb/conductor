@@ -2209,7 +2209,7 @@ dependencies = [
 [[package]]
 name = "gmaps_scan"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#5c322857b9d7c2b82f138bcca6d6dafbc897e306"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#c4375da155b3c22a3865aefa4ec9174ceb58009b"
 dependencies = [
  "eyre",
  "gmaps_scan_core",
@@ -2224,7 +2224,7 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_core"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#5c322857b9d7c2b82f138bcca6d6dafbc897e306"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#c4375da155b3c22a3865aefa4ec9174ceb58009b"
 dependencies = [
  "evalexpr",
  "eyre",
@@ -2242,7 +2242,7 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_keywords"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#5c322857b9d7c2b82f138bcca6d6dafbc897e306"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#c4375da155b3c22a3865aefa4ec9174ceb58009b"
 dependencies = [
  "base64 0.23.1",
  "eyre",
@@ -2258,7 +2258,7 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_listing"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#5c322857b9d7c2b82f138bcca6d6dafbc897e306"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#c4375da155b3c22a3865aefa4ec9174ceb58009b"
 dependencies = [
  "base64 0.23.1",
  "eyre",
@@ -2274,7 +2274,7 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_overlay"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#5c322857b9d7c2b82f138bcca6d6dafbc897e306"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#c4375da155b3c22a3865aefa4ec9174ceb58009b"
 dependencies = [
  "gmaps_scan_core",
  "js-sys",
@@ -2287,7 +2287,7 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_pack"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#5c322857b9d7c2b82f138bcca6d6dafbc897e306"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#c4375da155b3c22a3865aefa4ec9174ceb58009b"
 dependencies = [
  "base64 0.23.1",
  "browser_manipulation",
@@ -2306,7 +2306,7 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_rank"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#5c322857b9d7c2b82f138bcca6d6dafbc897e306"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#c4375da155b3c22a3865aefa4ec9174ceb58009b"
 dependencies = [
  "eyre",
  "gmaps_scan_core",
@@ -2317,7 +2317,7 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_sources"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#5c322857b9d7c2b82f138bcca6d6dafbc897e306"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#c4375da155b3c22a3865aefa4ec9174ceb58009b"
 dependencies = [
  "csv",
  "eyre",
