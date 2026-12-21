@@ -38,9 +38,8 @@ BROWSERS_PORT="${BROWSERS_PORT##*:}"
 CUSTODY_PORT="${CUSTODY_BIND:?$need}"
 CUSTODY_PORT="${CUSTODY_PORT##*:}"
 offset=0
-# whom dev sign-in is, whatever --role: with --from-prod, prod's own account
+# whom dev sign-in is, whatever --role
 DEV_EMAIL="admin@evinvest.ltd"
-: "${PROD_SSH:?$need}" # prod's host: --from-prod reads review_archive's blobs off its volume
 AQUAFIX_PLACES=(royat clermont-ferrand desgenettes lyon-est la-mouche lyon-nord)
 VIFNET_PLACES=(vifnet)
 DEBOUCHAGE_PLACES=(clermont-ferrand)
@@ -57,16 +56,15 @@ fixed=0
 fixed_rev=""
 own_port=""
 side=0
-from_prod=0
 role="admin"
 profile=""
+link=""
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--reset) reset=1 ;;
 	--no-sites) sites=0 ;;
 	--watch) watch=1 ;;
 	--spend-real-quota-i-am-certain) spend_flag="--spend-real-quota-i-am-certain" ;;
-	--from-prod) from_prod=1 ;;
 	--dev) dev=1 ;;
 	--no-peers) no_peers=1 ;;
 	-o | --open) open=1 ;;
@@ -98,6 +96,14 @@ while [ $# -gt 0 ]; do
 		role="${2:-}"
 		shift
 		;;
+	--link)
+		link="${2:-}"
+		[[ "$link" == *@* ]] || {
+			echo "--link takes an email, not '$link'" >&2
+			exit 2
+		}
+		shift
+		;;
 	--profile)
 		profile="${2:-}"
 		[[ "$profile" == *@* ]] || {
@@ -109,8 +115,8 @@ while [ $# -gt 0 ]; do
 		;;
 	-h | --help)
 		cat <<'EOF'
-local-stack [--reset] [--no-sites] [--watch] [--role admin|operator] [--port-offset <n>] [--from-prod] [--spend-real-quota-i-am-certain]
-dev [--port <n>] [--reset] [--role admin|operator] [--from-prod] [--no-peers] [--profile <email>] [--fixed|--frozen [<rev>]] [-o|--open]
+local-stack [--reset] [--no-sites] [--watch] [--role admin|operator] [--port-offset <n>] [--link <email>] [--spend-real-quota-i-am-certain]
+dev [--port <n>] [--reset] [--role admin|operator] [--link <email>] [--no-peers] [--profile <email>] [--fixed|--frozen [<rev>]] [-o|--open]
 
   The conductor (dev sign-in, its Grafana at /grafana/), sites_panel, review_archive, aquafix,
   vifnet and debouchage, wired together, each on the port its dev shell sets. State in .local/
@@ -118,12 +124,10 @@ dev [--port <n>] [--reset] [--role admin|operator] [--from-prod] [--no-peers] [-
   --watch: every part rebuilt and restarted as its checkout is edited, and the conductor's front end
   from `next dev`, whose origin is then the one to open.
   --port-offset <n>: every port moved by n, beside the stack on the usual ones.
-  --from-prod: prod's panel.db, sites_panel.db and review_archive.db from their litestream replicas
-  (prod-restore, the keys from ../devops's sops), and review_archive's blobs over ssh (PROD_SSH, rsync into
-  result/prod-blobs/, which --reset keeps), into a state with none of them; one with all of them keeps its copy.
-  At start and at exit the state's queries cache and prod's each take what the other holds and it lacks
-  (queries-cache-sync).
-  Dev sign-in is one user whatever --role (DEV_EMAIL, at the top of the script): prod's, when copied.
+  --link <email>: .local/upstream linked to prod's account of <email> (yours) through the browser, for every state but
+  a profile's, which has its own. At start and at exit the state's queries cache and prod's each take what the other
+  holds and it lacks over it (`panel replica queries`, sa:admin:queries:sync at prod); without it, they do not.
+  Dev sign-in is one user whatever --role (DEV_EMAIL, at the top of the script).
   dev (--dev): --watch without the landings. A conductor or its next dev already on their ports is
   stopped, with the run that started it, and replaced; sites_panel and review_archive are started
   unless they already answer on their ports, a peer without a checkout skipped with a warning.
@@ -297,7 +301,6 @@ state="${LOCAL_STACK_DIR:-$root/.local}"
 # a conductor on a port of its own beside the usual one: never two on one panel.db
 [ -z "$own_port" ] || state="${LOCAL_STACK_DIR:-$root/result/port-$own_port}"
 [ -z "$profile" ] || state="${LOCAL_STACK_DIR:-$root/.local/profiles/$profile}"
-[ -z "$profile" ] || [ "$from_prod" = 0 ] || die "--profile is one person's prod profile, --from-prod all of prod: one or the other"
 [ -z "$profile" ] || [ -z "$spend_flag" ] || die "--profile buys nothing: prod holds no buy for a replica yet"
 # What no live run holds goes: a port's state with its next dev dist, and the --fixed copies none serves but the newest, whose
 # Turbopack cache seeds the next copy. Untouched for 10 min: a run starting meanwhile has not written its pid file yet.
@@ -494,28 +497,6 @@ rm -f "$state/panel.built" "$state/panel.failed" # a previous stack's builds
 # ── prod's data ──────────────────────────────────────────────────────────────────────────
 
 REVIEW_ARCHIVE_DATA_DIR="${REVIEW_ARCHIVE_DATA_DIR:-$state/review_archive}"
-copies=("$state/panel.db:panel-data/panel.db" "$state/sites_panel.db:sites-panel-data/sites_panel.db"
-	"$REVIEW_ARCHIVE_DATA_DIR/review_archive.db:review-archive-data/review_archive.db")
-restore=0
-if [ "$from_prod" = 1 ]; then
-	devops="${DEVOPS_DIR:-$(dirname "$service_arb")/devops}"
-	# what prod sealed (its leads' PII, its sources' secrets, its sessions) opens under prod's key alone
-	prod_key="$(sops -d --extract '["panel_data_key"]' "$devops/nix/secrets/platform.json")" || die "--from-prod: no panel_data_key in $devops/nix/secrets/platform.json"
-	kept=0
-	for c in "${copies[@]}"; do [ ! -e "${c%%:*}" ] || kept=$((kept + 1)); done
-	case "$kept" in
-	0)
-		[ ! -e "$REVIEW_ARCHIVE_DATA_DIR/blobs" ] || die "--from-prod: $REVIEW_ARCHIVE_DATA_DIR has blobs but no databases: add --reset"
-		restore=1
-		echo "$prod_key" >"$state/data-key"
-		;;
-	"${#copies[@]}")
-		[ "$(cat "$state/data-key")" = "$prod_key" ] || die "--from-prod: $state's copy of prod's databases is under a key of its own, which opens none of what prod sealed: add --reset"
-		say "--from-prod: keeping the copy of prod's databases in $state (--reset for a fresh one)"
-		;;
-	*) die "--from-prod restores into a state with none of its databases, or keeps all of them: add --reset" ;;
-	esac
-fi
 # --fixed: on a copy of the watched dev's state, sessions included (the browser's localhost cookie is every port's), its
 # peers holding the same data
 copied=0
@@ -531,7 +512,7 @@ drop_copy() {
 	rm -rf "$state/panel.db"* "$state/queries_history.db"* "$state/sites_panel.db"* "$state/review_archive" "$state/secrets" "$state/data-key" "$state/local-at-copy"
 	mkdir -p "$state/secrets"
 }
-if [ "$fixed" = 1 ] && [ "$from_prod" = 0 ] && [ "$state" != "$root/.local" ] && [ -e "$root/.local/panel.db" ]; then
+if [ "$fixed" = 1 ] && [ "$state" != "$root/.local" ] && [ -e "$root/.local/panel.db" ]; then
 	drop_copy
 	say "--fixed: a copy of .local's state"
 	local_print >"$state/local-at-copy"
@@ -543,25 +524,6 @@ if [ "$fixed" = 1 ] && [ "$from_prod" = 0 ] && [ "$state" != "$root/.local" ] &&
 	cp "$root/.local/data-key" "$state/data-key" # what the copied sessions and secrets are sealed with
 	copied=1
 fi
-# Beside the builds, waited on before the first reader. Under `timed`, so errexit is off: every step checked.
-prod_data() {
-	local cache="$root/result/prod-blobs" volume c p pids=() failed=0 pairs=()
-	mkdir -p "$REVIEW_ARCHIVE_DATA_DIR" "$cache"
-	printf '*\n' >"$cache/.gitignore"
-	for c in "${copies[@]}"; do pairs+=("${c#*:}=${c%%:*}"); done
-	GITOPS_DIR="${GITOPS_DIR:-$(dirname "$service_arb")/gitops}" DEVOPS_DIR="$devops" timed restore "$PROD_RESTORE" "${pairs[@]}" &
-	pids+=("$!")
-	# not replicated: read off the volume on the host, into a cache outside the state (--reset keeps it), so only what
-	# changed comes again; hard-linked into the state, as review_archive replaces a blob by a rename, never in place
-	# shellcheck disable=SC2016 # expanded on the host
-	volume="$(ssh -o BatchMode=yes "$PROD_SSH" 'pv="$(sudo -n k3s kubectl -n service-arb get pvc review-archive-data -o jsonpath="{.spec.volumeName}")" && sudo -n k3s kubectl get pv "$pv" -o jsonpath="{.spec.local.path}"')" || return 1
-	{ timed blobs rsync -a --delete -e "ssh -o BatchMode=yes" --rsync-path="sudo -n rsync" "$PROD_SSH:$volume/blobs/" "$cache/blobs/" &&
-		cp -al "$cache/blobs" "$REVIEW_ARCHIVE_DATA_DIR/blobs"; } &
-	pids+=("$!")
-	for p in "${pids[@]}"; do wait "$p" || failed=1; done
-	[ "$failed" = 0 ]
-}
-
 # ── the builds ───────────────────────────────────────────────────────────────────────────
 
 # On a terminal, until the URLs: a spinner and each top-level `timed` span still running, with its age
@@ -642,12 +604,6 @@ late() {
 	warn "$1 is not up yet: the conductor answers 502 for it until it is"
 }
 # What does not wait on the conductor's build starts beside it, and is waited for where it is first needed.
-prod_data_build=""
-if [ "$restore" = 1 ]; then
-	say "restoring prod's databases from their litestream replicas, and review_archive's blobs from $PROD_SSH, beside the builds"
-	timed prod-data prod_data &
-	prod_data_build=$!
-fi
 grafana_build=""
 if [ "$run_panel" = 1 ] && [ -z "${PANEL_GRAFANA_SERVER:-}" ]; then
 	say "building Grafana (nix build .#grafana-server)"
@@ -799,7 +755,6 @@ fi
 
 # ── the environments ─────────────────────────────────────────────────────────────────────
 
-[ -z "$prod_data_build" ] || wait "$prod_data_build" || die "prod's data did not restore (see the lines above)"
 [ -s "$state/data-key" ] || "$PANEL_BIN" gen-data-key >"$state/data-key"
 # custody's key, in place of KMS's: a state's own, as its database is (docs/ARCHITECTURE.md, Custody)
 [ -s "$state/custody-key" ] || "$PANEL_BIN" gen-data-key >"$state/custody-key"
@@ -883,6 +838,11 @@ for p in "$root"/.local/profiles/*/; do
 	say "pushing what $(basename "$p") wrote"
 	state="$p" upstream_link="$p/upstream" panel replica drain --link "$p/upstream" || die "$(basename "$p")'s rows did not go up: see above"
 done
+if [ -n "$link" ]; then
+	say "--link: linking .local/upstream to $link through the browser"
+	rm -f "$root/.local/upstream"
+	panel replica link --upstream "${SA_UPSTREAM:-https://sa.evinvest.ltd}" --profile "$link" --link "$root/.local/upstream"
+fi
 upstream_link=""
 profile_sign_in=""
 if [ -n "$profile" ]; then
@@ -950,12 +910,15 @@ if [ "$run_panel" = 1 ]; then
 	[ -e "$state/panel.db" ] || fresh=1
 fi
 # what either queries cache bought is everyone's
+sync_link="${upstream_link:-$root/.local/upstream}"
+[ "$run_panel" = 0 ] || [ -e "$sync_link" ] || warn "no $sync_link: prod's queries cache and $state's do not sync (--link <email>)"
 sync_queries() {
-	PANEL_BIN="$PANEL_BIN" "$QUERIES_CACHE_SYNC" "$state" ||
-		warn "prod's queries cache and $state's did not sync: rerun \`PANEL_BIN=$PANEL_BIN nix run $root#queries-cache-sync -- $state\`"
+	[ -e "$sync_link" ] || return 0
+	panel replica queries --link "$sync_link" ||
+		warn "prod's queries cache and $state's did not sync: see above"
 }
 # a kept state's, which a run stopped past its trap, or whose sync failed, left behind
-if [ "$run_panel" = 1 ] && [ "$fresh" = 0 ] && [ "$restore" = 0 ]; then
+if [ "$run_panel" = 1 ] && [ "$fresh" = 0 ]; then
 	sync_queries
 fi
 if [ "$run_sites" = 1 ] && [ -z "${DEV_COMMAND_sites_panel:-}" ]; then

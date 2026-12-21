@@ -380,3 +380,30 @@ async fn what_only_upstream_holds_is_answered_by_upstream_as_the_subject_never_o
 	assert_eq!(status, StatusCode::UNAUTHORIZED, "signed in here first");
 	assert_eq!(prod.services.lock().unwrap().len(), before, "none of them went up");
 }
+
+#[tokio::test]
+async fn the_queries_cache_crosses_the_link_both_ways_for_whom_upstream_lets_sync_it() {
+	use sa_core::queries_cache::{Key, Scheme};
+	let at = jiff::Timestamp::from_second(1_800_000_000).unwrap();
+	async fn keep(store: &Store, request: &str, at: jiff::Timestamp) {
+		store.keep_query(Scheme::Places, Key::of(request), r#"{"places":[]}"#, request, None, at).await.unwrap().unwrap();
+	}
+
+	let mut prod = Prod::new(admin()).await;
+	let profile = Profile::pull(&mut prod).await;
+	let dev = profile.open().await;
+	keep(prod.panel.store(), "prod's", at).await;
+	keep(dev.store(), "the replica's", at).await;
+	keep(dev.store(), "prod's", at.checked_add(jiff::SignedDuration::from_secs(60)).unwrap()).await;
+	assert_eq!(profile.upstream().sync_queries(dev.store()).await.unwrap(), (2, 1), "each lacked what the other bought");
+	assert_eq!(prod.panel.store().queries_index().await.unwrap(), dev.store().queries_index().await.unwrap());
+	assert_eq!(profile.upstream().sync_queries(dev.store()).await.unwrap(), (0, 0), "nothing lacked twice");
+
+	let mut prod = Prod::new(operator()).await;
+	let profile = Profile::pull(&mut prod).await;
+	let dev = profile.open().await;
+	keep(dev.store(), "the replica's", at).await;
+	let refused = profile.upstream().sync_queries(dev.store()).await.unwrap_err();
+	assert!(refused.to_string().contains("403"), "{refused:?}");
+	assert!(prod.panel.store().queries_index().await.unwrap().is_empty(), "nothing taken");
+}

@@ -27,7 +27,7 @@ Grafana, and the conductor's GMBs and tokens reach review_archive. No concierge,
 ```sh
 nix run .#local-stack                  # build, seed, start all four; Ctrl-C stops everything
 nix run .#local-stack -- --reset       # wipe .local/ first: databases, keys, the landings' leads
-nix run .#local-stack -- --reset --from-prod   # prod's data in place of a fresh state (below)
+nix run .#local-stack -- --link <email>        # .local/upstream: your prod account, the queries cache's link (below)
 nix run .#local-stack -- --no-sites    # the conductor and sites_panel, no landings
 nix run .#local-stack -- --role operator
 nix run .#local-stack -- --watch       # every part rebuilt and restarted as its checkout is edited
@@ -222,29 +222,16 @@ Or skip the session: `sites_panel place set aquafix royat --phone +33499887766` 
 
 ## Prod's data
 
-`--from-prod` (with `--reset`: it fills a state that has none of them) restores prod's `panel.db`,
-`sites_panel.db` and `review_archive.db` from their litestream replicas in R2, as gitops main
-configures them (`../gitops`, fetched), with the R2 keys from `../devops`'s sops
-(`DEVOPS_DIR`, `GITOPS_DIR` name others), and copies review_archive's blobs, which are not
-replicated, off its volume over ssh (`PROD_SSH` in the script). Everyone's data comes along; dev
-sign-in is prod's `admin@evinvest.ltd`. The state's `data-key` is prod's `PANEL_DATA_KEY`
-(`panel_data_key` in `../devops`'s sops), so what prod sealed opens here: its leads' PII, its
-sources' secrets, its sessions; a kept copy under another key is refused (`--reset`). People's own Claude and
-OpenAI key do not open: their keys are KMS's (docs/ARCHITECTURE.md, Custody).
-The landings sign with the stack's own `<brand>-local` keys. Nothing walks Maps, nothing is told to Telegram. Prod's
-GMBs come without the cache that located them: a verified one's **Sync** (its ⋮ in the outline) asks
-for its point and profile.
+One person's account is `--profile` (A prod profile). A copy of all of prod's databases is `nix run .#prod-restore --
+<replica>=<path>…` (`GITOPS_DIR` and `DEVOPS_DIR` set), each replica named as under the cluster's `/pvc`:
+`panel-data/panel.db`, `panel-data/queries_history.db`, …; a file already at a path is replaced once its restore is
+whole. What prod sealed opens only under its `PANEL_DATA_KEY` (`panel_data_key` in `../devops`'s sops).
 
-The restore is `nix run .#prod-restore -- <replica>=<path>…` (`GITOPS_DIR` and `DEVOPS_DIR` set),
-each replica named as under the cluster's `/pvc`: `panel-data/panel.db`,
-`panel-data/queries_history.db`, …; a file already at a path is replaced once its restore is
-whole. A stack's state takes no history: what it lacks of it, prod's index excepts.
-
-At start (a kept state) and at exit the stack runs `queries-cache-sync <state>`, which gives
-prod every version of an answer the state holds and prod lacks, and the state every one prod
-holds and it lacks, a listing with its node (`panel queries-cache`, run in prod's pod over
-`PROD_SSH` and `kubectl exec`). A failed sync is a warning naming its rerun, `nix run
-.#queries-cache-sync -- <state>`.
+At start (a kept state) and at exit the stack runs `panel replica queries` over `.local/upstream` (a profile's
+state: its own link), which gives prod every version of an answer the state holds and prod lacks, and the state
+every one prod holds and it lacks, a listing with its node. Prod takes it from an account holding
+`sa:admin:queries:sync`. `--link <email>` links `.local/upstream` through the browser; without one the stack says
+so and does not sync. A failed sync is a warning.
 
 ## Google
 

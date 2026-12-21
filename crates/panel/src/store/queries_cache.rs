@@ -17,6 +17,14 @@ use super::{
 };
 use crate::Refused;
 
+/// A version as it goes between two conductors, a gop one with the node it was first asked from.
+#[derive(serde::Deserialize, serde::Serialize)]
+struct Line {
+	#[serde(flatten)]
+	version: Version,
+	asked_from: Option<Node>,
+}
+
 impl Store {
 	pub async fn cached_query(&self, scheme: Scheme, key: Key) -> eyre::Result<Option<Stored>> {
 		let row: Option<(String, i64)> = sqlx::query_as("SELECT answer, fetched_at FROM queries_cache WHERE scheme = $1 AND key = $2")
@@ -224,6 +232,55 @@ impl Store {
 			.chain(history)
 			.map(|(scheme, key, at)| Ok((parse_scheme(&scheme)?, from_key(key)?, from_db(at)?)))
 			.collect()
+	}
+
+	/// [`Self::queries_index`], a JSON line `[scheme, key, fetched_at]` each: what another conductor exports against.
+	pub async fn queries_index_lines(&self) -> eyre::Result<Vec<u8>> {
+		let mut out = Vec::new();
+		for held in self.queries_index().await? {
+			serde_json::to_writer(&mut out, &held)?;
+			out.push(b'\n');
+		}
+		Ok(out)
+	}
+
+	/// Versions held that the index `except` lacks, a JSON [`Line`] each.
+	pub async fn queries_lacking(&self, except: &[u8]) -> eyre::Result<Vec<u8>> {
+		let mut lacking = self.queries_index().await?;
+		for (n, line) in except.split(|b| *b == b'\n').enumerate().filter(|(_, l)| !l.is_empty()) {
+			let held: (Scheme, Key, Timestamp) = serde_json::from_slice(line).wrap_err_with(|| format!("the index's line {}", n + 1))?;
+			lacking.remove(&held);
+		}
+		let mut out = Vec::new();
+		for (scheme, key, at) in lacking {
+			let version = self
+				.query_version(scheme, key, at)
+				.await?
+				.ok_or_else(|| eyre::eyre!("{scheme} {key} as of {at}: indexed, then gone"))?;
+			let asked_from = match scheme {
+				Scheme::Gop => self.noted(key).await?,
+				Scheme::Places => None,
+			};
+			serde_json::to_writer(&mut out, &Line { version, asked_from })?;
+			out.push(b'\n');
+		}
+		Ok(out)
+	}
+
+	/// [`Self::queries_lacking`]'s lines, each kept as of its own `fetched_at` and its node noted: how many.
+	pub async fn queries_take(&self, lines: &[u8]) -> eyre::Result<usize> {
+		let mut kept = 0;
+		for (n, line) in lines.split(|b| *b == b'\n').enumerate().filter(|(_, l)| !l.is_empty()) {
+			let Line { version: v, asked_from } = serde_json::from_slice(line).wrap_err_with(|| format!("line {}", n + 1))?;
+			self.keep_query(v.scheme, v.key, &v.answer.to_string(), &v.request, None, v.fetched_at)
+				.await?
+				.wrap_err_with(|| format!("line {}: {} {}", n + 1, v.scheme, v.key))?;
+			if let Some(node) = asked_from {
+				self.note_node(v.key, &node).await?;
+			}
+			kept += 1;
+		}
+		Ok(kept)
 	}
 
 	/// Every version of every answer of `scheme` held, the latest's and the history's.

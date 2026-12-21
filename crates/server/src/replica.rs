@@ -16,6 +16,7 @@ use sa_panel::{
 	replica::{Push, SectionAsked},
 	store::replica::{Applied, Head, Section},
 };
+use sa_auth::Queries;
 use serde::Deserialize;
 
 use crate::{
@@ -158,7 +159,36 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 		ApiRoute::new(M::GET, "/replica/state", USER, state),
 		ApiRoute::new(M::PUT, "/replica/accepted", USER, accept),
 		ApiRoute::new(M::POST, "/replica/conflicts", USER, resolve),
+		ApiRoute::new(M::GET, "/replica/queries", SLOW.needs(Queries::Sync), queries_index),
+		ApiRoute::new(M::POST, "/replica/queries/export", SLOW.needs(Queries::Sync), queries_export).layer(|h| h.layer(DefaultBodyLimit::max(MAX_PUSH))),
+		ApiRoute::new(M::POST, "/replica/queries/import", SLOW.needs(Queries::Sync), queries_import).layer(|h| h.layer(DefaultBodyLimit::max(MAX_PUSH))),
 	]
+}
+
+/// JSON lines.
+pub(crate) struct JsonLines;
+
+impl Format for JsonLines {
+	const CACHE: &'static str = "no-store";
+	const DESCRIPTION: &'static str = "JSON lines.";
+	const MIME: &'static str = "application/jsonl";
+}
+
+/// Every version of an answer the queries cache holds, a line `[scheme, key, fetched_at]` each.
+async fn queries_index(State(panel): State<Panel>) -> ApiResult<Payload<JsonLines>> {
+	Ok(Payload(panel.store().queries_index_lines().await?, JsonLines))
+}
+
+/// The versions held that the index in the body lacks, a gop one with the node it was first asked from.
+async fn queries_export(State(panel): State<Panel>, index: axum::body::Bytes) -> ApiResult<Payload<JsonLines>> {
+	Ok(Payload(panel.store().queries_lacking(&index).await?, JsonLines))
+}
+
+/// An export's lines, each kept as of its own `fetched_at`: how many.
+async fn queries_import(State(panel): State<Panel>, Extension(caller): Extension<Caller>, lines: axum::body::Bytes) -> ApiResult<Json<usize>> {
+	let kept = panel.store().queries_take(&lines).await?;
+	tracing::info!(actor = %caller.person(), versions = kept, "a queries cache's import");
+	Ok(Json(kept))
 }
 
 /// What this conductor is built from and at: a replica diffs its migrations with these.

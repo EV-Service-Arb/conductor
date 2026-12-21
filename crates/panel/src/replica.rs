@@ -117,6 +117,30 @@ impl Upstream {
 		self.send(self.http.post(self.origin.join(&format!("/api/v1{path}"))?).json(body)).await
 	}
 
+	/// Upstream's queries cache and `store`'s each given every version the other holds and it lacks: how many went
+	/// up, and came down.
+	pub async fn sync_queries(&self, store: &Store) -> eyre::Result<(usize, usize)> {
+		const BATCH: usize = 16 << 20; // under upstream's body limit
+		let theirs = self.get("/replica/queries").await?.bytes().await.wrap_err("upstream's index")?;
+		let up = store.queries_lacking(&theirs).await?;
+		let mut lines = up.split_inclusive(|b| *b == b'\n').peekable();
+		let mut gave = 0;
+		while lines.peek().is_some() {
+			let mut batch = Vec::new();
+			while let Some(line) = lines.next_if(|l| batch.is_empty() || batch.len() + l.len() <= BATCH) {
+				batch.extend_from_slice(line);
+			}
+			let res = self.send(self.http.post(self.origin.join("/api/v1/replica/queries/import")?).body(batch)).await?;
+			eyre::ensure!(res.status().is_success(), "upstream answered the import {}: {}", res.status(), res.text().await?);
+			gave += res.json::<usize>().await.wrap_err("upstream's count")?;
+		}
+		let ours = store.queries_index_lines().await?;
+		let res = self.send(self.http.post(self.origin.join("/api/v1/replica/queries/export")?).body(ours)).await?;
+		eyre::ensure!(res.status().is_success(), "upstream answered the export {}: {}", res.status(), res.text().await?);
+		let took = store.queries_take(&res.bytes().await.wrap_err("upstream's export")?).await?;
+		Ok((gave, took))
+	}
+
 	pub async fn head(&self) -> eyre::Result<Head> {
 		self.get("/replica/head").await?.json().await.wrap_err("upstream's head")
 	}

@@ -1057,6 +1057,7 @@ async fn no_permission_opens_no_section() {
 			"/alerts/inbox/{id}",
 			"/alerts/inbox/{id}/photo",
 			"/alerts/inbox/{id}/press",
+			"/alerts/lead-step",
 			"/alerts/rules/{rule}",
 			"/alerts/hours",
 			"/alerts/destinations/{id}/left",
