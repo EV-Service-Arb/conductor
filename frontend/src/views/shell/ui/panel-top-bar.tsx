@@ -129,9 +129,8 @@ export function PanelTopBar() {
           <AlertBell />
           <LanguageMenu />
           <ActingAsBadge className="ml-1" />
-          <ShellOnboarding>
-            <AccountChip me={me} onSignOut={signOut} className="ml-1" />
-          </ShellOnboarding>
+          <ShellOnboarding />
+          <AccountChip me={me} onSignOut={signOut} className="ml-1" />
           <ScreensMenu />
         </div>
       }
