@@ -303,6 +303,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/closers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who contacted the leads created within a window of UTC days first, and how fast: a lead is its first `lead.contacted`'s writer's, whoever moved it on; one contacted outside the panel is nobody's. */
+        get: operations["closers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/coverage": {
         parameters: {
             query?: never;
@@ -1446,6 +1463,26 @@ export interface components {
          * @enum {string}
          */
         Changed: "settings" | "joined" | "active" | "coverage" | "priority";
+        Closer: {
+            first_contact: components["schemas"]["FirstContactDto"];
+            /** Format: uint64 */
+            leads: number;
+            /** @description Their name, else the email they were seen under; null: never seen. */
+            name: string | null;
+            quoted: components["schemas"]["Share"];
+            /** @description Of their leads: contacted within 60 s, quoted, won. */
+            under_60s: components["schemas"]["Share"];
+            /** Format: uuid */
+            user: string;
+            won: components["schemas"]["Share"];
+        };
+        Closers: {
+            closers: components["schemas"]["Closer"][];
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+        };
         Commission: {
             /**
              * Format: uint32
@@ -1616,6 +1653,13 @@ export interface components {
         };
         Experiments: {
             experiments: components["schemas"]["Experiment"][];
+        };
+        /** @description From a lead's creation to its first contact, in whole seconds. */
+        FirstContactDto: {
+            /** Format: int64 */
+            median_s: number;
+            /** Format: int64 */
+            p90_s: number;
         };
         /** @description A local day's free starts, in order; none on a day past the horizon, before today, or all taken. */
         FreeDay: {
@@ -3277,6 +3321,8 @@ export type CallOutcome = components['schemas']['CallOutcome'];
 export type CallOutcomeBody = components['schemas']['CallOutcomeBody'];
 export type ChangeKind = components['schemas']['ChangeKind'];
 export type Changed = components['schemas']['Changed'];
+export type Closer = components['schemas']['Closer'];
+export type Closers = components['schemas']['Closers'];
 export type Commission = components['schemas']['Commission'];
 export type Commune = components['schemas']['Commune'];
 export type ContactChannel = components['schemas']['ContactChannel'];
@@ -3299,6 +3345,7 @@ export type ExperimentKey = components['schemas']['ExperimentKey'];
 export type ExperimentOverride = components['schemas']['ExperimentOverride'];
 export type ExperimentSplit = components['schemas']['ExperimentSplit'];
 export type Experiments = components['schemas']['Experiments'];
+export type FirstContactDto = components['schemas']['FirstContactDto'];
 export type FreeDay = components['schemas']['FreeDay'];
 export type FreeStart = components['schemas']['FreeStart'];
 export type FreeWorker = components['schemas']['FreeWorker'];
@@ -5528,6 +5575,122 @@ export interface operations {
             };
             /** @description `too_large` */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `invalid_calendar`, `invalid_pricing`, `invalid_settings`, `native_without_calendar` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `google_unavailable`, `invoices_unavailable`, `ledger_unavailable`, `not_granted`, `payments_unavailable` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    closers: {
+        parameters: {
+            query?: {
+                brand?: components["schemas"]["BrandId"] | null;
+                /** @description A UTC day; 29 days before `to` when absent. */
+                from?: string | null;
+                gmb?: components["schemas"]["Gmbs"] | null;
+                /** @description A UTC day, included; today when absent. */
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Closers"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `forbidden` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `already_attached`, `already_decided`, `arrived`, `booking_done`, `commission_unsaid`, `consent_expired`, `email_taken`, `gmb_taken`, `google_refused`, `idempotency_conflict`, `idempotency_key_taken`, `invoice_not_open`, `invoice_processing`, `ledger_refused`, `no_booking`, `no_calendar`, `no_deposit`, `no_won_job`, `not_arrived`, `not_booked`, `not_done`, `not_held`, `not_no_show`, `photo_limit`, `photo_required`, `place_exists`, `place_taken`, `routing_currency_in_use`, `scope_frozen`, `stale`, `worker_busy`, `worker_unavailable` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `gone` */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
