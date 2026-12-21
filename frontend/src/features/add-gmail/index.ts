@@ -1,1 +1,1 @@
-export { AddGmailButton } from "./ui/add-gmail-button";
+export { AddGmailButton, AddGmailDialog } from "./ui/add-gmail-button";

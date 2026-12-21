@@ -16,9 +16,23 @@ const looksLikeEmail = (v: string) => /^\S+$/.test(v.trim());
 export function AddGmailButton({ onAdded }: { onAdded: () => void }) {
   const t = useT();
   const button = useButtonSize();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="ghost" size={button("sm")} className="justify-start text-ink-soft" onClick={() => setOpen(true)}>
+        <Plus aria-hidden />
+        {t(gmbs.gmail.add, "Add a managing gmail")}
+      </Button>
+      <AddGmailDialog open={open} onOpenChange={setOpen} onAdded={onAdded} />
+    </>
+  );
+}
+
+export function AddGmailDialog({ open, onOpenChange, onAdded }: { open: boolean; onOpenChange: (open: boolean) => void; onAdded: () => void }) {
+  const t = useT();
+  const button = useButtonSize();
   const size = useControlSize();
   const id = useId();
-  const [open, setOpen] = useState(false);
   const [gmail, setGmail] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -26,7 +40,7 @@ export function AddGmailButton({ onAdded }: { onAdded: () => void }) {
     setBusy(true);
     try {
       await ok(api.POST("/gmails", { body: { gmail: gmail.trim() } }));
-      setOpen(false);
+      onOpenChange(false);
       setGmail("");
       onAdded();
     } catch (e) {
@@ -37,36 +51,30 @@ export function AddGmailButton({ onAdded }: { onAdded: () => void }) {
   };
 
   return (
-    <>
-      <Button variant="ghost" size={button("sm")} className="justify-start text-ink-soft" onClick={() => setOpen(true)}>
-        <Plus aria-hidden />
-        {t(gmbs.gmail.add, "Add a managing gmail")}
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <form
-            className="flex flex-col gap-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (looksLikeEmail(gmail)) void submit();
-            }}
-          >
-            <DialogHeader>
-              <DialogTitle>{t(gmbs.gmail.add, "Add a managing gmail")}</DialogTitle>
-              <DialogDescription>{t(gmbs.gmail.hint, "The Google account that manages the business profiles.")}</DialogDescription>
-            </DialogHeader>
-            <Field className="flex flex-col gap-1">
-              <FieldLabel htmlFor={`${id}-gmail`}>{t(gmbs.gmail.label, "Gmail")}</FieldLabel>
-              <Input id={`${id}-gmail`} size={size} autoCapitalize="none" value={gmail} onChange={(e) => setGmail(e.target.value)} />
-            </Field>
-            <DialogFooter>
-              <Button type="submit" size={button()} disabled={busy || !looksLikeEmail(gmail)}>
-                {t(gmbs.gmail.add, "Add a managing gmail")}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (looksLikeEmail(gmail)) void submit();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t(gmbs.gmail.add, "Add a managing gmail")}</DialogTitle>
+            <DialogDescription>{t(gmbs.gmail.hint, "The Google account that manages the business profiles.")}</DialogDescription>
+          </DialogHeader>
+          <Field className="flex flex-col gap-1">
+            <FieldLabel htmlFor={`${id}-gmail`}>{t(gmbs.gmail.label, "Gmail")}</FieldLabel>
+            <Input id={`${id}-gmail`} size={size} autoCapitalize="none" value={gmail} onChange={(e) => setGmail(e.target.value)} />
+          </Field>
+          <DialogFooter>
+            <Button type="submit" size={button()} disabled={busy || !looksLikeEmail(gmail)}>
+              {t(gmbs.gmail.add, "Add a managing gmail")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
