@@ -903,6 +903,8 @@ GET    /placement/study/postal              study:read, slow
 POST   /placement/tiers                     study:read, slow
 GET    /placement/study/quote               study:spend, slow
 POST   /placement/study/pull                study:spend, fresh, slow
+GET    /placement/study/postal              study:read, slow
+GET    /placement/studies/{sha}/postal      study:read, slow
 GET    /placement/studies/{sha}             study:read, slow
 GET    /placement/studies/{sha}/postal      study:read, slow
 GET    /placement/studies/{sha}/quote       study:spend, slow
