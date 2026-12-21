@@ -319,6 +319,10 @@
     "en": "Check and keep",
     "t": "Проверить и сохранить"
   },
+  "account.mapsKey.cost": {
+    "en": "On the shared keys: {list}.",
+    "t": "Для общих ключей: {list}."
+  },
   "account.mapsKey.failing": {
     "en": "Failing",
     "t": "Ошибка"
@@ -358,6 +362,10 @@
   "account.mapsKey.key": {
     "en": "Key",
     "t": "Ключ"
+  },
+  "account.mapsKey.order": {
+    "en": "Tried first for this gmail's GBPs, then for your other gmails', before the shared keys. Your own key costs nothing here.",
+    "t": "Сначала попробовал использовать ключи для вашего Gmail, затем для других, а затем для общих. Ваш собственный ключ здесь бесплатный."
   },
   "account.mapsKey.out": {
     "en": "Passed over now: {why}",
@@ -427,6 +435,10 @@
     "en": "{n} walks paid",
     "t": "Оплачено обходов: {n}"
   },
+  "account.usage.chart": {
+    "en": "Spent per day, last 30 days",
+    "t": "Потрачено в день, последние 30 дней"
+  },
   "account.usage.month": {
     "en": "Last 30 days",
     "t": "За 30 дней"
@@ -434,6 +446,10 @@
   "account.usage.places": {
     "en": "Places tracked now",
     "t": "Отслеживается мест"
+  },
+  "account.usage.spent": {
+    "en": "{usd} spent",
+    "t": "{usd} потрачено"
   },
   "account.usage.unavailable": {
     "en": "Usage can't be shown right now.",
@@ -867,6 +883,10 @@
     "en": "Categories",
     "t": "Категории"
   },
+  "alerts.family.jobs": {
+    "en": "Jobs",
+    "t": "Вакансии"
+  },
   "alerts.family.leads": {
     "en": "Leads",
     "t": "Лиды"
@@ -911,9 +931,25 @@
     "en": "inbox, Business Profile, Maps key, proxy",
     "t": "почта, Business Profile, ключ Maps, прокси"
   },
+  "alerts.hint.contact_overdue": {
+    "en": "told again at each step until someone calls; from your step on, it is yours to take",
+    "t": "повторяется на каждом шаге, пока кто-то не позвонит; с этого момента, это ваша задача"
+  },
   "alerts.hint.invoice_lost": {
     "en": "cancelled or expired unpaid",
     "t": "отменены или просрочены без оплаты"
+  },
+  "alerts.hint.job_late": {
+    "en": "not on site 10 minutes past the start, or the time they said",
+    "t": "не прибыл на место 10 минут после начала, или в указанное время"
+  },
+  "alerts.hint.lead_taken": {
+    "en": "settles what was told of the lead",
+    "t": "решает вопрос, касающийся лида"
+  },
+  "alerts.hint.no_show": {
+    "en": "nobody at the door: keep, refund or rebook the deposit",
+    "t": "никто у двери: сохраните, верните деньги или перебронируйте депозит"
   },
   "alerts.hours": {
     "en": "Your hours",
@@ -1159,6 +1195,10 @@
     "en": "Lost connections",
     "t": "Потерянные подключения"
   },
+  "alerts.rule.contact_overdue": {
+    "en": "Leads still waiting",
+    "t": "Лиды, которые все еще ждут"
+  },
   "alerts.rule.feed_stalled": {
     "en": "Stalled feeds",
     "t": "Зависшие ленты"
@@ -1175,9 +1215,21 @@
     "en": "Paid invoices",
     "t": "Оплаченные счета"
   },
+  "alerts.rule.job": {
+    "en": "Your jobs",
+    "t": "Ваши задачи"
+  },
+  "alerts.rule.job_late": {
+    "en": "Late workers",
+    "t": "Задержавшиеся сотрудники"
+  },
   "alerts.rule.kickback": {
     "en": "Kickbacks",
     "t": "Возвраты"
+  },
+  "alerts.rule.lead_taken": {
+    "en": "Leads taken",
+    "t": "Лиды, взятые"
   },
   "alerts.rule.meter_held": {
     "en": "Held meters",
@@ -1186,6 +1238,10 @@
   "alerts.rule.new_lead": {
     "en": "New leads",
     "t": "Новые заявки"
+  },
+  "alerts.rule.no_show": {
+    "en": "No-shows",
+    "t": "Отсутствующие"
   },
   "alerts.rule.payment_received": {
     "en": "Payments",
@@ -1227,6 +1283,14 @@
     "en": "Silent sources",
     "t": "Молчащие источники"
   },
+  "alerts.rule.spilled": {
+    "en": "Drawn from your balance",
+    "t": "Снято со вашего баланса"
+  },
+  "alerts.rule.tokens_low": {
+    "en": "Running low",
+    "t": "Баланс почти исчерпан"
+  },
   "alerts.rule.trash_purge": {
     "en": "Trash purges",
     "t": "Очистка корзины"
@@ -1246,6 +1310,18 @@
   "alerts.rules.default": {
     "en": "default",
     "t": "по умолчанию"
+  },
+  "alerts.rules.leadAtOnce": {
+    "en": "At once",
+    "t": "Сразу"
+  },
+  "alerts.rules.leadMins": {
+    "en": "{n} min",
+    "t": "{n} мин"
+  },
+  "alerts.rules.leadStep": {
+    "en": "Tell me once a lead has waited",
+    "t": "Сообщите мне, когда лид ждет"
   },
   "alerts.rules.none": {
     "en": "Your access has nothing to alert you of.",
@@ -1639,6 +1715,10 @@
     "en": "Copy link",
     "t": "Скопировать ссылку"
   },
+  "assistant.cost.charged": {
+    "en": "{n}",
+    "t": "Стоимость {n}"
+  },
   "assistant.cost.connect": {
     "en": "Connect your own model",
     "t": "Подключите свою модель"
@@ -1654,6 +1734,10 @@
   "assistant.cost.onTheirs": {
     "en": "Ran on your {model}: {input} in, {output} out model tokens, nothing charged here.",
     "t": "Выполнено на вашей модели {model}: {input} входных, {output} выходных токенов модели, здесь ничего не списано."
+  },
+  "assistant.cost.ours": {
+    "en": "Ran on the panel's {model}: {input} in, {output} out model tokens, {n} charged.",
+    "t": "Использовано в модели {model}: {input} в, {output} из, {n} за оплачено."
   },
   "assistant.cost.theirs": {
     "en": "your {model}",
@@ -2631,6 +2715,150 @@
     "en": "unknown",
     "t": "неизвестно"
   },
+  "coverage.allCodes": {
+    "en": "all codes",
+    "t": "все коды"
+  },
+  "coverage.back": {
+    "en": "Back",
+    "t": "Назад"
+  },
+  "coverage.cancel": {
+    "en": "Cancel",
+    "t": "Отменить"
+  },
+  "coverage.code": {
+    "en": "Code",
+    "t": "Код"
+  },
+  "coverage.codes": {
+    "en": "{n} codes",
+    "t": "{n} кодов"
+  },
+  "coverage.covers": {
+    "en": "Covers",
+    "t": "Охватывает"
+  },
+  "coverage.demand": {
+    "en": "Demand",
+    "t": "Спрос"
+  },
+  "coverage.everyCode": {
+    "en": "All codes",
+    "t": "Все коды"
+  },
+  "coverage.gone": {
+    "en": "Calendar {id} holds no place of the GBPs in the outline.",
+    "t": "Календарь {id} не содержит мест для GBPs в структуре."
+  },
+  "coverage.ifSaved": {
+    "en": "If saved",
+    "t": "Если сохранено"
+  },
+  "coverage.inactive": {
+    "en": "inactive",
+    "t": "неактивный"
+  },
+  "coverage.leads": {
+    "en": "Leads {days} d",
+    "t": "Лиды {days} д"
+  },
+  "coverage.leadsDone": {
+    "en": "{n} · {done} done",
+    "t": "{n} · {done} выполнено"
+  },
+  "coverage.leadsFrom": {
+    "en": "Leads from {code}, last {days} d",
+    "t": "Лиды из {code}, последние {days} д"
+  },
+  "coverage.leadsNote": {
+    "en": "Leads: those of the last {days} days whose request said the code.",
+    "t": "Лиды: последние {days} дней, чьи запросы содержали код."
+  },
+  "coverage.leftOne": {
+    "en": "{code} left with one worker: its picks stop comparing {name} with anyone.",
+    "t": "{code} осталось с одним работником: его выборки перестают сравниваться с {name} с кем-либо."
+  },
+  "coverage.more": {
+    "en": "two or more {n}",
+    "t": "два или более {n}"
+  },
+  "coverage.noDemand": {
+    "en": "The study drawn has no demand: pick a category's study to weigh the codes.",
+    "t": "Изученный материал не имеет спроса: выберите категорию, чтобы оценить коды."
+  },
+  "coverage.noMember": {
+    "en": "Worker {id} is not in this calendar.",
+    "t": "Работник {id} отсутствует в этом календаре."
+  },
+  "coverage.noStudy": {
+    "en": "Pick a study's area in the Map panel: its postal codes and their demand are drawn here.",
+    "t": "Выберите область исследования в панели Map: его почтовые коды и спрос здесь отображаются."
+  },
+  "coverage.noWorkers": {
+    "en": "No worker is in this calendar yet.",
+    "t": "В этом календаре еще нет работников."
+  },
+  "coverage.nobody": {
+    "en": "nobody {n}",
+    "t": "никто {n}"
+  },
+  "coverage.nobodyWord": {
+    "en": "nobody",
+    "t": "никто"
+  },
+  "coverage.none": {
+    "en": "No calendar holds a place of the GBPs in the outline.",
+    "t": "Ни один календарь не содержит мест для GBPs в структуре."
+  },
+  "coverage.offer": {
+    "en": "Offer ›",
+    "t": "Предложение ›"
+  },
+  "coverage.one": {
+    "en": "one {n}",
+    "t": "один {n}"
+  },
+  "coverage.save": {
+    "en": "Save area",
+    "t": "Сохранить область"
+  },
+  "coverage.share": {
+    "en": "of demand has someone",
+    "t": "покрытия спроса"
+  },
+  "coverage.shareOf": {
+    "en": "{n} of {total} demand over {codes} codes",
+    "t": "{n} из {total} спроса среди {codes} кодов"
+  },
+  "coverage.theirDemand": {
+    "en": "{name}'s demand",
+    "t": "{name}'s спрос"
+  },
+  "coverage.these": {
+    "en": "These codes",
+    "t": "Эти коды"
+  },
+  "coverage.type": {
+    "en": "type a code…",
+    "t": "введите код…"
+  },
+  "coverage.uncovered": {
+    "en": "Nobody covers · {n} codes · by demand",
+    "t": "Никто не покрывает · {n} кодов · по запросу"
+  },
+  "coverage.window": {
+    "en": "Coverage",
+    "t": "Покрытие"
+  },
+  "coverage.withSomeone": {
+    "en": "Calendar's demand with someone",
+    "t": "Запрос календаря с кем-то"
+  },
+  "coverage.workers": {
+    "en": "Workers' areas · click one to edit it",
+    "t": "Области работников · нажмите на одну, чтобы отредактировать ее"
+  },
   "find": {
     "en": "Find a place",
     "t": "Найти место"
@@ -3567,6 +3795,10 @@
     "en": "gone since",
     "t": "удалено с тех пор"
   },
+  "kit.tally.jobs": {
+    "en": "{done} jobs done · {asked} asked · {reviews} reviews from jobs",
+    "t": "Работ выполнено: {done} · запрошено: {asked} · отзывов по работам: {reviews}"
+  },
   "kit.tally.onGoogle": {
     "en": "on Google",
     "t": "в Google"
@@ -3606,6 +3838,22 @@
   "kit.window": {
     "en": "Review kit · {name}",
     "t": "Набор отзывов · {name}"
+  },
+  "kit.workers": {
+    "en": "Worker",
+    "t": "Работник"
+  },
+  "kit.workers.asked": {
+    "en": "asked",
+    "t": "задано"
+  },
+  "kit.workers.done": {
+    "en": "done",
+    "t": "завершено"
+  },
+  "kit.workers.reviews": {
+    "en": "reviews",
+    "t": "отзывы"
   },
   "launch.areas.add": {
     "en": "Add an area, Enter",
@@ -3882,6 +4130,10 @@
   "mail.auto.confirm": {
     "en": "{topic}: let replies about {of} go by themselves?",
     "t": "{topic}: отвечать на {of} автоматически?"
+  },
+  "mail.auto.confirm.how": {
+    "en": "Replies due are written as they fall due, those due now at once, each at its usual cost. Each goes {minutes} minutes after it is written unless you stop it, again after {hours} h of silence, at most {limit} unanswered. Any that needs something of yours stays by hand.",
+    "t": "Ответы отправляются автоматически, когда срок оплаты истекает, а также немедленно, по цене каждой. Каждое письмо отправляется через {minutes} минут после записи, если вы не отмените его, или через {hours} часов молчания, но не более {limit} не отвеченных писем. Любое письмо, требующее вашей информации, остается в ожидании."
   },
   "mail.auto.confirm.none": {
     "en": "None is written now.",
@@ -4435,6 +4687,10 @@
     "en": "Your own models",
     "t": "Ваши собственные модели"
   },
+  "mail.mend.tokens": {
+    "en": "{n} left to spend",
+    "t": "{n} осталось потратить"
+  },
   "mail.message.any": {
     "en": "Of any topic",
     "t": "Любая тема"
@@ -4771,6 +5027,10 @@
     "en": "After that the next one is yours to send.",
     "t": "После этого следующее письмо вам предстоит отправить самим."
   },
+  "mail.settings.lowered": {
+    "en": "Set lower, where automatic replies are on, every thread silent that long already gets its reply written at once, at its usual cost. It still waits before it goes, and you can stop it.",
+    "t": "Установите более низкий лимит, где автоматические ответы включены. Каждое письмо, которое молчало в течение этого времени, получает свой ответ немедленно, по обычной цене. Оно все равно ждет, и вы можете его отменить."
+  },
   "mail.settings.range": {
     "en": "{least} to {most}",
     "t": "от {least} до {most}"
@@ -4834,6 +5094,10 @@
   "mail.spam": {
     "en": "in Spam",
     "t": "в спаме"
+  },
+  "mail.spent": {
+    "en": "{n} spent",
+    "t": "{n} потрачено"
   },
   "mail.state.carried": {
     "en": "carried · {since}",
@@ -5227,6 +5491,10 @@
     "en": "Rewrite",
     "t": "Переписать"
   },
+  "mail.write.broke": {
+    "en": "Nothing left to spend",
+    "t": "Больше ничего не осталось"
+  },
   "mail.write.busy": {
     "en": "Writing",
     "t": "Пишется"
@@ -5234,6 +5502,10 @@
   "mail.write.change": {
     "en": "What to change, optional",
     "t": "Что изменить, необязательно"
+  },
+  "mail.write.cost": {
+    "en": "≈ {n}",
+    "t": "≈ {n}"
   },
   "mail.write.instruction": {
     "en": "What it should say",
@@ -5367,6 +5639,70 @@
     "en": "Wallet",
     "t": "Кошелёк"
   },
+  "onboarding.allocate": {
+    "en": "Allocate to SA",
+    "t": "Назначить для SA"
+  },
+  "onboarding.allocate.about": {
+    "en": "What SA may spend from your wallet.",
+    "t": "Что SA может тратить из вашего кошелька."
+  },
+  "onboarding.category": {
+    "en": "Set its category and areas",
+    "t": "Указать категорию и области"
+  },
+  "onboarding.category.about": {
+    "en": "Its trade in its country, and where it serves.",
+    "t": "Его торговля в своей стране и где он работает."
+  },
+  "onboarding.claude": {
+    "en": "Connect Claude",
+    "t": "Подключить Claude"
+  },
+  "onboarding.claude.about": {
+    "en": "Run the operation from Claude: the connector or the plugin.",
+    "t": "Запустить операцию через Claude: коннектор или плагин."
+  },
+  "onboarding.description": {
+    "en": "What gets you running",
+    "t": "Что вам нужно для начала"
+  },
+  "onboarding.gbp": {
+    "en": "Add a GBP",
+    "t": "Добавить GBP"
+  },
+  "onboarding.gbp.about": {
+    "en": "Draft one, or add one already on Google.",
+    "t": "Создать один, или добавить уже существующий в Google."
+  },
+  "onboarding.gmail": {
+    "en": "Add a gmail",
+    "t": "Добавить gmail"
+  },
+  "onboarding.gmail.about": {
+    "en": "The Google account that manages your GBPs: its inbox, its browser.",
+    "t": "Аккаунт Google, который управляет вашими GBP: его почта, его браузер."
+  },
+  "onboarding.leads": {
+    "en": "Choose where leads reach you",
+    "t": "Выбрать, куда приходят лиды"
+  },
+  "onboarding.leads.about": {
+    "en": "Telegram, push, Slack, a webhook: a lead waits on minutes.",
+    "t": "Telegram, push, Slack, webhook: лид ждет несколько минут."
+  },
+  "onboarding.signIn": {
+    "en": "Sign in",
+    "t": "Войти"
+  },
+  "onboarding.signIn.about": {
+    "en": "You are in.",
+    "t": "Вы вошли."
+  },
+  "onboarding.title": {
+    "en": "Getting started",
+    "t": "Начало работы"
+  },
   "own.claude": {
     "en": "Claude subscription",
     "t": "Подписка Claude"
@@ -5486,6 +5822,10 @@
   "placement.competitors": {
     "en": "Competitors",
     "t": "Конкуренты"
+  },
+  "placement.coverage": {
+    "en": "Coverage",
+    "t": "Покрытие"
   },
   "placement.data": {
     "en": "Data",
@@ -5647,6 +5987,10 @@
     "en": "the grid's step halved or doubled; finer is asked only where a listing was cut short",
     "t": "шаг сетки уменьшен или увеличен вдвое; мельче запрашивается только там, где выдача оборвалась"
   },
+  "placement.pull.priced": {
+    "en": "Pull · ≈ {expected} · up to {most}",
+    "t": "Вытягивание · ≈ {expected} · до {most}"
+  },
   "placement.pull.pricing": {
     "en": "Pull · pricing …",
     "t": "Обновить · расчёт цены …"
@@ -5654,6 +5998,14 @@
   "placement.pull.short": {
     "en": "May stop short of the finest step — lower the depth or the step, or pull anyway.",
     "t": "Может остановиться, не дойдя до самого мелкого шага, — уменьшите глубину или шаг, или обновите всё равно."
+  },
+  "placement.pull.stopped": {
+    "en": "The pull stopped short of its reach at what you can spend: {n} listings of its last round were not bought.",
+    "t": "Вытягивание остановилось раньше, чем достигло вашей цели: {n} объявлений из его последнего раунда не были куплены."
+  },
+  "placement.pull.unheld": {
+    "en": "Pull · {first}, up to {most}",
+    "t": "Вытягивание · {first}, до {most}"
   },
   "placement.pull.via": {
     "en": "From",
@@ -5763,6 +6115,10 @@
     "en": "A unit a GBP of any trade could sit at",
     "t": "Место, где может разместиться профиль любой отрасли"
   },
+  "prices.cost.label": {
+    "en": "{item}: cost in dollars {per}",
+    "t": "{item}: стоимость в долларах {per}"
+  },
   "prices.multiplier.label": {
     "en": "{item}: multiplier",
     "t": "{item}: множитель"
@@ -5774,6 +6130,22 @@
   "prices.perMany": {
     "en": "per {n} {unit}",
     "t": "за {n} {unit}"
+  },
+  "prices.rate": {
+    "en": "A token is worth $",
+    "t": "Токен стоит $"
+  },
+  "prices.rate.by": {
+    "en": "{usd} since {at}, by {by}",
+    "t": "{usd} с {at}, по цене {by}"
+  },
+  "prices.rate.save": {
+    "en": "Set",
+    "t": "Сохранить"
+  },
+  "prices.rate.saved": {
+    "en": "Token rate saved",
+    "t": "Стоимость токена сохранена"
   },
   "prices.reset": {
     "en": "Undo changes",
@@ -5806,6 +6178,22 @@
   "prices.title": {
     "en": "Prices",
     "t": "Цены"
+  },
+  "prices.why": {
+    "en": "Cost: what it costs us, in dollars. ×: what a person is charged over it, 1 at cost, 0 for free. Cached answers and a person's own Maps keys cost nothing.",
+    "t": "Стоимость: сколько это стоит нам, в долларах. ×: сколько человек платит за это, 1 по стоимости, 0 бесплатно. Кэшированные ответы и собственные ключи карт человека не стоят ничего."
+  },
+  "rankScan.action.many": {
+    "en": "Scan {n} terms · {grid} · {searches} listings · {cost}",
+    "t": "Сканировать {n} терминов · {grid} · {searches} записей · {cost}"
+  },
+  "rankScan.action.one": {
+    "en": "Scan ‘{term}’ · {grid} · {points} pts · {cost}",
+    "t": "Сканировать «{term}» · {grid} · {points} очков · {cost}"
+  },
+  "rankScan.action.serps": {
+    "en": "Scan {n} terms · {grid} · {searches} Maps packs · {cost}",
+    "t": "Сканировать {n} терминов · {grid} · {searches} пакетов карт · {cost}"
   },
   "rankScan.agreement": {
     "en": "{pair}: ρ {rho} over {n} pts.",
@@ -5859,6 +6247,14 @@
     "en": "Scan this area",
     "t": "Сканировать эту область"
   },
+  "rankScan.area.study": {
+    "en": "Study this area",
+    "t": "Изучить эту область"
+  },
+  "rankScan.area.studyName": {
+    "en": "Scan {id} × {km} km",
+    "t": "Сканировать {id} × {km} км"
+  },
   "rankScan.area.term": {
     "en": "The term, as a customer types it",
     "t": "Термин, как его вводит клиент"
@@ -5883,6 +6279,10 @@
     "en": "· the category's, all of them, so its GBPs compare",
     "t": "· все термины категории, чтобы сравнить их GBP"
   },
+  "rankScan.batch.balance": {
+    "en": "You can spend {n}; each rival no listing described costs its description once.",
+    "t": "Вы можете потратить {n}; каждая запись, которую не описывают конкуренты, имеет свою цену. "
+  },
   "rankScan.batch.catchUp": {
     "en": "Catch up: scan its GBPs on its terms now",
     "t": "Обновить: сканируйте его GBP на его терминах сейчас"
@@ -5890,6 +6290,10 @@
   "rankScan.batch.category": {
     "en": "Scan every GBP of {category}",
     "t": "Сканировать все GBP категории {category}"
+  },
+  "rankScan.batch.cutBalance": {
+    "en": "past what you can spend",
+    "t": "Превышает то, что вы можете потратить"
   },
   "rankScan.batch.demand": {
     "en": "× demand under its pin, by the study shown",
@@ -5947,6 +6351,10 @@
     "en": "Over the terms every GBP was scanned on: {terms}",
     "t": "По терминам, на которых сканировался каждый GBP: {terms}"
   },
+  "rankScan.batch.start": {
+    "en": "Scan {n} GBPs · {searches} orderings · up to {cost}",
+    "t": "Сканировать {n} GBPs · {searches} заказов · до {cost}"
+  },
   "rankScan.batch.unscanned": {
     "en": "never scanned",
     "t": "ни разу не сканировался"
@@ -5982,6 +6390,18 @@
   "rankScan.cost.fits": {
     "en": "{side}×{side} fits your {n}.",
     "t": "{side}×{side} укладывается в ваши {n}."
+  },
+  "rankScan.cost.most": {
+    "en": "At most {n}. ",
+    "t": "Максимум {n}. "
+  },
+  "rankScan.cost.none": {
+    "en": "You can spend {n}: no grid of these terms fits.",
+    "t": "Вы можете потратить {n}: ни одна из этих записей не подходит. "
+  },
+  "rankScan.cost.rival": {
+    "en": "Each rival no listing described: {n}, once. Your gmails' own Maps keys cost nothing.",
+    "t": "Каждая запись, которую не описывают конкуренты: {n}, один раз. Ваши собственные ключи Google Maps стоят бесплатно."
   },
   "rankScan.cost.serp": {
     "en": "One Maps pack per point and term; it describes every place in it.",
@@ -6075,6 +6495,10 @@
     "en": "Its primary category on Google is not known: a Sync reads it.",
     "t": "Его основная категория в Google неизвестна: Sync читает ее."
   },
+  "rankScan.nowhere.check": {
+    "en": "Check it is still on Maps · at most {n}",
+    "t": "Проверьте, что это все еще в Google Maps · максимум {n}"
+  },
   "rankScan.nowhere.name": {
     "en": "None of the terms is in its name, which is what Google matches first.",
     "t": "Ни один из терминов не находится в его названии, что Google ищет первым."
@@ -6106,6 +6530,14 @@
   "rankScan.one": {
     "en": "Scan of {at}",
     "t": "Сканирование {at}"
+  },
+  "rankScan.paced": {
+    "en": "{week} a week · {month} a month",
+    "t": "{week} в неделю · {month} в месяц"
+  },
+  "rankScan.paced.run": {
+    "en": "{run} a run: {week} a week, {month} a month",
+    "t": "{run} в день: {week} в неделю, {month} в месяц"
   },
   "rankScan.pin.label": {
     "en": "Scan {terms} · {name}",
@@ -6146,6 +6578,10 @@
   "rankScan.point.walk": {
     "en": "Point {n} · the arrow keys walk the points, Escape leaves them",
     "t": "Точка {n} · клавиши со стрелками перемещают точки, Escape оставляет их"
+  },
+  "rankScan.progress": {
+    "en": "{n} of {of} answered · {spent}",
+    "t": "{n} из {of} ответов · {spent}"
   },
   "rankScan.quadrants": {
     "en": "Quadrants",
@@ -6339,6 +6775,14 @@
     "en": "SoLV, the share of points in the top 3",
     "t": "SoLV, доля точек в топ-3"
   },
+  "rankScan.status": {
+    "en": "Rank scan · {gmb} {n}/{of} · {spent} of {quoted}",
+    "t": "Сканирование рейтинга · {gmb} {n}/{of} · {spent} из {quoted}"
+  },
+  "rankScan.status.batch": {
+    "en": "Rank scans · {title} · {n} under way · {spent} of {quoted}",
+    "t": "Сканирования рейтинга · {title} · {n} в процессе · {spent} из {quoted}"
+  },
   "rankScan.status.short": {
     "en": "Rank scan · {gmb} {n}/{of}",
     "t": "Рейтинговый поиск · {gmb} {n}/{of}"
@@ -6362,6 +6806,10 @@
   "rankScan.suggest": {
     "en": "Suggested keywords",
     "t": "Предлагаемые ключевые слова"
+  },
+  "rankScan.suggest.ask": {
+    "en": "Ask Google Ads · {n}",
+    "t": "Задать вопрос Google Ads · {n}"
   },
   "rankScan.suggest.keep": {
     "en": "Add…",
@@ -6451,6 +6899,10 @@
     "en": "weak",
     "t": "слабый"
   },
+  "rankScan.volumes": {
+    "en": "Searches a month · {n}",
+    "t": "Поиск в месяц · {n}"
+  },
   "rankScan.vs": {
     "en": "Compared with",
     "t": "Сравнение с"
@@ -6478,6 +6930,66 @@
   "rankScan.window": {
     "en": "Rank scans",
     "t": "Сканирование рейтингов"
+  },
+  "replica.conflicts": {
+    "en": "{n} conflict(s)",
+    "t": "{n} конфликтов"
+  },
+  "replica.conflictsKeep": {
+    "en": "Keep mine",
+    "t": "Сохранить свои"
+  },
+  "replica.conflictsTake": {
+    "en": "Take prod's",
+    "t": "Забрать у prod"
+  },
+  "replica.conflictsTakeNote": {
+    "en": "replaces this section here with prod's",
+    "t": "заменяет этот раздел здесь на версию prod"
+  },
+  "replica.conflictsTitle": {
+    "en": "Prod did not take these",
+    "t": "Prod не взял эти"
+  },
+  "replica.conflictsWhy": {
+    "en": "changed on prod since you pulled it",
+    "t": "изменены в prod после того, как вы их затянули"
+  },
+  "replica.continue": {
+    "en": "Continue without syncing them",
+    "t": "Продолжить без синхронизации"
+  },
+  "replica.notSyncing": {
+    "en": "Not syncing: {sections}",
+    "t": "Не синхронизируется: {sections}"
+  },
+  "replica.pending": {
+    "en": "Rows waiting to go up to prod",
+    "t": "Строки, ожидающие обновления в prod"
+  },
+  "replica.quit": {
+    "en": "Quit",
+    "t": "Выйти"
+  },
+  "replica.rev": {
+    "en": "prod {rev}",
+    "t": "prod {rev}"
+  },
+  "replica.stays": {
+    "en": "This change to {section} stays on this machine",
+    "t": "Эти изменения в {section} остаются на этой машине"
+  },
+  "replica.stop": {
+    "en": "Stop the dev conductor (Ctrl-C)",
+    "t": "Остановить dev-кондуктора (Ctrl-C)"
+  },
+  "replica.unknown": {
+    "en": "unknown build",
+    "t": "неизвестная сборка"
+  },
+  "replica.wont": {
+    "en": "Changes to these won't sync with prod:",
+    "t": "Изменения в этих не будут синхронизированы с prod:"
   },
   "reviewArchive.loading": {
     "en": "Loading the review archive…",
@@ -6735,6 +7247,10 @@
     "en": "Loading…",
     "t": "Загрузка…"
   },
+  "state.mandate": {
+    "en": "Let SA charge your wallet",
+    "t": "Позвольте SA списать средства с вашего кошелька"
+  },
   "state.network": {
     "en": "No answer came back. Check the connection and try again.",
     "t": "Ответ не пришёл. Проверьте подключение и повторите попытку."
@@ -6770,6 +7286,10 @@
   "tokens.admin.age": {
     "en": "Age",
     "t": "Возраст"
+  },
+  "tokens.admin.balance": {
+    "en": "Credits",
+    "t": "Кредиты"
   },
   "tokens.admin.change": {
     "en": "Change",
@@ -6835,6 +7355,18 @@
     "en": "Claim",
     "t": "Забрать"
   },
+  "tokens.claimed": {
+    "en": "{n} claimed",
+    "t": "{n} использовано"
+  },
+  "tokens.confirm": {
+    "en": "Spend ≈ {cost}?",
+    "t": "Тратить ≈ {cost}?"
+  },
+  "tokens.confirm.body": {
+    "en": "This costs ≈ {cost} of the {reach} you can spend.",
+    "t": "Это стоит ≈ {cost} из {reach}, которые вы можете потратить."
+  },
   "tokens.confirm.cancel": {
     "en": "Cancel",
     "t": "Отмена"
@@ -6843,9 +7375,29 @@
     "en": "Spend",
     "t": "Потратить"
   },
+  "tokens.confirmAbove.before": {
+    "en": "Ask before an action costing more than $",
+    "t": "Спрашивать перед действием дороже $"
+  },
+  "tokens.credits": {
+    "en": "{credits} of credits",
+    "t": "{credits} кредитов"
+  },
   "tokens.description": {
     "en": "What your walks may spend, what is owed back to you, and every change.",
     "t": "Сколько могут потратить обходы, что вам вернут, и все изменения."
+  },
+  "tokens.grant.amount": {
+    "en": "Dollars",
+    "t": "Доллары"
+  },
+  "tokens.grant.done": {
+    "en": "Now {n} of credits",
+    "t": "Теперь {n} кредитов"
+  },
+  "tokens.grant.held": {
+    "en": "{n} of credits",
+    "t": "{n} кредитов"
   },
   "tokens.grant.mode.add": {
     "en": "Add",
@@ -6870,6 +7422,10 @@
   "tokens.grant.submit": {
     "en": "Apply",
     "t": "Применить"
+  },
+  "tokens.grant.title": {
+    "en": "Credits of {who}",
+    "t": "Кредиты от {who}"
   },
   "tokens.kickbacks": {
     "en": "Owed back",
@@ -6898,6 +7454,10 @@
   "tokens.ledger": {
     "en": "History",
     "t": "История"
+  },
+  "tokens.ledger.debited": {
+    "en": "{n} of it from your wallet",
+    "t": "{n} из вашего кошелька"
   },
   "tokens.ledger.empty": {
     "en": "Nothing yet.",
@@ -6954,6 +7514,14 @@
   "tokens.meters.holdSaved": {
     "en": "{name}: held from the guard's next tick",
     "t": "{name}: удерживается со следующего прохода стража"
+  },
+  "tokens.meters.limit": {
+    "en": "capped at {perDay}/day · {today} today",
+    "t": "ограничено {perDay} в день · {today} сегодня"
+  },
+  "tokens.meters.limitRow": {
+    "en": "{today} / {perDay} today, as of the guard's tick",
+    "t": "{today} / {perDay} сегодня, на момент последнего обновления"
   },
   "tokens.meters.near": {
     "en": "{p}% of free",
@@ -7027,6 +7595,14 @@
     "en": "the guard never ticked here",
     "t": "страж здесь ещё ни разу не срабатывал"
   },
+  "tokens.meters.unmetered": {
+    "en": "Billed this month, no meter",
+    "t": "Считается в этом месяце, без счетчика"
+  },
+  "tokens.meters.unmeteredWhy": {
+    "en": "not counted above, nor held by the guard",
+    "t": "не учитывается, и не удерживается счетчиком"
+  },
   "tokens.meters.unread": {
     "en": "{n} not read lately",
     "t": "{n} не читались в последнее время"
@@ -7046,6 +7622,26 @@
   "tokens.title": {
     "en": "Tokens",
     "t": "Токены"
+  },
+  "tokens.wallet.allocated": {
+    "en": "{n} allocated to SA",
+    "t": "{n} выделено для SA"
+  },
+  "tokens.wallet.down": {
+    "en": "Your wallet does not answer now: {why}",
+    "t": "Ваш кошелек сейчас не отвечает: {why}"
+  },
+  "tokens.wallet.main": {
+    "en": "{n} more of your balance, only for what you start",
+    "t": "{n} из вашего баланса, только для начала"
+  },
+  "tokens.wallet.unlinked": {
+    "en": "SA may not charge your wallet.",
+    "t": "SA может не взимать плату с вашего кошелька."
+  },
+  "tokens.worth": {
+    "en": "≈ {n} tokens",
+    "t": "≈ {n} токенов"
   },
   "trades.adopt.title": {
     "en": "Use {listing} v{n}?",
@@ -8799,6 +9395,10 @@
     "en": "Sync",
     "t": "Синхронизация"
   },
+  "window.profile.syncCost": {
+    "en": "up to {n}",
+    "t": "до {n}"
+  },
   "window.profile.synced": {
     "en": "synced from Google {ago}",
     "t": "синхронизировано с Google {ago}"
@@ -8987,6 +9587,10 @@
     "en": "Rewrite",
     "t": "Переписать"
   },
+  "window.reviews.replyBroke": {
+    "en": "Nothing left to spend",
+    "t": "Больше ничего не осталось"
+  },
   "window.reviews.replyBusy": {
     "en": "Writing",
     "t": "Пишется"
@@ -8998,6 +9602,10 @@
   "window.reviews.replyCopy": {
     "en": "Copy",
     "t": "Копировать"
+  },
+  "window.reviews.replyCost": {
+    "en": "≈ {n}",
+    "t": "≈ {n}"
   },
   "window.reviews.replyMoved": {
     "en": "The reply changed since",
@@ -9038,6 +9646,10 @@
   "window.reviews.scanBusy": {
     "en": "A scan is already under way",
     "t": "Сканирование уже идёт"
+  },
+  "window.reviews.scanCost": {
+    "en": "· {n}",
+    "t": "· {n}"
   },
   "window.reviews.scanQueued": {
     "en": "Scan queued",

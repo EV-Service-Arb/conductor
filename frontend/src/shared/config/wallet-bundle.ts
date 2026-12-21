@@ -19,7 +19,7 @@ export const WALLET_SCRIPT = `${WALLET_ORIGIN}/mfe/banking/wallet.js`;
  * space-separated, so the next bundle is accepted before banking rolls it out (banking#601).
  */
 // r[impl wallet.pinned]
-export const WALLET_SCRIPT_INTEGRITY = "sha256-aZpra0jH4g10DnChOpbn+xtkhw+S2VSNlUl/7p7J0c0=";
+export const WALLET_SCRIPT_INTEGRITY = "sha256-5eePeEb/tZl8ufCWnivAtXUdlDawy/1e7d7hXjTFEgQ=";
 
 /** The lowest `static apiVersion` of the bundle's elements that speaks this contract (3: `actions="inline"`). */
 export const WALLET_API_VERSION = 3;
