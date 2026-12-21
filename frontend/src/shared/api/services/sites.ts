@@ -1533,6 +1533,8 @@ export interface components {
          * @enum {string}
          */
         Currency: "EUR" | "USD" | "GBP" | "AUD";
+        /** @example fr */
+        CustomerLocale: string;
         /**
          * @description A day of the week, as the hours name it.
          * @enum {string}
@@ -1859,6 +1861,8 @@ export interface components {
         Job: {
             booking: components["schemas"]["LeadBooking"];
             brand: string;
+            /** @description The brand as the customer knows it, from its landing; null: no landing of it has said. */
+            brand_name: string | null;
             /**
              * Format: uint32
              * @description The caller's share there, in basis points; null: not agreed, their payment refused.
@@ -1871,6 +1875,11 @@ export interface components {
             } | null;
             flow: components["schemas"]["LeadFlow"] | null;
             lead_id: string;
+            /**
+             * @description The language of the page the customer sent the lead from, ISO 639-1: what they are written
+             *     to in. Null: unknown (entered by hand, a messenger bot, a landing from before).
+             */
+            locale: components["schemas"]["CustomerLocale"] | null;
             location: string | null;
             payments: components["schemas"]["JobPaymentRecord"][];
             photos: components["schemas"]["JobPhoto"][];
@@ -3409,6 +3418,7 @@ export type Commune = components['schemas']['Commune'];
 export type ContactChannel = components['schemas']['ContactChannel'];
 export type Coverage = components['schemas']['Coverage'];
 export type Currency = components['schemas']['Currency'];
+export type CustomerLocale = components['schemas']['CustomerLocale'];
 export type DayOfWeek = components['schemas']['DayOfWeek'];
 export type DayPart = components['schemas']['DayPart'];
 export type DeleteCalendar = components['schemas']['DeleteCalendar'];

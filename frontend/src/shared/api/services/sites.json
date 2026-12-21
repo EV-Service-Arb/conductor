@@ -918,6 +918,13 @@
         ],
         "type": "string"
       },
+      "CustomerLocale": {
+        "examples": [
+          "fr"
+        ],
+        "pattern": "^[a-z]{2}$",
+        "type": "string"
+      },
       "DayOfWeek": {
         "description": "A day of the week, as the hours name it.",
         "enum": [
@@ -1885,6 +1892,13 @@
           "brand": {
             "type": "string"
           },
+          "brand_name": {
+            "description": "The brand as the customer knows it, from its landing; null: no landing of it has said.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "commission_bp": {
             "description": "The caller's share there, in basis points; null: not agreed, their payment refused.",
             "format": "uint32",
@@ -1921,6 +1935,17 @@
           },
           "lead_id": {
             "type": "string"
+          },
+          "locale": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomerLocale"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The language of the page the customer sent the lead from, ISO 639-1: what they are written\nto in. Null: unknown (entered by hand, a messenger bot, a landing from before)."
           },
           "location": {
             "type": [
@@ -1964,6 +1989,8 @@
           "quoted_cents",
           "estimate_inputs",
           "customer",
+          "locale",
+          "brand_name",
           "time_zone",
           "commission_bp",
           "photos",

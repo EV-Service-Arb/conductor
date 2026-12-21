@@ -115,7 +115,7 @@ async fn a_persons_own_action_draws_past_the_allocation_and_says_so_and_an_autom
 
 	let admin: PermissionSet = SA_ADMIN.members.iter().copied().collect();
 	let sought = Sought::default();
-	let told = |u| p.alerts_inbox(u, &admin, &sought);
+	let told = |u| p.alerts_inbox(u, &admin, &sought, sa_alerts::Locale::En);
 	let said: Vec<_> = told(own).await.unwrap().into_iter().filter(|a| a.rule == Rule::Spilled).map(|a| a.text.text).collect();
 	assert_eq!(said, [format!("Nothing left allocated to SA: drew {} from your balance", Usd(MINUTE - credits - 10_000))]);
 	assert!(told(run).await.unwrap().iter().all(|a| a.rule != Rule::Spilled));
@@ -153,7 +153,7 @@ async fn what_fails_to_deliver_comes_back_its_credits_as_a_kick_back_its_debit_r
 	assert_eq!(refunded, [(who, open - credits)], "the debit, once");
 	let admin: PermissionSet = SA_ADMIN.members.iter().copied().collect();
 	let said: Vec<_> = p
-		.alerts_inbox(who, &admin, &Sought::default())
+		.alerts_inbox(who, &admin, &Sought::default(), sa_alerts::Locale::En)
 		.await
 		.unwrap()
 		.into_iter()

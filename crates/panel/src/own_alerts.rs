@@ -269,7 +269,7 @@ impl Panel {
 		let telling = Telling {
 			person: Some(user),
 			link: Some("/user/wallet".to_owned()),
-			..Telling::new(Rule::Spilled, derived_event_id(&["spilled", &debit.to_string()]), now, text(&said))
+			..Telling::new(Rule::Spilled, derived_event_id(&["spilled", &debit.to_string()]), now, Localized::of(|_| text(&said)))
 		};
 		self.tell(tx, &telling, now).await?;
 		Ok(())
