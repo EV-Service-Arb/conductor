@@ -9,6 +9,9 @@ import { RemoteElement } from "@/shared/mfe";
 /** sites_panel's bundle, forwarded by the conductor; one script defines both elements (CONTRACT §7, §8). */
 const SCRIPT = "/mfe/sites/mfe-sites.js";
 
+/** Home's coverage window on a sites calendar (views.ts `home`'s `coverage`), as the bundle's `coverage-href` names it. */
+const COVERAGE_HREF = "/?coverage={calendar}";
+
 const never = () => () => {};
 
 export interface SitesElementProps {
@@ -22,5 +25,5 @@ export function SitesElement({ tag, className, fallback }: SitesElementProps) {
   const csrf = useSyncExternalStore(never, csrfCookieName, () => null);
   if (csrf === null) return null;
   // Keyed on the locale: the element reads `<html lang>` when it mounts.
-  return <RemoteElement key={locale} className={className} tag={tag} scriptUrl={SCRIPT} attributes={{ api: "/api/sites", base: "/sites", "csrf-cookie": csrf }} fallback={fallback} />;
+  return <RemoteElement key={locale} className={className} tag={tag} scriptUrl={SCRIPT} attributes={{ api: "/api/sites", base: "/sites", "csrf-cookie": csrf, "coverage-href": COVERAGE_HREF }} fallback={fallback} />;
 }
