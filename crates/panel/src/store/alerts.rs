@@ -629,6 +629,17 @@ macro_rules! note_columns {
 	};
 }
 
+/// The note told for `(rule, event)`.
+pub async fn note_of_event(conn: &mut SqliteConnection, rule: Rule, event: Uuid) -> eyre::Result<Note> {
+	let row: NoteRow = sqlx::query_as(concat!("SELECT ", note_columns!(), " FROM alert_notes n WHERE n.rule = $1 AND n.event_id = $2"))
+		.bind(rule.as_ref())
+		.bind(event)
+		.fetch_one(&mut *conn)
+		.await
+		.wrap_err_with(|| format!("reading the note of {rule} {event}"))?;
+	note_of(row)
+}
+
 pub async fn note(conn: &mut SqliteConnection, id: i64) -> eyre::Result<Note> {
 	let row: NoteRow = sqlx::query_as(concat!("SELECT ", note_columns!(), " FROM alert_notes n WHERE n.id = $1"))
 		.bind(id)

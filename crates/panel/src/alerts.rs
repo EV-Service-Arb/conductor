@@ -380,7 +380,9 @@ impl<O, C: Refresher + Directory, F: Feeds> Hub<O, C, F> {
 
 	/// Tells a page of `service`'s notes: how many messages were queued, `None` while it publishes
 	/// none.
-	pub async fn take_feed(&self, service: Service, now: Timestamp) -> eyre::Result<Option<usize>> {
+	pub async fn take_feed(&self, service: Service, now: Timestamp) -> eyre::Result<Option<usize>>
+	where
+		O: Outlets, {
 		let after = self.panel.alerts_feed_after(service).await?;
 		let Some(page) = self.feeds.notes(service, after, NOTES_PAGE).await? else {
 			return Ok(None);
@@ -392,7 +394,12 @@ impl<O, C: Refresher + Directory, F: Feeds> Hub<O, C, F> {
 					.wrap_err_with(|| format!("{service}'s note {}: button {}", note.seq, button.id))?;
 			}
 		}
-		self.panel.alerts_take_notes(service, page, after, now).await.map(Some)
+		let settling: Vec<(Rule, Uuid, Vec<Uuid>)> = page.notes.iter().filter(|n| !n.settles.is_empty()).map(|n| (n.rule, n.event_id, n.settles.clone())).collect();
+		let queued = self.panel.alerts_take_notes(service, page, after, now).await?;
+		for (rule, event, settles) in settling {
+			self.close_settled(rule, event, &settles, now).await?;
+		}
+		Ok(Some(queued))
 	}
 
 	/// Confirms the access of users not confirmed for [`RECHECK_AFTER`], and prunes what is past
@@ -558,6 +565,13 @@ impl Body {
 			true => self.pii.as_ref().filter(|_| permissions.may(Pii::See)).or(self.private.as_ref()).or(self.open.as_ref()),
 		}
 	}
+}
+
+/// A sent Telegram message, as what settled its note closes it.
+pub(crate) struct Closing {
+	pub chat: i64,
+	pub message_id: i64,
+	pub text: Rendered,
 }
 
 /// A note to tell.
@@ -988,6 +1002,43 @@ impl Panel {
 		}
 		tx.commit().await.wrap_err("committing a page of notes")?;
 		Ok(queued)
+	}
+
+	/// The Telegram messages sent on their own of what note `(rule, event)` settles, each as its reader
+	/// reads it now with that note's first line under it; none of a reader not confirmed within
+	/// [`ACCESS_TTL`].
+	pub(crate) async fn alerts_closings(&self, rule: Rule, event: Uuid, settles: &[Uuid], now: Timestamp) -> eyre::Result<Vec<Closing>> {
+		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for what a note settled")?;
+		let by = self.open_note(&db::note_of_event(&mut conn, rule, event).await?)?;
+		let feed = rule.feed();
+		let rules: Vec<Rule> = Rule::VARIANTS.iter().copied().filter(|r| r.feed() == feed).collect();
+		let mut closings = Vec::new();
+		for m in outbox::sent_alone(&mut conn, &rules, settles).await? {
+			let Some(d) = db::destination_of(&mut conn, m.user_id, m.destination_id).await? else {
+				continue; // removed since
+			};
+			let Some(chat) = d.chat else {
+				continue; // only Telegram's are edited
+			};
+			let Some(permissions) = db::access(&mut conn, m.user_id).await?.and_then(|(p, confirmed)| p.filter(|_| confirmed >= now - ACCESS_TTL)) else {
+				continue;
+			};
+			let note = self.open_note(&db::note(&mut conn, m.note_id).await?)?;
+			let Some(text) = note.read_by(d.private, &permissions) else {
+				continue;
+			};
+			let mut closed = text.clone();
+			if let Some(line) = by.read_by(d.private, &permissions) {
+				closed.push("\n\n");
+				closed.append(&line.split_line().0);
+			}
+			closings.push(Closing {
+				chat: chat.id,
+				message_id: m.remote_id.parse().wrap_err_with(|| format!("Telegram's id of a message of note {}", m.note_id))?,
+				text: closed,
+			});
+		}
+		Ok(closings)
 	}
 
 	/// Tells a note, inside the caller's write transaction: kept, in the inbox of each person it is

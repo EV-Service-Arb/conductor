@@ -12,7 +12,7 @@
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use eyre::WrapErr;
 use jiff::{SignedDuration, Timestamp};
-use sa_alerts::Button;
+use sa_alerts::{Button, Rule};
 use sa_auth::PermissionSet;
 use sa_core::notify::{self, ChatId, OutboxId, Rendered, Reply};
 use sha2::{Digest, Sha256};
@@ -76,6 +76,17 @@ impl Panel {
 }
 
 impl<O: Outlets, C: Refresher + Directory, F: Feeds> Hub<O, C, F> {
+	/// Closes the Telegram messages of what note `(rule, event)` settles ([`Panel::alerts_closings`]),
+	/// their buttons gone.
+	pub(crate) async fn close_settled(&self, rule: Rule, event: Uuid, settles: &[Uuid], now: Timestamp) -> eyre::Result<()> {
+		for c in self.panel.alerts_closings(rule, event, settles, now).await? {
+			if let Err(f) = self.outlets.edit(c.chat, c.message_id, &c.text, &[]).await {
+				tracing::warn!(failure = ?f, "telegram: a settled message was not closed");
+			}
+		}
+		Ok(())
+	}
+
 	/// A message's buttons in `chat_id`: `(label, signed data)`.
 	pub(crate) fn buttons(&self, chat_id: ChatId, message: OutboxId, buttons: &[Button]) -> Vec<(String, String)> {
 		let key = self.panel.key.telegram_callback_key();

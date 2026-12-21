@@ -175,7 +175,8 @@ impl Setup {
 			let seq = leads.len() + 1;
 			leads.push(
 				json!({"seq": seq, "rule": "new_lead", "event_id": Uuid::now_v7(), "created_at": now, "skip_user": null, "buttons": [],
-				"text": {"text": "New lead", "entities": []}, "text_pii": {"text": "New lead\n+33 6", "entities": []}, "link": format!("/sites/leads?n={seq}")}),
+				"text": {"text": "New lead", "entities": []}, "text_pii": {"text": "New lead\n+33 6", "entities": []}, "link": format!("/sites/leads?n={seq}"),
+				"person": null, "step": null, "settles": []}),
 			);
 		}
 		self.hub.take_feed(Service::Sites, now).await.unwrap().unwrap()
@@ -215,7 +216,7 @@ impl Setup {
 		{
 			let mut leads = self.leads.0.lock().unwrap();
 			let mut note = json!({"seq": leads.len() + 1, "rule": rule, "event_id": event, "created_at": now, "skip_user": null, "buttons": [],
-				"text": {"text": rule, "entities": []}, "text_pii": null, "link": "/sites/leads"});
+				"text": {"text": rule, "entities": []}, "text_pii": null, "link": "/sites/leads", "person": null, "step": null, "settles": []});
 			note.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
 			leads.push(note);
 		}

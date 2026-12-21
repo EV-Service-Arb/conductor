@@ -114,7 +114,7 @@ impl Feeds for TwoLeads {
 		}
 		let note = |seq: i64| {
 			json!({"seq": seq, "rule": "new_lead", "event_id": uuid::Uuid::now_v7(), "created_at": Timestamp::now(),
-				"text": {"text": "New lead", "entities": []}, "text_pii": null, "skip_user": null, "buttons": []})
+				"text": {"text": "New lead", "entities": []}, "text_pii": null, "skip_user": null, "buttons": [], "person": null, "step": null, "settles": []})
 		};
 		let notes = if after == 0 { vec![note(1), note(2)] } else { vec![] };
 		Ok(Some(serde_json::from_value(json!({"notes": notes, "next": after.max(2)}))?))

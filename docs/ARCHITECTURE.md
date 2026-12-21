@@ -1720,7 +1720,8 @@ hours             the person's, in their time zone: quiet hours and snooze hold 
                   it as one message
 read              in the panel, by its link, by a button pressed: read everywhere, and what was still
                   waiting for it is given up; a note's `settles` (its feed's earlier events) does the same
-                  for everyone's
+                  for everyone's, and each of their Telegram messages sent alone is edited: its
+                  first line under it, the buttons gone
 lead step         a lead still waiting is told at new_lead, then at each contact_overdue step
                   (sa_alerts::LEAD_STEPS); a person is told from the step they chose (0: all of them),
                   who chose later being whom it escalates to

@@ -345,7 +345,8 @@ impl Setup {
 		let event = Uuid::now_v7();
 		service.with(|s| {
 			let seq = s.notes.len() as i64 + 1;
-			let mut note = json!({"seq": seq, "rule": rule, "event_id": event, "created_at": now, "text": text, "text_pii": text_pii, "skip_user": null, "buttons": []});
+			let mut note = json!({"seq": seq, "rule": rule, "event_id": event, "created_at": now, "text": text, "text_pii": text_pii, "skip_user": null, "buttons": [],
+				"person": null, "step": null, "settles": []});
 			for (k, v) in extra.as_object().unwrap() {
 				note[k] = v.clone();
 			}
@@ -1359,6 +1360,38 @@ fn answers(s: &Setup) -> Vec<String> {
 /// The outbox id a button's data names.
 fn outbox_of(data: &str) -> i64 {
 	data.split('.').nth(1).unwrap().parse().unwrap()
+}
+
+/// A lead taken closes every message told of it: what took it under each, the buttons gone.
+#[tokio::test]
+async fn a_lead_taken_closes_the_messages_told_of_it() {
+	let s = setup().await;
+	let user = Uuid::now_v7();
+	s.link(user, aliases::operator(), 1, t0()).await;
+	let lead = s.note(
+		"new_lead",
+		t0(),
+		text("Новая заявка\naquafix · paris-11"),
+		text("Новая заявка\naquafix · paris-11\nТелефон: +33 6 00 00 00 00"),
+		None,
+		lead_buttons("L-1"),
+	);
+	s.fan_out(&s.n, t0()).await.unwrap();
+	let (mid, _, sent) = delivered(&s, t0()).await;
+	s.note_of(
+		&s.sites,
+		"lead_taken",
+		at(60_000),
+		text("Взял: Ana, через 1 мин\naquafix · paris-11"),
+		Value::Null,
+		json!({"settles": [lead]}),
+	);
+	s.fan_out(&s.n, at(60_000)).await.unwrap();
+	let edits = s.mock.calls("editMessageText");
+	let [edit] = edits.as_slice() else { panic!("one message closed: {edits:?}") };
+	assert_eq!((&edit["chat_id"], &edit["message_id"]), (&json!(1), &json!(mid)));
+	assert_eq!(edit["text"], format!("{}\n\nВзял: Ana, через 1 мин", sent.text), "as it was read, and who took it");
+	assert_eq!(edit["reply_markup"]["inline_keyboard"], json!([]), "nothing left to press");
 }
 
 #[tokio::test]

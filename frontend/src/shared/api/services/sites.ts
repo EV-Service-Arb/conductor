@@ -1204,7 +1204,7 @@ export interface components {
              */
             pay_url: string | null;
             /** @description The panel's latest pick for it, as journaled: whom it ranked, the draw, who it left out. */
-            pick: components["schemas"]["RoutingPick"] | null;
+            pick: components["schemas"]["RoutingPicked"] | null;
             /** @description The customer's name, phone, address and need, for a caller holding `sa:sites:work:pii:see`. */
             pii?: unknown;
             /** @description Where the job is. */
@@ -1224,6 +1224,11 @@ export interface components {
              * @description The operator's user id; null: the panel picked as the visitor booked (its `pick` says why).
              */
             by: string | null;
+            /**
+             * @description The operator's name as the panel last saw them (their email when seen only acting in
+             *     another's account); null for the panel, or one not seen since it keeps names.
+             */
+            by_name: string | null;
         };
         /** @description What the provider gave of who booked. */
         Attendee: {
@@ -1518,6 +1523,11 @@ export interface components {
             at: string;
             /** Format: int64 */
             ev_millicents: number;
+            /**
+             * Format: int64
+             * @description Their own record's mean commission then; null: none counted.
+             */
+            measured_millicents: number | null;
             /** Format: int64 */
             score_millicents: number;
         };
@@ -2301,10 +2311,18 @@ export interface components {
          */
         PhotoRole: "before" | "work" | "door";
         PickOutcomeDto: {
+            /** Format: int64 */
+            billed: number;
             brand_id: string;
             /**
+             * Format: uint32
+             * @description How many could take it.
+             */
+            candidates: number;
+            /**
              * Format: int64
-             * @description Minor units of the calendar's routing currency.
+             * @description What its payments brought and billed, in minor units of the calendar's routing currency;
+             *     whether any was recorded.
              */
             commission: number;
             lead_id: string;
@@ -2316,8 +2334,11 @@ export interface components {
             mode: components["schemas"]["Mode"];
             /** Format: uint32 */
             p_ppm: number;
+            paid: boolean;
             /** Format: date-time */
             picked_at: string;
+            /** @description The lead's postal code; null: it said none. */
+            postal_code: components["schemas"]["PostalCode"] | null;
             /**
              * Format: date-time
              * @description The lead's slot now; null once canceled without one.
@@ -2703,8 +2724,15 @@ export interface components {
         RoutingMarker: {
             /** Format: date-time */
             at: string;
+            /** @description Whoever made it, by the name the panel last saw them under. */
             by: string;
             changed: components["schemas"]["Changed"];
+            /**
+             * @description What it moved, before and after: the routing settings (null before routing was brought
+             *     in), `active`, the coverage or the priority; both null for a worker joining.
+             */
+            from: components["schemas"]["RoutingSetting"] | null;
+            to: components["schemas"]["RoutingSetting"] | null;
             /**
              * Format: int64
              * @description Null: the calendar's settings.
@@ -2712,10 +2740,10 @@ export interface components {
             worker_id: number | null;
         };
         /**
-         * @description Why a worker was given a request, as the panel journals it on its `booking.assigned`: what it
-         *     ranked, the draw, and who it left out. Read back, never recomputed.
+         * @description The panel's pick of a lead's worker: its journaled why, whom it chose, and the calendar's
+         *     settings then.
          */
-        RoutingPick: {
+        RoutingPicked: {
             /** @description The lead's postal code; `None`: it said none. */
             area?: components["schemas"]["PostalCode"] | null;
             /**
@@ -2739,8 +2767,19 @@ export interface components {
             /** Format: uint32 */
             explore_bp: number;
             mode: components["schemas"]["Mode"];
+            /** Format: date-time */
+            picked_at: string;
             /** Format: uint32 */
             prior_assignments: number;
+            /**
+             * Format: uint32
+             * @description The settings' revision then (1: as created), and their window.
+             */
+            revision: number;
+            /** Format: uint32 */
+            window_days: number;
+            /** Format: int64 */
+            worker_id: number;
         };
         /** @description Who the next request at a start, from an area, would go to. */
         RoutingPreview: {
@@ -2772,6 +2811,23 @@ export interface components {
              */
             what_if: components["schemas"]["RoutingWhatIf"] | null;
         };
+        /** @description Rates over counted assignments; null where nothing is counted to divide by. */
+        RoutingRates: {
+            /**
+             * Format: int64
+             * @description What a paid one billed on average, in minor units of `routing.currency`.
+             */
+            billed_per_paid: number | null;
+            /**
+             * Format: uint32
+             * @description Of the assignments, in millionths: the no-shows, and those with a payment.
+             */
+            no_show_ppm: number | null;
+            /** Format: uint32 */
+            paid_ppm: number | null;
+        };
+        /** @description What a change of a calendar moved, before or after it. */
+        RoutingSetting: components["schemas"]["RoutingSettings"] | boolean | components["schemas"]["Coverage"] | number;
         /** @description How a calendar routes its requests. Every field is said: there is no default. */
         RoutingSettings: {
             /**
@@ -2839,15 +2895,28 @@ export interface components {
             counted_from: string;
             /** Format: date-time */
             counted_to: string;
+            /**
+             * Format: uint32
+             * @description Done without a payment, per worker with a counted assignment, in thousandths.
+             */
+            done_unpaid_per_worker_milli: number | null;
             /** @description The random share by local month, oldest first, every month of the window. */
             exploration: components["schemas"]["RoutingExploredMonth"][];
             /** @description The changes within the window that moved the shares, oldest first. */
             markers: components["schemas"]["RoutingMarker"][];
             /**
+             * Format: int64
+             * @description Its mean commission per assignment, in thousandths of a minor unit: the prior every ev is
+             *     pulled toward; null: none counted.
+             */
+            mean_millicents: number | null;
+            /**
              * Format: uint32
              * @description The panel's picks counted.
              */
             picks: number;
+            /** @description Over every counted assignment, against each worker's own. */
+            rates: components["schemas"]["RoutingRates"];
             /** Format: date-time */
             revised_at: string;
             revised_by: string;
@@ -2859,7 +2928,7 @@ export interface components {
             routing: components["schemas"]["RoutingSettings"];
             /** Format: int64 */
             value: number;
-            /** @description By rank, the first the one a pick would take with everyone free. */
+            /** @description In the order a pick would rank them with everyone free. */
             workers: components["schemas"]["WorkerStanding"][];
         };
         /** @description What a worker received of the picks against what the picks implied. */
@@ -3064,8 +3133,33 @@ export interface components {
             /** Format: int64 */
             worker_id: number;
         };
+        WorkerMembership: {
+            /** Format: int64 */
+            calendar_id: number;
+            name: string;
+            /**
+             * Format: uint
+             * @description Among its active workers, 1 the first; null: inactive there.
+             */
+            rank: number | null;
+            /**
+             * Format: uint
+             * @description Its active workers.
+             */
+            routed: number;
+        };
         /** @description A worker's picks in a calendar and their ev over the window. */
         WorkerPicks: {
+            /**
+             * Format: date-time
+             * @description When they joined the calendar.
+             */
+            joined_at: string;
+            /**
+             * @description Every calendar of theirs (with `gmb`, those holding a selected place), this one included,
+             *     as the calendars are listed.
+             */
+            memberships: components["schemas"]["WorkerMembership"][];
             /** @description Newest first. */
             picks: components["schemas"]["PickOutcomeDto"][];
             /** @description Oldest first: at each pick they were a candidate of, their ev and score then. */
@@ -3078,6 +3172,11 @@ export interface components {
              * @description Counted assignments, and the commission they brought (minor units of `routing.currency`).
              */
             assignments: number;
+            /**
+             * Format: int64
+             * @description What the counted ones' payments billed (minor units of `routing.currency`).
+             */
+            billed: number;
             coverage: components["schemas"]["Coverage"];
             /**
              * Format: uint32
@@ -3099,6 +3198,12 @@ export interface components {
             explored_assignments: number;
             /** Format: int64 */
             explored_value: number;
+            /**
+             * Format: int64
+             * @description The ev's split: their own record's mean commission (null: none counted), and its weight in
+             *     millionths against the calendar's mean (`mean_millicents`), which carries the rest.
+             */
+            measured_millicents: number | null;
             name: string;
             /** Format: uint32 */
             no_show: number;
@@ -3110,14 +3215,17 @@ export interface components {
              */
             operator_assigns: number;
             /** Format: uint32 */
+            own_ppm: number;
+            /** Format: uint32 */
             paid: number;
             /** Format: uint32 */
             priority_bp: number;
             /**
              * Format: uint
-             * @description 1 the first.
+             * @description Among the active, 1 the first; null: inactive.
              */
-            rank: number;
+            rank: number | null;
+            rates: components["schemas"]["RoutingRates"];
             /** Format: int64 */
             score_millicents: number;
             /** @description Over the window's picks. */
@@ -3295,8 +3403,10 @@ export type RoutingCandidate = components['schemas']['RoutingCandidate'];
 export type RoutingExcluded = components['schemas']['RoutingExcluded'];
 export type RoutingExploredMonth = components['schemas']['RoutingExploredMonth'];
 export type RoutingMarker = components['schemas']['RoutingMarker'];
-export type RoutingPick = components['schemas']['RoutingPick'];
+export type RoutingPicked = components['schemas']['RoutingPicked'];
 export type RoutingPreview = components['schemas']['RoutingPreview'];
+export type RoutingRates = components['schemas']['RoutingRates'];
+export type RoutingSetting = components['schemas']['RoutingSetting'];
 export type RoutingSettings = components['schemas']['RoutingSettings'];
 export type RoutingShares = components['schemas']['RoutingShares'];
 export type RoutingStanding = components['schemas']['RoutingStanding'];
@@ -3319,6 +3429,7 @@ export type TimeOff = components['schemas']['TimeOff'];
 export type Variant = components['schemas']['Variant'];
 export type Worker = components['schemas']['Worker'];
 export type WorkerCount = components['schemas']['WorkerCount'];
+export type WorkerMembership = components['schemas']['WorkerMembership'];
 export type WorkerPicks = components['schemas']['WorkerPicks'];
 export type WorkerStanding = components['schemas']['WorkerStanding'];
 export type Workers = components['schemas']['Workers'];
