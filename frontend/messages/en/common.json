@@ -1671,6 +1671,7 @@
   "rankScan.actions.own": "on your own model",
   "rankScan.actions.quick": "quick",
   "rankScan.actions.read": "read {at}",
+  "rankScan.actions.reread": "Reload",
   "rankScan.actions.there": "In {category}",
   "rankScan.actions.unset": "Its category is not set up: set it up to apply this",
   "rankScan.actions.weigh": "Weight of one {tier}",

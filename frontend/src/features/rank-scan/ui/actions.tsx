@@ -157,7 +157,7 @@ function Add({ adds, gmb, category, reload }: { adds: Adds; gmb: Gmb; category: 
               reload();
             }}
           >
-            {t(scanKeys.actions.reread, "Read again")}
+            {t(scanKeys.actions.reread, "Reload")}
           </Button>
         </p>
       ) : there ? (
