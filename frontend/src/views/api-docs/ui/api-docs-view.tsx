@@ -204,5 +204,5 @@ function Shape({ title, schema }: { title: string; schema: unknown }) {
 }
 
 function Code({ children }: { children: ReactNode }) {
-  return <pre className="overflow-x-auto rounded-md border border-border bg-muted p-3 font-mono text-xs text-ink">{children}</pre>;
+  return <pre className="whitespace-pre-wrap break-all rounded-md border border-border bg-muted p-3 font-mono text-xs text-ink">{children}</pre>;
 }

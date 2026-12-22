@@ -48,7 +48,7 @@ function Code({ children }: { children: ReactNode }) {
 }
 
 function Block({ children }: { children: string }) {
-  return <pre className="overflow-x-auto rounded-md border border-border bg-muted p-3 font-mono text-xs">{children}</pre>;
+  return <pre className="whitespace-pre-wrap break-all rounded-md border border-border bg-muted p-3 font-mono text-xs">{children}</pre>;
 }
 
 const KEY = (
