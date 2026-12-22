@@ -135,6 +135,30 @@ pub(crate) async fn cells(conn: &mut SqliteConnection, scan: i64) -> eyre::Resul
 		.collect()
 }
 
+/// The actions kept of a scan: their JSON, and when written.
+pub(crate) async fn actions(conn: &mut SqliteConnection, scan: i64) -> eyre::Result<Option<(String, Timestamp)>> {
+	let row: Option<(String, i64)> = sqlx::query_as("SELECT body, written_at FROM rank_scan_actions WHERE scan = $1")
+		.bind(scan)
+		.fetch_optional(&mut *conn)
+		.await
+		.wrap_err("loading a rank scan's actions")?;
+	row.map(|(body, at)| Ok((body, from_db(at)?))).transpose()
+}
+
+pub(crate) async fn keep_actions(conn: &mut SqliteConnection, scan: i64, body: &str, at: Timestamp) -> eyre::Result<()> {
+	sqlx::query(
+		"INSERT INTO rank_scan_actions (scan, body, written_at) VALUES ($1, $2, $3) \
+		 ON CONFLICT (scan) DO UPDATE SET body = excluded.body, written_at = excluded.written_at",
+	)
+	.bind(scan)
+	.bind(body)
+	.bind(to_db(at))
+	.execute(&mut *conn)
+	.await
+	.wrap_err("keeping a rank scan's actions")?;
+	Ok(())
+}
+
 /// A cell answered, over a refusal it held.
 //@codestyle::skip(swappable-args)
 pub(crate) async fn answered(conn: &mut SqliteConnection, scan: i64, term: usize, point: usize, answer: &Answer) -> eyre::Result<()> {

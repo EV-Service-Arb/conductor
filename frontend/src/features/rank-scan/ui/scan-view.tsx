@@ -14,6 +14,7 @@ import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize } from "@/shared/ui/touch";
 
 import { type Pin, isPinned, togglePin, usePins } from "../model/pins";
+import { Actions } from "./actions";
 import { timelapse } from "./timelapse";
 import { type Mark, VIA_NAME, drawScan, kindLabel, metresBetween, pointsOf, readOf, resumeScan, SCAN_STATE, scanKeys, setScanParams, startScan, stopScan, useScanParams, useScanRead } from "../model/scan";
 
@@ -231,6 +232,7 @@ export function ScanView({ id, gmb, list, study }: { id: number; gmb: Gmb; list:
       {params.pt !== null && <AtPoint loaded={loaded} pt={params.pt} term={term} byId={byId} target={target} />}
       {fig !== null && fig.answered > 0 && fig.found === 0 && <Nowhere gmb={gmb} terms={s.terms} />}
       {target !== null && <Quadrants quads={loaded.code.quadrants(target, terms, under) as Quadrant[]} />}
+      {target !== null && <Actions id={scan.id} gmb={gmb} />}
       <Rivals rivals={rivals} was={then === null || incomparable !== null ? null : (id) => then.code.figures(id, terms, null) as Figures} byId={byId} sort={sort} setSort={setSort} shown={params.rival} total={rivals.length} best={rivals[0]?.[1].solv ?? null} ours={fig?.solv ?? null} />
       <p className="text-xs text-ink-soft">
         {s.source.kind === "maps_pack"

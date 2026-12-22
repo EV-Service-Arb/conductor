@@ -12494,6 +12494,192 @@
         ],
         "type": "string"
       },
+      "ScanAction": {
+        "additionalProperties": false,
+        "properties": {
+          "apply": {
+            "$ref": "#/components/schemas/ScanActionApply"
+          },
+          "effect": {
+            "description": "What it is expected to move.",
+            "type": "string"
+          },
+          "effort": {
+            "$ref": "#/components/schemas/ScanActionEffort"
+          },
+          "evidence": {
+            "description": "What of this scan it rests on.",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "evidence",
+          "effect",
+          "effort",
+          "apply"
+        ],
+        "type": "object"
+      },
+      "ScanActionApply": {
+        "description": "An operation that applies it, where one exists.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "none",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "An additional category of the GBP's category (`PUT /categories/{trade}/{country}`), then entered in Google's form by hand.",
+            "properties": {
+              "gcid": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "add_category",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "gcid",
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A keyword of the GBP's category (`PUT /categories/{trade}/{country}`).",
+            "properties": {
+              "kind": {
+                "const": "add_keyword",
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "text"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The GBP's review kit offering drafts (`PUT /gmbs/{id}/kit`).",
+            "properties": {
+              "kind": {
+                "const": "review_kit",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "ScanActionEffort": {
+        "description": "- `quick`: Done in a day.\n- `medium`: Weeks.",
+        "enum": [
+          "quick",
+          "medium"
+        ],
+        "type": "string"
+      },
+      "ScanActions": {
+        "additionalProperties": false,
+        "description": "What the model read off a scan.",
+        "properties": {
+          "actions": {
+            "description": "The most effect first.",
+            "items": {
+              "$ref": "#/components/schemas/ScanAction"
+            },
+            "type": "array"
+          },
+          "lacking": {
+            "description": "What the evidence lacked that would change the advice.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "description": "Where the GBP is strong and weak, and why.",
+            "type": "string"
+          },
+          "written_at": {
+            "description": "RFC 3339.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "written_at",
+          "summary",
+          "lacking",
+          "actions"
+        ],
+        "type": "object"
+      },
+      "ScanActionsRead": {
+        "description": "`GET /scans/{id}/actions`.",
+        "properties": {
+          "kept": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScanActions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "own": {
+            "description": "The caller's own models read it, at no charge here.",
+            "type": "boolean"
+          },
+          "run": {
+            "description": "What reading them now is charged, about, in millionths of a dollar; `null`: they cannot be.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "stuck": {
+            "description": "Why they cannot be.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kept",
+          "own",
+          "run",
+          "stuck"
+        ],
+        "type": "object"
+      },
       "ScanDevice": {
         "enum": [
           "desktop",
@@ -56616,6 +56802,359 @@
           "unreleased_category": 422,
           "unstudied": 422
         }
+      }
+    },
+    "/scans/{id}/actions": {
+      "get": {
+        "operationId": "rank_scan_actions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanActionsRead"
+                }
+              }
+            },
+            "description": "`GET /scans/{id}/actions`."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`, `held`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "The actions read off the caller's scan, and what reading them again is charged.",
+        "tags": [
+          "scan_actions"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "held": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        }
+      },
+      "post": {
+        "description": "404 no such scan; 409 a scan of an area, one still running, or one nothing of is answered; 502 what the model\nwrote does not serve; 503 no model to write it, or placement is not connected.",
+        "operationId": "read_rank_scan_actions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanActions"
+                }
+              }
+            },
+            "description": "What the model read off a scan."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`, `held`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "Reads what to change off the caller's ended scan of a GBP: the model, told the scan against the rivals ranked above the GBP, the GBP and its category, writes actions, each with what of the scan it rests on; kept over those before.",
+        "tags": [
+          "scan_actions"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "held": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        },
+        "x-spends": [
+          "claude.input",
+          "claude.cache_write",
+          "claude.cache_read",
+          "claude.output",
+          "openai.input",
+          "openai.cache_write",
+          "openai.cache_read",
+          "openai.output"
+        ]
       }
     },
     "/scans/{id}/resume": {

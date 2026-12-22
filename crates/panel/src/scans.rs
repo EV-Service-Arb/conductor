@@ -32,12 +32,22 @@ use uuid::Uuid;
 use crate::{
 	Panel, Refused,
 	bought::{BuyError, Purse, listing_item, place_item},
+	gmbs::Gmb,
 	store::{gmbs as gmb_db, rank_scans as db, tokens as ledger},
 	tokens::is_open,
 };
 
 /// What a schedule's cadence may be, in days.
 pub const EVERY_DAYS: [u8; 4] = [1, 7, 14, 30];
+
+/// What actions are read off: a scan of a GBP, its cells, the GBP, and the actions kept of it.
+pub struct ScanActions {
+	pub scan: Scan,
+	pub cells: Vec<Cell>,
+	pub gmb: Gmb,
+	/// Their JSON as kept, and when written.
+	pub kept: Option<(String, Timestamp)>,
+}
 
 #[derive(Clone, Debug)]
 pub struct Scan {
@@ -348,6 +358,35 @@ impl Panel {
 		};
 		let cells = db::cells(&mut conn, id).await?;
 		Ok(Ok((scan, cells)))
+	}
+
+	/// The owner's scan `id` as actions are read off it; 409 one of an area, which follows no GBP.
+	pub async fn scan_actions(&self, owner: Uuid, id: i64) -> eyre::Result<Result<ScanActions, Refused>> {
+		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a rank scan's actions")?;
+		let Some(scan) = owned(&mut conn, owner, id).await? else {
+			return Ok(Err(Refused::NotFound));
+		};
+		let Some(gmb) = scan.gmb_id else {
+			return Ok(Err(Refused::Conflict("a scan of an area follows no GBP".to_owned())));
+		};
+		let gmb = gmb_db::gmb_of(&mut conn, Some(owner), gmb).await?.expect("owned: its GBP is the owner's");
+		let cells = db::cells(&mut conn, id).await?;
+		let kept = db::actions(&mut conn, id).await?;
+		Ok(Ok(ScanActions { scan, cells, gmb, kept }))
+	}
+
+	/// `body`, the actions read off the owner's scan `id`, kept over those before.
+	pub async fn keep_scan_actions(&self, owner: Uuid, id: i64, body: &str, now: Timestamp) -> eyre::Result<Result<(), Refused>> {
+		let mut tx = self.store.begin_write().await?;
+		if !is_open(&mut tx).await? {
+			return Ok(Err(Refused::Closed));
+		}
+		if owned(&mut tx, owner, id).await?.is_none() {
+			return Ok(Err(Refused::NotFound));
+		}
+		db::keep_actions(&mut tx, id, body, now).await?;
+		tx.commit().await.wrap_err("committing a rank scan's actions")?;
+		Ok(Ok(()))
 	}
 
 	/// The owner's scans queued or running, each with its GBP's name.

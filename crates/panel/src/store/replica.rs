@@ -548,6 +548,14 @@ pub const TABLES: &[Table] = &[
 		class: Class::Prod,
 	},
 	Table {
+		name: "rank_scan_actions",
+		section: "Rank scans",
+		class: Class::Owned {
+			down: "scan IN (SELECT id FROM rank_scans WHERE gmb_id IN (SELECT id FROM gmbs WHERE owner = ?1))",
+			up: "scan IN (SELECT id FROM rank_scans WHERE gmb_id IN (SELECT id FROM gmbs WHERE owner = ?1))",
+		},
+	},
+	Table {
 		name: "rank_scan_batches",
 		section: "Rank scans",
 		class: Class::Owned {

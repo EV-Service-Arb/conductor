@@ -1044,6 +1044,7 @@ async fn no_permission_opens_no_section() {
 			"/scans/quote",
 			"/scans/sources",
 			"/scans/{id}",
+			"/scans/{id}/actions",
 			"/scans/{id}/resume",
 			"/scans/{id}/stop",
 			"/mail/drafts/{id}",

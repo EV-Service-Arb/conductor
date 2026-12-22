@@ -46,6 +46,7 @@ mod premises;
 pub mod replica;
 mod review_replies;
 pub mod reviewer;
+mod scan_actions;
 pub mod scans;
 pub mod signin;
 pub mod telegram;

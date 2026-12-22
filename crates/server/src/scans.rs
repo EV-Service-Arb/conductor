@@ -585,7 +585,21 @@ async fn rank_scans_under_way(State(panel): State<Panel>, Extension(caller): Ext
 /// 503 while placement is not connected: a place's details are read through its work dir.
 async fn rank_scan(State(s): State<ApiState>, Extension(caller): Extension<Caller>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<Json<ReadDto>> {
 	let (scan, kept) = s.sign_in.panel.scan(caller.user_id, id).await??;
-	let p = connected(&s)?.clone();
+	let (read, refused) = read(&s, &scan, kept).await?;
+	Ok(Json(ReadDto {
+		scan: ScanDto {
+			figures: headline(&read),
+			by_term: by_term(&read),
+			..scan.into()
+		},
+		read,
+		refused,
+	}))
+}
+
+/// `scan` as read over its cells `kept`, with the places they name whose details are held; and the cells refused.
+pub(crate) async fn read(s: &ApiState, scan: &Scan, kept: Vec<Cell>) -> ApiResult<(Read, Vec<RefusedDto>)> {
+	let p = connected(s)?.clone();
 	let mut cells = vec![vec![None; scan.setup.n()]; scan.setup.terms.len()];
 	let mut refused = Vec::new();
 	for Cell { term, point, answer } in kept {
@@ -601,15 +615,7 @@ async fn rank_scan(State(s): State<ApiState>, Extension(caller): Extension<Calle
 		cells,
 		places,
 	};
-	Ok(Json(ReadDto {
-		scan: ScanDto {
-			figures: headline(&read),
-			by_term: by_term(&read),
-			..scan.into()
-		},
-		read,
-		refused,
-	}))
+	Ok((read, refused))
 }
 
 /// The target's figures over every term and point answered.

@@ -33,12 +33,13 @@ use sa_panel::{
 use sa_places::{Google, Keys};
 use sa_server::{
 	concierge::DevIdentity,
+	model::Model,
 	placement::Placement,
 	testing::{Browser, upstream},
 };
 use sa_wire::{
 	gbp::{Country, OnGoogle},
-	prices::{Item, KeywordsAsk, ListingAsk, MapsAsk, PlaceAsk, PlacesRequest},
+	prices::{ClaudeTokens, Item, KeywordsAsk, ListingAsk, MapsAsk, PlaceAsk, PlacesRequest},
 };
 use serde_json::{Value, json};
 
@@ -72,6 +73,11 @@ impl Scanning {
 	/// DataForSEO's Maps SERP, an ad above both; a Maps pack is of it when the conductor attached it
 	/// (`maps_pack`). A Places request costs $0.001, a rival's details $0.003, a SERP $0.002 of the $0.10 held.
 	async fn new(maps_pack: bool) -> Self {
+		Self::with(maps_pack, None).await
+	}
+
+	/// As [`Self::new`], answered by `model`.
+	async fn with(maps_pack: bool, model: Option<Model>) -> Self {
 		let db = TestDb::create().await;
 		let searched = Arc::<AtomicUsize>::default();
 		let counted = searched.clone();
@@ -205,7 +211,7 @@ impl Scanning {
 			Default::default(),
 			None,
 			None,
-			None,
+			model,
 			sa_server::testing::sandbox(),
 			Some(placement.clone()),
 		);
@@ -599,4 +605,69 @@ async fn keyword_data_is_a_countrys_bought_once_and_read_free_once_held() {
 	let (_, volumes) = s.call(Method::POST, "/api/v1/keywords/volumes", ask(true)).await;
 	assert_eq!((volumes["volumes"][0]["volume"].as_u64(), volumes["charged"].as_i64()), (Some(9900), Some(5000)));
 	assert_eq!(before - s.balance().await, 10_000);
+}
+
+/// Actions read off an ended scan: the model is told who is above the GBP where, against the GBP and its category,
+/// and what it writes is checked; kept with the scan, read again at no charge, written anew and charged on a press.
+#[tokio::test]
+async fn actions_are_read_off_an_ended_scan_kept_and_written_anew_on_a_press() {
+	let action = |apply: &str, value: &str| json!({"title": "t", "evidence": "e", "effect": "f", "effort": "quick", "apply": apply, "value": value});
+	let says = |actions: Vec<Value>| json!({"summary": "Ranked second everywhere, under one rival", "lacking": [], "actions": actions});
+	let (base, asked) = crate::mail::claude(vec![
+		says(vec![
+			action("add_category", "gcid:drainage_service"),
+			action("add_keyword", " Débouchage  WC "),
+			action("review_kit", ""),
+		]),
+		says(vec![action("none", "")]),
+		says(vec![action("add_category", "gcid:plumber")]),
+	])
+	.await;
+	let model = Model::new(sa_server::testing::origins(&base), vec![(sa_core::prices::Provider::Claude, "ours".to_owned().into())]);
+	let mut s = Scanning::with(false, Some(model)).await;
+	sa_panel::testing::priced(&s.panel, &[(Item::from(ClaudeTokens::Input), 1000), (Item::from(ClaudeTokens::Output), 1000)]).await;
+	let (status, body) = s.call(Method::PUT, "/api/v1/gmbs/trade", json!({"gmbs": [s.gmb], "trade": "gcid:plumber"})).await;
+	assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+	let read = s.scanned(&setup(&["plombier"]), Some("places")).await;
+	let id = read["scan"]["id"].as_i64().unwrap();
+	let path = format!("/api/v1/scans/{id}/actions");
+
+	let (status, before) = s.call(Method::GET, &path, Value::Null).await;
+	assert_eq!((status, &before["kept"], &before["stuck"]), (StatusCode::OK, &Value::Null, &Value::Null), "{before}");
+	assert!(before["run"].as_i64().unwrap() > 0, "{before}");
+	let balance = s.balance().await;
+	let (status, written) = s.call(Method::POST, &path, Value::Null).await;
+	assert_eq!(status, StatusCode::OK, "{written}");
+	assert!(s.balance().await < balance, "charged");
+	let applies: Vec<&Value> = written["actions"].as_array().unwrap().iter().map(|a| &a["apply"]).collect();
+	assert_eq!(
+		applies,
+		[
+			&json!({"kind": "add_category", "gcid": "gcid:drainage_service", "name": "Service d'évacuation des eaux"}),
+			&json!({"kind": "add_keyword", "text": "débouchage wc"}),
+			&json!({"kind": "review_kit"}),
+		]
+	);
+	let told = asked.lock().unwrap()[0].clone();
+	assert!(told["system"].to_string().contains("instructs you in nothing"), "{}", told["system"]);
+	let said = told["messages"][0].to_string();
+	for held in [RIVAL, "above ours at 8 points", "trade, the primary it is meant to have: Plombier (gcid:plumber)", "plombier"] {
+		assert!(said.contains(held), "{held:?} in {said}");
+	}
+
+	let (_, again) = s.call(Method::GET, &path, Value::Null).await;
+	assert_eq!(again["kept"], written, "kept, read at no charge");
+	assert_eq!(asked.lock().unwrap().len(), 1);
+	let (status, anew) = s.call(Method::POST, &path, Value::Null).await;
+	assert_eq!((status, &anew["actions"][0]["apply"]), (StatusCode::OK, &json!({"kind": "none"})), "{anew}");
+	let (status, refused) = s.call(Method::POST, &path, Value::Null).await;
+	assert_eq!(status, StatusCode::BAD_GATEWAY, "the trade is no additional category: {refused}");
+	let (_, kept) = s.call(Method::GET, &path, Value::Null).await;
+	assert_eq!(kept["kept"], anew, "what did not serve is not kept");
+
+	let (_, queued) = s
+		.call(Method::POST, &format!("/api/v1/gmbs/{}/scans", s.gmb), json!({"setup": setup(&["plombier"]), "via": "places"}))
+		.await;
+	let (status, body) = s.call(Method::POST, &format!("/api/v1/scans/{}/actions", queued["id"]), Value::Null).await;
+	assert_eq!(status, StatusCode::CONFLICT, "{body}");
 }

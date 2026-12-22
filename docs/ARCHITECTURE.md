@@ -164,6 +164,7 @@ crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`;
                          published, and built by placement's library in process; a pull held, what the study
                          lacks bought, charged
   src/scans.rs           /api/v1/gmbs/{id}/scans, /api/v1/scans: a GBP's rank scans; the worker `serve` runs them with
+  src/scan_actions.rs    /api/v1/scans/{id}/actions: what to change, read off a scan by the model as skills/scan-actions says
   src/premises.rs        /api/v1/premises
   src/replica.rs         /api/v1/replica{,/head,/push,/section,/queries}, a replica's own /replica{/state,/accepted,/conflicts};
                          `panel replica link`: a replica grant through the browser
@@ -521,6 +522,12 @@ launcher to show. A scan's list carries its target's figures, whole and per term
 at the read; everything finer (a point's ordering, rivals, quadrants, what moved since another scan)
 the page computes from `GET /scans/{id}` through gmaps_scan's overlay. Only scans of one setup
 (`setup_id`) compare point by point; the Stats tab charts the setup scanned most in its period.
+
+**Actions** are read off an ended scan of a GBP on its person's press, charged as a reply to a review is, and kept with
+the scan (one a scan, the latest): gmaps_scan says who ranks above the GBP where and how much nearer the searcher
+(`Read::above`), the conductor adds the GBP's row and its category's settings, and the model writes each action on
+that evidence as `skills/scan-actions` says. An action's apply is an operation that exists (an additional category or a
+keyword on the GBP's category, its review kit) or none; what is not held of a rival is said, never bought for it.
 
 ## Browsers
 
@@ -942,6 +949,8 @@ POST   /schedules/{id}/stop
 GET    /scans
 GET    /scans/{id}                          slow
 POST   /scans/{id}/{stop,resume}
+GET    /scans/{id}/actions                  slow
+POST   /scans/{id}/actions                  slow
 GET    /kit/cities
 GET    /kit/cities/{place_id}
 GET    /kit/locality
@@ -1277,7 +1286,7 @@ a map, before it is built ─ POST /map/load        a panorama ─ POST /map/str
 review_archive's walk steps ─ GET /api/conductor/usage ┐ followed every 10 s, a page, its charges
 the runner's phone minutes, browser starts ─ GET /usage ┘ and its cursor in one write (`sa_wire::usage`)
 the model's tokens, by kind ─ each round of POST /assistant/chats/{id}/ask, each message of Google's
-                              read or answered, each reply to a review, its deployment the key, on whose account it ran
+                              read or answered, each reply to a review, each scan's actions, its deployment the key, on whose account it ran
 ```
 
 **Street View is bought before it opens.** Google bills each panorama opened on a browser key
