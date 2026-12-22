@@ -493,8 +493,8 @@ function Definition({ category, areas, base, draft, staged, setDraft }: { catego
         </div>
       </div>
       {(staged > 0 || refused !== null) && (
-        <div className="sticky bottom-0 mt-auto flex items-center gap-3 border-t border-border bg-background px-6 py-3">
-          <span className="flex min-w-0 flex-1 flex-col">
+        <div className="sticky bottom-0 mt-auto flex flex-wrap items-center justify-end gap-3 border-t border-border bg-background px-6 py-3">
+          <span className="flex min-w-0 basis-full flex-col @md:flex-1 @md:basis-0">
             <span className="text-sm font-semibold text-ink tabular-nums">{t(tradesKeys.definition.unapplied, "{n} unapplied", { n: staged })}</span>
             {refused !== null ? (
               <span className="text-xs text-accent-error">{refused}</span>
@@ -674,6 +674,7 @@ function Keywords({ country, lang, primary, keywords, set }: { country: Category
   const searched = (v: number | null | undefined) => (v === undefined ? "" : v === null ? "–" : t(tradesKeys.keywords.volume, "{n}/mo", { n: compact.format(v) }));
   const fresh = (ideas ?? []).filter((i) => !texts.includes(normalized(i.keyword)));
   const full = keywords.length >= MAX_KEYWORDS;
+  const unknown = texts.filter((x) => !known.has(x)).length; // one ask is one task, priced alike for 1 keyword or all, and asked of all so the set opened next is held
   return (
     <section className={SECTION}>
       {spend.dialog}
@@ -708,9 +709,13 @@ function Keywords({ country, lang, primary, keywords, set }: { country: Category
         })}
       </ul>
       <span className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size={button("xs")} disabled={asking || price("volumes") === undefined || texts.every((x) => known.has(x))} onClick={() => ask("volumes")}>
-          {t(tradesKeys.keywords.volumes, "Monthly searches · {n}", { n: price("volumes") === undefined ? "…" : usd(price("volumes")!) })}
-        </Button>
+        {unknown === 0 ? (
+          <span className="text-xs text-ink-soft">{t(tradesKeys.keywords.volumes.held, "every keyword's monthly searches held")}</span>
+        ) : (
+          <Button variant="outline" size={button("xs")} disabled={asking || price("volumes") === undefined} onClick={() => ask("volumes")}>
+            {t(tradesKeys.keywords.volumes, "Monthly searches of {count} · {n}", { count: unknown, n: price("volumes") === undefined ? "…" : usd(price("volumes")!) })}
+          </Button>
+        )}
         <Button variant="outline" size={button("xs")} disabled={reference === null || reference === 0} onClick={() => set(keywords.map(weighed))}>
           {t(tradesKeys.keywords.byVolume, "Weigh by searches")}
         </Button>
