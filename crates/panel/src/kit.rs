@@ -485,7 +485,7 @@ impl Panel {
 
 	/// Job (`brand`, `lead`)'s review link, for its worker or its GBP's owner: `NotFound` for
 	/// anyone else, and before the job is followed.
-	pub async fn job_review(&self, caller: Uuid, brand: &str, lead: &str) -> eyre::Result<Result<JobReview, Refused>> {
+	pub async fn job_review(&self, caller: Uuid, brand: &sa_wire::ids::BrandId, lead: &str) -> eyre::Result<Result<JobReview, Refused>> {
 		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a job's review")?;
 		let Some((gmb, worker, tag)) = db::job(&mut conn, brand, lead).await? else {
 			return Ok(Err(Refused::NotFound));

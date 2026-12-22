@@ -755,7 +755,7 @@ pub(crate) struct JobReviewDto {
 ///
 /// 404 anyone else, or a job sites' feed has not brought yet.
 async fn job_review(State(s): State<ApiState>, Extension(caller): Extension<Caller>, Ids(JobIn { brand, lead }): Ids<JobIn>) -> ApiResult<Json<JobReviewDto>> {
-	let r = s.sign_in.panel.job_review(caller.user_id, brand.as_str(), &lead).await??;
+	let r = s.sign_in.panel.job_review(caller.user_id, &brand, &lead).await??;
 	let url = match r.gmb {
 		None => None,
 		Some(gmb) => {

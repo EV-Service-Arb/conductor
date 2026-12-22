@@ -406,9 +406,9 @@ pub async fn follow_job(conn: &mut SqliteConnection, j: &sa_wire::feeds::Job, ta
 }
 
 /// A followed job: its GBP, its worker's sub and its link's tag.
-pub async fn job(conn: &mut SqliteConnection, brand: &str, lead: &str) -> eyre::Result<Option<(Option<i64>, Option<Uuid>, String)>> {
+pub async fn job(conn: &mut SqliteConnection, brand: &sa_wire::ids::BrandId, lead: &str) -> eyre::Result<Option<(Option<i64>, Option<Uuid>, String)>> {
 	sqlx::query_as("SELECT gmb_id, worker_sub, tag FROM jobs_followed WHERE brand_id = $1 AND lead_id = $2")
-		.bind(brand)
+		.bind(brand.as_str())
 		.bind(lead)
 		.fetch_optional(&mut *conn)
 		.await
