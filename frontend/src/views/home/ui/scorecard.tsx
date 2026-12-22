@@ -7,7 +7,7 @@ import { windowKeys } from "@/entities/gmb";
 import { api } from "@/shared/api";
 import type { ReviewScorecardRow } from "@/shared/api/schema";
 import { useLocale, useT } from "@/shared/i18n";
-import { ago } from "@/shared/lib/time";
+import { age, ago } from "@/shared/lib/time";
 import { ErrorState } from "@/shared/ui/error-state";
 
 export const useScorecard = (gmb: number) => useResource(api, "/gmbs/{id}/scorecard", { params: { path: { id: gmb } } });
@@ -20,7 +20,7 @@ export function Scorecard({ card }: { card: ReturnType<typeof useScorecard> }) {
   if (card.status === "error") return <ErrorState failure={card.failure} onRetry={card.reload} />;
   const { scan, rows } = card.data;
   return (
-    <section className="flex min-w-0 flex-col gap-2">
+    <section className="@container flex min-w-0 flex-col gap-2">
       <h3 className="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold text-ink">
         {t(windowKeys.reviews.scorecard, "Against the rivals above it")}
         <span className="text-xs font-normal text-ink-soft">
@@ -29,10 +29,10 @@ export function Scorecard({ card }: { card: ReturnType<typeof useScorecard> }) {
             : t(windowKeys.reviews.scorecard.scan, "top {n} at the most points of the scan {ago} · {terms}", { n: rows.length - 1, ago: ago(scan.ended_at, locale), terms: scan.terms.join(", ") })}
         </span>
       </h3>
-      <Table>
-        <TableHeader>
+      <Table className="text-xs [--table-px:var(--spacing)] @md:text-sm @md:[--table-px:initial]">
+        <TableHeader className="[&_th]:whitespace-normal @md:[&_th]:whitespace-nowrap">
           <TableRow>
-            <TableHead />
+            <TableHead className="hidden @md:table-cell" />
             <TableHead className="text-right">{t(windowKeys.reviews.scorecard.above, "Above it")}</TableHead>
             <TableHead className="text-right">{t(windowKeys.reviews.scorecard.reviews, "Reviews")}</TableHead>
             <TableHead className="text-right">{t(windowKeys.reviews.scorecard.rating, "Rating")}</TableHead>
@@ -69,24 +69,33 @@ function Row({ r }: { r: ReviewScorecardRow }) {
     a === null
       ? [none, none]
       : a.state === "read"
-        ? [`${a.replied}/${a.live}`, a.newest === null ? none : ago(a.newest, locale)]
+        ? [`${a.replied}/${a.live}`, a.newest === null ? none : age(a.newest, locale)]
         : [
             <span key="why" className="text-ink-soft" title={a.state === "failed" ? a.detail : undefined}>
               {a.state === "failed" ? t(windowKeys.reviews.scorecard.failed, "archive down") : t(windowKeys.reviews.scorecard.untracked, "not tracked")}
             </span>,
             none,
           ];
+  const name = r.name ?? r.place_id;
   return (
-    <TableRow>
-      <TableCell className={cn("max-w-56 truncate", ours && "font-semibold")} title={r.name ?? r.place_id}>
-        {r.name ?? r.place_id}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">{r.above === null ? none : `${r.above.cells}/${r.above.of}`}</TableCell>
-      <TableCell className="text-right tabular-nums">{r.reviews ?? none}</TableCell>
-      <TableCell className="text-right tabular-nums">{r.rating === null ? none : `★${r.rating.toFixed(1)}`}</TableCell>
-      <TableCell className={cn("text-right tabular-nums", r.pace.state !== "held" && "text-ink-soft")}>{pace}</TableCell>
-      <TableCell className="text-right tabular-nums">{replied}</TableCell>
-      <TableCell className="text-right">{newest}</TableCell>
-    </TableRow>
+    <>
+      {/* under a narrow pane its name is a line of its own above its figures, so they all fit */}
+      <TableRow className="border-b-0 @md:hidden">
+        <TableCell colSpan={6} className={cn("max-w-0 truncate pb-0", ours && "font-semibold")} title={name}>
+          {name}
+        </TableCell>
+      </TableRow>
+      <TableRow>
+        <TableCell className={cn("hidden max-w-56 truncate @md:table-cell", ours && "font-semibold")} title={name}>
+          {name}
+        </TableCell>
+        <TableCell className="text-right tabular-nums">{r.above === null ? none : `${r.above.cells}/${r.above.of}`}</TableCell>
+        <TableCell className="text-right tabular-nums">{r.reviews ?? none}</TableCell>
+        <TableCell className="text-right tabular-nums">{r.rating === null ? none : `★${r.rating.toFixed(1)}`}</TableCell>
+        <TableCell className={cn("text-right tabular-nums", r.pace.state !== "held" && "text-ink-soft")}>{pace}</TableCell>
+        <TableCell className="text-right tabular-nums">{replied}</TableCell>
+        <TableCell className="text-right">{newest}</TableCell>
+      </TableRow>
+    </>
   );
 }
