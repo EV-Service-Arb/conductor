@@ -320,7 +320,7 @@ pub struct CaseDetailDto {
 pub struct CostDto {
 	/// The caller's own models write, at no charge here.
 	pub own: bool,
-	/// What writing a reply now is charged, about; `null`: none can be written.
+	/// What writing a reply now is charged at most; `null`: none can be written.
 	pub reply: Option<i64>,
 	/// What its messages read and its replies written were charged.
 	pub spent: i64,

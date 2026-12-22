@@ -6971,7 +6971,7 @@
             "type": "boolean"
           },
           "reply": {
-            "description": "What writing a reply now is charged, about; `null`: none can be written.",
+            "description": "What writing a reply now is charged at most; `null`: none can be written.",
             "format": "int64",
             "type": [
               "integer",
@@ -12338,7 +12338,7 @@
             "type": "boolean"
           },
           "reply": {
-            "description": "What writing one now is charged, about, in millionths of a dollar; `null`: none can be written.",
+            "description": "What writing one now is charged at most, in millionths of a dollar; `null`: none can be written.",
             "format": "int64",
             "type": [
               "integer",
@@ -12670,7 +12670,7 @@
             "type": "boolean"
           },
           "run": {
-            "description": "What reading them now is charged, about, in millionths of a dollar; `null`: they cannot be.",
+            "description": "What reading them now is charged at most, in millionths of a dollar; `null`: they cannot be.",
             "format": "int64",
             "type": [
               "integer",

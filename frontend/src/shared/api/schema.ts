@@ -6071,7 +6071,7 @@ export interface components {
             own: boolean;
             /**
              * Format: int64
-             * @description What writing a reply now is charged, about; `null`: none can be written.
+             * @description What writing a reply now is charged at most; `null`: none can be written.
              */
             reply: number | null;
             /**
@@ -7799,7 +7799,7 @@ export interface components {
             own: boolean;
             /**
              * Format: int64
-             * @description What writing one now is charged, about, in millionths of a dollar; `null`: none can be written.
+             * @description What writing one now is charged at most, in millionths of a dollar; `null`: none can be written.
              */
             reply: number | null;
             /** @description Why none can be. */
@@ -7923,7 +7923,7 @@ export interface components {
             own: boolean;
             /**
              * Format: int64
-             * @description What reading them now is charged, about, in millionths of a dollar; `null`: they cannot be.
+             * @description What reading them now is charged at most, in millionths of a dollar; `null`: they cannot be.
              */
             run: number | null;
             /** @description Why they cannot be. */

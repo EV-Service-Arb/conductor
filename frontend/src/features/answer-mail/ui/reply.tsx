@@ -94,7 +94,7 @@ function Write({ detail, onChanged, over = false, onDone }: { detail: MailCaseDe
       onDone?.();
     });
   const verb = over ? t(mail.write.again, "Rewrite") : t(mail.write, "Write a reply");
-  const cost = own ? t(mail.write.own, "on your own model") : reply === null ? null : t(mail.write.cost, "≈ {n}", { n: usd(reply) });
+  const cost = own ? t(mail.write.own, "on your own model") : reply === null ? null : t(mail.write.cost, "at most {n}", { n: usd(reply) });
   const form = (
     <form
       className="flex flex-wrap items-center gap-2"

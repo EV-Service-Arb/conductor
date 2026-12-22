@@ -5503,10 +5503,6 @@
     "en": "What to change, optional",
     "t": "Что изменить, необязательно"
   },
-  "mail.write.cost": {
-    "en": "≈ {n}",
-    "t": "≈ {n}"
-  },
   "mail.write.instruction": {
     "en": "What it should say",
     "t": "Что он должен сказать"
@@ -9598,10 +9594,6 @@
   "window.reviews.replyCopy": {
     "en": "Copy",
     "t": "Копировать"
-  },
-  "window.reviews.replyCost": {
-    "en": "≈ {n}",
-    "t": "≈ {n}"
   },
   "window.reviews.replyMoved": {
     "en": "The reply changed since",

@@ -32,9 +32,8 @@ use crate::{
 /// an event, and alerting keeps one open 15 min past its last.
 const REST: SignedDuration = SignedDuration::from_mins(15);
 
-/// A charge, as it is told before it is asked for: what a token reads, and what an answer takes, its thinking with it.
-const CHARS_PER_TOKEN: usize = 4;
-const ANSWER_TOKENS: i64 = 2000;
+/// What an answer may take, its thinking with it: a quote is charged at most it.
+const ANSWER_TOKENS: usize = 8000;
 
 /// Whose account failed, ours (`None`) or a person's, until it answers.
 type Resting = HashMap<(Option<Uuid>, Provider), Rest>;
@@ -132,7 +131,7 @@ impl Model {
 		Ok(matches!(asker, Asker::Own(_)) && !panel.own_listed(user).await?.is_empty())
 	}
 
-	/// What an answer to `prompt` is charged, asked now, about, nothing opened; `Err`, why none would answer.
+	/// What an answer to `prompt` is charged at most, asked now, nothing opened; `Err`, why none would answer.
 	pub(crate) async fn quote(&self, panel: &Panel, user: Uuid, asker: Asker, prompt: &[&str]) -> eyre::Result<Result<i64, String>> {
 		if matches!(asker, Asker::Own(_)) {
 			let listed = panel.own_listed(user).await?;
@@ -155,9 +154,9 @@ impl Model {
 			Err(why) => return Ok(Err(why)),
 		};
 		let (prices, _) = panel.spending(user).await?;
-		let read = prompt.iter().map(|p| p.chars().count()).sum::<usize>().div_euclid(CHARS_PER_TOKEN);
-		let read = i64::try_from(read).expect("a prompt fits an address space");
-		let used = awake.asked[0].provider.used([read, 0, 0, ANSWER_TOKENS]);
+		let read = prompt.iter().map(|p| p.len()).sum::<usize>(); // a token spans a byte at least
+		let [read, answer] = [read, ANSWER_TOKENS].map(|n| i64::try_from(n).expect("a prompt fits an address space"));
+		let used = awake.asked[0].provider.used([read, 0, 0, answer]);
 		let owed: i64 = used.iter().map(|(item, units)| prices[item] * units).sum();
 		let per = used[0].0.per();
 		Ok(Ok((owed + per - 1).div_euclid(per)))
@@ -469,7 +468,7 @@ pub(crate) async fn answered<T: serde::de::DeserializeOwned>(panel: &Panel, mode
 		"additionalProperties": false,
 	});
 	// a step, not a conversation: it says who answered, and what failed before
-	let step = match chain.client().max_tokens(8000).thinking(a.effort).json_schema(schema).step(&asked, &[]).await {
+	let step = match chain.client().max_tokens(ANSWER_TOKENS).thinking(a.effort).json_schema(schema).step(&asked, &[]).await {
 		Ok(step) => step,
 		Err(e) => {
 			let failed = chain.failed(by, &tried(e)?, tab.as_mut()).await?;

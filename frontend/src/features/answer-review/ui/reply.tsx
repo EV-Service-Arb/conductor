@@ -32,7 +32,7 @@ const written = (r: Replies, review: ReviewDto, again: boolean) => ok(api.POST("
 
 const draftOf = (r: Replies, review: ReviewDto): ReviewReply | undefined => r.drafts.find((d) => d.review === review.source_review_id);
 
-const price = (r: Replies, n: number, t: T) => (r.own ? t(windowKeys.reviews.replyOwn, "on your own model") : r.reply === null ? null : t(windowKeys.reviews.replyCost, "≈ {n}", { n: usd(n * r.reply) }));
+const price = (r: Replies, n: number, t: T) => (r.own ? t(windowKeys.reviews.replyOwn, "on your own model") : r.reply === null ? null : t(windowKeys.reviews.replyCost, "at most {n}", { n: usd(n * r.reply) }));
 
 /** Writing at its price, told and agreed to first; `blocked`: why not now. */
 function useWriting(r: Replies) {

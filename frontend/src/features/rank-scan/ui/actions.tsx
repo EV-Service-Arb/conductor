@@ -5,7 +5,7 @@ import { Badge, Button, ConfirmDialog, Input, SectionLabel, Skeleton } from "@ev
 import { ExternalLink, Sparkles } from "lucide-react";
 import { useState } from "react";
 
-import { KitTargetSegment, categoryName, categoryOf, googleName, openWindow, useCategories, useGmails } from "@/entities/gmb";
+import { KitTargetSegment, LANG, categoryName, categoryOf, googleName, openWindow, useCategories, useGmails } from "@/entities/gmb";
 import { usd, useSpendConfirm, useTokens } from "@/entities/tokens";
 import { api, ok } from "@/shared/api";
 import type { Category, CategorySettings, Gmb, ScanAction } from "@/shared/api/schema";
@@ -45,7 +45,7 @@ export function Actions({ id, gmb }: { id: number; gmb: Gmb }) {
         res.reload();
       }
     });
-  const price = own ? t(scanKeys.actions.own, "on your own model") : run === null ? null : t(scanKeys.actions.cost, "≈ {n}", { n: usd(run) });
+  const price = own ? t(scanKeys.actions.own, "on your own model") : run === null ? null : t(scanKeys.actions.cost, "at most {n}", { n: usd(run) });
   return (
     <section className="flex flex-col gap-2">
       <SectionLabel as="h4" className="flex items-baseline gap-2">
@@ -105,6 +105,7 @@ function Add({ adds, gmb, category, reload }: { adds: Adds; gmb: Gmb; category: 
   if (category === null) return <p className="text-accent-warn">{t(scanKeys.actions.unset, "Its category is not set up: set it up to apply this")}</p>;
   const head = category.head;
   const name = categoryName(category.trade, category.country, locale);
+  const lang = LANG[category.country];
   const there = adds.kind === "add_category" ? head.additional.some((x) => x.google.id === adds.gcid) : head.keywords.some((k) => k.text === adds.text);
   const n = gmails.status === "ok" ? gmails.data.gmbs.filter((g) => g.trade === category.trade.id && g.country?.code === category.country).length : null;
   const what = adds.kind === "add_category" ? adds.name : `‘${adds.text}’`;
@@ -154,9 +155,9 @@ function Add({ adds, gmb, category, reload }: { adds: Adds; gmb: Gmb; category: 
             {adds.kind === "add_keyword" && ` ${t(scanKeys.actions.confirm.unscored, "Scanned, not scored, until it is weighed in the category.")}`}
             {adds.kind === "add_category" && (
               <span className="mt-3 flex flex-col gap-2">
-                <span>{t(scanKeys.actions.weigh.what, "A weight is what one competitor found under {tier} counts for in this category's studies, against one found under {trade}.", { tier: adds.name, trade: googleName(category.trade, locale) })}</span>
+                <span>{t(scanKeys.actions.weigh.what, "A weight is what one competitor found under {tier} counts for in this category's studies, against one found under {trade}.", { tier: adds.name, trade: googleName(category.trade, lang) })}</span>
                 <span className="text-ink">
-                  {t(scanKeys.actions.weigh.now, "Its tiers now: {tiers}", { tiers: [`${googleName(category.trade, locale)} 1`, ...head.additional.map((x) => `${googleName(x.google, locale)} ${x.weight}`)].join(" · ") })}
+                  {t(scanKeys.actions.weigh.now, "Its tiers now: {tiers}", { tiers: [`${googleName(category.trade, lang)} 1`, ...head.additional.map((x) => `${googleName(x.google, lang)} ${x.weight}`)].join(" · ") })}
                 </span>
                 <label className="flex items-center gap-2 text-ink">
                   {t(scanKeys.actions.weigh, "Weight of one {tier}", { tier: adds.name })}

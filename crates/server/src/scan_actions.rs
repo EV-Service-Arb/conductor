@@ -109,7 +109,7 @@ pub(crate) struct ReadDto {
 	kept: Option<ActionsDto>,
 	/// The caller's own models read it, at no charge here.
 	own: bool,
-	/// What reading them now is charged, about, in millionths of a dollar; `null`: they cannot be.
+	/// What reading them now is charged at most, in millionths of a dollar; `null`: they cannot be.
 	run: Option<i64>,
 	/// Why they cannot be.
 	stuck: Option<String>,
