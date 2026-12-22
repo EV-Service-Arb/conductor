@@ -1023,6 +1023,7 @@ async fn no_permission_opens_no_section() {
 			"/openapi.json",
 			"/gmbs/{id}/mail",
 			"/gmbs/{id}/watch",
+			"/gmbs/{id}/scorecard",
 			"/mail/auto",
 			"/mail/cases",
 			"/mail/cases/{id}",

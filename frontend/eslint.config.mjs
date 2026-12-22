@@ -28,5 +28,5 @@ export default defineConfig([
       ],
     },
   },
-  globalIgnores([".next/**", "out/**", "node_modules/**", "next-env.d.ts"]),
+  globalIgnores([".next/**", "out/**", "node_modules/**", "next-env.d.ts", "src/shared/placement_overlay/**"]), // the overlay is wasm-bindgen's output
 ]);

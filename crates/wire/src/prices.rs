@@ -187,15 +187,19 @@ pub enum MapsAsk {
 #[derive(Clone, Copy, Debug, EnumMessage, EnumProperty, Eq, Hash, Ord, PartialEq, PartialOrd, VariantArray, strum::IntoStaticStr)]
 #[strum(serialize_all = "snake_case")]
 pub enum AnswersAsk {
+	/// ChatGPT's answer to a term, asked of a country.
 	#[strum(message = "ChatGPT answer (scan)")]
 	ChatGpt,
+	/// Gemini's answer to a term, asked from a point.
 	#[strum(message = "Gemini answer (scan)")]
 	Gemini,
-	/// Priced at the most its answer's tokens bill.
+	/// Perplexity's answer to a term, asked of a country; priced at the most its answer's tokens bill.
 	#[strum(message = "Perplexity answer (scan)")]
 	Perplexity,
+	/// Google's AI Mode answer to a term, asked from a point.
 	#[strum(message = "AI Mode answer (scan)")]
 	AiMode,
+	/// The AI Overview over Google's results for a term, asked from a point; one not shown is still billed.
 	#[strum(message = "AI Overview (scan)")]
 	AiOverview,
 }

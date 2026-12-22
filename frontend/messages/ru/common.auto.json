@@ -5983,14 +5983,6 @@
     "en": "the grid's step halved or doubled; finer is asked only where a listing was cut short",
     "t": "шаг сетки уменьшен или увеличен вдвое; мельче запрашивается только там, где выдача оборвалась"
   },
-  "placement.pull.priced": {
-    "en": "Pull · ≈ {expected} · up to {most}",
-    "t": "Вытягивание · ≈ {expected} · до {most}"
-  },
-  "placement.pull.pricing": {
-    "en": "Pull · pricing …",
-    "t": "Обновить · расчёт цены …"
-  },
   "placement.pull.short": {
     "en": "May stop short of the finest step — lower the depth or the step, or pull anyway.",
     "t": "Может остановиться, не дойдя до самого мелкого шага, — уменьшите глубину или шаг, или обновите всё равно."
@@ -5999,10 +5991,6 @@
     "en": "The pull stopped short of its reach at what you can spend: {n} listings of its last round were not bought.",
     "t": "Вытягивание остановилось раньше, чем достигло вашей цели: {n} объявлений из его последнего раунда не были куплены."
   },
-  "placement.pull.unheld": {
-    "en": "Pull · {first}, up to {most}",
-    "t": "Вытягивание · {first}, до {most}"
-  },
   "placement.pull.via": {
     "en": "From",
     "t": "Источник"
@@ -6010,10 +5998,6 @@
   "placement.pull.via.what": {
     "en": "who answers this pull's listings",
     "t": "кто отвечает на выдачи этого обновления"
-  },
-  "placement.pull.what": {
-    "en": "asks {via} again the listings this map was built from, to the depth and step picked: up to {units} {unit}",
-    "t": "заново запрашивает у {via} выдачи, из которых построена эта карта, до выбранных глубины и шага: до {units} {unit}"
   },
   "placement.queries": {
     "en": "Search queries",
@@ -6799,14 +6783,6 @@
     "en": "Show its area's study: rivals' pressure on the map, and under each quadrant",
     "t": "Показать его область: давление конкурентов на карте, и для каждого квадранта"
   },
-  "rankScan.suggest": {
-    "en": "Suggested keywords",
-    "t": "Предлагаемые ключевые слова"
-  },
-  "rankScan.suggest.ask": {
-    "en": "Ask Google Ads · {n}",
-    "t": "Задать вопрос Google Ads · {n}"
-  },
   "rankScan.suggest.keep": {
     "en": "Add…",
     "t": "Добавить…"
@@ -6818,10 +6794,6 @@
   "rankScan.suggest.rivalsShort": {
     "en": "{n} rivals' category",
     "t": "Категория {n} конкурентов"
-  },
-  "rankScan.suggest.volume": {
-    "en": "{n}/mo",
-    "t": "{n}/мес"
   },
   "rankScan.suspended": {
     "en": "Suspended: Google may show it nowhere, and the scan would say so.",
@@ -6890,10 +6862,6 @@
   "rankScan.verdict.weak": {
     "en": "weak",
     "t": "слабый"
-  },
-  "rankScan.volumes": {
-    "en": "Searches a month · {n}",
-    "t": "Поиск в месяц · {n}"
   },
   "rankScan.vs": {
     "en": "Compared with",
@@ -8015,9 +7983,21 @@
     "en": "Remove {keyword}",
     "t": "Убрать {keyword}"
   },
+  "trades.keywords.suggest": {
+    "en": "Ask Google Ads · {n}",
+    "t": "Задать вопрос Google Ads · {n}"
+  },
+  "trades.keywords.suggested": {
+    "en": "Suggested keywords",
+    "t": "Предлагаемые ключевые слова"
+  },
   "trades.keywords.unscored": {
     "en": "scanned, not scored",
     "t": "сканируется, не оценивается"
+  },
+  "trades.keywords.volume": {
+    "en": "{n}/mo",
+    "t": "{n}/мес"
   },
   "trades.keywords.weigh": {
     "en": "Weight of {keyword}",

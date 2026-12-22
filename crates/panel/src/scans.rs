@@ -24,10 +24,9 @@ use gmaps_scan_core::{
 	Ask, Fields, Via, ai,
 	scan::{Answer, Read, Setup, Source},
 };
-use sa_core::queries_cache::Scheme;
 use gmaps_scan_listing::Listings;
 use jiff::{SignedDuration, Timestamp};
-use sa_core::gbp::State as GbpState;
+use sa_core::{gbp::State as GbpState, queries_cache::Scheme};
 use sa_wire::prices::{AnswersAsk, Item, ListingAsk, MapsAsk, PlaceAsk, Start, Wallet};
 use strum::VariantArray;
 use uuid::Uuid;
@@ -415,7 +414,11 @@ impl Panel {
 		};
 		let places: Vec<&String> = g.place_id.iter().chain(rivals).collect();
 		let ever = Timestamp::now() + SignedDuration::from_hours(1); // a version is never fetched in the future
-		let reading = |p: &gmaps_scan_core::Place, at: Timestamp| Reading { at, rating: p.rating, reviews: p.reviews };
+		let reading = |p: &gmaps_scan_core::Place, at: Timestamp| Reading {
+			at,
+			rating: p.rating,
+			reviews: p.reviews,
+		};
 		let mut out: BTreeMap<String, Vec<Reading>> = BTreeMap::new();
 		for &id in &places {
 			let key = sa_core::queries_cache::Key::of(&gmaps_scan_core::Key::Place { id: id.clone() }.to_string());
@@ -436,7 +439,9 @@ impl Panel {
 				.filter_map(|c| c.answer.ok().map(|a| (c.term, c.point, a)))
 				.collect();
 			for &id in &places {
-				let Some((term, point, a)) = cells.iter().find(|(_, _, a)| a.ids.iter().take(depth).any(|x| x == id)) else { continue };
+				let Some((term, point, a)) = cells.iter().find(|(_, _, a)| a.ids.iter().take(depth).any(|x| x == id)) else {
+					continue;
+				};
 				let at = Timestamp::from_second(i64::try_from(a.fetched_s)?)?;
 				if at < since {
 					continue;
@@ -446,7 +451,11 @@ impl Panel {
 				let held = self.store.query_versions_of(Scheme::Gop, key, at..at + SignedDuration::from_secs(1)).await?;
 				let v = held.last().ok_or_else(|| eyre::eyre!("scan {}'s cell ({term}, {point}) names no version held", scan.id))?;
 				let pack: gmaps_scan_core::pack::Pack = serde_json::from_value(v.answer.clone()).wrap_err("a Maps pack held is not one")?;
-				let p = pack.places.iter().find(|p| &p.id == id).ok_or_else(|| eyre::eyre!("scan {}'s cell names {id}, its pack does not", scan.id))?;
+				let p = pack
+					.places
+					.iter()
+					.find(|p| &p.id == id)
+					.ok_or_else(|| eyre::eyre!("scan {}'s cell names {id}, its pack does not", scan.id))?;
 				out.entry(id.clone()).or_default().push(reading(p, v.fetched_at));
 			}
 		}
@@ -839,7 +848,10 @@ async fn startable(tx: &mut sqlx::SqliteConnection, owner: Uuid, gmb: i64, setup
 		))));
 	}
 	if matches!(setup.source, Source::Answers { .. }) && target.site != g.website {
-		return Ok(Err(Refused::Invalid(format!("AI answers of {} are read for its website {:?}, not {:?}", g.name, g.website, target.site))));
+		return Ok(Err(Refused::Invalid(format!(
+			"AI answers of {} are read for its website {:?}, not {:?}",
+			g.name, g.website, target.site
+		))));
 	}
 	Ok(Ok(()))
 }
