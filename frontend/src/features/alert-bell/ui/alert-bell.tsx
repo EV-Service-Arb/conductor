@@ -128,7 +128,7 @@ function Standing({ busy, act, onClose }: { busy: boolean; act: Act; onClose: ()
   if (alerts.status !== "ok") return null;
   if (quiet !== null)
     return (
-      <div className="flex gap-3 bg-secondary px-4 py-3">
+      <div className="flex gap-3 bg-muted px-4 py-3">
         <Moon aria-hidden className="mt-0.5 size-4 shrink-0 text-ink-soft" />
         <div className="min-w-0 space-y-1.5">
           <p className="text-sm font-medium text-ink">{t(keys.quiet.until, "Quiet until {time}", { time: quiet.until })}</p>

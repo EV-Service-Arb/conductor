@@ -120,7 +120,7 @@ function OffChip({ chip, name, tags, onShow }: { chip: Chip; name: Name; tags: T
         data-chip={chip.key}
         onClick={onShow}
         aria-label={t(home.offMap.label, "{name}: {n, plural, one {# GBP} other {# GBPs}} off the map, show them", { name: label, n: chip.members.length })}
-        className="pointer-events-auto absolute flex max-w-64 items-center gap-1.5 rounded-full border border-border bg-background py-1 pr-1.5 pl-2 text-xs text-ink shadow-overlay outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
+        className="pointer-events-auto absolute flex max-w-64 items-center gap-1.5 rounded-full border border-border bg-popover py-1 pr-1.5 pl-2 text-xs text-ink shadow-overlay outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
       >
         <ArrowUp aria-hidden className="size-3.5 shrink-0 text-ink-soft" style={{ transform: `rotate(${chip.deg}deg)` }} />
         <span className="truncate">{label}</span>

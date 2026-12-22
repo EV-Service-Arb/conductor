@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, cn } from "@evinvest/uikit";
+import { Button, Item, ItemActions, ItemContent, ItemGroup, ItemTitle, cn } from "@evinvest/uikit";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -80,19 +80,21 @@ export function RankingTab({ listed }: { listed: Listed }) {
       {list.length > 0 && (
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold text-ink">{t(windowKeys.ranking.history, "Scans")}</h3>
-          <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
+          <ItemGroup className="divide-y divide-border rounded-panel border border-border">
             {list.map((s) => (
-              <li key={s.id}>
-                <button type="button" onClick={() => setPicked(s.id)} className={cn("flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-ink hover:bg-hover", s.id === shown && "bg-hover")}>
-                  <span className="tabular-nums text-ink-soft">{new Date(s.started_at).toLocaleDateString(locale, { dateStyle: "medium" })}</span>
-                  <span className="min-w-0 flex-1 truncate">{s.setup.terms.join(", ")}</span>
-                  <span className="tabular-nums text-ink-soft">{s.setup.shape.kind === "square" ? `${s.setup.shape.side}×${s.setup.shape.side}` : `◎${s.setup.shape.rings}`}</span>
-                  <span className="w-28 text-right tabular-nums text-ink">{headline(s)}</span>
-                  <span className="text-ink-soft">{SCAN_STATE[s.state](t)}</span>
+              <Item key={s.id} asChild size="sm" className={cn("flex-nowrap text-left hover:bg-hover", s.id === shown && "bg-selected")}>
+                <button type="button" aria-pressed={s.id === shown} onClick={() => setPicked(s.id)}>
+                  <ItemContent className="min-w-0">
+                    <ItemTitle className="w-full truncate">{s.setup.terms.join(", ")}</ItemTitle>
+                    <span className="text-xs tabular-nums text-ink-soft">
+                      {new Date(s.started_at).toLocaleDateString(locale, { dateStyle: "medium" })} · {s.setup.shape.kind === "square" ? `${s.setup.shape.side}×${s.setup.shape.side}` : `◎${s.setup.shape.rings}`} · {SCAN_STATE[s.state](t)}
+                    </span>
+                  </ItemContent>
+                  <ItemActions className="text-xs tabular-nums text-ink">{headline(s)}</ItemActions>
                 </button>
-              </li>
+              </Item>
             ))}
-          </ul>
+          </ItemGroup>
         </section>
       )}
 
@@ -125,28 +127,36 @@ export function RankingTab({ listed }: { listed: Listed }) {
           (placed.category.head.keywords.length === 0 ? (
             <p className="text-sm text-ink-soft">{t(windowKeys.ranking.none, "{category} tracks no keywords yet.", { category: categoryName(placed.category.trade, placed.category.country, locale) })}</p>
           ) : (
-            <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
+            <ItemGroup className="divide-y divide-border rounded-panel border border-border">
               {placed.category.head.keywords.map((k) => (
-                <li key={k.text} className="flex items-baseline gap-2 px-3 py-2 text-sm text-ink">
-                  <span className="min-w-0 flex-1">{k.text}</span>
-                  {vol.volumes !== null && <span className="text-xs tabular-nums text-ink-soft">{t(scanKeys.suggest.volume, "{n}/mo", { n: vol.volumes.get(k.text.toLowerCase()) ?? "–" })}</span>}
-                  <TermFigures term={k.text} list={list} />
-                </li>
+                <Item key={k.text} size="sm" role="listitem">
+                  <ItemContent>
+                    <ItemTitle>{k.text}</ItemTitle>
+                  </ItemContent>
+                  <ItemActions>
+                    {vol.volumes !== null && <span className="text-xs tabular-nums text-ink-soft">{t(scanKeys.suggest.volume, "{n}/mo", { n: vol.volumes.get(k.text.toLowerCase()) ?? "–" })}</span>}
+                    <TermFigures term={k.text} list={list} />
+                  </ItemActions>
+                </Item>
               ))}
-            </ul>
+            </ItemGroup>
           ))}
         {placed?.status === "set_up" && typed(list, placed.category.head.keywords).length > 0 && (
-          <ul className="flex flex-col divide-y divide-border rounded-lg border border-dashed border-border">
+          <ItemGroup className="divide-y divide-border rounded-panel border border-dashed border-border">
             {typed(list, placed.category.head.keywords).map((x) => (
-              <li key={x} className="flex flex-wrap items-baseline gap-2 px-3 py-2 text-sm text-ink">
-                <span className="min-w-0 flex-1">{x}</span>
+              <Item key={x} size="sm" role="listitem">
+                <ItemContent>
+                  <ItemTitle>{x}</ItemTitle>
+                </ItemContent>
+                <ItemActions className="flex-wrap">
                 <TermFigures term={x} list={list} />
                 <Button variant="outline" size={button("xs")} onClick={() => openWindow({ kind: "trade", trade: placed.category.trade.id, country: placed.category.country })}>
                   {t(scanKeys.keep, "Add to {category}'s keywords…", { category: categoryName(placed.category.trade, placed.category.country, locale) })}
                 </Button>
-              </li>
+                </ItemActions>
+              </Item>
             ))}
-          </ul>
+          </ItemGroup>
         )}
         {vol.ask !== null && (
           <Button variant="ghost" size={button("xs")} className="self-start" disabled={vol.price === undefined} onClick={vol.ask}>

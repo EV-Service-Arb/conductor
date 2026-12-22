@@ -1,7 +1,7 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Button, Count, IconButton, Input, NativeSelect, NativeSelectOption, SectionLabel, Skeleton, Slider, Tabs, TabsList, TabsTrigger, Textarea, cn } from "@evinvest/uikit";
+import { Button, Count, IconButton, Item, ItemActions, ItemContent, ItemGroup, ItemTitle, Input, NativeSelect, NativeSelectOption, SectionLabel, Skeleton, Slider, Tabs, TabsList, TabsTrigger, Textarea, cn } from "@evinvest/uikit";
 import { History as HistoryIcon, LayoutGrid, Lock, Map as MapIcon, Plus, Settings2, Sparkles, Upload, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
@@ -746,10 +746,13 @@ function Keywords({ country, lang, primary, keywords, set }: { country: Category
       </span>
       {asking && <Skeleton className="h-16" />}
       {fresh.length > 0 && (
-        <ul className="flex flex-col divide-y divide-border rounded-lg border border-border text-sm">
+        <ItemGroup className="divide-y divide-border rounded-panel border border-border">
           {fresh.map((i) => (
-            <li key={i.keyword} className="flex flex-wrap items-center justify-end gap-x-2 py-1 pr-1 pl-3" title={i.why}>
-              <span className="min-w-0 basis-full truncate text-ink @md:flex-1 @md:basis-0">{i.keyword}</span>
+            <Item key={i.keyword} size="sm" role="listitem" title={i.why}>
+              <ItemContent className="min-w-0">
+                <ItemTitle className="w-full truncate">{i.keyword}</ItemTitle>
+              </ItemContent>
+              <ItemActions>
               {i.competition !== null && <span className="text-xs text-ink-soft tabular-nums">{t(tradesKeys.keywords.competition, "competition {n}", { n: i.competition })}</span>}
               <span className="w-14 shrink-0 text-right text-xs text-ink-soft tabular-nums">{searched(i.volume)}</span>
               <IconButton
@@ -760,9 +763,10 @@ function Keywords({ country, lang, primary, keywords, set }: { country: Category
               >
                 <Plus aria-hidden />
               </IconButton>
-            </li>
+              </ItemActions>
+            </Item>
           ))}
-        </ul>
+        </ItemGroup>
       )}
       {ideas !== null && fresh.length === 0 && <p className="text-xs text-ink-soft">{t(tradesKeys.keywords.suggested.none, "Every suggestion is among its keywords.")}</p>}
     </section>

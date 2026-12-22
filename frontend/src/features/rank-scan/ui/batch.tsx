@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Checkbox, Input, Skeleton, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
+import { Button, Checkbox, Input, Item, ItemActions, ItemContent, ItemGroup, ItemTitle, Skeleton, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
 import { useEffect, useMemo, useState } from "react";
 
 import { LANG, categoryName, openWindow, saveArea, useCategories, useGmails } from "@/entities/gmb";
@@ -59,17 +59,19 @@ function Batches() {
   if (read.status === "loading") return <Skeleton className="m-5 h-24" />;
   if (read.status === "error") return <ErrorState failure={read.failure} onRetry={read.reload} />;
   return (
-    <ul className="flex flex-col divide-y divide-border p-5">
+    <ItemGroup className="divide-y divide-border p-5">
       {read.data.batches.map((b) => (
-        <li key={b.id}>
-          <button type="button" className="flex w-full gap-2 px-2 py-2 text-left text-sm hover:bg-hover" onClick={() => openWindow({ kind: "scans", at: `b${b.id}` })}>
-            <span className="flex-1 text-ink">{b.title}</span>
-            <span className="text-ink-soft">{new Date(b.created_at).toLocaleDateString(locale, { dateStyle: "medium" })}</span>
+        <Item key={b.id} asChild size="sm" className="text-left hover:bg-hover">
+          <button type="button" onClick={() => openWindow({ kind: "scans", at: `b${b.id}` })}>
+            <ItemContent>
+              <ItemTitle>{b.title}</ItemTitle>
+            </ItemContent>
+            <ItemActions className="text-ink-soft">{new Date(b.created_at).toLocaleDateString(locale, { dateStyle: "medium" })}</ItemActions>
           </button>
-        </li>
+        </Item>
       ))}
-      {read.data.batches.length === 0 && <li className="text-sm text-ink-soft">{t(scanKeys.batch.none, "No batch yet: the outline's selection, a category or the map's area starts one.")}</li>}
-    </ul>
+      {read.data.batches.length === 0 && <p className="text-sm text-ink-soft">{t(scanKeys.batch.none, "No batch yet: the outline's selection, a category or the map's area starts one.")}</p>}
+    </ItemGroup>
   );
 }
 
@@ -345,16 +347,20 @@ function BatchLauncher({ kind, ids, category, demand }: { kind: "pins" | "catego
         {rows === null ? (
           <Skeleton className="h-16" />
         ) : (
-          <ul className="flex flex-col divide-y divide-border rounded-lg border border-border text-xs">
+          <ItemGroup className="divide-y divide-border rounded-panel border border-border">
             {[...kept.map((r) => ({ r, out: null as string | null })), ...cut.map((c) => ({ r: (rows.find((x) => x.gmb.id === c.gmb) ?? null)!, out: c.why }))].map(({ r, out }) => (
-              <li key={r.gmb.id} className={cn("flex gap-2 px-3 py-1.5", out !== null && "text-ink-soft line-through decoration-ink-soft/50")}>
-                <span className="min-w-0 flex-1 truncate">{r.gmb.name}</span>
-                <span className="tabular-nums">{r.v === null ? "–" : t(scanKeys.batch.leads, "{n} leads", { n: r.v })}</span>
-                <span className="tabular-nums">{r.d === null ? t(scanKeys.batch.unscanned, "never scanned") : `SoLV ${Math.round(r.d)}%`}</span>
-                {out !== null && <span className="no-underline">{out}</span>}
-              </li>
+              <Item key={r.gmb.id} size="sm" role="listitem" className={cn("flex-nowrap", out !== null && "text-ink-soft")}>
+                <ItemContent className="min-w-0">
+                  <ItemTitle className={cn("w-full truncate", out !== null && "line-through decoration-ink-soft/50")}>{r.gmb.name}</ItemTitle>
+                </ItemContent>
+                <ItemActions className="text-xs tabular-nums">
+                  <span>{r.v === null ? "–" : t(scanKeys.batch.leads, "{n} leads", { n: r.v })}</span>
+                  <span>{r.d === null ? t(scanKeys.batch.unscanned, "never scanned") : `SoLV ${Math.round(r.d)}%`}</span>
+                  {out !== null && <span>{out}</span>}
+                </ItemActions>
+              </Item>
             ))}
-          </ul>
+          </ItemGroup>
         )}
       </section>
       <Button size={button("md")} disabled={starting || kept.length === 0 || price === null || kept.some((r) => setupOf(r.gmb) === null)} onClick={start}>
@@ -490,22 +496,26 @@ function BatchRead({ id, study }: { id: number; study: (area: string) => void })
             ))}
           </div>
           <p className="text-xs text-ink-soft">{t(scanKeys.batch.shared, "Over the terms every GBP was scanned on: {terms}", { terms: shared.join(", ") || "–" })}</p>
-          <ul className="flex flex-col divide-y divide-border rounded-lg border border-border text-xs">
+          <ItemGroup className="divide-y divide-border rounded-panel border border-border">
             {b.scans.map((s) => (
-              <li key={s.id}>
-                <button type="button" className="flex w-full gap-2 px-3 py-1.5 text-left hover:bg-hover" onClick={() => openWindow({ kind: "gbp", gmb: s.gmb_id!, tab: "ranking" })}>
-                  <span className="min-w-0 flex-1 truncate">{s.setup.target?.name}</span>
-                  <span className="tabular-nums">{s.figures === null || s.figures.answered === 0 ? SCAN_STATE[s.state](t) : `ATRP ${s.figures.atrp?.toFixed(1) ?? "–"} · SoLV ${Math.round(s.figures.solv ?? 0)}%`}</span>
+              <Item key={s.id} asChild size="sm" className="flex-nowrap text-left hover:bg-hover">
+                <button type="button" onClick={() => openWindow({ kind: "gbp", gmb: s.gmb_id!, tab: "ranking" })}>
+                  <ItemContent className="min-w-0">
+                    <ItemTitle className="w-full truncate">{s.setup.target?.name}</ItemTitle>
+                  </ItemContent>
+                  <ItemActions className="text-xs tabular-nums">{s.figures === null || s.figures.answered === 0 ? SCAN_STATE[s.state](t) : `ATRP ${s.figures.atrp?.toFixed(1) ?? "–"} · SoLV ${Math.round(s.figures.solv ?? 0)}%`}</ItemActions>
                 </button>
-              </li>
+              </Item>
             ))}
             {b.cut.map((c) => (
-              <li key={c.gmb} className="flex gap-2 px-3 py-1.5 text-ink-soft">
-                <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                <span>{c.why}</span>
-              </li>
+              <Item key={c.gmb} size="sm" role="listitem" className="flex-nowrap text-ink-soft">
+                <ItemContent className="min-w-0">
+                  <ItemTitle className="w-full truncate">{c.name}</ItemTitle>
+                </ItemContent>
+                <ItemActions className="text-xs">{c.why}</ItemActions>
+              </Item>
             ))}
-          </ul>
+          </ItemGroup>
           <Later batch={b} />
         </>
       )}
@@ -564,15 +574,19 @@ function AreaRead({ scan, study }: { scan: RankScan; study: (area: string) => vo
     <div className="flex flex-col gap-2">
       <p className="text-xs text-ink-soft">{t(scanKeys.area.answered, "{n} of {of} answered", { n: scan.cells, of: scan.of })}</p>
       {rivals !== null && (
-        <ul className="flex flex-col divide-y divide-border rounded-lg border border-border text-xs">
+        <ItemGroup className="divide-y divide-border rounded-panel border border-border">
           {rivals.map((r) => (
-            <li key={r.name} className="flex gap-2 px-3 py-1.5">
-              <span className="min-w-0 flex-1 truncate text-ink">{r.name}</span>
-              <span className="tabular-nums">{r.solv === null ? "–" : `SoLV ${Math.round(r.solv)}%`}</span>
-              <span className="tabular-nums text-ink-soft">{`${r.found}/${r.answered}`}</span>
-            </li>
+            <Item key={r.name} size="sm" role="listitem" className="flex-nowrap">
+              <ItemContent className="min-w-0">
+                <ItemTitle className="w-full truncate">{r.name}</ItemTitle>
+              </ItemContent>
+              <ItemActions className="text-xs tabular-nums">
+                <span>{r.solv === null ? "–" : `SoLV ${Math.round(r.solv)}%`}</span>
+                <span className="text-ink-soft">{`${r.found}/${r.answered}`}</span>
+              </ItemActions>
+            </Item>
           ))}
-        </ul>
+        </ItemGroup>
       )}
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" onClick={() => openWindow({ kind: "add", at: {} })}>

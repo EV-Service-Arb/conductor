@@ -2,11 +2,13 @@
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Badge, Card, CardContent, CardHeader, Input, PageFrame, SectionLabel, Skeleton } from "@evinvest/uikit";
 import { useResource } from "@evinvest/api/react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 
 import { api } from "@/shared/api";
 import { type T, useT, links } from "@/shared/i18n";
 import { ViewLink } from "@/shared/lib/location";
+import { CodeBlock } from "@/shared/ui/code-block";
+import { ErrorState } from "@/shared/ui/error-state";
 
 type Class = "read" | "write" | "spend" | "delete" | "send";
 type Schema = Record<string, unknown>;
@@ -80,7 +82,7 @@ export function ApiDocsView() {
             </ViewLink>
             {t(links.api.auth.send, ". Send it on every request as a bearer: it acts as you, with your permissions, until you revoke it. Requests need no cookie and no CSRF header.")}
           </p>
-          <Code>{`curl -H "Authorization: Bearer $SA_API_KEY" ${origin}/api/v1/me`}</Code>
+          <CodeBlock>{`curl -H "Authorization: Bearer $SA_API_KEY" ${origin}/api/v1/me`}</CodeBlock>
           <p>
             {t(
               links.api.auth.level,
@@ -102,7 +104,7 @@ export function ApiDocsView() {
         </CardContent>
       </Card>
       <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t(links.api.filter, "Filter: a path, an id, a word")} aria-label={t(links.api.filter, "Filter: a path, an id, a word")} />
-      {doc.status !== "ok" ? <Skeleton className="h-64 w-full" /> : <Operations doc={doc.data as unknown as Document} filter={filter.trim().toLowerCase()} />}
+      {doc.status === "error" ? <ErrorState failure={doc.failure} onRetry={doc.reload} /> : doc.status === "loading" ? <Skeleton className="h-64 w-full" /> : <Operations doc={doc.data as unknown as Document} filter={filter.trim().toLowerCase()} />}
     </PageFrame>
   );
 }
@@ -196,13 +198,9 @@ function Shape({ title, schema }: { title: string; schema: unknown }) {
           <span className="text-xs text-ink-soft">{title}</span>
         </AccordionTrigger>
         <AccordionContent>
-          <Code>{JSON.stringify(schema, null, 2)}</Code>
+          <CodeBlock>{JSON.stringify(schema, null, 2)}</CodeBlock>
         </AccordionContent>
       </AccordionItem>
     </Accordion>
   );
-}
-
-function Code({ children }: { children: ReactNode }) {
-  return <pre className="whitespace-pre-wrap break-all rounded-md border border-border bg-muted p-3 font-mono text-xs text-ink">{children}</pre>;
 }

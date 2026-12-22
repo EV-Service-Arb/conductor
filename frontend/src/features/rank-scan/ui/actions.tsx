@@ -1,7 +1,7 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Badge, Button, ConfirmDialog, Input, SectionLabel, Skeleton } from "@evinvest/uikit";
+import { Badge, Button, ConfirmDialog, Input, Item, ItemActions, ItemContent, ItemTitle, SectionLabel, Skeleton } from "@evinvest/uikit";
 import { ExternalLink, Sparkles } from "lucide-react";
 import { useState } from "react";
 
@@ -10,6 +10,7 @@ import { usd, useSpendConfirm, useTokens } from "@/entities/tokens";
 import { api, ok } from "@/shared/api";
 import type { Category, CategorySettings, Gmb, ScanAction } from "@/shared/api/schema";
 import { useLocale, useT } from "@/shared/i18n";
+import { formatDateTime } from "@/shared/lib/format";
 import { ErrorState } from "@/shared/ui/error-state";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize } from "@/shared/ui/touch";
@@ -21,6 +22,7 @@ type Adds = Extract<ScanAction["apply"], { kind: "add_category" | "add_keyword" 
 /** What to change, read off scan `id` of `gmb` by the model when pressed, at its price; kept, so reopening reads it free. */
 export function Actions({ id, gmb }: { id: number; gmb: Gmb }) {
   const t = useT();
+  const locale = useLocale();
   const button = useButtonSize();
   const held = useTokens();
   const spend = useSpendConfirm();
@@ -51,7 +53,7 @@ export function Actions({ id, gmb }: { id: number; gmb: Gmb }) {
       <SectionLabel as="h4" className="flex items-baseline gap-2">
         {t(scanKeys.actions, "Actions")}
         <span className="flex-1" />
-        {kept !== null && <span className="text-xs font-normal text-ink-soft">{t(scanKeys.actions.read, "read {at}", { at: new Date(kept.written_at).toLocaleString() })}</span>}
+        {kept !== null && <span className="text-xs font-normal text-ink-soft">{t(scanKeys.actions.read, "read {at}", { at: formatDateTime(kept.written_at, locale) })}</span>}
       </SectionLabel>
       {kept === null && <p className="text-xs text-ink-soft">{t(scanKeys.actions.what, "What to change, read off this scan by the model: who ranks above yours where, against its profile and its category. Each action says what of the scan it rests on.")}</p>}
       <Button variant={kept === null ? "primary" : "outline"} size={button("sm")} disabled={busy || held.status !== "ok"} {...(blocked !== null && { disabledReason: blocked })} onClick={read}>
@@ -61,7 +63,7 @@ export function Actions({ id, gmb }: { id: number; gmb: Gmb }) {
       {spend.dialog}
       {kept !== null && (
         <>
-          <div className="flex flex-col gap-1 rounded-md border border-border p-3 text-xs">
+          <div className="flex flex-col gap-1 rounded-panel border border-border p-3 text-xs">
             <p className="text-sm text-ink">{kept.summary}</p>
             {kept.lacking.map((l) => (
               <p key={l} className="text-ink-soft">
@@ -70,7 +72,7 @@ export function Actions({ id, gmb }: { id: number; gmb: Gmb }) {
             ))}
           </div>
           {kept.actions.map((a, i) => (
-            <Item key={i} action={a} gmb={gmb} category={category} reload={categories.reload} />
+            <Action key={i} action={a} gmb={gmb} category={category} reload={categories.reload} />
           ))}
         </>
       )}
@@ -78,19 +80,23 @@ export function Actions({ id, gmb }: { id: number; gmb: Gmb }) {
   );
 }
 
-function Item({ action: a, gmb, category, reload }: { action: ScanAction; gmb: Gmb; category: Category | null; reload: () => void }) {
+function Action({ action: a, gmb, category, reload }: { action: ScanAction; gmb: Gmb; category: Category | null; reload: () => void }) {
   const t = useT();
   return (
-    <article className="flex flex-col gap-1 rounded-md border border-border p-3 text-xs">
-      <p className="flex items-baseline gap-2 text-sm text-ink">
-        <span className="min-w-0 flex-1">{a.title}</span>
-        <Badge tone={a.effort === "quick" ? "positive" : "neutral"}>{a.effort === "quick" ? t(scanKeys.actions.quick, "quick") : t(scanKeys.actions.medium, "medium")}</Badge>
-      </p>
-      <p className="text-ink-soft">{a.evidence}</p>
-      <p className="text-ink-soft">{t(scanKeys.actions.effect, "Moves: {effect}", { effect: a.effect })}</p>
-      {(a.apply.kind === "add_category" || a.apply.kind === "add_keyword") && <Add adds={a.apply} gmb={gmb} category={category} reload={reload} />}
-      {a.apply.kind === "review_kit" && <Kit gmb={gmb.id} />}
-    </article>
+    <Item asChild variant="outline" size="sm" className="items-start">
+      <article>
+        <ItemContent className="text-xs">
+          <ItemTitle>{a.title}</ItemTitle>
+          <p className="text-ink-soft">{a.evidence}</p>
+          <p className="text-ink-soft">{t(scanKeys.actions.effect, "Moves: {effect}", { effect: a.effect })}</p>
+          {(a.apply.kind === "add_category" || a.apply.kind === "add_keyword") && <Add adds={a.apply} gmb={gmb} category={category} reload={reload} />}
+          {a.apply.kind === "review_kit" && <Kit gmb={gmb.id} />}
+        </ItemContent>
+        <ItemActions>
+          <Badge tone={a.effort === "quick" ? "positive" : "neutral"}>{a.effort === "quick" ? t(scanKeys.actions.quick, "quick") : t(scanKeys.actions.medium, "medium")}</Badge>
+        </ItemActions>
+      </article>
+    </Item>
   );
 }
 

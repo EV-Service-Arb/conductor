@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Count, SectionLabel, Skeleton, Switch, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
+import { Item, ItemContent, ItemMedia, ItemTitle, Button, Count, SectionLabel, Skeleton, Switch, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
 import { useResource } from "@evinvest/api/react";
 import { ArrowLeft, CheckCheck, ChevronRight, Inbox, Settings, SlidersHorizontal } from "lucide-react";
 import { type KeyboardEvent, useState } from "react";
@@ -107,7 +107,7 @@ function Back({ sought }: { sought: Sought }) {
   );
 }
 
-const ITEM = "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm text-ink outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-hover";
+const ITEM = "w-full flex-nowrap text-left text-ink hover:bg-hover aria-pressed:bg-selected";
 
 function useCounts(): { inbox: AlertInbox | null; of: (family: Family) => number } {
   const unread = useUnread();
@@ -123,17 +123,29 @@ function Filters({ sought }: { sought: Sought }) {
   const total = n === undefined ? 0 : n.urgent + n.important + n.info;
   return (
     <nav aria-label={t(keys.filters, "Filters")} className="hidden w-62 shrink-0 flex-col gap-1 overflow-y-auto border-r border-border p-3 @5xl:flex">
-      <button type="button" aria-pressed={sought.tier === undefined} className={ITEM} onClick={() => seek(sought, { tier: undefined })}>
-        <Inbox aria-hidden className="size-4 text-ink-soft" />
-        <span className="flex-1">{t(keys.filter.all, "All")}</span>
-        <Count count={total} label={unread} />
-      </button>
-      {TIERS.map((tier) => (
-        <button key={tier} type="button" aria-pressed={sought.tier === tier} className={ITEM} onClick={() => seek(sought, { tier: sought.tier === tier ? undefined : tier })}>
-          <span aria-hidden className={cn("mx-1 size-2 rounded-full", TIER_LOOK[tier].dot)} />
-          <span className="flex-1">{TIER_NAME[tier](t)}</span>
-          <Count tone={TIER_LOOK[tier].tone} count={n?.[tier] ?? 0} label={unread} />
+      <Item asChild size="sm" className={ITEM}>
+        <button type="button" aria-pressed={sought.tier === undefined} onClick={() => seek(sought, { tier: undefined })}>
+          <ItemMedia className="text-ink-soft">
+            <Inbox aria-hidden className="size-4" />
+          </ItemMedia>
+          <ItemContent>
+            <ItemTitle className="font-normal">{t(keys.filter.all, "All")}</ItemTitle>
+          </ItemContent>
+          <Count count={total} label={unread} />
         </button>
+      </Item>
+      {TIERS.map((tier) => (
+        <Item key={tier} asChild size="sm" className={ITEM}>
+          <button type="button" aria-pressed={sought.tier === tier} onClick={() => seek(sought, { tier: sought.tier === tier ? undefined : tier })}>
+            <ItemMedia>
+              <span aria-hidden className={cn("mx-1 size-2 rounded-full", TIER_LOOK[tier].dot)} />
+            </ItemMedia>
+            <ItemContent>
+              <ItemTitle className="font-normal">{TIER_NAME[tier](t)}</ItemTitle>
+            </ItemContent>
+            <Count tone={TIER_LOOK[tier].tone} count={n?.[tier] ?? 0} label={unread} />
+          </button>
+        </Item>
       ))}
       <label className="flex items-center justify-between px-2 py-2 text-sm text-ink">
         {t(keys.unreadOnly, "Unread only")}
@@ -143,11 +155,17 @@ function Filters({ sought }: { sought: Sought }) {
       {FAMILIES.map((family) => {
         const Icon = FAMILY_ICON[family];
         return (
-          <button key={family} type="button" aria-pressed={sought.family === family} className={ITEM} onClick={() => seek(sought, { family: sought.family === family ? undefined : family })}>
-            <Icon aria-hidden className="size-4 text-ink-soft" />
-            <span className="flex-1">{FAMILY_NAME[family](t)}</span>
-            <Count count={of(family)} label={unread} />
-          </button>
+          <Item key={family} asChild size="sm" className={ITEM}>
+            <button type="button" aria-pressed={sought.family === family} onClick={() => seek(sought, { family: sought.family === family ? undefined : family })}>
+              <ItemMedia className="text-ink-soft">
+                <Icon aria-hidden className="size-4" />
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle className="font-normal">{FAMILY_NAME[family](t)}</ItemTitle>
+              </ItemContent>
+              <Count count={of(family)} label={unread} />
+            </button>
+          </Item>
         );
       })}
       <p className="px-2 pt-3 text-xs text-ink-soft">{t(keys.scope, "Of the GBPs in the outline's scope. What names no GBP always shows.")}</p>

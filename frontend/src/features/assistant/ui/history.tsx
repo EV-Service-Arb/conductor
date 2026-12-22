@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, IconButton, Input, Popover, PopoverContent, PopoverTrigger, Spinner, cn } from "@evinvest/uikit";
+import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, IconButton, Input, Item, ItemActions, ItemContent, ItemMedia, ItemTitle, Popover, PopoverContent, PopoverTrigger, Spinner, cn } from "@evinvest/uikit";
 import { Archive, ArchiveRestore, ArrowLeft, Ellipsis, MessageCircle, Search, Users } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 
@@ -156,17 +156,21 @@ function Chats({ current, onOpen }: { current: string | null; onOpen: (id: strin
                   }}
                 />
               ) : (
-                <div
+                <Item
                   key={c.id}
+                  size="sm"
                   role="option"
                   aria-selected={i === active}
                   aria-current={c.id === current ? "true" : undefined}
                   onMouseMove={() => setActive(i)}
                   onClick={() => onOpen(c.id)}
-                  className={cn("group/row flex h-(--control-h-sm) cursor-pointer items-center gap-2 rounded-md pr-1 pl-2 text-body-s text-ink", i === active && "bg-hover", c.id === current && "font-medium")}
+                  className={cn("cursor-pointer flex-nowrap", i === active && "bg-hover", c.id === current && "bg-selected")}
                 >
-                  {c.shared ? <Users aria-hidden className="size-4 shrink-0 text-ink-soft" /> : <MessageCircle aria-hidden className="size-4 shrink-0 text-ink-soft" />}
-                  <span className="min-w-0 flex-1 truncate">{c.title ?? t(assistant.newChat, "New chat")}</span>
+                  <ItemMedia className="text-ink-soft">{c.shared ? <Users aria-hidden className="size-4" /> : <MessageCircle aria-hidden className="size-4" />}</ItemMedia>
+                  <ItemContent className="min-w-0">
+                    <ItemTitle className="w-full truncate">{c.title ?? t(assistant.newChat, "New chat")}</ItemTitle>
+                  </ItemContent>
+                  <ItemActions>
                   {archived ? (
                     <IconButton
                       size="sm"
@@ -182,7 +186,8 @@ function Chats({ current, onOpen }: { current: string | null; onOpen: (id: strin
                   ) : (
                     <RowMenu chat={c} onRename={() => setRenaming(c.id)} />
                   )}
-                </div>
+                  </ItemActions>
+                </Item>
               );
             })}
           </div>
@@ -212,10 +217,10 @@ function RowMenu({ chat, onRename }: { chat: ChatSummary; onRename: () => void }
   const [open, setOpen] = useState(false);
   return (
     <>
-      <span className={cn("text-caption text-ink-faint group-hover/row:hidden", open && "hidden")}>{age(chat.updated_at, locale)}</span>
+      <span className={cn("text-caption text-ink-faint group-hover/item:hidden", open && "hidden")}>{age(chat.updated_at, locale)}</span>
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
-          <IconButton size="sm" aria-label={t(assistant.more, "More")} className={cn("hidden group-hover/row:inline-flex hover:bg-active aria-expanded:bg-active", open && "inline-flex")} onClick={(e) => e.stopPropagation()}>
+          <IconButton size="sm" aria-label={t(assistant.more, "More")} className={cn("hidden group-hover/item:inline-flex hover:bg-active aria-expanded:bg-active", open && "inline-flex")} onClick={(e) => e.stopPropagation()}>
             <Ellipsis />
           </IconButton>
         </DropdownMenuTrigger>

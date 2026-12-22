@@ -33,7 +33,7 @@ export const TIER_MEANS: Named<Tier> = {
 export const TIER_LOOK: Record<Tier, { tone: Tone; ink: string; dot: string; wash: string }> = {
   urgent: { tone: "error", ink: "text-accent-error", dot: "bg-accent-error", wash: "bg-accent-error/20 text-accent-error" },
   important: { tone: "warn", ink: "text-accent-warn", dot: "bg-accent-warn", wash: "bg-accent-warn/20 text-accent-warn" },
-  info: { tone: "neutral", ink: "text-ink", dot: "bg-ink-soft", wash: "bg-secondary text-ink-soft" },
+  info: { tone: "neutral", ink: "text-ink", dot: "bg-ink-soft", wash: "bg-muted text-ink-soft" },
 };
 
 export const FAMILY_NAME: Named<Family> = {

@@ -1,6 +1,7 @@
 import { MCP_URL, SUPPORT_URL } from "@/shared/config/legal";
 import { cn } from "@evinvest/uikit";
 import type { ReactNode } from "react";
+import { CodeBlock } from "@/shared/ui/code-block";
 import { DocList, DocPage, DocSection } from "@/shared/ui/doc-page";
 
 const TOOLS: [string, string][] = [
@@ -44,11 +45,7 @@ function Rows({ rows, mono }: { rows: [string, string][]; mono?: boolean }) {
 }
 
 function Code({ children }: { children: ReactNode }) {
-  return <code className="rounded bg-hover px-1 break-all">{children}</code>;
-}
-
-function Block({ children }: { children: string }) {
-  return <pre className="whitespace-pre-wrap break-all rounded-md border border-border bg-muted p-3 font-mono text-xs">{children}</pre>;
+  return <code className="rounded-control bg-muted px-1 break-all">{children}</code>;
 }
 
 const KEY = (
@@ -94,20 +91,20 @@ export function ConnectView() {
       </DocSection>
 
       <DocSection title="Codex CLI">
-        <Block>{`codex mcp add service-arb --url ${MCP_URL}
-codex mcp login service-arb`}</Block>
+        <CodeBlock>{`codex mcp add service-arb --url ${MCP_URL}
+codex mcp login service-arb`}</CodeBlock>
         <p>The login opens your browser to sign in. With {KEY} instead, in <Code>~/.codex/config.toml</Code>:</p>
-        <Block>{`[mcp_servers.service-arb]
+        <CodeBlock>{`[mcp_servers.service-arb]
 url = "${MCP_URL}"
-bearer_token_env_var = "SA_API_KEY"`}</Block>
+bearer_token_env_var = "SA_API_KEY"`}</CodeBlock>
       </DocSection>
 
       <DocSection title="Gemini CLI and Antigravity CLI">
-        <Block>{`gemini mcp add --transport http service-arb ${MCP_URL}
-# then, in Gemini CLI: /mcp auth service-arb`}</Block>
+        <CodeBlock>{`gemini mcp add --transport http service-arb ${MCP_URL}
+# then, in Gemini CLI: /mcp auth service-arb`}</CodeBlock>
         <p>Antigravity CLI, Gemini CLI’s successor:</p>
-        <Block>{`agy mcp add service-arb ${MCP_URL}
-# then, in agy: /mcp, pick service-arb, Authenticate`}</Block>
+        <CodeBlock>{`agy mcp add service-arb ${MCP_URL}
+# then, in agy: /mcp, pick service-arb, Authenticate`}</CodeBlock>
         <p>
           With {KEY} instead, add <Code>{`-H "Authorization: Bearer $SA_API_KEY"`}</Code> to either command.
         </p>
@@ -130,7 +127,7 @@ bearer_token_env_var = "SA_API_KEY"`}</Block>
         <p>
           Send {KEY} as <Code>Authorization: Bearer</Code> on every request. <a className="underline" href="/docs/api">The API docs</a> list every operation your account opens, with what each takes and answers.
         </p>
-        <Block>{`curl -H "Authorization: Bearer $SA_API_KEY" https://sa.evinvest.ltd/api/v1/me`}</Block>
+        <CodeBlock>{`curl -H "Authorization: Bearer $SA_API_KEY" ${new URL("/api/v1/me", MCP_URL).href}`}</CodeBlock>
       </DocSection>
 
       <DocSection title="How far it acts on its own">

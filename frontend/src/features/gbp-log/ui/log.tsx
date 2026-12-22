@@ -110,7 +110,7 @@ function Watched({ gmb }: { gmb: number }) {
   const read = (r: { standing: Standing; read_at: string }) => t(windowKeys.log.watch.read, "{standing}, read {at}", { standing: STANDING[r.standing](t), at: formatDateTime(r.read_at, locale) });
   return (
     <div className="flex flex-col gap-0.5 px-4 pt-3 text-xs text-ink-soft">
-      <p>{t(windowKeys.log.watch.walk, "Maps: {said}", { said: walk === null ? t(windowKeys.log.watch.notWalked, "not walked yet, review_archive reads its place daily once Verified") : read(walk) })}</p>
+      <p>{t(windowKeys.log.watch.walk, "Maps: {said}", { said: walk === null ? t(windowKeys.log.watch.notWalked, "not read yet: its Maps listing is read once it is verified") : read(walk) })}</p>
       <p className={cn(business_error !== null && "text-accent-error")}>
         {t(windowKeys.log.watch.business, "Business Profile: {said}", {
           said: business_error ?? (business === null ? t(windowKeys.log.watch.notGranted, "not read, its gmail's grant has not answered (Connections)") : read(business)),
@@ -372,7 +372,7 @@ function Ours({ e }: { e: LoggedDto }) {
           detail={e.kind === "google_changed" ? VIA[e.via](t) : by}
         >
           {e.changes.length > 0 && (
-            <div className="mt-1 flex flex-col gap-0.5 rounded-md bg-hover/60 px-2 py-1.5 font-mono text-xs">
+            <div className="mt-1 flex flex-col gap-0.5 rounded-panel bg-muted px-2 py-1.5 font-mono text-xs">
               {e.changes.map((c) => (
                 <p key={c.field} className="break-words">
                   <span className="text-ink-soft">{FIELD_NAME(t, c.field)}</span> <span className="text-accent-error">{shownValue(c.from)}</span> → <span className="text-positive">{shownValue(c.to)}</span>

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChatPanel, ConfirmDialog, Kbd, Spinner, toast, useKeymap as usePageKeymap } from "@evinvest/uikit";
+import { ChatPanel, ConfirmDialog, Item, ItemContent, ItemGroup, ItemMedia, ItemTitle, Kbd, Spinner, toast, useKeymap as usePageKeymap } from "@evinvest/uikit";
 import { CornerDownRight, Eye, Lock, Bot, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -200,7 +200,7 @@ function ChatBody({ id, display, onOpen, onHide, read }: Surface & { id: string 
             }}
           />
         ) : (
-          <p className="flex h-(--control-h-touch) items-center justify-center gap-2 rounded-2xl bg-secondary text-body-s text-ink-soft">
+          <p className="flex h-(--control-h-touch) items-center justify-center gap-2 rounded-2xl bg-muted text-body-s text-ink-soft">
             <Eye aria-hidden className="size-4" />
             {t(assistant.viewOnly, "View only · shared by {name}", { name: chat!.owner.name })}
           </p>
@@ -310,7 +310,7 @@ function Empty({ subject, onAsk }: { subject: Listed | null; onAsk: (text: strin
   return (
     <div className="mt-auto flex flex-col gap-3 pb-2">
       <div className="flex flex-col gap-2 px-2">
-        <span className="flex size-10 items-center justify-center rounded-full bg-secondary text-ink">
+        <span className="flex size-10 items-center justify-center rounded-full bg-muted text-ink">
           <Bot aria-hidden className="size-5" />
         </span>
         <h2 className="text-body-l font-semibold text-ink">{name ? t(assistant.empty.about, "What about {name}?", { name }) : t(assistant.empty, "What do you want to know?")}</h2>
@@ -322,20 +322,20 @@ function Empty({ subject, onAsk }: { subject: Listed | null; onAsk: (text: strin
           {t(assistant.empty.hint.after, ".")}
         </p>
       </div>
-      <div role="menu" aria-label={t(assistant.suggest, "Suggestions")} data-enter="stagger" className="flex flex-col">
+      <ItemGroup role="menu" aria-label={t(assistant.suggest, "Suggestions")} data-enter="stagger">
         {suggestions(subject, tags).map((q) => (
-          <button
-            key={q}
-            type="button"
-            role="menuitem"
-            onClick={() => onAsk(q)}
-            className="flex h-(--control-h-sm) items-center gap-2.5 rounded-md px-2 text-left text-body-s text-ink outline-none hover:bg-hover focus-visible:bg-hover"
-          >
-            <CornerDownRight aria-hidden className="size-4 shrink-0 text-ink-soft" />
-            <span className="truncate">{q}</span>
-          </button>
+          <Item key={q} asChild size="sm" className="text-left hover:bg-hover">
+            <button type="button" role="menuitem" onClick={() => onAsk(q)}>
+              <ItemMedia className="text-ink-soft">
+                <CornerDownRight aria-hidden className="size-4" />
+              </ItemMedia>
+              <ItemContent className="min-w-0">
+                <ItemTitle className="w-full truncate">{q}</ItemTitle>
+              </ItemContent>
+            </button>
+          </Item>
         ))}
-      </div>
+      </ItemGroup>
     </div>
   );
 }

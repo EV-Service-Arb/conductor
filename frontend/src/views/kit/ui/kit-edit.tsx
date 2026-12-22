@@ -63,7 +63,7 @@ function Panel({ title, onClose, children }: { title: string; onClose: () => voi
   return (
     // the map stays clickable beside it and below it
     <div className="pointer-events-none absolute inset-4 flex items-start">
-      <section aria-label={title} className="pointer-events-auto flex max-h-full w-full flex-col overflow-y-auto rounded-lg border border-border bg-background shadow-overlay md:w-100">
+      <section aria-label={title} className="pointer-events-auto flex max-h-full w-full flex-col overflow-y-auto rounded-panel border border-border bg-popover shadow-overlay md:w-100">
         <header className="flex items-center gap-2 px-4 pt-3">
           <h2 className="flex-1 truncate font-mono text-xs tracking-wider text-ink-soft uppercase">{title}</h2>
           <Button variant="ghost" size={button("xs")} icon aria-label={t(windowKeys.close, "Close the window")} onClick={onClose}>
@@ -295,7 +295,7 @@ function Footer({ drawn, kit, members, saved, onSaved, reread }: { drawn: Drawn 
     }
   };
   return (
-    <footer className="sticky bottom-0 flex flex-col gap-2 border-t border-border bg-background px-4 py-3">
+    <footer className="sticky bottom-0 flex flex-col gap-2 border-t border-border bg-popover px-4 py-3">
       <div className="flex items-center gap-3">
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="text-sm font-semibold text-ink">{members.size === 1 ? t(kitKeys.edit.place, "Review kit · 1 place") : t(kitKeys.edit.places, "Review kit · {n} places", { n: members.size })}</span>
@@ -326,7 +326,7 @@ function Saved({ slug, n }: { slug: string; n: number }) {
   // the page alone: what this tab carries (its panels) is nothing to the phone
   const url = `${window.location.origin}${new URL(linkTo(pageOf({ kind: "kit", at: { kit: slug } })), window.location.origin).pathname}`;
   return (
-    <footer className="sticky bottom-0 flex flex-col gap-3 border-t border-border bg-background px-4 py-3">
+    <footer className="sticky bottom-0 flex flex-col gap-3 border-t border-border bg-popover px-4 py-3">
       <div className="flex items-center gap-3">
         <Qr text={url} className="size-20 shrink-0 rounded-md" />
         <span className="flex min-w-0 flex-col gap-0.5">

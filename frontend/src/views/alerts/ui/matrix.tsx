@@ -60,7 +60,7 @@ export function Matrix({ alerts, busy, act }: { alerts: Alerts; busy: boolean; a
 
 function Icon({ of: Of, dead = false }: { of: ComponentType<{ className?: string }>; dead?: boolean }) {
   return (
-    <span className={cn("flex size-9 items-center justify-center rounded-md bg-secondary", dead ? "text-accent-error" : "text-ink")}>
+    <span className={cn("flex size-9 items-center justify-center rounded-control bg-muted", dead ? "text-accent-error" : "text-ink")}>
       <Of className="size-4" />
     </span>
   );

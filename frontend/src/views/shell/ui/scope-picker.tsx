@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Count, IconButton, Popover, PopoverContent, PopoverTrigger, SectionLabel, Switch, cn } from "@evinvest/uikit";
+import { Button, Count, IconButton, Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle, Popover, PopoverContent, PopoverTrigger, SectionLabel, Switch, cn } from "@evinvest/uikit";
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, ListFilter, Plug, Plus, Settings, X } from "lucide-react";
 import { type MouseEvent, useEffect, useState } from "react";
 
@@ -12,12 +12,12 @@ import { api, ok } from "@/shared/api";
 import { type Country, type Gmail, type Gmails, type Gmb, countryValues } from "@/shared/api/schema";
 import { useLocale, useT, account } from "@/shared/i18n";
 
-import { ON_HOVER, ROW, Remove, ResetSelection } from "./outline-parts";
+import { ON_HOVER, Remove, ResetSelection } from "./outline-parts";
 
 const same = (a: Pattern, b: Pattern) => a.trade === b.trade && a.country === b.country;
 /** Shift, Ctrl or Cmd: a click adds to what is picked rather than replacing it. */
 const adding = (e: MouseEvent) => e.shiftKey || e.ctrlKey || e.metaKey;
-const PICKED = "bg-hover font-medium text-ink ring-1 ring-ink ring-inset";
+const PICKED = "bg-selected font-medium text-ink";
 const COVERED = "bg-accent-info/15";
 const META = "font-normal tracking-normal normal-case";
 
@@ -105,16 +105,15 @@ export function ScopePicker({ data, selection, onFlip, onChanged }: { data: Gmai
             {scope.categories === null ? t(gmbsKeys.scope.counts, "{gmails} · {gmbs} GMBs", { gmails: gmails.length, gmbs: data.gmbs.length }) : t(scopeKeys.gmails.holding, "{n} of {of} hold it", { n: holding.length, of: gmails.length })}
           </span>
         </SectionLabel>
-        <button
-          type="button"
-          onClick={() => chooseGmailScope(null)}
-          aria-pressed={scoped.length === 0}
-          className={cn(ROW, "w-full py-1.5 pl-2", scoped.length === 0 && PICKED)}
-        >
-          <span className="flex-1 text-left">{t(scopeKeys.gmails.all, "All gmails")}</span>
-          <Count count={data.gmbs.filter(byCategory).length} />
-        </button>
-        <ul className="flex flex-col">
+        <Item asChild size="sm" className={cn("text-left hover:bg-hover", scoped.length === 0 && PICKED)}>
+          <button type="button" onClick={() => chooseGmailScope(null)} aria-pressed={scoped.length === 0}>
+            <ItemContent>
+              <ItemTitle>{t(scopeKeys.gmails.all, "All gmails")}</ItemTitle>
+            </ItemContent>
+            <Count count={data.gmbs.filter(byCategory).length} />
+          </button>
+        </Item>
+        <ItemGroup>
           {gmails.map((g) => {
             const gmbs = under(data, g.id);
             const inScope = gmbs.filter(byCategory).length;
@@ -124,8 +123,8 @@ export function ScopePicker({ data, selection, onFlip, onChanged }: { data: Gmai
             const unfolded = opened.has(g.id);
             const picked = scoped.some((s) => s.id === g.id);
             return (
-              <li key={g.id} className={cn(scope.categories !== null && inScope === 0 && !picked && "opacity-40")}>
-                <div className={cn(ROW, (picked || (edited && full)) && PICKED, edited && k > 0 && !full && COVERED)}>
+              <div key={g.id} role="listitem" className={cn(scope.categories !== null && inScope === 0 && !picked && "opacity-40")}>
+                <Item size="sm" className={cn("flex-nowrap gap-1 px-1 hover:bg-hover", (picked || (edited && full)) && PICKED, edited && k > 0 && !full && COVERED)}>
                   <IconButton
                     size="sm"
                     onClick={() => unfold(g.id)}
@@ -157,38 +156,29 @@ export function ScopePicker({ data, selection, onFlip, onChanged }: { data: Gmai
                     {edited && k > 0 && !full ? `${k}/${gmbs.length}` : inScope}
                   </span>
                   <Switch aria-label={t(gmbsKeys.switch, "{name} on or off", { name: g.gmail })} checked={on} disabled={gmbs.length === 0} onCheckedChange={(v) => void onFlip(gmbs, v)} />
-                </div>
+                </Item>
                 {unfolded && (
-                  <ul className="ml-4 flex flex-col border-l border-border pl-1">
-                    {gmbs.length === 0 && <li className="px-2 py-1.5 text-xs text-ink-soft">{t(gmbsKeys.gmail.empty, "No GMBs under this gmail yet.")}</li>}
+                  <ItemGroup className="ml-4 border-l border-border pl-1">
+                    {gmbs.length === 0 && <p className="px-2 py-1.5 text-xs text-ink-soft">{t(gmbsKeys.gmail.empty, "No GMBs under this gmail yet.")}</p>}
                     {gmbs.map((b) => {
                       const one = chosen !== null && isSelected(b.id);
                       return (
-                        <li key={b.id}>
-                          <button
-                            type="button"
-                            onClick={() => move([b.id], !one)}
-                            aria-pressed={one}
-                            title={b.address ? `${b.name}\n${b.address}` : b.name}
-                            className={cn(
-                              "flex w-full items-center gap-1 rounded-md py-1 pr-1 pl-2 text-left text-sm outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring",
-                              one && PICKED,
-                              b.enabled ? "text-ink" : "text-ink-soft",
-                              !byCategory(b) && "opacity-40",
-                            )}
-                          >
-                            <span className="min-w-0 flex-1 truncate">{b.name}</span>
+                        <Item key={b.id} asChild size="sm" className={cn("flex-nowrap text-left hover:bg-hover", one && PICKED, b.enabled ? "text-ink" : "text-ink-soft", !byCategory(b) && "opacity-40")}>
+                          <button type="button" onClick={() => move([b.id], !one)} aria-pressed={one} title={b.address ? `${b.name}\n${b.address}` : b.name}>
+                            <ItemContent className="min-w-0">
+                              <ItemTitle className="w-full truncate font-normal">{b.name}</ItemTitle>
+                            </ItemContent>
                             {one && <Check aria-hidden className="size-3.5 shrink-0" />}
                           </button>
-                        </li>
+                        </Item>
                       );
                     })}
-                  </ul>
+                  </ItemGroup>
                 )}
-              </li>
+              </div>
             );
           })}
-        </ul>
+        </ItemGroup>
         <Brands data={data} onOpened={() => setOpen(false)} />
         <div className="flex items-center gap-1 border-t border-border pt-1">
           <AddGmailButton onAdded={onChanged} />
@@ -414,23 +404,29 @@ function Brands({ data, onOpened }: { data: Gmails; onOpened: () => void }) {
         <span className={META}>{t(brandKeys.scope.what, "one gmail's, in one category")}</span>
       </SectionLabel>
       {shown.length > 0 && (
-        <button type="button" onClick={() => chooseBrandScope(null)} aria-pressed={scope.brands === null} className={cn(ROW, "w-full py-1.5 pl-2", scope.brands === null && PICKED)}>
-          <span className="flex-1 text-left">{t(brandKeys.scope.all, "Any brand, or none")}</span>
-        </button>
+        <Item asChild size="sm" className={cn("text-left hover:bg-hover", scope.brands === null && PICKED)}>
+          <button type="button" onClick={() => chooseBrandScope(null)} aria-pressed={scope.brands === null}>
+            <ItemContent>
+              <ItemTitle>{t(brandKeys.scope.all, "Any brand, or none")}</ItemTitle>
+            </ItemContent>
+          </button>
+        </Item>
       )}
-      <ul className="flex flex-col">
+      <ItemGroup>
         {shown.map((b) => {
           const picked = scope.brands?.has(b.id) === true;
           return (
-            <li key={b.id} className={cn(ROW, picked && PICKED)}>
-              <button type="button" onClick={() => toggle(b.id)} aria-pressed={picked} className="flex min-w-0 flex-1 items-center gap-2 py-1 pl-1 text-left">
-                <BrandMark brand={b} className="size-5 text-xs" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-ink">{b.name}</span>
-                  <span className="block truncate text-xs text-ink-soft">{[gmailName(b.gmail_id), `${tradeName(b.trade)} · ${b.country}`].join(" · ")}</span>
-                </span>
+            <Item key={b.id} size="sm" role="listitem" className={cn("group flex-nowrap hover:bg-hover", picked && PICKED)}>
+              <button type="button" onClick={() => toggle(b.id)} aria-pressed={picked} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+                <ItemMedia>
+                  <BrandMark brand={b} className="size-5 text-xs" />
+                </ItemMedia>
+                <ItemContent className="min-w-0">
+                  <ItemTitle className="w-full truncate">{b.name}</ItemTitle>
+                  <ItemDescription className="truncate text-xs">{[gmailName(b.gmail_id), `${tradeName(b.trade)} · ${b.country}`].join(" · ")}</ItemDescription>
+                </ItemContent>
               </button>
-              <span className={cn("flex items-center", ON_HOVER)}>
+              <ItemActions className={ON_HOVER}>
                 <IconButton
                   size="sm"
                   aria-label={t(brandKeys.open, "Open {brand}", { brand: b.name })}
@@ -442,12 +438,12 @@ function Brands({ data, onOpened }: { data: Gmails; onOpened: () => void }) {
                 >
                   <ArrowUpRight aria-hidden />
                 </IconButton>
-              </span>
+              </ItemActions>
               <Count count={b.gmbs} />
-            </li>
+            </Item>
           );
         })}
-      </ul>
+      </ItemGroup>
       {gmail !== null && category !== null ? (
         adding ? (
           <div className="px-1 py-1">
@@ -465,10 +461,16 @@ function Brands({ data, onOpened }: { data: Gmails; onOpened: () => void }) {
             />
           </div>
         ) : (
-          <button type="button" onClick={() => setAdding(true)} className={cn(ROW, "w-full gap-1.5 py-1.5 pl-2 text-ink-soft hover:text-ink")}>
-            <Plus aria-hidden className="size-3.5" />
-            {t(brandKeys.add.under, "Brand under {gmail} · {category}", { gmail: gmailName(gmail), category: `${tradeName(category.trade)} · ${category.country}` })}
-          </button>
+          <Item asChild size="sm" className="text-left text-ink-soft hover:bg-hover hover:text-ink">
+            <button type="button" onClick={() => setAdding(true)}>
+              <ItemMedia>
+                <Plus aria-hidden className="size-3.5" />
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle className="font-normal">{t(brandKeys.add.under, "Brand under {gmail} · {category}", { gmail: gmailName(gmail), category: `${tradeName(category.trade)} · ${category.country}` })}</ItemTitle>
+              </ItemContent>
+            </button>
+          </Item>
         )
       ) : (
         <p className="px-2 py-1 text-xs text-ink-soft">{t(brandKeys.add.how, "Pick one gmail and one category to add a brand under them")}</p>

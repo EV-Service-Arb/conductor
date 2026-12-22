@@ -1,8 +1,8 @@
 "use client";
 
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, IconButton, Input, Kbd, KbdGroup, Popover, PopoverContent, PopoverTrigger, cn } from "@evinvest/uikit";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, IconButton, Input, Item, ItemContent, ItemGroup, ItemMedia, ItemTitle, Kbd, KbdGroup, Popover, PopoverContent, PopoverTrigger, cn } from "@evinvest/uikit";
 import { BookOpen, ChevronDown, ChevronsRight, Ellipsis, FileText, KeyRound, MapPin, MessageCirclePlus, Minus, PanelRight, Pin, PinOff, Share as ShareIcon, Bot } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { assistant } from "@/entities/assistant";
 import { useMe } from "@/entities/session";
@@ -238,36 +238,44 @@ export function ContextCard({ turns }: { turns: readonly Turn[] }) {
 function Touched({ turns }: { turns: readonly Turn[] }) {
   const t = useT();
   const { locations, read } = touched(turns);
-  const row = "flex h-(--control-h-sm) items-center gap-2 rounded-md px-2 text-body-s text-ink outline-none hover:bg-hover focus-visible:bg-hover";
+  const row = (icon: ReactNode, label: string) => (
+    <>
+      <ItemMedia className="text-ink-soft">{icon}</ItemMedia>
+      <ItemContent className="min-w-0">
+        <ItemTitle className="w-full truncate">{label}</ItemTitle>
+      </ItemContent>
+    </>
+  );
   return (
     <>
       {locations.length > 0 && (
         <section className="flex flex-col">
           <h3 className="px-2 py-1 text-caption text-ink-soft">{t(assistant.context.locations, "Locations")}</h3>
-          {locations.map((m) => (
-            <ViewLink key={m.id} to={{ view: "home", params: { gmb: m.id } }} className={row}>
-              <MapPin aria-hidden className="size-4 shrink-0 text-ink-soft" />
-              <span className="truncate">{m.label}</span>
-            </ViewLink>
-          ))}
+          <ItemGroup>
+            {locations.map((m) => (
+              <Item key={m.id} asChild size="sm">
+                <ViewLink to={{ view: "home", params: { gmb: m.id } }}>{row(<MapPin aria-hidden className="size-4" />, m.label)}</ViewLink>
+              </Item>
+            ))}
+          </ItemGroup>
         </section>
       )}
       {read.length > 0 && (
         <section className="flex flex-col">
           <h3 className="px-2 py-1 text-caption text-ink-soft">{t(assistant.context.read, "Read")}</h3>
-          {read.map((source) =>
-            source.href === null ? (
-              <span key={source.label} className={cn(row, "hover:bg-transparent")}>
-                <BookOpen aria-hidden className="size-4 shrink-0 text-ink-soft" />
-                <span className="truncate">{source.label}</span>
-              </span>
-            ) : (
-              <ViewLink key={source.label} href={source.href} className={row}>
-                <FileText aria-hidden className="size-4 shrink-0 text-ink-soft" />
-                <span className="truncate">{source.label}</span>
-              </ViewLink>
-            ),
-          )}
+          <ItemGroup>
+            {read.map((source) =>
+              source.href === null ? (
+                <Item key={source.label} size="sm">
+                  {row(<BookOpen aria-hidden className="size-4" />, source.label)}
+                </Item>
+              ) : (
+                <Item key={source.label} asChild size="sm">
+                  <ViewLink href={source.href}>{row(<FileText aria-hidden className="size-4" />, source.label)}</ViewLink>
+                </Item>
+              ),
+            )}
+          </ItemGroup>
         </section>
       )}
     </>

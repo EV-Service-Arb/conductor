@@ -308,7 +308,7 @@ function Webhook({ onDone }: { onDone: () => void }) {
       ) : (
         <div className="grid gap-3">
           <p className="text-sm text-ink-soft">{t(keys.add.webhook.secret, "What every delivery is signed with (x-signature: t=<unix>,v1=<hex HMAC-SHA256 of t.body>). It is not shown again.")}</p>
-          <code className="rounded-md border border-border bg-secondary px-2 py-1.5 font-mono text-xs break-all text-ink">{secret}</code>
+          <code className="rounded-control border border-border bg-muted px-2 py-1.5 font-mono text-xs break-all text-ink">{secret}</code>
           <div className="flex gap-2">
             <Button type="button" size={size("sm")} onClick={() => void navigator.clipboard.writeText(secret).then(() => toast.positive(t(keys.copied, "Copied")))}>
               <Copy aria-hidden className="size-4" />

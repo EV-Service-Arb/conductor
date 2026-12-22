@@ -32,7 +32,7 @@ export function PlacingBar({ gmb, map, at, onMove }: { gmb: Gmb; map: google.map
   };
 
   return (
-    <div className="absolute inset-x-4 bottom-4 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-background p-3 shadow-overlay">
+    <div className="absolute inset-x-4 bottom-4 flex flex-wrap items-center gap-2 rounded-panel border border-border bg-popover p-3 shadow-overlay">
       <p className="min-w-0 flex-1 basis-60 text-sm text-ink">{t(home.placing, "Placing {name} · click the map or drag the pin", { name: gmb.name ?? gmb.place_id })}</p>
       <SuggestSearch
         placeholder={t(find.placeholder, "An address, a town or a business")}

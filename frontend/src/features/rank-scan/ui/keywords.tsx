@@ -85,7 +85,7 @@ export function Suggestions({ gmb, seeds, tracked, scan, keep }: { gmb: Gmb; see
       {where === null && <p className="text-xs text-ink-soft">{t(scanKeys.suggest.nowhere, "It has no country: Google Ads is read per country.")}</p>}
       {asking && <Skeleton className="h-16" />}
       {ideas !== null && (
-        <ul className="flex flex-col divide-y divide-border rounded-lg border border-border text-sm">
+        <ul className="flex flex-col divide-y divide-border rounded-panel border border-border text-sm">
           {ideas
             .filter((i) => !has(i.keyword))
             .map((i) => (
@@ -136,7 +136,7 @@ function RivalCategories({ scan, has, keep }: { scan: number; has: (k: string) =
   const shown = (counted ?? []).filter(([c]) => !has(c));
   if (shown.length === 0) return null;
   return (
-    <ul className="flex flex-col divide-y divide-border rounded-lg border border-dashed border-border text-sm">
+    <ul className="flex flex-col divide-y divide-border rounded-panel border border-dashed border-border text-sm">
       {shown.map(([c, n]) => (
         <li key={c} className="flex items-baseline gap-2 px-3 py-1.5" title={t(scanKeys.suggest.rivals, "The category of {n} rivals in a top 3 of its latest scan", { n })}>
           <span className="min-w-0 flex-1 truncate text-ink">{c.toLowerCase()}</span>

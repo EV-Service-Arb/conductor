@@ -435,7 +435,7 @@ function Dialog({ dialog, send }: { dialog: NonNullable<Page["dialog"]>; send: (
     <form
       role="alertdialog"
       aria-label={t(browserKeys.dialog, "The page asks")}
-      className="absolute top-1/3 left-1/2 flex w-80 max-w-[calc(100%-2rem)] -translate-x-1/2 flex-col gap-3 rounded-lg border border-border bg-background p-4 shadow-overlay"
+      className="absolute top-1/3 left-1/2 flex w-80 max-w-[calc(100%-2rem)] -translate-x-1/2 flex-col gap-3 rounded-panel border border-border bg-popover p-4 shadow-overlay"
       onSubmit={(e) => {
         e.preventDefault();
         send({ type: "dialog", accept: true, text: prompt ? text : null });

@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Card, CardContent, CardHeader, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, NativeSelect, NativeSelectOption, SectionLabel, Skeleton } from "@evinvest/uikit";
+import { Button, Card, CardContent, CardHeader, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle, NativeSelect, NativeSelectOption, SectionLabel, Skeleton } from "@evinvest/uikit";
 import { useResource } from "@evinvest/api/react";
 import { useState } from "react";
 
@@ -9,8 +9,11 @@ import type { MadeApiKey } from "@/shared/api/schema";
 import { account, useLocale, useT } from "@/shared/i18n";
 import { formatDateTime } from "@/shared/lib/format";
 import { ViewLink } from "@/shared/lib/location";
+import { ErrorState } from "@/shared/ui/error-state";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize, useControlSize } from "@/shared/ui/touch";
+
+import { LEVELS } from "../model/levels";
 
 /** The caller's API keys: each their own bearer for scripts and other apps, held by its level, live until revoked here. */
 export function KeysCard() {
@@ -36,17 +39,12 @@ export function KeysCard() {
       setMade(await ok(api.POST("/me/keys", { body: { name: name.trim(), approval } })));
       setName("");
     });
-  const levels: [string, string][] = [
-    ["ask", t(account.connections.ask, "Ask me first")],
-    ["spend", t(account.connections.spend, "Spend on its own")],
-    ["act", t(account.connections.act, "Act on its own")],
-  ];
   const level = (value: string, onChange: (v: string) => void, label: string) => (
     <div className="w-44">
       <NativeSelect size={size} value={value} aria-label={label} onChange={(e) => onChange(e.target.value)}>
-        {levels.map(([v, n]) => (
+        {LEVELS.map(([v, n]) => (
           <NativeSelectOption key={v} value={v}>
-            {n}
+            {n(t)}
           </NativeSelectOption>
         ))}
       </NativeSelect>
@@ -68,27 +66,33 @@ export function KeysCard() {
             {t(account.keys.connect, "Connect an AI")}
           </ViewLink>
         </p>
-        {held.status !== "ok" ? (
+        {held.status === "error" ? (
+          <ErrorState failure={held.failure} onRetry={held.reload} />
+        ) : held.status === "loading" ? (
           <Skeleton className="h-9 w-full" />
         ) : (
-          held.data.keys.map((k) => (
-            <div key={k.id} className="flex flex-wrap items-center gap-2 text-sm text-ink">
-              <div className="min-w-48 flex-1">
-                <div className="truncate font-medium">
-                  {k.name} <span className="font-mono text-xs text-ink-soft">sa_key_…{k.tail}</span>
-                </div>
-                <div className="text-xs text-ink-soft">
-                  {k.used_at === null
-                    ? t(account.keys.made, "Made {at}, never used", { at: formatDateTime(k.created_at, locale) })
-                    : t(account.keys.used, "Made {at}, last used {used}", { at: formatDateTime(k.created_at, locale), used: formatDateTime(k.used_at, locale) })}
-                </div>
-              </div>
-              {level(k.approval, (v) => void act(() => ok(api.PUT("/me/keys/{id}", { params: { path: { id: k.id } }, body: { approval: v } }))), t(account.keys.level, "Before it acts"))}
-              <Button variant="outline" size={button("sm")} onClick={() => void act(() => ok(api.DELETE("/me/keys/{id}", { params: { path: { id: k.id } } })))}>
-                {t(account.connections.revoke, "Revoke")}
-              </Button>
-            </div>
-          ))
+          <ItemGroup>
+            {held.data.keys.map((k) => (
+              <Item key={k.id} size="sm" role="listitem" className="px-0">
+                <ItemContent className="min-w-48">
+                  <ItemTitle>
+                    {k.name} <span className="font-mono text-xs font-normal text-ink-soft">sa_key_…{k.tail}</span>
+                  </ItemTitle>
+                  <ItemDescription className="text-xs">
+                    {k.used_at === null
+                      ? t(account.keys.made, "Made {at}, never used", { at: formatDateTime(k.created_at, locale) })
+                      : t(account.keys.used, "Made {at}, last used {used}", { at: formatDateTime(k.created_at, locale), used: formatDateTime(k.used_at, locale) })}
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  {level(k.approval, (v) => void act(() => ok(api.PUT("/me/keys/{id}", { params: { path: { id: k.id } }, body: { approval: v } }))), t(account.keys.level, "Before it acts"))}
+                  <Button variant="outline" size={button("sm")} onClick={() => void act(() => ok(api.DELETE("/me/keys/{id}", { params: { path: { id: k.id } } })))}>
+                    {t(account.connections.revoke, "Revoke")}
+                  </Button>
+                </ItemActions>
+              </Item>
+            ))}
+          </ItemGroup>
         )}
         <form
           className="flex flex-wrap items-center gap-2"
@@ -118,7 +122,7 @@ export function KeysCard() {
             <DialogTitle>{t(account.keys.shown.title, "Key for {name}", { name: made?.name ?? "" })}</DialogTitle>
             <DialogDescription>{t(account.keys.shown.body, "Shown once. Put it where the app keeps secrets now; it cannot be shown again.")}</DialogDescription>
           </DialogHeader>
-          <code className="block break-all rounded-md border border-border bg-muted p-3 font-mono text-sm text-ink select-all">{made?.key}</code>
+          <code className="block break-all rounded-panel border border-border bg-muted p-3 font-mono text-sm text-ink select-all">{made?.key}</code>
           <DialogFooter>
             <Button variant="outline" size={button()} onClick={() => made !== null && void navigator.clipboard.writeText(made.key).then(() => setCopied(true))}>
               {copied ? t(account.keys.shown.copied, "Copied") : t(account.keys.shown.copy, "Copy")}

@@ -2458,7 +2458,7 @@
   "window.log.via.walk": "read on Maps",
   "window.log.watch.business": "Business Profile: {said}",
   "window.log.watch.notGranted": "not read, its gmail's grant has not answered (Connections)",
-  "window.log.watch.notWalked": "not walked yet, review_archive reads its place daily once Verified",
+  "window.log.watch.notWalked": "not read yet: its Maps listing is read once it is verified",
   "window.log.watch.read": "{standing}, read {at}",
   "window.log.watch.walk": "Maps: {said}",
   "window.mail": "With Google",

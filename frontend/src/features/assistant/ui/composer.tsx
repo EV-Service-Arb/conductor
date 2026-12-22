@@ -39,9 +39,9 @@ export interface ComposerHandle {
   focus: () => void;
 }
 
-// Notion's raised field: a surface step and a hairline in place of the kit's focus ring; the send button a round fill.
+// A control slot (roles.md): no fill, the input edge, a hairline in place of the kit's focus ring; the send button a round fill.
 const SURFACE =
-  "gap-0 rounded-2xl border-0 bg-secondary p-0 ring-1 ring-border focus-within:ring-1 focus-within:ring-border-strong [&>div:first-child]:px-3 [&>div:first-child]:pt-3 [&>div:last-child]:px-2 [&>div:last-child]:pt-1 [&>div:last-child]:pb-2 [&_textarea]:min-h-11 [&_textarea]:px-3.5 [&_textarea]:pt-3 [&_textarea]:text-body [&_[data-variant=outline]]:size-7 [&_[data-variant=outline]]:rounded-full [&_[data-variant=outline]]:border-0 [&_[data-variant=outline]]:bg-hover [&_[data-variant=outline]:enabled]:bg-primary [&_[data-variant=outline]:enabled]:text-on-primary";
+  "gap-0 rounded-2xl border-0 bg-transparent p-0 ring-1 ring-input focus-within:ring-1 focus-within:ring-border-strong [&>div:first-child]:px-3 [&>div:first-child]:pt-3 [&>div:last-child]:px-2 [&>div:last-child]:pt-1 [&>div:last-child]:pb-2 [&_textarea]:min-h-11 [&_textarea]:px-3.5 [&_textarea]:pt-3 [&_textarea]:text-body [&_[data-variant=outline]]:size-7 [&_[data-variant=outline]]:rounded-full [&_[data-variant=outline]]:border-0 [&_[data-variant=outline]]:bg-hover [&_[data-variant=outline]:enabled]:bg-primary [&_[data-variant=outline]:enabled]:text-on-primary";
 
 // A draft outlives the panel folding and switching chats, not a reload.
 const drafts = new Map<string, Draft>();

@@ -274,7 +274,7 @@ function GmbMap({ config }: { config: MapConfig }) {
       {map.status === "ok" && windows && editing !== null && <KitEdit map={map.map} slug={editing} />}
       {map.status === "ok" && windows && <StudyAreaWindow map={map.map} />}
       {picking !== null && (
-        <div className="absolute bottom-4 left-4 flex items-center gap-3 rounded-lg border border-border bg-background py-2 pr-2 pl-4 shadow-overlay">
+        <div className="absolute bottom-4 left-4 flex items-center gap-3 rounded-panel border border-border bg-popover py-2 pr-2 pl-4 shadow-overlay">
           <p className="text-sm text-ink">{picking.label}</p>
           <kbd className="font-mono text-xs text-ink-faint">Esc</kbd>
           <Button variant="outline" size={button("sm")} onClick={() => setOnMap({ picking: null })}>

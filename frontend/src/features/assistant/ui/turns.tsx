@@ -320,10 +320,8 @@ function ActionCard({ action, primary, onAct }: { action: Action; primary: boole
         <span className="min-w-0 flex-1 text-body-s text-ink">{action.done === "" ? action.label : action.done}</span>
       </div>
     );
-  const look = cn(
-    "group/action flex w-full items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-    primary ? "border-border bg-secondary hover:bg-hover" : "border-border-subtle hover:bg-hover",
-  );
+  const variant = primary ? "outline" : "ghost";
+  const look = cn("group/action h-auto w-full justify-start gap-3 py-2.5 text-left font-normal whitespace-normal", !primary && "border border-border-subtle");
   const body = (
     <>
       <span className="flex min-w-0 flex-1 flex-col">
@@ -334,12 +332,12 @@ function ActionCard({ action, primary, onAct }: { action: Action; primary: boole
     </>
   );
   return "href" in action.target ? (
-    <ViewLink href={action.target.href} className={look}>
-      {body}
-    </ViewLink>
+    <Button asChild variant={variant} className={look}>
+      <ViewLink href={action.target.href}>{body}</ViewLink>
+    </Button>
   ) : (
-    <button type="button" className={look} disabled={onAct === null} onClick={() => onAct?.(action)}>
+    <Button variant={variant} className={look} disabled={onAct === null} onClick={() => onAct?.(action)}>
       {body}
-    </button>
+    </Button>
   );
 }

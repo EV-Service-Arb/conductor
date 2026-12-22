@@ -5,11 +5,10 @@ import type { RankScan } from "@/shared/api/schema";
 import type { Rank } from "@/shared/placement_overlay/placement_overlay";
 
 import { band, pointsOf, readOf } from "../model/scan";
+import { BAND } from "./scan-layer";
 
 const SIZE = 720;
 const FRAME_MS = 1200;
-/** The bubbles' bands, as the map draws them: 1–3, 4–10, 11–D, past D. */
-const FILL = ["#16a34a", "#eab308", "#f87171", "#dc2626"] as const;
 
 /**
  * `scans` (one setup's, oldest first) as a video: a frame each, `target`'s rank for term `term` at each point, its date
@@ -27,6 +26,14 @@ export async function timelapse(scans: readonly RankScan[], target: string, term
   canvas.width = SIZE;
   canvas.height = SIZE;
   const ctx = canvas.getContext("2d")!;
+  const probe = document.body.appendChild(document.createElement("i")); // a canvas takes a colour, not a class: the theme's, resolved
+  const look = (classes: string) => {
+    probe.className = classes;
+    const s = getComputedStyle(probe);
+    return { fill: s.backgroundColor, ink: s.color };
+  };
+  const [bands, page, unread] = [BAND.map(look), look("bg-background text-ink"), look("bg-ink-soft")];
+  probe.remove();
   const all = frames[0]!.points;
   const [lats, lngs] = [all.map((p) => p.lat), all.map((p) => p.lng)];
   const [n, s, w, e] = [Math.max(...lats), Math.min(...lats), Math.min(...lngs), Math.max(...lngs)];
@@ -35,19 +42,20 @@ export async function timelapse(scans: readonly RankScan[], target: string, term
   const x = (lng: number) => pad + (((lng - w) * Math.cos((((n + s) / 2) * Math.PI) / 180)) / span) * (SIZE - 2 * pad);
   const y = (lat: number) => pad + ((n - lat) / span) * (SIZE - 2 * pad);
   const draw = (f: (typeof frames)[number]) => {
-    ctx.fillStyle = "#111827";
+    ctx.fillStyle = page.fill;
     ctx.fillRect(0, 0, SIZE, SIZE);
     ctx.font = "600 20px system-ui";
-    ctx.fillStyle = "#f9fafb";
+    ctx.fillStyle = page.ink;
     const atrp = f.s.figures?.atrp;
     ctx.fillText(`${new Date(f.s.started_at).toLocaleDateString()} · ${f.s.setup.terms[term]} · ATRP ${atrp === null || atrp === undefined ? "–" : atrp.toFixed(1)}`, 24, 40);
     f.points.forEach((p, i) => {
       const r = f.ranks[i] ?? null;
       ctx.beginPath();
       ctx.arc(x(p.lng), y(p.lat), 18, 0, 2 * Math.PI);
-      ctx.fillStyle = r === null ? "#4b5563" : FILL[band(r)];
+      const b = r === null ? unread : bands[band(r)]!;
+      ctx.fillStyle = b.fill;
       ctx.fill();
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = b.ink;
       ctx.font = "600 14px system-ui";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";

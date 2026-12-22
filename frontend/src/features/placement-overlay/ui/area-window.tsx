@@ -20,7 +20,7 @@ export function StudyAreaWindow({ map }: { map: google.maps.Map }) {
   return (
     // the map stays clickable beside it and below it
     <div className="pointer-events-none absolute inset-4 flex items-start">
-      <section aria-label={t(placementKeys.areaWindow, "A new area for the study")} className="pointer-events-auto flex max-h-full w-full flex-col overflow-y-auto rounded-lg border border-border bg-background shadow-overlay md:w-104">
+      <section aria-label={t(placementKeys.areaWindow, "A new area for the study")} className="pointer-events-auto flex max-h-full w-full flex-col overflow-y-auto rounded-panel border border-border bg-popover shadow-overlay md:w-104">
         <header className="flex items-center gap-2 border-b border-border px-4 py-3">
           <SquareDashed aria-hidden className="size-4 text-ink-soft" />
           <h2 className="flex-1 text-sm font-semibold text-ink">{t(placementKeys.areaWindow, "A new area for the study")}</h2>
