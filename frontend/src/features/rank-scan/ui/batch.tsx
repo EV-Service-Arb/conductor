@@ -321,7 +321,7 @@ function BatchLauncher({ kind, ids, category, demand }: { kind: "pins" | "catego
       </section>
       {why?.maps_pack != null && <p className="text-xs text-ink-soft">{t(scanKeys.source.mapsUnavailable, "Maps pack unavailable: {why}", { why: why.maps_pack })}</p>}
       <section className="flex flex-wrap items-center gap-2 text-sm text-ink">
-        <ToggleGroup type="single" variant="outline" size="sm" value={side === null ? "" : String(side)} onValueChange={(v) => v !== "" && setSide(Number(v))}>
+        <ToggleGroup type="single" variant="outline" size="sm" className="flex-wrap" value={side === null ? "" : String(side)} onValueChange={(v) => v !== "" && setSide(Number(v))}>
           {SIDES.map((s) => (
             <ToggleGroupItem key={s} value={String(s)} className="tabular-nums">
               {s}×{s}
@@ -428,7 +428,7 @@ function AreaLauncher() {
       </ToggleGroup>
       {vias !== null && <ViaPick vias={vias} via={via} set={setVia} />}
       <div className="flex flex-wrap items-center gap-2">
-        <ToggleGroup type="single" variant="outline" size="sm" value={side === null ? "" : String(side)} onValueChange={(v) => v !== "" && setSide(Number(v))}>
+        <ToggleGroup type="single" variant="outline" size="sm" className="flex-wrap" value={side === null ? "" : String(side)} onValueChange={(v) => v !== "" && setSide(Number(v))}>
           {SIDES.map((s) => (
             <ToggleGroupItem key={s} value={String(s)} className="tabular-nums">
               {s}×{s}

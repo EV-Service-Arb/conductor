@@ -211,7 +211,7 @@ export function Launcher({ listed: { gmb }, offered, last, onStarted }: { listed
         )}
         {source?.kind === "answers" && (
           <>
-            <ToggleGroup type="single" variant="outline" size="sm" value={source.engine ?? ""} onValueChange={(v) => v !== "" && setSource({ kind: "answers", engine: v as AnswerEngine["kind"] })} aria-label={t(scanKeys.source.engine, "Engine")}>
+            <ToggleGroup type="single" variant="outline" size="sm" className="flex-wrap" value={source.engine ?? ""} onValueChange={(v) => v !== "" && setSource({ kind: "answers", engine: v as AnswerEngine["kind"] })} aria-label={t(scanKeys.source.engine, "Engine")}>
               {ENGINES.map((e) => (
                 <ToggleGroupItem key={e} value={e}>
                   {ENGINE_NAME[e]}
@@ -243,7 +243,7 @@ export function Launcher({ listed: { gmb }, offered, last, onStarted }: { listed
       ) : (
       <section className="flex flex-col gap-2">
         <h4 className="text-xs font-medium text-ink-soft">{t(scanKeys.grid, "Grid")}</h4>
-        <ToggleGroup type="single" variant="outline" size="sm" value={shape?.kind === "square" ? String(shape.side) : ""} onValueChange={(v) => v !== "" && (setShape({ kind: "square", side: Number(v) }), setOff(new Set()))} aria-label={t(scanKeys.square, "A square of points")}>
+        <ToggleGroup type="single" variant="outline" size="sm" className="flex-wrap" value={shape?.kind === "square" ? String(shape.side) : ""} onValueChange={(v) => v !== "" && (setShape({ kind: "square", side: Number(v) }), setOff(new Set()))} aria-label={t(scanKeys.square, "A square of points")}>
           {SIDES.map((s) => (
             <ToggleGroupItem key={s} value={String(s)} className="tabular-nums">
               {s}×{s}
