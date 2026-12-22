@@ -2293,14 +2293,14 @@ export interface components {
         };
         NewInvoice: {
             /**
-             * @description Decimal USDT as a string, a JSON number would round it: whole USDT up to 999 999 999, at
-             *     most 6 decimals.
+             * @description Decimal USDT as a string, a JSON number would round it, in canonical form (`12.5`, not
+             *     `12.50`): whole USDT up to 999 999 999, at most 6 decimals.
              */
             amount: string;
             /** Format: uint32 */
             expires_in_days: number;
             /**
-             * @description Banking refuses links.
+             * @description One line; banking refuses links.
              * @default
              */
             memo?: string;

@@ -3219,7 +3219,7 @@
         "additionalProperties": false,
         "properties": {
           "amount": {
-            "description": "Decimal USDT as a string, a JSON number would round it: whole USDT up to 999 999 999, at\nmost 6 decimals.",
+            "description": "Decimal USDT as a string, a JSON number would round it, in canonical form (`12.5`, not\n`12.50`): whole USDT up to 999 999 999, at most 6 decimals.",
             "pattern": "^([1-9][0-9]{0,8}(\\.[0-9]{0,5}[1-9])?|0\\.[0-9]{0,5}[1-9])$",
             "type": "string"
           },
@@ -3231,8 +3231,9 @@
           },
           "memo": {
             "default": "",
-            "description": "Banking refuses links.",
+            "description": "One line; banking refuses links.",
             "maxLength": 140,
+            "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F]*$",
             "type": "string"
           }
         },

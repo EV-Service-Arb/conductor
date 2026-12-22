@@ -1,6 +1,6 @@
 //! Rank scans: a scan of the caller's GBP is queued; the worker asks each point and each rival it
-//! names of its Via once (Places, or DataForSEO, each a stub), or each point's Maps pack (of a DataForSEO
-//! stub), keeps each cell as it answers and one refused with why, and each buy is charged at its price.
+//! names of its Via once (Places, or DataForSEO, each a stub), or each point's Maps pack or AI answer (of a
+//! DataForSEO stub), keeps each cell as it answers and one refused with why, and each buy is charged at its price.
 
 use std::{
 	sync::{
@@ -19,6 +19,7 @@ use axum::{
 };
 use gmaps_scan_core::{
 	LatLng,
+	ai::{Engine, Tracked},
 	scan::{Device, Setup, Shape, Source, Target},
 };
 use jiff::Timestamp;
@@ -39,7 +40,7 @@ use sa_server::{
 };
 use sa_wire::{
 	gbp::{Country, OnGoogle},
-	prices::{ClaudeTokens, Item, KeywordsAsk, ListingAsk, MapsAsk, PlaceAsk, PlacesRequest},
+	prices::{AnswersAsk, ClaudeTokens, Item, KeywordsAsk, ListingAsk, MapsAsk, PlaceAsk, PlacesRequest},
 };
 use serde_json::{Value, json};
 
@@ -71,7 +72,9 @@ struct Scanning {
 impl Scanning {
 	/// Places ranks a rival, then the GBP, at every point; it fails every search of "refused". So does
 	/// DataForSEO's Maps SERP, an ad above both; a Maps pack is of it when the conductor attached it
-	/// (`maps_pack`). A Places request costs $0.001, a rival's details $0.003, a SERP $0.002 of the $0.10 held.
+	/// (`maps_pack`), as AI answers are: ChatGPT names the rival then another, citing the GBP's Maps link; AI
+	/// Mode cites the rival's site. A Places request costs $0.001, a rival's details $0.003, a SERP $0.002, an
+	/// answer $0.004 of the $0.10 held.
 	async fn new(maps_pack: bool) -> Self {
 		Self::with(maps_pack, None).await
 	}
@@ -121,6 +124,28 @@ impl Scanning {
 				.route("/v1/places:searchText", post(search))
 				.route("/v1/places/{id}", get(details))
 				.route("/v3/serp/google/maps/live/advanced", post(serp))
+				.route(
+					"/v3/ai_optimization/chat_gpt/llm_scraper/live/advanced",
+					post(|Json(b): Json<Value>| async move {
+						assert_eq!((&b[0]["location_code"], b[0].get("location_coordinate")), (&json!(2250), None), "France's criterion, no point: {b}");
+						let maps = format!("https://www.google.com/maps/place/?q=place_id:{ME}");
+						Json(json!({"status_code": 20000, "tasks": [{"status_code": 20000, "result": [{
+							"markdown": "1. **Rival Plomberie**, rapide. 2. Autre Plombier.",
+							"sources": [{"url": maps, "domain": "google.com"}, {"url": "https://pagesjaunes.fr/x", "domain": "pagesjaunes.fr"}],
+							"brand_entities": [{"title": "Autre Plombier", "urls": []}],
+							"items": [],
+						}]}]}))
+					}),
+				)
+				.route(
+					"/v3/serp/google/ai_mode/live/advanced",
+					post(|Json(b): Json<Value>| async move {
+						assert!(b[0]["location_coordinate"].as_str().unwrap().ends_with(",17z") && b[0]["device"] == "mobile", "a searcher's point, on mobile: {b}");
+						Json(json!({"status_code": 20000, "tasks": [{"status_code": 20000, "result": [{"items": [
+							{"type": "ai_overview", "markdown": "Plusieurs plombiers à Lyon.", "references": [{"source": "Rival", "domain": "rival.fr", "url": "https://www.rival.fr/contact", "title": "t", "text": "x"}]},
+						]}]}]}))
+					}),
+				)
 				.route(
 					"/v3/keywords_data/google_ads/keywords_for_keywords/live",
 					post(|Json(b): Json<Value>| async move {
@@ -177,32 +202,29 @@ impl Scanning {
 				(Item::Maps(MapsAsk::Pack), 2),
 				(Item::Keywords(KeywordsAsk::Ideas), 5),
 				(Item::Keywords(KeywordsAsk::Volumes), 5),
+				(Item::Answers(AnswersAsk::ChatGpt), 4),
+				(Item::Answers(AnswersAsk::AiMode), 4),
 			],
 		)
 		.await;
 		let dir = tempfile::tempdir().unwrap();
 		let account = || ["login", "password"].map(str::to_owned);
-		let (packs, keywords) = match maps_pack {
+		let (packs, keywords, answers) = match maps_pack {
 			true => {
 				let [login, password] = account();
-				let packs = gmaps_scan_pack::Packs::try_from(gmaps_scan_pack::Config::DataForSeo(gmaps_scan_pack::DataForSeo {
+				let account = gmaps_scan_dataforseo::DataForSeo {
 					login,
 					password,
 					origin: places.clone(),
-				}))
-				.unwrap();
-				let [login, password] = account();
-				let keywords = gmaps_scan_keywords::Keywords::try_from(gmaps_scan_keywords::Config::DataForSeo(gmaps_scan_keywords::DataForSeo {
-					login,
-					password,
-					origin: places.clone(),
-				}))
-				.unwrap();
-				(Some(packs), Some(keywords))
+				};
+				let packs = gmaps_scan_pack::Packs::try_from(gmaps_scan_pack::Config::DataForSeo(account.clone())).unwrap();
+				let keywords = gmaps_scan_keywords::Keywords::try_from(gmaps_scan_keywords::Config::DataForSeo(account.clone())).unwrap();
+				let answers = gmaps_scan_ai::Answers::try_from(gmaps_scan_ai::Config::DataForSeo(account)).unwrap();
+				(Some(packs), Some(keywords), Some(answers))
 			}
-			false => (None, None),
+			false => (None, None, None),
 		};
-		let placement = Placement::new(dir.path().to_owned(), sa_server::testing::listings(&places), packs, keywords);
+		let placement = Placement::new(dir.path().to_owned(), sa_server::testing::listings(&places), packs, keywords, answers);
 		let (sign_in, forward) = sa_server::testing::conductor(panel.clone(), admin(), EMAIL, &"http://127.0.0.1:9".parse().unwrap());
 		let app = sa_server::http::app(
 			sign_in,
@@ -300,6 +322,7 @@ fn setup(terms: &[&str]) -> Setup {
 			place_id: ME.into(),
 			name: ME.into(),
 			at: AT,
+			site: None,
 		}),
 		terms: terms.iter().map(|t| (*t).to_owned()).collect(),
 		language: "fr".into(),
@@ -394,7 +417,7 @@ fn maps(terms: &[&str]) -> Setup {
 async fn a_maps_pack_scan_buys_one_serp_per_cell_and_reads_the_pack() {
 	let mut s = Scanning::new(true).await;
 	let (_, sources) = s.call(Method::GET, "/api/v1/scans/sources", Value::Null).await;
-	assert_eq!(sources, json!({"vias": ["places", "data_for_seo"], "maps_pack": null}));
+	assert_eq!(sources, json!({"vias": ["places", "data_for_seo"], "maps_pack": null, "answers": null}));
 	let (_, quote) = s.call(Method::POST, "/api/v1/scans/quote", json!({"setup": maps(&["plombier"]), "via": null})).await;
 	assert_eq!(
 		(quote["searches"]["at_most"].as_u64(), quote["search"].as_i64(), &quote["rival"]),
@@ -470,6 +493,65 @@ async fn the_maps_pack_unconfigured_says_why() {
 		.await;
 	assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
 	assert!(body["error"].as_str().unwrap().contains("no Maps pack source"), "{body}");
+	assert!(sources["answers"].as_str().unwrap().contains("no AI answers source"), "{sources}");
+	let (status, body) = s
+		.call(
+			Method::POST,
+			&format!("/api/v1/gmbs/{}/scans", s.gmb),
+			json!({"setup": answers(Engine::AiMode, Shape::Square { side: 3 }), "via": null}),
+		)
+		.await;
+	assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+}
+
+fn answers(engine: Engine, shape: Shape) -> Setup {
+	Setup {
+		spacing_m: if engine.at_point() { 500 } else { 0 },
+		shape,
+		off: Vec::new(),
+		source: Source::Answers {
+			engine,
+			rivals: vec![Tracked {
+				id: RIVAL.into(),
+				name: "Rival Plomberie".into(),
+				site: Some("https://rival.fr".into()),
+			}],
+		},
+		..setup(&["plombier"])
+	}
+}
+
+/// An AI answers scan buys one answer per cell, of DataForSEO: ChatGPT of France from the one point a country
+/// engine is asked from (a grid of it refused), AI Mode from each point of a grid. Each cell orders whom its
+/// answer names — the rival by name or site, the GBP by its place id in a cited Maps link, a business the
+/// engine names as itself — keeps what it cites, and is charged at its engine's price, what the quote said.
+/// Actions are not read off it.
+#[tokio::test]
+async fn an_answers_scan_buys_one_answer_per_cell_and_orders_whom_it_names() {
+	let mut s = Scanning::new(true).await;
+	let chat = Engine::ChatGpt { country: "FR".into() };
+	let (status, body) = s.call(Method::POST, "/api/v1/scans/quote", json!({"setup": answers(chat.clone(), Shape::Square { side: 3 }), "via": null})).await;
+	assert!(!status.is_success() && body["error"].as_str().unwrap().contains("asked of a country"), "{status} {body}");
+	let one = answers(chat, Shape::Rings { rings: 0 });
+	let (_, quote) = s.call(Method::POST, "/api/v1/scans/quote", json!({"setup": one, "via": null})).await;
+	assert_eq!((quote["searches"]["at_most"].as_u64(), quote["search"].as_i64()), (Some(1), Some(4000)), "{quote}");
+	let before = s.balance().await;
+	let read = s.scanned(&one, None).await;
+	assert_eq!(read["scan"]["state"], "done", "{read}");
+	let cell = &read["read"]["cells"][0][0];
+	assert_eq!(cell["ids"], json!([RIVAL, "named:Autre Plombier", ME]), "{cell}");
+	assert_eq!(cell["cited"], json!([format!("https://www.google.com/maps/place/?q=place_id:{ME}"), "https://pagesjaunes.fr/x"]));
+	assert_eq!(before - s.balance().await, 4000);
+	let id = read["scan"]["id"].as_i64().unwrap();
+	let (status, body) = s.call(Method::POST, &format!("/api/v1/scans/{id}/actions"), Value::Null).await;
+	assert_eq!(status, StatusCode::CONFLICT, "{body}");
+
+	let before = s.balance().await;
+	let read = s.scanned(&answers(Engine::AiMode, Shape::Square { side: 3 }), None).await;
+	let cells = read["read"]["cells"][0].as_array().unwrap();
+	assert_eq!(cells.len(), 9);
+	assert!(cells.iter().all(|c| c["ids"] == json!([RIVAL]) && c["cited"] == json!(["https://www.rival.fr/contact"])), "{read}");
+	assert_eq!((read["scan"]["spent"].as_i64(), before - s.balance().await), (Some(36_000), 36_000));
 }
 
 /// A schedule runs at once and again when due; a run worse than the one before by its threshold is a

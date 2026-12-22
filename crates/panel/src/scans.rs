@@ -3,8 +3,10 @@
 //!
 //! ```text
 //! start(owner, gmb, setup, via) ─ the GBP on Google (Verified, or Suspended), the setup following its place,
-//!                                a listing's Via named, a Maps pack's none ─▶ queued
-//! Run ─ each listing and place of its Via (bought.rs), a Maps pack of whoever answers it, charged at the buy
+//!                                a listing's Via named, a Maps pack's or AI answers' none, an answer read for
+//!                                the GBP's own website ─▶ queued
+//! Run ─ each listing and place of its Via (bought.rs), a Maps pack or an AI answer of whoever answers it,
+//!       charged at the buy
 //!       ─▶ each cell kept as it answers, one refused with why
 //!     ─▶ done | partial (a point refused, nothing left within reach) | cancelled | failed
 //! ```
@@ -19,13 +21,13 @@ use std::{
 
 use eyre::WrapErr;
 use gmaps_scan_core::{
-	Ask, Fields, Via,
+	Ask, Fields, Via, ai,
 	scan::{Answer, Read, Setup, Source},
 };
 use gmaps_scan_listing::Listings;
 use jiff::{SignedDuration, Timestamp};
 use sa_core::gbp::State as GbpState;
-use sa_wire::prices::{Item, ListingAsk, MapsAsk, PlaceAsk, Start, Wallet};
+use sa_wire::prices::{AnswersAsk, Item, ListingAsk, MapsAsk, PlaceAsk, Start, Wallet};
 use strum::VariantArray;
 use uuid::Uuid;
 
@@ -167,8 +169,9 @@ impl Prices {
 				Ok((self.of[&listing] * i64::from(most), Some(self.of[&place])))
 			}
 			(Source::MapsPack { .. }, None) => Ok((self.of[&Item::from(MapsAsk::Pack)], None)),
+			(Source::Answers { engine, .. }, None) => Ok((self.of[&Item::from(answer_item(engine))], None)),
 			(Source::Listing, None) => Err("a listing's scan names who answers it".to_owned()),
-			(Source::MapsPack { .. }, Some(_)) => Err("a Maps pack is answered by whoever this conductor attached, not a Via".to_owned()),
+			(Source::MapsPack { .. } | Source::Answers { .. }, Some(_)) => Err("a Maps pack or an AI answer is answered by whoever this conductor attached, not a Via".to_owned()),
 		}
 	}
 }
@@ -219,17 +222,21 @@ impl Run {
 		Ok(())
 	}
 
-	/// A Maps pack bought for the scan's person of whatever this conductor attached, unless the queries
-	/// cache holds one fetched since `since`; charged once it is kept.
-	pub async fn pack(&self, packs: &gmaps_scan_pack::Packs, at: &gmaps_scan_core::pack::PackAt, since: Timestamp) -> Result<(), BuyError> {
-		let label = format!("Rank scan · Maps pack {}", self.scan);
-		let (_, price) = self.panel.pack(packs, self.by, at, since, &label).await?;
+	/// A Maps pack or an AI answer bought for the scan's person of whatever this conductor attached (`answer`),
+	/// unless the queries cache holds one fetched since `since`; charged once it is kept.
+	pub async fn ours(&self, ask: &Ask, since: Timestamp, answer: impl Future<Output = Result<serde_json::Value, BuyError>>) -> Result<(), BuyError> {
+		let (item, label): (Item, _) = match ask {
+			Ask::Pack(_) => (MapsAsk::Pack.into(), format!("Rank scan · Maps pack {}", self.scan)),
+			Ask::Answer(a) => (answer_item(&a.engine).into(), format!("Rank scan · AI answer {}", self.scan)),
+			Ask::Listing { .. } | Ask::Place { .. } | Ask::Keywords(_) => unreachable!("a scan's listings and places are its Via's"),
+		};
+		let (_, price) = self.panel.ours(ask, item, self.by, Some(since), &label, answer).await?;
 		let Some(price) = price else { return Ok(()) };
 		self.counts.searches.fetch_add(1, Ordering::SeqCst);
 		self.counts.spent.fetch_add(price, Ordering::SeqCst);
 		let mut tx = self.panel.store.begin_write().await?;
 		self.counted(&mut tx).await?;
-		tx.commit().await.wrap_err("committing a pack's count")?;
+		tx.commit().await.wrap_err("committing an answer's count")?;
 		Ok(())
 	}
 
@@ -734,6 +741,7 @@ async fn prices(tx: &mut sqlx::SqliteConnection) -> eyre::Result<Prices> {
 		.map(|l| Item::from(*l))
 		.chain(PlaceAsk::VARIANTS.iter().map(|p| Item::from(*p)))
 		.chain([MapsAsk::Pack.into()])
+		.chain(AnswersAsk::VARIANTS.iter().map(|a| Item::from(*a)))
 	{
 		of.insert(item, ledger::rate(tx, item).await?.price());
 	}
@@ -746,9 +754,9 @@ async fn startable(tx: &mut sqlx::SqliteConnection, owner: Uuid, gmb: i64, setup
 		return Ok(Err(Refused::Invalid(e.to_string())));
 	}
 	match (&setup.source, via) {
-		(Source::Listing, Some(_)) | (Source::MapsPack { .. }, None) => {}
+		(Source::Listing, Some(_)) | (Source::MapsPack { .. } | Source::Answers { .. }, None) => {}
 		(Source::Listing, None) => return Ok(Err(Refused::Invalid("a listing's scan names who answers it: its via".to_owned()))),
-		(Source::MapsPack { .. }, Some(_)) => return Ok(Err(Refused::Invalid("a Maps pack's scan names no via".to_owned()))),
+		(Source::MapsPack { .. } | Source::Answers { .. }, Some(_)) => return Ok(Err(Refused::Invalid("a Maps pack's or AI answers' scan names no via".to_owned()))),
 	}
 	let Some(target) = &setup.target else {
 		return Ok(Err(Refused::Invalid("a GBP's scan follows it: its setup names it as its target".to_owned())));
@@ -769,7 +777,21 @@ async fn startable(tx: &mut sqlx::SqliteConnection, owner: Uuid, gmb: i64, setup
 			g.name, g.place_id, target.place_id
 		))));
 	}
+	if matches!(setup.source, Source::Answers { .. }) && target.site != g.website {
+		return Ok(Err(Refused::Invalid(format!("AI answers of {} are read for its website {:?}, not {:?}", g.name, g.website, target.site))));
+	}
 	Ok(Ok(()))
+}
+
+/// What an answer of `engine` is bought as.
+fn answer_item(engine: &ai::Engine) -> AnswersAsk {
+	match engine {
+		ai::Engine::ChatGpt { .. } => AnswersAsk::ChatGpt,
+		ai::Engine::Gemini => AnswersAsk::Gemini,
+		ai::Engine::Perplexity { .. } => AnswersAsk::Perplexity,
+		ai::Engine::AiMode => AnswersAsk::AiMode,
+		ai::Engine::AiOverview => AnswersAsk::AiOverview,
+	}
 }
 
 /// The scan's own owner's scan `id`.

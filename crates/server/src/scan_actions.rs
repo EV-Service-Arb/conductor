@@ -255,6 +255,7 @@ what one competitor of its tier counts for in the category's studies against one
 	let source = match &s.source {
 		gmaps_scan_core::scan::Source::Listing => "a listing from each point, which follows the Maps pack".to_owned(),
 		gmaps_scan_core::scan::Source::MapsPack { .. } => "the Maps pack from each point".to_owned(),
+		gmaps_scan_core::scan::Source::Answers { .. } => unreachable!("actions are refused a scan of AI answers: ended()"),
 	};
 	let scan = format!(
 		"<scan>\n{} points {} m apart about the GBP, each ordering read to {}; {source}\nall terms: {}\n</scan>",
@@ -370,9 +371,11 @@ fn kept(work: &ScanActions) -> eyre::Result<Option<ActionsDto>> {
 	work.kept.as_ref().map(|(body, _)| Ok(serde_json::from_str(body)?)).transpose()
 }
 
+/// Why actions cannot be read off the scan, if they cannot: skills/scan-actions reads a scan of Maps.
 fn ended(work: &ScanActions) -> Result<(), String> {
-	match work.scan.state {
-		ScanState::Queued | ScanState::Running => Err("it is still running".to_owned()),
+	match (&work.scan.state, &work.scan.setup.source) {
+		(_, gmaps_scan_core::scan::Source::Answers { .. }) => Err("actions are read off a rank scan of Maps, not of AI answers".to_owned()),
+		(ScanState::Queued | ScanState::Running, _) => Err("it is still running".to_owned()),
 		_ => Ok(()),
 	}
 }

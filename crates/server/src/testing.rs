@@ -133,7 +133,7 @@ pub fn origins(base: &str) -> crate::model::Origins {
 pub fn listings(origin: &str) -> gmaps_scan_listing::Listings {
 	gmaps_scan_listing::Listings::try_from(gmaps_scan_listing::Config {
 		places: Some(gmaps_scan_listing::Places { origin: origin.to_owned() }),
-		dataforseo: Some(gmaps_scan_listing::DataForSeo {
+		dataforseo: Some(gmaps_scan_dataforseo::DataForSeo {
 			login: "login".to_owned(),
 			password: "password".to_owned(),
 			origin: origin.to_owned(),

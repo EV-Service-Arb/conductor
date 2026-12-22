@@ -417,14 +417,22 @@ impl Settings {
 		let Some(dir) = self.panel_placement_dir.as_deref().map(str::trim).filter(|v| !v.is_empty()) else {
 			return Ok(None);
 		};
-		let (listings, packs, keywords) = self.sources()?;
-		Ok(Some(sa_server::placement::Placement::new(dir.into(), listings, packs, keywords)))
+		let (listings, packs, keywords, answers) = self.sources()?;
+		Ok(Some(sa_server::placement::Placement::new(dir.into(), listings, packs, keywords, answers)))
 	}
 
 	/// Who answers a listing or a place (Google Places, on the keys a buy picks; DataForSEO with its account),
-	/// the Maps pack (none without MAPS_PACK) and keyword data (none without DataForSEO's account); a source
-	/// half set, or MAPS_PACK naming one that is not, is a mistake, named.
-	fn sources(&self) -> eyre::Result<(gmaps_scan_listing::Listings, Option<gmaps_scan_pack::Packs>, Option<gmaps_scan_keywords::Keywords>)> {
+	/// the Maps pack (none without MAPS_PACK), keyword data and AI answers (none without DataForSEO's account); a
+	/// source half set, or MAPS_PACK naming one that is not, is a mistake, named.
+	#[expect(clippy::type_complexity, reason = "each is placement's, handed to it at once")]
+	fn sources(
+		&self,
+	) -> eyre::Result<(
+		gmaps_scan_listing::Listings,
+		Option<gmaps_scan_pack::Packs>,
+		Option<gmaps_scan_keywords::Keywords>,
+		Option<gmaps_scan_ai::Answers>,
+	)> {
 		let set = |v: &Option<String>| v.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned);
 		let all_or_none = |vars: [(&str, Option<String>); 3]| -> eyre::Result<Option<[String; 3]>> {
 			match vars.iter().filter(|(_, v)| v.is_some()).count() {
@@ -442,14 +450,14 @@ impl Settings {
 			("DATAFORSEO_PASSWORD", set(&self.dataforseo_password)),
 			("DATAFORSEO_ORIGIN", set(&self.dataforseo_origin)),
 		])?
-		.map(|account: [String; 3]| -> eyre::Result<[String; 3]> {
+		.map(|[login, password, origin]| -> eyre::Result<gmaps_scan_dataforseo::DataForSeo> {
 			if self.app_env == "production" {
 				bare_https_origin(Var {
 					name: "DATAFORSEO_ORIGIN",
-					raw: &account[2],
+					raw: &origin,
 				})?;
 			}
-			Ok(account)
+			Ok(gmaps_scan_dataforseo::DataForSeo { login, password, origin })
 		})
 		.transpose()?;
 		let browser = all_or_none([
@@ -467,12 +475,11 @@ impl Settings {
 		});
 		let packs = match set(&self.maps_pack).as_deref() {
 			None => None,
-			Some("dataforseo") => {
-				let [login, password, origin] = dataforseo
+			Some("dataforseo") => Some(gmaps_scan_pack::Config::DataForSeo(
+				dataforseo
 					.clone()
-					.ok_or_else(|| eyre::eyre!("MAPS_PACK is dataforseo, and DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD and DATAFORSEO_ORIGIN are unset"))?;
-				Some(gmaps_scan_pack::Config::DataForSeo(gmaps_scan_pack::DataForSeo { login, password, origin }))
-			}
+					.ok_or_else(|| eyre::eyre!("MAPS_PACK is dataforseo, and DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD and DATAFORSEO_ORIGIN are unset"))?,
+			)),
 			Some("browser") =>
 				Some(gmaps_scan_pack::Config::Browser(browser.ok_or_else(|| {
 					eyre::eyre!("MAPS_PACK is browser, and MAPS_PACK_CHROMIUM, MAPS_PACK_PROFILE and MAPS_PACK_PROXY are unset")
@@ -486,14 +493,19 @@ impl Settings {
 			places: Some(gmaps_scan_listing::Places {
 				origin: sa_places::ORIGIN.to_owned(),
 			}),
-			dataforseo: dataforseo.clone().map(|[login, password, origin]| gmaps_scan_listing::DataForSeo { login, password, origin }),
+			dataforseo: dataforseo.clone(),
 		})
 		.wrap_err("who answers a listing")?;
 		let keywords = dataforseo
-			.map(|[login, password, origin]| gmaps_scan_keywords::Keywords::try_from(gmaps_scan_keywords::Config::DataForSeo(gmaps_scan_keywords::DataForSeo { login, password, origin })))
+			.clone()
+			.map(|a| gmaps_scan_keywords::Keywords::try_from(gmaps_scan_keywords::Config::DataForSeo(a)))
 			.transpose()
 			.wrap_err("what answers keyword data")?;
-		Ok((listings, packs, keywords))
+		let answers = dataforseo
+			.map(|a| gmaps_scan_ai::Answers::try_from(gmaps_scan_ai::Config::DataForSeo(a)))
+			.transpose()
+			.wrap_err("what answers AI answers")?;
+		Ok((listings, packs, keywords, answers))
 	}
 
 	/// The gmails' browsers: `None` without the runner; GOLOGIN_TOKEN without it is a mistake, named.

@@ -830,6 +830,10 @@ export const VIEWS = {
               "null"
             ]
           },
+          "grid": {
+            "description": "The sampling lattice drawn at the reach a pull is picked at, and what of it is held.",
+            "type": "boolean"
+          },
           "heat": {
             "description": "The heat layer drawn.",
             "type": [

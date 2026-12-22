@@ -97,7 +97,7 @@ impl Shelf {
 			None,
 			None,
 			sa_server::testing::sandbox(),
-			Some(Placement::new(dir.path().to_owned(), sa_server::testing::listings(&places), None, None)),
+			Some(Placement::new(dir.path().to_owned(), sa_server::testing::listings(&places), None, None, None)),
 		);
 		let mut people = HashMap::new();
 		let now = jiff::Timestamp::now();

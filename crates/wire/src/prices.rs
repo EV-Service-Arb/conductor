@@ -183,6 +183,23 @@ pub enum MapsAsk {
 	Pack,
 }
 
+/// An AI engine's answer to a rank scan's term, whoever this conductor attached to answer it (gmaps_scan_ai).
+#[derive(Clone, Copy, Debug, EnumMessage, EnumProperty, Eq, Hash, Ord, PartialEq, PartialOrd, VariantArray, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum AnswersAsk {
+	#[strum(message = "ChatGPT answer (scan)")]
+	ChatGpt,
+	#[strum(message = "Gemini answer (scan)")]
+	Gemini,
+	/// Priced at the most its answer's tokens bill.
+	#[strum(message = "Perplexity answer (scan)")]
+	Perplexity,
+	#[strum(message = "AI Mode answer (scan)")]
+	AiMode,
+	#[strum(message = "AI Overview (scan)")]
+	AiOverview,
+}
+
 /// Keyword data, whoever this conductor attached to answer it (gmaps_scan_keywords).
 #[derive(Clone, Copy, Debug, EnumMessage, EnumProperty, Eq, Hash, Ord, PartialEq, PartialOrd, VariantArray, strum::IntoStaticStr)]
 #[strum(serialize_all = "snake_case")]
@@ -333,6 +350,7 @@ priced! {
 	Ads(AdsRequest) = "ads", Placement, 1 "request", "Google Ads API";
 	Maps(MapsAsk) = "maps", Placement, 1 "pack", "The Maps pack";
 	Keywords(KeywordsAsk) = "keywords", Placement, 1 "ask", "Keyword data";
+	Answers(AnswersAsk) = "answers", Placement, 1 "answer", "AI answers";
 	Browser(BrowserStart) = "browser", Browsers, 1 "start", "Antidetect browsers";
 	Claude(ClaudeTokens) = "claude", Conductor, 1_000_000 "token", "Claude Opus 5.5, the assistant's model";
 	OpenAi(OpenAiTokens) = "openai", Conductor, 1_000_000 "token", "OpenAI GPT-5.6 Terra, the assistant's model";

@@ -81,24 +81,32 @@ const PULL: Gate = sa_auth::Gate::USER.with(Flags {
 type Slot = Arc<tokio::sync::Mutex<Option<Bytes>>>;
 
 /// Placement's work dir, every payload built over it, who may answer a listing or a place, and what answers
-/// the Maps pack and keyword data: none, they are not offered here.
+/// the Maps pack, keyword data and AI answers: none, they are not offered here.
 #[derive(Clone)]
 pub struct Placement {
 	dir: PathBuf,
 	pub(crate) listings: Arc<Listings>,
 	pub(crate) packs: Option<Arc<gmaps_scan_pack::Packs>>,
 	pub(crate) keywords: Option<Arc<gmaps_scan_keywords::Keywords>>,
+	pub(crate) answers: Option<Arc<gmaps_scan_ai::Answers>>,
 	// shortcut: unbounded, one payload per area × category any operator opened; an LRU when the process grows
 	built: Arc<Mutex<HashMap<String, Slot>>>,
 }
 impl Placement {
 	/// Over the work dir at `dir` (`PANEL_PLACEMENT_DIR`).
-	pub fn new(dir: PathBuf, listings: Listings, packs: Option<gmaps_scan_pack::Packs>, keywords: Option<gmaps_scan_keywords::Keywords>) -> Self {
+	pub fn new(
+		dir: PathBuf,
+		listings: Listings,
+		packs: Option<gmaps_scan_pack::Packs>,
+		keywords: Option<gmaps_scan_keywords::Keywords>,
+		answers: Option<gmaps_scan_ai::Answers>,
+	) -> Self {
 		Self {
 			dir,
 			listings: Arc::new(listings),
 			packs: packs.map(Arc::new),
 			keywords: keywords.map(Arc::new),
+			answers: answers.map(Arc::new),
 			built: Arc::default(),
 		}
 	}

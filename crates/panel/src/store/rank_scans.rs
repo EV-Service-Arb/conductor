@@ -38,7 +38,7 @@ type ScanRow = (
 );
 type BatchRow = (i64, Uuid, String, String, Option<String>, Option<String>, i64, String);
 type ScheduleRow = (i64, i64, Uuid, String, Option<String>, i64, Option<f64>, i64, i64, Option<i64>, Option<String>);
-type CellRow = (i64, i64, Option<String>, Option<i64>, Option<String>);
+type CellRow = (i64, i64, Option<String>, Option<i64>, Option<String>, Option<String>);
 
 /// Of a GBP (`gmb_id`), or of an area in `batch`; a run of `schedule`, or of `batch`.
 #[expect(clippy::too_many_arguments, reason = "each is the scan's")]
@@ -111,19 +111,20 @@ pub(crate) async fn unended(conn: &mut SqliteConnection, by: Option<Uuid>) -> ey
 }
 
 pub(crate) async fn cells(conn: &mut SqliteConnection, scan: i64) -> eyre::Result<Vec<Cell>> {
-	let rows: Vec<CellRow> = sqlx::query_as("SELECT term, point, ids, fetched_at, refused FROM rank_scan_cells WHERE scan = $1 ORDER BY term, point")
+	let rows: Vec<CellRow> = sqlx::query_as("SELECT term, point, ids, fetched_at, refused, cited FROM rank_scan_cells WHERE scan = $1 ORDER BY term, point")
 		.bind(scan)
 		.fetch_all(&mut *conn)
 		.await
 		.wrap_err("loading a rank scan's cells")?;
 	rows.into_iter()
-		.map(|(term, point, ids, fetched_at, refused)| {
-			let answer = match (ids, fetched_at, refused) {
-				(Some(ids), Some(at), None) => Ok(Answer {
+		.map(|(term, point, ids, fetched_at, refused, cited)| {
+			let answer = match (ids, fetched_at, refused, cited) {
+				(Some(ids), Some(at), None, cited) => Ok(Answer {
 					ids: serde_json::from_str(&ids).wrap_err("a cell's ids")?,
 					fetched_s: u64::try_from(from_db(at)?.as_second()).wrap_err("fetched before 1970")?,
+					cited: cited.map(|c| serde_json::from_str(&c)).transpose().wrap_err("a cell's citations")?.unwrap_or_default(), // NULL: it cites nothing
 				}),
-				(None, None, Some(why)) => Err(why),
+				(None, None, Some(why), None) => Err(why),
 				row => eyre::bail!("a cell of scan {scan} is {row:?}, which the table's checks refuse"),
 			};
 			Ok(Cell {
@@ -163,12 +164,13 @@ pub(crate) async fn keep_actions(conn: &mut SqliteConnection, scan: i64, body: &
 //@codestyle::skip(swappable-args)
 pub(crate) async fn answered(conn: &mut SqliteConnection, scan: i64, term: usize, point: usize, answer: &Answer) -> eyre::Result<()> {
 	let at = Timestamp::from_second(i64::try_from(answer.fetched_s)?)?;
-	sqlx::query("INSERT OR REPLACE INTO rank_scan_cells (scan, term, point, ids, fetched_at, refused) VALUES ($1, $2, $3, $4, $5, NULL)")
+	sqlx::query("INSERT OR REPLACE INTO rank_scan_cells (scan, term, point, ids, fetched_at, refused, cited) VALUES ($1, $2, $3, $4, $5, NULL, $6)")
 		.bind(scan)
 		.bind(i64::try_from(term)?)
 		.bind(i64::try_from(point)?)
 		.bind(serde_json::to_string(&answer.ids)?)
 		.bind(to_db(at))
+		.bind((!answer.cited.is_empty()).then(|| serde_json::to_string(&answer.cited)).transpose()?)
 		.execute(&mut *conn)
 		.await
 		.wrap_err("writing a rank scan's cell")?;

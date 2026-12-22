@@ -826,6 +826,13 @@
       "Answer": {
         "description": "One ordering, as answered at a point for a term.",
         "properties": {
+          "cited": {
+            "description": "The sources it gives, in its order: an AI answer's; an ordering of Maps cites none.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "fetched_s": {
             "description": "Unix seconds it was fetched.",
             "format": "uint64",
@@ -846,6 +853,89 @@
         ],
         "type": "object"
       },
+      "AnswerEngine": {
+        "description": "An engine, and where it takes its searcher to be.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "ChatGPT searching the web, of a country (ISO 3166-1 alpha-2): it takes no point.",
+            "properties": {
+              "country": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "chat_gpt",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "country"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Gemini, of a searcher at a point.",
+            "properties": {
+              "kind": {
+                "const": "gemini",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Perplexity's sonar searching the web, of a country (ISO 3166-1 alpha-2).",
+            "properties": {
+              "country": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "perplexity",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "country"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Google's AI Mode, on mobile, of a searcher at a point.",
+            "properties": {
+              "kind": {
+                "const": "ai_mode",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The AI Overview over Google's results, on mobile, of a searcher at a point; none shown names no one.",
+            "properties": {
+              "kind": {
+                "const": "ai_overview",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "AnswerState": {
         "enum": [
           "working",
@@ -862,7 +952,7 @@
             "type": "string"
           },
           "created_at": {
-            "description": "RFC 3339.",
+            "format": "date-time",
             "type": "string"
           },
           "id": {
@@ -877,7 +967,8 @@
             "type": "string"
           },
           "used_at": {
-            "description": "RFC 3339; none, never used.",
+            "description": "None: never used.",
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -1239,6 +1330,36 @@
           "US"
         ],
         "type": "string"
+      },
+      "Bbox": {
+        "additionalProperties": false,
+        "properties": {
+          "lat": {
+            "description": "[south, north], degrees",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "lon": {
+            "description": "[west, east], degrees",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          }
+        },
+        "required": [
+          "lat",
+          "lon"
+        ],
+        "type": "object"
       },
       "Bill": {
         "description": "Whose bill it lands on.\n\n- `ours`: Our keys, accounts and machines.\n- `theirs`: A person's own key.",
@@ -2145,11 +2266,38 @@
         "type": "object"
       },
       "Catalog": {
-        "description": "The countries placement holds a base for, and who may answer a pull's listings here.",
+        "description": "The countries placement holds a base for, who may answer a pull's listings here, and the reaches and\nrefreshes a pull is asked at.",
         "properties": {
           "countries": {
             "items": {
               "$ref": "#/components/schemas/BaseCountry"
+            },
+            "type": "array"
+          },
+          "depths": {
+            "description": "The places a listing may be read to.",
+            "items": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "older": {
+            "description": "How far back is old, as a refresh is asked: each about twice the one before.",
+            "items": {
+              "$ref": "#/components/schemas/OlderStop"
+            },
+            "type": "array"
+          },
+          "precisions": {
+            "description": "The lattice's step × 2^-precision, coarsest last.",
+            "items": {
+              "format": "int8",
+              "maximum": 127,
+              "minimum": -128,
+              "type": "integer"
             },
             "type": "array"
           },
@@ -2162,7 +2310,10 @@
         },
         "required": [
           "countries",
-          "vias"
+          "vias",
+          "depths",
+          "precisions",
+          "older"
         ],
         "type": "object"
       },
@@ -2277,10 +2428,11 @@
         "description": "What a version says.",
         "properties": {
           "additional": {
-            "description": "At most 9, none the trade.",
+            "description": "None the trade.",
             "items": {
               "$ref": "#/components/schemas/AdditionalIn"
             },
+            "maxItems": 9,
             "type": "array"
           },
           "demand": {
@@ -2301,6 +2453,7 @@
             "items": {
               "$ref": "#/components/schemas/KeywordInput"
             },
+            "maxItems": 50,
             "type": "array"
           }
         },
@@ -3576,6 +3729,19 @@
           "arp",
           "atrp",
           "solv"
+        ],
+        "type": "object"
+      },
+      "File": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "description": "The text of a file out of LocalFalcon.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
         ],
         "type": "object"
       },
@@ -5628,6 +5794,86 @@
         ],
         "type": "object"
       },
+      "Landing": {
+        "description": "What a place a person brings lands as among their GBPs.",
+        "oneOf": [
+          {
+            "description": "A live GBP of theirs is on it.",
+            "properties": {
+              "as": {
+                "const": "yours",
+                "type": "string"
+              },
+              "gmb": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "as",
+              "gmb"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "One of theirs in the trash is on it: restored there.",
+            "properties": {
+              "as": {
+                "const": "trashed",
+                "type": "string"
+              },
+              "gmb": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "as",
+              "gmb"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Another person manages a GBP on it.",
+            "properties": {
+              "as": {
+                "const": "others",
+                "type": "string"
+              }
+            },
+            "required": [
+              "as"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "No GBP is on it: added under a gmail of theirs, by its place.",
+            "properties": {
+              "as": {
+                "const": "new",
+                "type": "string"
+              }
+            },
+            "required": [
+              "as"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Not a Google place id.",
+            "properties": {
+              "as": {
+                "const": "not_a_place",
+                "type": "string"
+              }
+            },
+            "required": [
+              "as"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "LatLng": {
         "properties": {
           "lat": {
@@ -5974,6 +6220,52 @@
         "required": [
           "release",
           "body"
+        ],
+        "type": "object"
+      },
+      "LocalFalconRead": {
+        "description": "`POST /gmbs/localfalcon/read`.",
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/LocalFalconRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "type": "object"
+      },
+      "LocalFalconRow": {
+        "description": "A location of a LocalFalcon file, and what it lands as.",
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "landing": {
+            "$ref": "#/components/schemas/Landing"
+          },
+          "name": {
+            "description": "As the file names it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "place_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "place_id",
+          "name",
+          "address",
+          "landing"
         ],
         "type": "object"
       },
@@ -6328,7 +6620,15 @@
             "description": "Where it stands with Google, read by `via`.",
             "properties": {
               "from": {
-                "$ref": "#/components/schemas/GoogleStanding"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/GoogleStanding"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "None: its first read."
               },
               "kind": {
                 "const": "standing",
@@ -6449,6 +6749,17 @@
               }
             ],
             "description": "An email of ours: who sent it."
+          },
+          "tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Tier"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A move of its standing with Google: how much it matters, as it is told."
           }
         },
         "required": [
@@ -6458,7 +6769,8 @@
           "gmail_id",
           "gmb_id",
           "of_gmail",
-          "sent_by"
+          "sent_by",
+          "tier"
         ],
         "type": "object"
       },
@@ -6469,7 +6781,7 @@
             "type": "string"
           },
           "created_at": {
-            "description": "RFC 3339.",
+            "format": "date-time",
             "type": "string"
           },
           "id": {
@@ -6488,7 +6800,8 @@
             "type": "string"
           },
           "used_at": {
-            "description": "RFC 3339; none, never used.",
+            "description": "None: never used.",
+            "format": "date-time",
             "type": [
               "string",
               "null"
@@ -9703,6 +10016,24 @@
         ],
         "type": "object"
       },
+      "OlderStop": {
+        "properties": {
+          "label": {
+            "description": "As a person reads it: 1h, 2d, 1w, 1M, 1y.",
+            "type": "string"
+          },
+          "secs": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "label",
+          "secs"
+        ],
+        "type": "object"
+      },
       "On": {
         "additionalProperties": false,
         "properties": {
@@ -10346,6 +10677,11 @@
           "maps.pack",
           "keywords.ideas",
           "keywords.volumes",
+          "answers.chat_gpt",
+          "answers.gemini",
+          "answers.perplexity",
+          "answers.ai_mode",
+          "answers.ai_overview",
           "browser.gologin",
           "browser.mimic",
           "claude.input",
@@ -10430,6 +10766,49 @@
             "type": "object"
           }
         ]
+      },
+      "Progress": {
+        "description": "A pull so far.",
+        "properties": {
+          "expected": {
+            "description": "Listings the pull's quote expects in all; none: it knows only its first round.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "listing_usd": {
+            "description": "The most a listing comes to in USD: what one is reckoned at until one is answered.",
+            "format": "double",
+            "type": "number"
+          },
+          "secs": {
+            "description": "Seconds it had run when last told.",
+            "format": "double",
+            "type": "number"
+          },
+          "tiles": {
+            "description": "Each tile asked of.",
+            "items": {
+              "$ref": "#/components/schemas/Tile"
+            },
+            "type": "array"
+          },
+          "usd": {
+            "description": "USD spent.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "tiles",
+          "usd",
+          "expected",
+          "listing_usd",
+          "secs"
+        ],
+        "type": "object"
       },
       "Provider": {
         "description": "Who runs a gmail's browser.\n\n- `multilogin`: A cloud phone: real Android.\n- `multilogin_browser`: Mimic posing as Android.\n- `gologin`: Orbita posing as a measured phone.",
@@ -11464,8 +11843,14 @@
         "type": "object"
       },
       "RankScanSources": {
-        "description": "Who may answer a listing's scan on this conductor, and why the Maps pack cannot be scanned, when it cannot.",
+        "description": "Who may answer a listing's scan on this conductor, and why the Maps pack or AI answers cannot be scanned,\nwhen they cannot.",
         "properties": {
+          "answers": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "maps_pack": {
             "type": [
               "string",
@@ -11481,7 +11866,8 @@
         },
         "required": [
           "vias",
-          "maps_pack"
+          "maps_pack",
+          "answers"
         ],
         "type": "object"
       },
@@ -12417,6 +12803,316 @@
         ],
         "type": "object"
       },
+      "ReviewScorecard": {
+        "description": "`GET /gmbs/{id}/scorecard`.",
+        "properties": {
+          "rows": {
+            "description": "The GBP first, then its rivals, the most above it first.",
+            "items": {
+              "$ref": "#/components/schemas/ReviewScorecardRow"
+            },
+            "type": "array"
+          },
+          "scan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewScorecardScan"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The scan its rivals are of; none until one of the GBP ended."
+          }
+        },
+        "required": [
+          "scan",
+          "rows"
+        ],
+        "type": "object"
+      },
+      "ReviewScorecardArchive": {
+        "description": "What the review archive holds of the GBP.",
+        "oneOf": [
+          {
+            "properties": {
+              "live": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "newest": {
+                "description": "Its newest live review's date, as estimated when first seen; none, no live review dated.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "replied": {
+                "description": "Live reviews the owner replied to.",
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "state": {
+                "const": "read",
+                "type": "string"
+              }
+            },
+            "required": [
+              "state",
+              "newest",
+              "replied",
+              "live"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The archive tracks no place of it.",
+            "properties": {
+              "state": {
+                "const": "untracked",
+                "type": "string"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "It did not answer.",
+            "properties": {
+              "detail": {
+                "type": "string"
+              },
+              "state": {
+                "const": "failed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "state",
+              "detail"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "ReviewScorecardPace": {
+        "description": "How fast Google's count of its reviews moves: new less removed, a month.",
+        "oneOf": [
+          {
+            "properties": {
+              "days": {
+                "format": "double",
+                "type": "number"
+              },
+              "per_month": {
+                "format": "double",
+                "type": "number"
+              },
+              "state": {
+                "const": "held",
+                "type": "string"
+              }
+            },
+            "required": [
+              "state",
+              "per_month",
+              "days"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Read at one moment of the window.",
+            "properties": {
+              "state": {
+                "const": "read_once",
+                "type": "string"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Read over less than the least span.",
+            "properties": {
+              "days": {
+                "format": "double",
+                "type": "number"
+              },
+              "state": {
+                "const": "short",
+                "type": "string"
+              }
+            },
+            "required": [
+              "state",
+              "days"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Not read in the window.",
+            "properties": {
+              "state": {
+                "const": "unread",
+                "type": "string"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "ReviewScorecardReading": {
+        "properties": {
+          "at": {
+            "description": "RFC 3339.",
+            "type": "string"
+          },
+          "rating": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reviews": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "rating",
+          "reviews"
+        ],
+        "type": "object"
+      },
+      "ReviewScorecardRow": {
+        "description": "One place's reviews.",
+        "properties": {
+          "above": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewScorecardShare"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A rival's: the cells it ranks above the GBP at, of those answered."
+          },
+          "archive": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewScorecardArchive"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The GBP's alone; a rival's reviews are read only as Google's count and rating."
+          },
+          "name": {
+            "description": "None: nothing held describes it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pace": {
+            "$ref": "#/components/schemas/ReviewScorecardPace"
+          },
+          "place_id": {
+            "type": "string"
+          },
+          "rating": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "readings": {
+            "description": "Each read of its count, oldest first, over the window a pace is read in.",
+            "items": {
+              "$ref": "#/components/schemas/ReviewScorecardReading"
+            },
+            "type": "array"
+          },
+          "reviews": {
+            "description": "Google's count and star average, as the scan read them, else as last read; none, nothing held describes it.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "place_id",
+          "name",
+          "above",
+          "reviews",
+          "rating",
+          "pace",
+          "readings",
+          "archive"
+        ],
+        "type": "object"
+      },
+      "ReviewScorecardScan": {
+        "properties": {
+          "ended_at": {
+            "description": "RFC 3339.",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "terms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "ended_at",
+          "terms"
+        ],
+        "type": "object"
+      },
+      "ReviewScorecardShare": {
+        "properties": {
+          "cells": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "of": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cells",
+          "of"
+        ],
+        "type": "object"
+      },
       "Role": {
         "description": "What the caller may do with a chat.\n\n- `owner`: Everything.\n- `member`: Ask, edit turns, rename, invite; leave.\n- `viewer`: Read, by general access.",
         "enum": [
@@ -12640,7 +13336,7 @@
             "type": "string"
           },
           "written_at": {
-            "description": "RFC 3339.",
+            "format": "date-time",
             "type": "string"
           }
         },
@@ -12741,6 +13437,31 @@
               "device"
             ],
             "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "An AI engine's answer to each term as a searcher's prompt ([`crate::ai`]): who it names, in order, of\nthe target and `rivals` and those the engine itself names. Asked at the point where the engine takes\none, else of its country, the setup then one point.",
+            "properties": {
+              "engine": {
+                "$ref": "#/components/schemas/AnswerEngine"
+              },
+              "kind": {
+                "const": "answers",
+                "type": "string"
+              },
+              "rivals": {
+                "items": {
+                  "$ref": "#/components/schemas/TrackedInput"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind",
+              "engine",
+              "rivals"
+            ],
+            "type": "object"
           }
         ]
       },
@@ -12757,6 +13478,13 @@
           "place_id": {
             "description": "Places' id.",
             "type": "string"
+          },
+          "site": {
+            "description": "Its website, where an AI answer is read for it.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -13090,6 +13818,26 @@
                 "format": "double",
                 "type": "number"
               },
+              "answers.ai_mode": {
+                "format": "double",
+                "type": "number"
+              },
+              "answers.ai_overview": {
+                "format": "double",
+                "type": "number"
+              },
+              "answers.chat_gpt": {
+                "format": "double",
+                "type": "number"
+              },
+              "answers.gemini": {
+                "format": "double",
+                "type": "number"
+              },
+              "answers.perplexity": {
+                "format": "double",
+                "type": "number"
+              },
               "browser.gologin": {
                 "format": "double",
                 "type": "number"
@@ -13233,6 +13981,26 @@
                 "type": "number"
               },
               "ads.location": {
+                "format": "double",
+                "type": "number"
+              },
+              "answers.ai_mode": {
+                "format": "double",
+                "type": "number"
+              },
+              "answers.ai_overview": {
+                "format": "double",
+                "type": "number"
+              },
+              "answers.chat_gpt": {
+                "format": "double",
+                "type": "number"
+              },
+              "answers.gemini": {
+                "format": "double",
+                "type": "number"
+              },
+              "answers.perplexity": {
                 "format": "double",
                 "type": "number"
               },
@@ -13474,7 +14242,7 @@
             "$ref": "#/components/schemas/ScanSource"
           },
           "spacing_m": {
-            "description": "Between neighbouring points: along a row, or from one ring to the next.",
+            "description": "Between neighbouring points: along a row, or from one ring to the next; for one point, the area it stands for.\n0 for an engine asked of a country, which stands for none (a field of every setup, so no id moves).",
             "format": "uint32",
             "minimum": 0,
             "type": "integer"
@@ -13551,7 +14319,7 @@
             "$ref": "#/components/schemas/ScanSource"
           },
           "spacing_m": {
-            "description": "Between neighbouring points: along a row, or from one ring to the next.",
+            "description": "Between neighbouring points: along a row, or from one ring to the next; for one point, the area it stands for.\n0 for an engine asked of a country, which stands for none (a field of every setup, so no id moves).",
             "format": "uint32",
             "minimum": 0,
             "type": "integer"
@@ -14380,6 +15148,30 @@
         ],
         "type": "object"
       },
+      "Tile": {
+        "description": "A tile asked of, and of its listings how many are asked and how many answered.",
+        "properties": {
+          "answered": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "asked": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tile": {
+            "$ref": "#/components/schemas/Bbox"
+          }
+        },
+        "required": [
+          "tile",
+          "asked",
+          "answered"
+        ],
+        "type": "object"
+      },
       "Title": {
         "additionalProperties": false,
         "properties": {
@@ -14501,6 +15293,26 @@
                 "type": "integer"
               },
               "ads.location": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "answers.ai_mode": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "answers.ai_overview": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "answers.chat_gpt": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "answers.gemini": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "answers.perplexity": {
                 "format": "int64",
                 "type": "integer"
               },
@@ -14715,6 +15527,31 @@
           "end"
         ],
         "type": "string"
+      },
+      "TrackedInput": {
+        "additionalProperties": false,
+        "description": "A business an answer is read for.",
+        "properties": {
+          "id": {
+            "description": "Places' id.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "site": {
+            "description": "Its website, where it has one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
       },
       "Traded": {
         "anyOf": [
@@ -15538,7 +16375,7 @@
         ]
       },
       "Watch": {
-        "description": "`GET /gmbs/{id}/watch`.",
+        "description": "A GBP's watch, by each source.",
         "properties": {
           "business": {
             "anyOf": [
@@ -27738,7 +28575,7 @@
         }
       },
       "put": {
-        "description": "400 a gcid Google does not list in the country, a keyword twice once normalized, keywords\nwithout the trade's name at weight 1, a weight not positive, a gcid twice, past 9 additional\nones, an excluded word twice or a type that is none, a demand with an empty expression or a\ncolumn twice.",
+        "description": "400 a gcid Google does not list in the country, a keyword twice once normalized, keywords\nwithout the trade's name at weight 1, a weight not positive, a gcid twice, too many additional\nones, an excluded word twice or a type that is none, a demand with an empty expression or a\ncolumn twice; 409 the head moved off `head`.",
         "operationId": "apply_category",
         "parameters": [
           {
@@ -27760,6 +28597,20 @@
               "$ref": "#/components/schemas/Country"
             },
             "style": "simple"
+          },
+          {
+            "description": "The head's version the settings were read off: 409 if the head moved since. Absent: applied over whatever stands.",
+            "in": "query",
+            "name": "head",
+            "schema": {
+              "description": "The head's version the settings were read off: 409 if the head moved since. Absent: applied over whatever stands.",
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "style": "form"
           }
         ],
         "requestBody": {
@@ -34078,6 +34929,345 @@
         }
       }
     },
+    "/gmbs/localfalcon": {
+      "get": {
+        "operationId": "export",
+        "parameters": [
+          {
+            "description": "The GBPs, comma-separated.",
+            "in": "query",
+            "name": "gmbs",
+            "required": true,
+            "schema": {
+              "description": "The GBPs, comma-separated.",
+              "type": "string"
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv; charset=utf-8": {}
+            },
+            "description": "A place id a line."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`, `held`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "The GBPs' place ids, a line each, as LocalFalcon's bulk \"By Place ID\" upload takes them; one without a place left out. 404 one not the caller's.",
+        "tags": [
+          "localfalcon"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "held": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        }
+      }
+    },
+    "/gmbs/localfalcon/read": {
+      "post": {
+        "operationId": "read",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/File"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalFalconRead"
+                }
+              }
+            },
+            "description": "`POST /gmbs/localfalcon/read`."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`, `held`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "What a LocalFalcon file's locations land as among the caller's GBPs, in its order, a place once: a CSV whose header names a place id column (`place_id`, \"Place ID\"), else a place id a line. Writes nothing and asks Places nothing. 400 a CSV that does not parse.",
+        "tags": [
+          "localfalcon"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "held": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        }
+      }
+    },
     "/gmbs/log": {
       "get": {
         "operationId": "fleet_log",
@@ -39127,6 +40317,179 @@
         ]
       }
     },
+    "/gmbs/{id}/scorecard": {
+      "get": {
+        "description": "404 no such GBP; 409 a draft, which has no place; 503 placement is not connected.",
+        "operationId": "review_scorecard",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewScorecard"
+                }
+              }
+            },
+            "description": "`GET /gmbs/{id}/scorecard`."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`, `held`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "The caller's GBP's reviews against the 3 rivals ranked above it at the most cells of its latest ended scan: Google's count, rating and its pace off the answers held, and its own newest review and replies off the review archive. Buys nothing.",
+        "tags": [
+          "scorecard"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "held": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        }
+      }
+    },
     "/gmbs/{id}/spots": {
       "put": {
         "operationId": "set_spots",
@@ -39704,7 +41067,7 @@
                 }
               }
             },
-            "description": "`GET /gmbs/{id}/watch`."
+            "description": "A GBP's watch, by each source."
           },
           "400": {
             "content": {
@@ -40350,7 +41713,7 @@
             "description": "`unavailable`, `browsers_not_connected`"
           }
         },
-        "summary": "Keywords searched like the seeds (a category's terms, say) where `at` is, most searched first, each with why; one ask, charged unless held.",
+        "summary": "Keywords searched like the seeds (a category's terms, say) in `country`, most searched first, each with why; one ask, charged unless held.",
         "tags": [
           "keywords"
         ],
@@ -50881,7 +52244,7 @@
                 }
               }
             },
-            "description": "The countries placement holds a base for, and who may answer a pull's listings here."
+            "description": "The countries placement holds a base for, who may answer a pull's listings here, and the reaches and\nrefreshes a pull is asked at."
           },
           "400": {
             "content": {
@@ -51421,6 +52784,21 @@
             "style": "form"
           },
           {
+            "description": "Seconds: what is held older than this is asked again, as what is lacking is; none, only what is lacking.",
+            "in": "query",
+            "name": "older",
+            "schema": {
+              "description": "Seconds: what is held older than this is asked again, as what is lacking is; none, only what is lacking.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "style": "form"
+          },
+          {
             "in": "query",
             "name": "via",
             "required": true,
@@ -51591,6 +52969,187 @@
         ]
       }
     },
+    "/placement/studies/{sha}/pulling": {
+      "get": {
+        "operationId": "published_pulling",
+        "parameters": [
+          {
+            "description": "A published study's definition id.",
+            "in": "path",
+            "name": "sha",
+            "required": true,
+            "schema": {
+              "description": "A published study's definition id.",
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Progress"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`, `held`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "The caller's pull of a published study under way, as a study's.",
+        "tags": [
+          "placement"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "held": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        },
+        "x-permission": "sa:placement:study:spend"
+      }
+    },
     "/placement/studies/{sha}/quote": {
       "get": {
         "operationId": "quote_published_study",
@@ -51631,6 +53190,21 @@
               "maximum": 127,
               "minimum": -128,
               "type": "integer"
+            },
+            "style": "form"
+          },
+          {
+            "description": "Seconds: what is held older than this is asked again, as what is lacking is; none, only what is lacking.",
+            "in": "query",
+            "name": "older",
+            "schema": {
+              "description": "Seconds: what is held older than this is asked again, as what is lacking is; none, only what is lacking.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
             },
             "style": "form"
           }
@@ -52228,6 +53802,21 @@
             "style": "form"
           },
           {
+            "description": "Seconds: what is held older than this is asked again, as what is lacking is; none, only what is lacking.",
+            "in": "query",
+            "name": "older",
+            "schema": {
+              "description": "Seconds: what is held older than this is asked again, as what is lacking is; none, only what is lacking.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "style": "form"
+          },
+          {
             "in": "query",
             "name": "via",
             "required": true,
@@ -52367,7 +53956,7 @@
             "description": "`unavailable`, `browsers_not_connected`"
           }
         },
-        "summary": "Builds a study again, buying the listings it lacks at a reach, of the Via named, at the caller's money.",
+        "summary": "Builds a study again, buying the listings it lacks at a reach and those held older than `older`, of the Via named, at the caller's money.",
         "tags": [
           "placement"
         ],
@@ -52396,6 +53985,202 @@
           "listing.places_ids",
           "listing.data_for_seo"
         ]
+      }
+    },
+    "/placement/study/pulling": {
+      "get": {
+        "description": "As the study is refused.",
+        "operationId": "pulling",
+        "parameters": [
+          {
+            "description": "The area's slug.",
+            "in": "query",
+            "name": "area",
+            "required": true,
+            "schema": {
+              "description": "The area's slug.",
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "description": "A category version the caller may read: one of theirs, or a released one. None: the area's\ngrid alone, nothing billed.",
+            "in": "query",
+            "name": "version",
+            "schema": {
+              "description": "A category version the caller may read: one of theirs, or a released one. None: the area's\ngrid alone, nothing billed.",
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Progress"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`, `held`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "The caller's pull of a study under way: each tile it asks of, its listings asked and answered, what it spent and what is left at the pace so far; none while the caller pulls none of it.",
+        "tags": [
+          "placement"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "held": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        },
+        "x-permission": "sa:placement:study:spend"
       }
     },
     "/placement/study/quote": {
@@ -52453,6 +54238,21 @@
               "maximum": 127,
               "minimum": -128,
               "type": "integer"
+            },
+            "style": "form"
+          },
+          {
+            "description": "Seconds: what is held older than this is asked again, as what is lacking is; none, only what is lacking.",
+            "in": "query",
+            "name": "older",
+            "schema": {
+              "description": "Seconds: what is held older than this is asked again, as what is lacking is; none, only what is lacking.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
             },
             "style": "form"
           }
@@ -56496,7 +58296,7 @@
                 }
               }
             },
-            "description": "Who may answer a listing's scan on this conductor, and why the Maps pack cannot be scanned, when it cannot."
+            "description": "Who may answer a listing's scan on this conductor, and why the Maps pack or AI answers cannot be scanned,\nwhen they cannot."
           },
           "400": {
             "content": {
@@ -56619,7 +58419,7 @@
             "description": "`unavailable`, `browsers_not_connected`"
           }
         },
-        "summary": "Who may answer a listing's scan here, and why the Maps pack cannot be scanned, when it cannot: the launcher shows it beside the source.",
+        "summary": "Who may answer a listing's scan here, and why the Maps pack or AI answers cannot be scanned, when they cannot: the launcher shows it beside the source.",
         "tags": [
           "scans"
         ],
@@ -61321,6 +63121,10 @@
                 "integer",
                 "null"
               ]
+            },
+            "grid": {
+              "description": "The sampling lattice drawn at the reach a pull is picked at, and what of it is held.",
+              "type": "boolean"
             },
             "heat": {
               "description": "The heat layer drawn.",

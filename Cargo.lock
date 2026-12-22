@@ -2220,7 +2220,7 @@ dependencies = [
 [[package]]
 name = "gmaps_scan"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#2b68ec043d14ae72c75f553f1e209378d7d1213e"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#9552b932486b5175c6ecd7e0160fad9f4b826a32"
 dependencies = [
  "eyre",
  "gmaps_scan_core",
@@ -2233,9 +2233,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "gmaps_scan_ai"
+version = "0.1.0"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#9552b932486b5175c6ecd7e0160fad9f4b826a32"
+dependencies = [
+ "celes",
+ "eyre",
+ "gmaps_scan_core",
+ "gmaps_scan_dataforseo",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "gmaps_scan_core"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#2b68ec043d14ae72c75f553f1e209378d7d1213e"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#9552b932486b5175c6ecd7e0160fad9f4b826a32"
 dependencies = [
  "evalexpr",
  "eyre",
@@ -2247,16 +2261,16 @@ dependencies = [
  "sha2 0.11.1",
  "strum",
  "tsify",
+ "unicode-normalization",
  "wasm-bindgen",
 ]
 
 [[package]]
-name = "gmaps_scan_keywords"
+name = "gmaps_scan_dataforseo"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#2b68ec043d14ae72c75f553f1e209378d7d1213e"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#9552b932486b5175c6ecd7e0160fad9f4b826a32"
 dependencies = [
  "base64 0.23.1",
- "celes",
  "eyre",
  "gmaps_scan_core",
  "reqwest",
@@ -2268,13 +2282,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "gmaps_scan_keywords"
+version = "0.1.0"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#9552b932486b5175c6ecd7e0160fad9f4b826a32"
+dependencies = [
+ "celes",
+ "eyre",
+ "gmaps_scan_core",
+ "gmaps_scan_dataforseo",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "gmaps_scan_listing"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#2b68ec043d14ae72c75f553f1e209378d7d1213e"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#9552b932486b5175c6ecd7e0160fad9f4b826a32"
 dependencies = [
  "base64 0.23.1",
  "eyre",
  "gmaps_scan_core",
+ "gmaps_scan_dataforseo",
  "reqwest",
  "rustls",
  "schemars 1.2.3",
@@ -2286,7 +2315,7 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_overlay"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#2b68ec043d14ae72c75f553f1e209378d7d1213e"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#9552b932486b5175c6ecd7e0160fad9f4b826a32"
 dependencies = [
  "gmaps_scan_core",
  "js-sys",
@@ -2299,15 +2328,14 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_pack"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#2b68ec043d14ae72c75f553f1e209378d7d1213e"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#9552b932486b5175c6ecd7e0160fad9f4b826a32"
 dependencies = [
- "base64 0.23.1",
  "browser_manipulation",
  "eyre",
  "futures-util",
  "gmaps_scan_core",
+ "gmaps_scan_dataforseo",
  "reqwest",
- "rustls",
  "schemars 1.2.3",
  "serde",
  "serde_json",
@@ -2318,7 +2346,7 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_rank"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#2b68ec043d14ae72c75f553f1e209378d7d1213e"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#9552b932486b5175c6ecd7e0160fad9f4b826a32"
 dependencies = [
  "eyre",
  "gmaps_scan_core",
@@ -2329,7 +2357,7 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_sources"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#2b68ec043d14ae72c75f553f1e209378d7d1213e"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#9552b932486b5175c6ecd7e0160fad9f4b826a32"
 dependencies = [
  "csv",
  "eyre",
@@ -5191,7 +5219,9 @@ dependencies = [
  "futures",
  "getrandom 0.4.3",
  "gmaps_scan",
+ "gmaps_scan_ai",
  "gmaps_scan_core",
+ "gmaps_scan_dataforseo",
  "gmaps_scan_keywords",
  "gmaps_scan_listing",
  "gmaps_scan_pack",

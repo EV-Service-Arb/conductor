@@ -327,12 +327,14 @@ pub(crate) struct BatchIn {
 	cut: Vec<Cut>,
 }
 
-/// Who may answer a listing's scan on this conductor, and why the Maps pack cannot be scanned, when it cannot.
+/// Who may answer a listing's scan on this conductor, and why the Maps pack or AI answers cannot be scanned,
+/// when they cannot.
 #[derive(Clone, Debug, JsonSchema, Serialize)]
 #[schemars(rename = "RankScanSources")]
 pub(crate) struct SourcesDto {
 	vias: Vec<Via>,
 	maps_pack: Option<String>,
+	answers: Option<String>,
 }
 
 pub(crate) fn routes() -> Vec<ApiRoute> {
@@ -524,8 +526,8 @@ fn schedule_dto(s: sa_panel::scans::Schedule, p: &sa_panel::scans::Prices) -> Ap
 	})
 }
 
-/// Who may answer a listing's scan here, and why the Maps pack cannot be scanned, when it cannot: the launcher
-/// shows it beside the source.
+/// Who may answer a listing's scan here, and why the Maps pack or AI answers cannot be scanned, when they cannot:
+/// the launcher shows it beside the source.
 async fn rank_scan_sources(State(s): State<ApiState>) -> ApiResult<Json<SourcesDto>> {
 	Ok(Json(SourcesDto {
 		vias: s.placement.as_ref().map_or_else(Vec::new, |p| p.listings.vias()),
@@ -534,6 +536,14 @@ async fn rank_scan_sources(State(s): State<ApiState>) -> ApiResult<Json<SourcesD
 			&Source::MapsPack {
 				zoom: 15,
 				device: gmaps_scan_core::scan::Device::Mobile,
+			},
+			None,
+		),
+		answers: unavailable(
+			&s,
+			&Source::Answers {
+				engine: gmaps_scan_core::ai::Engine::AiMode,
+				rivals: Vec::new(),
 			},
 			None,
 		),
@@ -548,6 +558,7 @@ fn unavailable(s: &ApiState, source: &Source, via: Option<Via>) -> Option<String
 	match (source, via) {
 		(Source::Listing, Some(via)) => (!p.listings.vias().contains(&via)).then(|| format!("{via} is not configured on this server")),
 		(Source::MapsPack { .. }, _) => p.packs.is_none().then(|| "no Maps pack source is configured on this server".to_owned()),
+		(Source::Answers { .. }, _) => p.answers.is_none().then(|| "no AI answers source is configured on this server".to_owned()),
 		(Source::Listing, None) => None, // refused at the start: a listing's scan names its Via
 	}
 }
@@ -700,8 +711,18 @@ async fn ran(panel: &Panel, p: &Placement, scan: &Scan) -> eyre::Result<()> {
 			eyre::ensure!(bought.insert(key.clone()), "the scan asked again for {key} once it was bought");
 			let outcome = match &l.ask {
 				Ask::Pack(at) => match &p.packs {
-					Some(packs) => run.pack(packs, at, since).await.map_err(Short::from),
+					Some(packs) => run
+						.ours(&l.ask, since, async { Ok(serde_json::to_value(packs.answer(at).await?).expect("a pack serialises")) })
+						.await
+						.map_err(Short::from),
 					None => Err(Short::Failed("no Maps pack source is configured on this server".to_owned())),
+				},
+				Ask::Answer(a) => match &p.answers {
+					Some(answers) => run
+						.ours(&l.ask, since, async { Ok(serde_json::to_value(answers.answer(a).await?).expect("an answer serialises")) })
+						.await
+						.map_err(Short::from),
+					None => Err(Short::Failed("no AI answers source is configured on this server".to_owned())),
 				},
 				Ask::Keywords(_) => unreachable!("a scan asks no keyword data"),
 				Ask::Listing { .. } | Ask::Place { .. } => run.listed(&p.listings, &l.ask, round).await.map_err(Short::from),

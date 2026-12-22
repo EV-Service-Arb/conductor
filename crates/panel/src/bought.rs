@@ -1,12 +1,13 @@
 //! What a study's pull and a scan buy — a listing or a place of the Via its run names (gmaps_scan_listing),
-//! the Maps pack at a scan's point (gmaps_scan_pack) — and keyword data (gmaps_scan_keywords), each through
+//! the Maps pack (gmaps_scan_pack) or an AI answer (gmaps_scan_ai) at a scan's point — and keyword data
+//! (gmaps_scan_keywords), each through
 //! the queries cache under its ask's `Key` and paid from a [`Purse`].
 //!
 //! ```text
 //! ask ─ its Key's text, its SHA-256 the key (gop) ─ claim ─┬─ held, fetched since ─▶ served, nothing charged
 //!                                                          └─ granted ─▶ afforded: its item's price × the most it spends
 //!   ─▶ answered: Places on the person's own Maps keys first (free), then the rotation's, a spent key sat out;
-//!      DataForSEO, the Maps pack, keyword data on our accounts
+//!      DataForSEO, the Maps pack, AI answers, keyword data on our accounts
 //!   ─▶ kept: a lattice's listing beside its node, a described listing's places each as a place
 //!   ─▶ charged its units × the price: at the buy, or counted by the pull
 //! ```
@@ -14,17 +15,16 @@
 use std::time::Duration;
 
 use eyre::WrapErr;
-use gmaps_scan_core::{Ask, Fields, Key as AskKey, Listed, Listee, Via, keywords, pack::PackAt};
+use gmaps_scan_core::{Ask, Fields, Key as AskKey, Listed, Listee, Via, keywords};
 use gmaps_scan_keywords::Keywords;
 use gmaps_scan_listing::Listings;
-use gmaps_scan_pack::Packs;
 use jiff::Timestamp;
 use sa_core::{
 	queries_cache::{Claim, Key, LEASE, Scheme},
 	usage::{Bill, Billed},
 };
 use sa_places::{Payer, QueriesCache};
-use sa_wire::prices::{Item, KeywordsAsk, ListingAsk, MapsAsk, PlaceAsk, Wallet};
+use sa_wire::prices::{Item, KeywordsAsk, ListingAsk, PlaceAsk, Wallet};
 use serde_json::Value;
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -54,20 +54,11 @@ pub enum BuyError {
 	Failed(#[from] eyre::Report),
 }
 
-impl From<gmaps_scan_pack::Refused> for BuyError {
-	fn from(r: gmaps_scan_pack::Refused) -> Self {
+impl From<gmaps_scan_core::ask::Refused> for BuyError {
+	fn from(r: gmaps_scan_core::ask::Refused) -> Self {
 		match r {
-			gmaps_scan_pack::Refused::Ask(why) => Self::Refused(why),
-			gmaps_scan_pack::Refused::Run(why) => Self::Run(why),
-		}
-	}
-}
-
-impl From<gmaps_scan_keywords::Refused> for BuyError {
-	fn from(r: gmaps_scan_keywords::Refused) -> Self {
-		match r {
-			gmaps_scan_keywords::Refused::Ask(why) => Self::Refused(why),
-			gmaps_scan_keywords::Refused::Run(why) => Self::Run(why),
+			gmaps_scan_core::ask::Refused::Ask(why) => Self::Refused(why),
+			gmaps_scan_core::ask::Refused::Run(why) => Self::Run(why),
 		}
 	}
 }
@@ -198,7 +189,7 @@ pub(crate) fn item(ask: &Ask, via: Via) -> Item {
 	match ask {
 		Ask::Listing { fields, .. } => listing_item(*fields, via).into(),
 		Ask::Place { .. } => place_item(via).into(),
-		Ask::Pack(_) | Ask::Keywords(_) => unreachable!("a pack or keyword data is no Via's"),
+		Ask::Pack(_) | Ask::Keywords(_) | Ask::Answer(_) => unreachable!("a pack, keyword data or an AI answer is no Via's"),
 	}
 }
 
@@ -292,13 +283,6 @@ impl Panel {
 		}
 	}
 
-	/// The Maps pack `at` asks, as the queries cache holds it fetched since `since`; else answered by `packs`,
-	/// kept, and charged to `by` at its item, said as `label`: with what was charged, none when it was held.
-	pub async fn pack(&self, packs: &Packs, by: Wallet, at: &PackAt, since: Timestamp, label: &str) -> Result<(Value, Option<i64>), BuyError> {
-		let answer = async { Ok(serde_json::to_value(packs.answer(at).await?).expect("a pack serialises")) };
-		self.ours(&Ask::Pack(at.clone()), MapsAsk::Pack.into(), by, Some(since), label, answer).await
-	}
-
 	/// `ask` as the queries cache holds it, whenever it was fetched; else answered by `keywords`, kept, and
 	/// charged to `by` at its item, said as `label`: with what was charged, none when it was held.
 	pub async fn keywords(&self, keywords: &Keywords, by: Wallet, ask: &keywords::Ask, label: &str) -> Result<(Value, Option<i64>), BuyError> {
@@ -316,8 +300,10 @@ impl Panel {
 		Ok(cache.get(Scheme::Gop, Key::of(&Ask::Keywords(ask.clone()).key().to_string())).await?.map(|s| s.answer))
 	}
 
-	/// `ask`, one unit of `item` on our account, charged to `by` at the buy.
-	async fn ours(
+	/// `ask` as the queries cache holds it fetched since `fresh_since` (whenever, without one); else `answer`ed, one
+	/// unit of `item` on our account, kept and charged to `by` at the buy, said as `label`: with what was charged,
+	/// none when it was held.
+	pub(crate) async fn ours(
 		&self,
 		ask: &Ask,
 		item: Item,
