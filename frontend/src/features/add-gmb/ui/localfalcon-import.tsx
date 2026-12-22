@@ -58,6 +58,7 @@ export function LocalFalconImport({ onClose }: { onClose: () => void }) {
 
   const fresh = (rows ?? []).filter((r) => r.landing.as === "new" && !landed.has(r.place_id));
   const chosen = fresh.filter((r) => ticked.has(r.place_id)).map((r) => r.place_id);
+  const why = chosen.length === 0 ? t(addKeys.localfalcon.untick, "Tick the new places to add") : gmail === null ? t(addKeys.localfalcon.noGmail, "Pick the gmail that manages them") : null;
   const price = held.status === "ok" ? held.data.prices["places.details"] : undefined;
   const cost = price === undefined ? undefined : chosen.length * price;
 
@@ -138,7 +139,7 @@ export function LocalFalconImport({ onClose }: { onClose: () => void }) {
         )}
         <DialogFooter>
           {fresh.length > 0 ? (
-            <Button size={button()} disabled={busy || chosen.length === 0 || gmail === null || cost === undefined} onClick={land}>
+            <Button size={button()} disabled={busy || cost === undefined || why !== null} {...(why !== null && { disabledReason: why })} onClick={land}>
               {cost === undefined ? t(addKeys.localfalcon.addNone, "Add") : t(addKeys.localfalcon.add, "Add {n} · at most {cost}", { n: chosen.length, cost: usd(cost) })}
             </Button>
           ) : (
