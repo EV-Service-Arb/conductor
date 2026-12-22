@@ -2,8 +2,10 @@
 //! upstream, and what is written there goes back up, durably, row by row against what it pulled; what one side's
 //! migrations alone touch does not sync.
 
-use std::sync::Arc;
-use std::path::{Path, PathBuf};
+use std::{
+	path::{Path, PathBuf},
+	sync::Arc,
+};
 
 use axum::{
 	Router,

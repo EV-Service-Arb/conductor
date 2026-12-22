@@ -17,7 +17,7 @@ use axum::{
 use ev_lib::{
 	api::{
 		OpenApi,
-		openapi::{Components, Info, Paths, ReferenceOr, Server},
+		openapi::{Components, Info, Operation, Paths, ReferenceOr, Server},
 	},
 	views::{Table, Views},
 };
@@ -106,29 +106,34 @@ impl Catalog {
 		Ok((Method::from_bytes(method.to_uppercase().as_bytes()).expect("the document's methods are standard"), uri))
 	}
 
-	/// What the operation `method path` (absolute, as the origin is asked) states it buys at most
-	/// (`x-quote`), and the GBP its `{gmb}` names, the conductor's id in a service's paths.
-	pub(crate) fn quote(&self, method: &Method, path: &str) -> Option<(Units, Option<i64>)> {
+	/// The operation `method path` (absolute, as the origin is asked) is, and its template: of those whose template
+	/// matches, the one with the most literal segments, so `/gmbs/log` is never `/gmbs/{id}`.
+	pub(crate) fn operation(&self, method: &Method, path: &str) -> Option<(String, Operation)> {
 		let doc = self.document();
 		let method = method.as_str().to_lowercase();
 		let asked: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
-		doc.operations().find_map(|(template, m, op)| {
-			let quote = op.extensions.get("x-quote").filter(|_| m == method)?;
-			let segments: Vec<&str> = template.split('/').filter(|s| !s.is_empty()).collect();
-			if segments.len() != asked.len() {
-				return None;
-			}
-			let mut gmb = None;
-			for (t, a) in segments.iter().zip(&asked) {
-				match t.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
-					Some("gmb") => gmb = Some(a.parse().ok()?), // not a GBP id: not this operation
-					Some(_) => {}
-					None if t == a => {}
-					None => return None,
-				}
-			}
-			Some((serde_json::from_value(quote.clone()).expect("held to Units when pulled"), gmb))
-		})
+		doc.operations()
+			.filter(|(_, m, _)| *m == method)
+			.filter_map(|(template, _, op)| {
+				let segments: Vec<&str> = template.split('/').filter(|s| !s.is_empty()).collect();
+				let matches = segments.len() == asked.len() && segments.iter().zip(&asked).all(|(t, a)| t.starts_with('{') || t == a);
+				matches.then(|| (segments.iter().filter(|t| !t.starts_with('{')).count(), template, op))
+			})
+			.max_by_key(|(literal, ..)| *literal)
+			.map(|(_, template, op)| (template.to_owned(), op.clone()))
+	}
+
+	/// What the operation `method path` states it buys at most (`x-quote`), and the GBP its `{gmb}` names, the
+	/// conductor's id in a service's paths.
+	pub(crate) fn quote(&self, method: &Method, path: &str) -> Option<(Units, Option<i64>)> {
+		let (template, op) = self.operation(method, path)?;
+		let quote = op.extensions.get("x-quote")?;
+		let named = template.split('/').zip(path.split('/')).find(|(t, _)| *t == "{gmb}");
+		let gmb = match named {
+			Some((_, id)) => Some(id.parse().ok()?), // not a GBP id: not this operation
+			None => None,
+		};
+		Some((serde_json::from_value(quote.clone()).expect("held to Units when pulled"), gmb))
 	}
 
 	/// What an agent is told of the panel before anything: the conductor's document's description,
@@ -300,6 +305,21 @@ fn merge(own: &OpenApi, services: &BTreeMap<String, OpenApi>) -> OpenApi {
 	for theirs in services.values() {
 		paths.paths.extend(theirs.paths.iter().flat_map(|p| p.paths.clone()));
 		schemas.extend(theirs.components.iter().flat_map(|c| c.schemas.clone()));
+	}
+	for item in paths.paths.values_mut() {
+		let ReferenceOr::Item(item) = item else { unreachable!("the document holds items only") };
+		for (method, op) in [
+			("get", &mut item.get),
+			("post", &mut item.post),
+			("put", &mut item.put),
+			("patch", &mut item.patch),
+			("delete", &mut item.delete),
+		] {
+			if let Some(op) = op {
+				let class: &str = tools::hints(method, op).tool.into();
+				op.extensions.insert("x-class".into(), Value::String(class.to_owned()));
+			}
+		}
 	}
 	let mut tools = BTreeMap::new();
 	let operations = paths.paths.values().flat_map(|item| {

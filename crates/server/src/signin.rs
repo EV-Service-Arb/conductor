@@ -41,7 +41,7 @@ use std::{
 
 use axum::{
 	Extension,
-	extract::{FromRequestParts, Query, State},
+	extract::{FromRequestParts, OriginalUri, Query, State},
 	http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts},
 	response::{Html, IntoResponse, NoContent, Response},
 };
@@ -639,7 +639,7 @@ pub(crate) enum Freshness {
 impl Vouch<Flags> for ApiState {
 	type Refusal = Code;
 
-	const REFUSALS: &'static [Code] = &[Code::Csrf, Code::Unavailable, Code::BadGateway, Code::Internal];
+	const REFUSALS: &'static [Code] = &[Code::Csrf, Code::Held, Code::Unavailable, Code::BadGateway, Code::Internal];
 
 	async fn vouch(&self, gate: &Gate, parts: &mut Parts) -> Result<Principal, Refusal<Code>> {
 		let caller = match parts.extensions.get::<Loopback>() {
@@ -648,7 +648,12 @@ impl Vouch<Flags> for ApiState {
 				// r[impl wallet.automated]
 				Caller { start: Start::Automation, ..viewer } // a dashboard's query, not the person's action
 			}
-			None => caller_of(&self.sign_in, parts, gate.flags.freshness).await?,
+			None => {
+				let caller = caller_of(&self.sign_in, parts, gate.flags.freshness).await?;
+				let path = parts.extensions.get::<OriginalUri>().map_or(&parts.uri, |o| &o.0).path(); // nested under /api/v1
+				crate::tools::hold(&self.catalog, parts, path, &caller)?;
+				caller
+			}
 		};
 		let user = sa_auth::User {
 			sub: caller.user_id.to_string(),

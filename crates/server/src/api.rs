@@ -40,6 +40,9 @@ pub enum Code {
 	/// A cookie's write without the page's CSRF header, or a socket from another origin.
 	Csrf,
 	Forbidden,
+	/// A bearer's call its level holds: the message says what it would do; sent again with `x-sa-confirmed: true`
+	/// once a person agreed, it runs.
+	Held,
 	NotFound,
 	Conflict,
 	TooLarge,
@@ -66,7 +69,7 @@ impl ErrorCode for Code {
 		match self {
 			Self::BadRequest => StatusCode::BAD_REQUEST,
 			Self::Unauthenticated => StatusCode::UNAUTHORIZED,
-			Self::Csrf | Self::Forbidden => StatusCode::FORBIDDEN,
+			Self::Csrf | Self::Forbidden | Self::Held => StatusCode::FORBIDDEN,
 			Self::NotFound => StatusCode::NOT_FOUND,
 			Self::Conflict => StatusCode::CONFLICT,
 			Self::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,

@@ -17,6 +17,7 @@ mod forward;
 mod gmbs;
 mod grafana;
 mod ingest;
+mod keys;
 mod kit;
 mod layouts;
 mod library;

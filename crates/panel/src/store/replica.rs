@@ -108,6 +108,11 @@ pub const TABLES: &[Table] = &[
 		},
 	},
 	Table {
+		name: "api_keys",
+		section: "Connections",
+		class: Class::Prod,
+	},
+	Table {
 		name: "areas",
 		section: "Areas",
 		class: Class::Shared,

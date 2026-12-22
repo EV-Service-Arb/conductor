@@ -7,11 +7,11 @@ use std::sync::{Arc, OnceLock};
 use axum::{
 	Router,
 	body::{Body, to_bytes},
-	http::{HeaderMap, HeaderValue, Request, header, request},
+	http::{HeaderMap, HeaderValue, Method, Request, header, request},
 	response::Response,
 };
 use ev_lib::api::{
-	JsonSchema,
+	JsonSchema, Refusal,
 	openapi::{Operation, ReferenceOr},
 };
 use sa_sandbox::{Answer, Call};
@@ -25,6 +25,7 @@ use strum::VariantArray as _;
 use tower::ServiceExt;
 
 use crate::{
+	api::Code,
 	catalog::{Catalog, scalar},
 	execute::{CellState, Key, Sandbox, Told},
 };
@@ -36,6 +37,9 @@ pub(crate) const ANSWER: usize = 1 << 20;
 
 /// The tools every agent has, whatever the catalog holds: an operation's own tool may not take their names.
 pub(crate) const BUILT_IN: [&str; 10] = ["search", "read", "write", "spend", "delete", "send", "open", "run", "execute", "poll"];
+
+/// What a bearer's request says once a person agreed to what its level holds.
+pub(crate) const CONFIRMED: &str = "x-sa-confirmed";
 
 #[derive(Clone)]
 pub struct Tools {
@@ -633,6 +637,39 @@ impl Class {
 /// An agent's call through the app, and who started it: the gate's to read, never a request's own.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Agent(pub(crate) Start);
+
+/// A bearer's own request (an agent's relayed call was held by its relay), held as its level holds its operation's
+/// class at `path`: refused, saying what it would do, unless it comes [`CONFIRMED`]. A service's operation the catalog
+/// does not hold yet is a read as a GET (a service buys only on a write), else held.
+pub(crate) fn hold(catalog: &Catalog, parts: &request::Parts, path: &str, caller: &crate::signin::Caller) -> Result<(), Refusal<Code>> {
+	let Some(approval) = caller.granted else { return Ok(()) };
+	if approval == Approval::Act || parts.extensions.get::<Agent>().is_some() {
+		return Ok(());
+	}
+	let what = match catalog.operation(&parts.method, path) {
+		Some((template, op)) => {
+			let class = hints(&parts.method.as_str().to_lowercase(), &op).tool;
+			if !class.held_by(approval) {
+				return Ok(());
+			}
+			let id = op.operation_id.as_deref().expect("every operation has an id");
+			format!("{} {template} ({id}) {}", parts.method, class.what())
+		}
+		None if matches!(parts.method, Method::GET | Method::HEAD) => return Ok(()),
+		None => format!("{} {path} is no operation the catalog holds, so what it does is not known", parts.method),
+	};
+	match parts.headers.get(CONFIRMED).map(HeaderValue::as_bytes) {
+		Some(b"true") => Ok(()),
+		Some(_) => Err(Refusal::new(Code::BadRequest, format!("{CONFIRMED} is `true` or absent"))),
+		None => Err(Refusal::new(
+			Code::Held,
+			format!(
+				"not run: {what}, which this caller's level ({}) holds for its person. Send it again with `{CONFIRMED}: true` once they agreed to it, or raise the level on the account page.",
+				<&str>::from(approval)
+			),
+		)),
+	}
+}
 
 /// How the approval level takes a call.
 pub(crate) enum Gate {

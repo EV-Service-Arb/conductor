@@ -72,8 +72,9 @@ pub struct Pair {
 	pub approval: Approval,
 }
 
-/// Whom an access token stands for.
+/// Whom an access token or a key stands for.
 pub struct Bearer {
+	/// The grant's id, or the key's.
 	pub grant: Uuid,
 	pub user_id: Uuid,
 	pub approval: Approval,
@@ -234,8 +235,11 @@ impl Panel {
 		Ok(pair)
 	}
 
-	/// The grant an access token stands for, while both live.
+	/// Whom a bearer stands for: a key of a person's, or a grant's access token, while both live.
 	pub async fn bearer(&self, access: &str, now: Timestamp) -> eyre::Result<Option<Bearer>> {
+		if access.starts_with(crate::keys::PREFIX) {
+			return self.key_bearer(access, now).await;
+		}
 		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a bearer")?;
 		oauth::bearer(&mut conn, &token_hash(access), now).await
 	}

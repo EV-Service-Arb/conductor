@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { AccessView } from "@/views/access";
 import { AccountView } from "@/views/account";
 import { AdminTokensView } from "@/views/admin-tokens";
+import { ApiDocsView } from "@/views/api-docs";
 import { AssistantView } from "@/views/assistant";
 import { ConnectView } from "@/views/connect";
 import { EmailView } from "@/views/email";
@@ -52,6 +53,8 @@ function framed(at: Exclude<At, { view: "access" | "kit_qr" | "privacy" | "conne
       return <AssistantView />;
     case "account":
       return <AccountView />;
+    case "api_docs":
+      return <ApiDocsView />;
     case "sources":
       return <SourcesView />;
     case "tokens":

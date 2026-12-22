@@ -12,7 +12,7 @@ use uuid::Uuid;
 use crate::{
 	Panel,
 	oauth::Revoked,
-	store::{oauth, scope},
+	store::{keys, oauth, scope},
 };
 
 /// One of concierge's streams.
@@ -49,7 +49,7 @@ pub struct Lifecycle {
 pub enum Change {
 	Suspended,
 	Reinstated,
-	/// Every session of theirs ended: their grants made before it go too.
+	/// Every session of theirs ended: their grants and keys made before it go too.
 	SessionsRevoked,
 	/// Nothing a grant reads.
 	Other,
@@ -108,6 +108,9 @@ impl Panel {
 				for grant in oauth::live_before(&mut tx, l.user_id, l.occurred_at).await? {
 					oauth::revoke(&mut tx, grant, Revoked::SessionsRevoked, l.occurred_at).await?;
 					tracing::info!(user_id = %l.user_id, %grant, "concierge ended every session: a grant revoked");
+				}
+				for key in keys::revoke_before(&mut tx, l.user_id, l.occurred_at, crate::keys::Revoked::SessionsRevoked).await? {
+					tracing::info!(user_id = %l.user_id, %key, "concierge ended every session: an API key revoked");
 				}
 			}
 		}

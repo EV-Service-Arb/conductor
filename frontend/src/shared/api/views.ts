@@ -264,6 +264,20 @@ export const VIEWS = {
         "type": "object"
       }
     },
+    "api_docs": {
+      "description": "The operations the caller's permissions open, and how a key calls them.",
+      "params": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "path": "/docs/api",
+      "query": {
+        "properties": {},
+        "required": [],
+        "type": "object"
+      }
+    },
     "assistant": {
       "description": "The assistant, full screen.",
       "params": {
@@ -357,7 +371,7 @@ export const VIEWS = {
       }
     },
     "connect": {
-      "description": "How to connect Claude to Service-Arb; public.",
+      "description": "How to connect Claude, ChatGPT, Codex, Gemini or n8n to Service-Arb; public.",
       "params": {
         "properties": {},
         "required": [],

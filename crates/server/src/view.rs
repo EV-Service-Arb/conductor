@@ -160,9 +160,12 @@ pub enum View {
 	/// The privacy policy; public.
 	#[view("/privacy")]
 	Privacy,
-	/// How to connect Claude to Service-Arb; public.
+	/// How to connect Claude, ChatGPT, Codex, Gemini or n8n to Service-Arb; public.
 	#[view("/connect")]
 	Connect,
+	/// The operations the caller's permissions open, and how a key calls them.
+	#[view("/docs/api")]
+	ApiDocs,
 	/// The caller's review kits.
 	#[view("/reviews/kit", key = 'k')]
 	Kits,

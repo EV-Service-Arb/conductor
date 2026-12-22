@@ -40,7 +40,7 @@ use uuid::Uuid;
 use crate::{
 	api::{ApiResult, Code, Id},
 	cookies::{self, CSRF_HEADER},
-	http::{ApiRoute, USER},
+	http::{ApiRoute, FRESH, USER},
 	signin::{self, Caller, Freshness, Page, SignIn, private},
 };
 
@@ -60,6 +60,9 @@ const MAX_NAME: usize = 200;
 /// What the consent page may load: nothing. Its form leaves for concierge and the client, so no
 /// `form-action`.
 const CONSENT_CSP: &str = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'";
+
+/// The longest name a key is given.
+const MAX_KEY_NAME: usize = 100;
 
 pub(crate) fn routes(sign_in: SignIn) -> Router {
 	Router::new()
@@ -482,6 +485,10 @@ pub(crate) fn api_routes() -> Vec<ApiRoute> {
 		ApiRoute::new(M::GET, "/me/connections", USER.needs(Own::Credentials), connections),
 		ApiRoute::new(M::PUT, "/me/connections/{id}", USER.needs(Own::Credentials), set_connection),
 		ApiRoute::new(M::DELETE, "/me/connections/{id}", USER.needs(Own::Credentials), revoke_connection),
+		ApiRoute::new(M::GET, "/me/keys", USER.needs(Own::Credentials), keys),
+		ApiRoute::new(M::POST, "/me/keys", FRESH.needs(Own::Credentials), make_key),
+		ApiRoute::new(M::PUT, "/me/keys/{id}", USER.needs(Own::Credentials), set_key),
+		ApiRoute::new(M::DELETE, "/me/keys/{id}", USER.needs(Own::Credentials), revoke_key),
 	]
 }
 
@@ -525,10 +532,10 @@ pub(crate) struct SetConnection {
 	approval: Approval,
 }
 
-/// A connection is its person's to change, from their own page: never by the client it is.
+/// A connection or a key is its person's to change, from their own page: never through one.
 fn by_its_person(caller: &Caller) -> Result<(), Refusal<Code>> {
 	match caller.granted {
-		Some(_) => Err(Refusal::new(Code::Forbidden, "a connection is changed from the account page, not through one")),
+		Some(_) => Err(Refusal::new(Code::Forbidden, "connections and keys are changed from the account page, not through one")),
 		None => Ok(()),
 	}
 }
@@ -557,5 +564,108 @@ async fn revoke_connection(State(panel): State<Panel>, Extension(caller): Extens
 		return Err(Refusal::new(Code::NotFound, "no such connection"));
 	}
 	tracing::info!(user_id = %caller.user_id, grant = %id, "a connection revoked");
+	Ok(NoContent)
+}
+
+/// A personal API key, never the key itself.
+#[derive(JsonSchema, Serialize)]
+#[schemars(rename = "ApiKey")]
+pub(crate) struct KeyDto {
+	id: Uuid,
+	name: String,
+	/// The key's last four characters.
+	tail: String,
+	#[schemars(with = "String")]
+	approval: Approval,
+	/// RFC 3339.
+	created_at: String,
+	/// RFC 3339; none, never used.
+	used_at: Option<String>,
+}
+
+impl From<sa_panel::keys::Key> for KeyDto {
+	fn from(k: sa_panel::keys::Key) -> Self {
+		Self {
+			id: k.id,
+			name: k.name,
+			tail: k.tail,
+			approval: k.approval,
+			created_at: k.created_at.to_string(),
+			used_at: k.used_at.map(|t| t.to_string()),
+		}
+	}
+}
+
+#[derive(JsonSchema, Serialize)]
+#[schemars(rename = "ApiKeys")]
+pub(crate) struct KeysDto {
+	keys: Vec<KeyDto>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct NewKey {
+	name: String,
+	#[schemars(with = "String")]
+	approval: Approval,
+}
+
+/// A key just made: `key` is answered this once.
+#[derive(JsonSchema, Serialize)]
+#[schemars(rename = "MadeApiKey")]
+pub(crate) struct MadeKeyDto {
+	#[serde(flatten)]
+	made: KeyDto,
+	/// `Authorization: Bearer <key>` on `/api/v1`, a service's API and `/mcp`, as its person.
+	key: String,
+}
+
+/// The caller's API keys, newest first.
+async fn keys(State(panel): State<Panel>, Extension(caller): Extension<Caller>) -> ApiResult<Json<KeysDto>> {
+	by_its_person(&caller)?;
+	let keys = panel.keys_of(caller.user_id).await?.into_iter().map(KeyDto::from).collect();
+	Ok(Json(KeysDto { keys }))
+}
+
+/// Makes an API key, its person's own bearer held by `approval` as a connection is: the key is in this answer
+/// alone. 400 for a name empty or past 100 characters.
+async fn make_key(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Body(b): Body<NewKey>) -> ApiResult<Json<MadeKeyDto>> {
+	by_its_person(&caller)?;
+	let name = b.name.trim();
+	if name.is_empty() || name.chars().count() > MAX_KEY_NAME {
+		return Err(Refusal::new(Code::BadRequest, format!("a key's name: 1 to {MAX_KEY_NAME} characters")));
+	}
+	let new = sa_panel::keys::NewKey {
+		user_id: caller.user_id,
+		name,
+		approval: b.approval,
+		permissions: &caller.permissions,
+		email_verified: caller.email_verified,
+	};
+	let (made, key) = panel.make_key(new, Timestamp::now()).await?;
+	tracing::info!(user_id = %caller.user_id, key = %made.id, "an API key made");
+	Ok(Json(MadeKeyDto {
+		made: made.into(),
+		key: key.to_string(),
+	}))
+}
+
+/// Sets what a key does without asking. 404 none of the caller's.
+async fn set_key(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(Id { id }): Ids<Id<Uuid>>, Body(b): Body<SetConnection>) -> ApiResult<NoContent> {
+	by_its_person(&caller)?;
+	if !panel.set_key_approval(caller.user_id, id, b.approval).await? {
+		return Err(Refusal::new(Code::NotFound, "no such key"));
+	}
+	tracing::info!(user_id = %caller.user_id, key = %id, approval = <&str>::from(b.approval), "an API key's level set");
+	Ok(NoContent)
+}
+
+/// Revokes a key: whatever holds it is refused from now on. 404 none of the caller's.
+async fn revoke_key(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(Id { id }): Ids<Id<Uuid>>) -> ApiResult<NoContent> {
+	by_its_person(&caller)?;
+	if !panel.revoke_key(caller.user_id, id, Timestamp::now()).await? {
+		return Err(Refusal::new(Code::NotFound, "no such key"));
+	}
+	tracing::info!(user_id = %caller.user_id, key = %id, "an API key revoked");
 	Ok(NoContent)
 }

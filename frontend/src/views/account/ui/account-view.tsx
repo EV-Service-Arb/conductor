@@ -15,6 +15,7 @@ import { useLocale, useT, nav, account } from "@/shared/i18n";
 import { EmptyState } from "@/shared/ui/empty-state";
 
 import { ConnectionsCard } from "./connections-card";
+import { KeysCard } from "./keys-card";
 import { RepliesCard } from "./replies-card";
 import { SpendingCard } from "./spending-card";
 
@@ -74,6 +75,7 @@ export function AccountView() {
       {api.mayCall("put", "/tokens/settings", me.permissions) && <SpendingCard />}
       <RepliesCard />
       {may(me, "sa:own:credentials") && <ConnectionsCard />}
+      {may(me, "sa:own:credentials") && <KeysCard />}
       {may(me, "sa:own:credentials") && <MultiloginCard />}
     </PageFrame>
   );

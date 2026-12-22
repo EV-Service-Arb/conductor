@@ -68,7 +68,7 @@ crates/panel/            the engine: `Panel` (sources and their authentication, 
                          use on an account, an account's standing; Google's billing export read), `import`
                          (review_archive's, once), `assistant` (the assistant's chats), `trash`
                          (what was removed, restored until purged), `oauth` (MCP clients, their
-                         grants and tokens), `scope` (the sa scope's people as concierge's streams tell them), `brands` (a gmail's in a category: name, logo,
+                         grants and tokens), `keys` (a person's API keys), `scope` (the sa scope's people as concierge's streams tell them), `brands` (a gmail's in a category: name, logo,
                          site, the kit's photos), `categories` (a person's: versions, moves, lineage), `library`
                          (listings, their versions, published studies), `kit` (the review kit: a category's drafts, the offer, an owner's kits and their tally, the posted reviews matched to copies), `areas` (geography,
                          everyone's: the kit's links and studies' frames, a city's lattice or a point's),
@@ -201,7 +201,7 @@ GET /auth/callback   state = the cookie's (constant time), and not redeemed befo
                      previous session, if any, closed → a session row (tokens sealed under
                      PANEL_DATA_KEY, keyed by the hash of a random id) → sa_session (HttpOnly)
                      + sa_csrf → 303 return_to, else /
-/api/v1/*            Authorization: Bearer, an MCP client's access token (Agents over MCP); else, not
+/api/v1/*            Authorization: Bearer, an MCP client's access token or a person's API key (Agents over MCP); else, not
                      GET: x-sa-csrf must equal sa_csrf; the session (access token rotated
                      when within 30 s of expiry, see below); GetMe (cached ≤ 60 s per session,
                      asked afresh for POST/DELETE /sources, the Telegram link and a chat added,
@@ -337,7 +337,7 @@ second block below to it.
   `key_id`, kind, brands, and the SHA-256 of the body its MAC covered), or the **Conductor**
   itself (its hubs). The services verify it with the public half (`PANEL_ASSERTION_KEYS`,
   several while a key rotates) and trust nothing else.
-- **Hygiene:** the browser's `Cookie`, any inbound `x-sa-assertion`, `x-sa-csrf` and
+- **Hygiene:** the browser's `Cookie`, any inbound `x-sa-assertion`, `x-sa-csrf`, `x-sa-confirmed` and
   `x-sa-places-key`, an MCP client's bearer, and hop-by-hop headers (`Upgrade` included: nothing is
   upgraded through the forward) never go up; `Set-Cookie` and `x-sa-spent` never come down.
   Everything else passes (`Idempotency-Key`).
@@ -744,7 +744,8 @@ above; a socket's handshake: as `/live`'s. Every refusal is the row's `x-errors`
 **The catalog** (`catalog.rs`): sites (`/api/v1/openapi.json`), review_archive and playbook
 (`/openapi.json`) derive theirs the same way; the conductor pulls each as it pulls `/dashboards` (Conductor, every
 60 s, conditional; a failed pull reported, the last kept), puts its paths under its forward
-prefix and its ids and schemas under `<service>.`, and merges them with its own. `GET
+prefix and its ids and schemas under `<service>.`, and merges them with its own, each operation's class
+(`x-class`, Agents over MCP) on it; `/docs/api` is that document as a page. `GET
 /openapi.json` and an agent's `search` show a caller only what their permissions open: context,
 not authority — each service still authorizes the call, which goes through the forward as a User.
 
@@ -766,6 +767,10 @@ DELETE /me/multilogin                       own:credentials
 GET    /me/connections                      own:credentials
 PUT    /me/connections/{id}                 own:credentials
 DELETE /me/connections/{id}                 own:credentials
+GET    /me/keys                             own:credentials
+POST   /me/keys                             own:credentials, fresh
+PUT    /me/keys/{id}                        own:credentials
+DELETE /me/keys/{id}                        own:credentials
 GET    /me/multilogin/phones                own:credentials
 GET    /me/layouts/{dock}
 PUT    /me/layouts/{dock}/{band}
@@ -1074,7 +1079,14 @@ DELETE /mcp           its session ends, the sandbox's with it
   operation's own tool and a cell's relay all ask). The in-page assistant is told it with each
   question (the composer's chip); an MCP client's is its grant's, chosen on the consent page and
   changed on the account page: `spend`, `act`, or neither for `ask` (`scopes_supported`). A call that
-  deletes, sends or spends and ran on its own is an action already done in the answer.
+  deletes, sends or spends and ran on its own is an action already done in the answer. A bearer's own
+  request is held at the `/api/v1` gate and the forward alike (`tools::hold`): its operation's class from
+  the catalog, a literal segment before a template's (a service's the catalog lacks: a GET a read, else
+  held); held, it answers `403 held` with what it would do until it comes with `x-sa-confirmed: true`.
+- **A key is a grant without a client** (`api_keys`): made from its person's own session on the account
+  page, `sa_key_` and random hex answered once, stored hashed with its last four; their bearer on
+  `/api/v1`, the forward and `/mcp`, at its level, standing as a grant's caller does, revoked by its
+  person or `SESSIONS_REVOKED`. Neither a key nor a grant manages keys or connections.
 - **A grant is the conductor's own, not a session.** Its tokens are random, stored hashed
   (`mcp_tokens`); a refresh token is spent once, its successor answered again within a minute (a lost
   answer), and presented past that it revokes the grant. Who its user is and may do is what

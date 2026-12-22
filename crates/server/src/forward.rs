@@ -180,7 +180,7 @@ const OWN: [Path; 15] = [
 /// Hop-by-hop headers (RFC 9110 §7.6.1) and what only the panel may say: never passed on. Dates are
 /// dropped both ways: a service's Nix-store files all date from 1970, so revalidating by date pins a
 /// browser to the first release it loaded; an ETag still revalidates.
-pub(crate) const DROPPED_UP: [&str; 13] = [
+pub(crate) const DROPPED_UP: [&str; 14] = [
 	"connection",
 	"keep-alive",
 	"proxy-connection",
@@ -191,6 +191,7 @@ pub(crate) const DROPPED_UP: [&str; 13] = [
 	"cookie",
 	sa_auth::HEADER,
 	cookies::CSRF_HEADER,
+	crate::tools::CONFIRMED,
 	crate::grafana::VIEWER_HEADER,
 	"if-modified-since",
 	"if-unmodified-since",
@@ -569,6 +570,9 @@ async fn forward(State(f): State<Forward>, req: Request) -> Response {
 			parts.headers.remove(header::AUTHORIZATION);
 			match caller {
 				Ok(caller) => {
+					if let Err(r) = crate::tools::hold(f.catalog(), &parts, parts.uri.path(), &caller) {
+						return signin::refused(&f.sign_in, r);
+					}
 					let start = caller.start;
 					(Some(Principal::User(user(caller, route.service))), start)
 				}
