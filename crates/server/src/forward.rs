@@ -408,13 +408,18 @@ impl Forward {
 		parts.headers.remove(KEY_HEADER); // the conductor's to hand, never the caller's
 		if let Some(Principal::User(user)) = &principal
 			&& parts.method != Method::GET
-			&& let Some((quote, gbp)) = self.catalog.quote(&parts.method, parts.uri.path())
 		{
-			let who = Wallet {
-				user: user.sub.parse().expect("the conductor asserts a concierge user id"),
-				start,
-			};
-			return self.buying(route.service, &parts, &upstream, (user, who), &quote, gbp, body).await;
+			match self.catalog.quote(&parts.method, parts.uri.path()) {
+				Err(why) => return Refusal::new(Code::BadRequest, why).into_response(),
+				Ok(Some((quote, gbp))) => {
+					let who = Wallet {
+						user: user.sub.parse().expect("the conductor asserts a concierge user id"),
+						start,
+					};
+					return self.buying(route.service, &parts, &upstream, (user, who), &quote, gbp, body).await;
+				}
+				Ok(None) => {}
+			}
 		}
 		match self.services.send(route.service, parts.method, &upstream, parts.headers, principal, body).await {
 			Ok(mut res) => {

@@ -4,8 +4,8 @@
 //!
 //! ```text
 //! walk      review_archive's PROFILES feed: a header a walk, or none shown    free, a walk a day
-//! business  accounts.list ▸ locations ▸ :getGoogleUpdated ▸ VoiceOfMerchantState  free once Google approves the
-//!           gmail's project (#119); every BUSINESS_EVERY, a gmail whose grant answered its last check
+//! business  accounts.list ▸ locations ▸ :getGoogleUpdated ▸ VoiceOfMerchantState  free; every BUSINESS_EVERY, a
+//!           gmail whose grant answered its last check
 //! ```
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,11 +25,12 @@ use crate::{
 };
 pub use crate::{
 	business::BusinessProfile,
-	store::watch::{Seen, Standing, Via},
+	store::watch::{Standing, Via},
 };
+use crate::store::watch::Seen;
 
 /// How often a gmail's Business Profile is read.
-pub const BUSINESS_EVERY: SignedDuration = SignedDuration::from_hours(12);
+const BUSINESS_EVERY: SignedDuration = SignedDuration::from_hours(12);
 
 /// A walk that shows no place this many times running is off Maps: one alone is also a page that did not load.
 const MISSES: i64 = 2;
@@ -64,17 +65,20 @@ pub struct Location {
 	pub standing: Standing,
 }
 
-/// What a source last read of a GBP.
-#[derive(Clone, Debug, PartialEq)]
+/// What a source last read of a GBP on Google.
+#[derive(Clone, Debug, PartialEq, schemars::JsonSchema, serde::Serialize)]
+#[schemars(rename = "WatchRead")]
 pub struct Read {
 	pub standing: Standing,
 	pub read_at: Timestamp,
 }
 
 /// A GBP's watch, by each source.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, schemars::JsonSchema, serde::Serialize)]
 pub struct Watch {
+	/// review_archive's last walk of its place; none until one read it.
 	pub walk: Option<Read>,
+	/// Its gmail's last Business Profile read of it; none until one answered.
 	pub business: Option<Read>,
 	/// What Google refused its gmail's last Business Profile read.
 	pub business_error: Option<String>,
@@ -117,6 +121,9 @@ impl Panel {
 			let Some(gmb) = gmbs_db::gmb_of(&mut tx, None, p.gmb_id).await? else {
 				continue; // removed: its walks end with the snapshot that drops it
 			};
+			if !gmb.enabled {
+				continue; // off: review_archive walks none of its tracks once it hears so (docs/ARCHITECTURE.md, Tokens and GBPs)
+			}
 			let was = db::watched(&mut tx, gmb.id, Via::Walk).await?;
 			let now_read = match (&p.header, was) {
 				(Some(h), was) => {
@@ -131,8 +138,7 @@ impl Panel {
 						Some(Closed::Temporarily) => Standing::ClosedTemporarily,
 						Some(Closed::Permanently) => Standing::ClosedPermanently,
 					};
-					let was_standing = was.map_or(Standing::Live, |w| w.standing);
-					self.told_standing(&mut tx, &gmb, Via::Walk, was_standing, standing, p.seen_at, now).await?;
+					self.told_standing(&mut tx, &gmb, Via::Walk, (was.map(|w| w.standing), standing), p.seen_at, now).await?;
 					db::Watched {
 						seen,
 						lang: p.lang.clone(),
@@ -152,7 +158,7 @@ impl Panel {
 					w.misses += 1;
 					w.read_at = p.seen_at;
 					if w.misses >= MISSES {
-						self.told_standing(&mut tx, &gmb, Via::Walk, w.standing, Standing::OffMaps, p.seen_at, now).await?;
+						self.told_standing(&mut tx, &gmb, Via::Walk, (Some(w.standing), Standing::OffMaps), p.seen_at, now).await?;
 						w.standing = Standing::OffMaps;
 					}
 					w
@@ -199,7 +205,7 @@ impl Panel {
 		for (id, place) in db::placed(&mut tx, gmail).await? {
 			let gmb = gmbs_db::gmb_of(&mut tx, None, id).await?.expect("listed in this write");
 			let was = db::watched(&mut tx, id, Via::Business).await?;
-			let standing = was.as_ref().map_or(Standing::Live, |w| w.standing);
+			let standing = was.as_ref().map(|w| w.standing);
 			let read = match locations.iter().find(|l| l.place_id == place) {
 				Some(l) => {
 					let seen: Seen = l.google.iter().map(|(f, h)| (*f, h.google.clone())).collect();
@@ -214,7 +220,7 @@ impl Panel {
 						})
 						.collect();
 					self.told_changes(&mut tx, &gmb, Via::Business, changes, now, now).await?;
-					self.told_standing(&mut tx, &gmb, Via::Business, standing, l.standing, now, now).await?;
+					self.told_standing(&mut tx, &gmb, Via::Business, (standing, l.standing), now, now).await?;
 					db::Watched {
 						seen,
 						lang: String::new(),
@@ -224,7 +230,7 @@ impl Panel {
 					}
 				}
 				None => {
-					self.told_standing(&mut tx, &gmb, Via::Business, standing, Standing::Unlisted, now, now).await?;
+					self.told_standing(&mut tx, &gmb, Via::Business, (standing, Standing::Unlisted), now, now).await?;
 					db::Watched {
 						seen: was.map(|w| w.seen).unwrap_or_default(),
 						lang: String::new(),
@@ -250,7 +256,7 @@ impl Panel {
 			read_at: w.read_at,
 		};
 		let business_error = match g.gmail_id {
-			Some(gmail) => db::business_last(&mut conn, gmail).await?.and_then(|(_, error)| error),
+			Some(gmail) => db::business_error(&mut conn, gmail).await?,
 			None => None,
 		};
 		Ok(Ok(Watch {
@@ -265,18 +271,14 @@ impl Panel {
 		if changes.is_empty() {
 			return Ok(());
 		}
-		let event = Event::GoogleChanged { via, changes };
-		gmbs_db::log(tx, Some(gmb.id), gmb.gmail_id, None, now, &event).await?;
-		let Event::GoogleChanged { changes, .. } = event else { unreachable!("built above") };
-		self.tell_gbp_changed(tx, gmb, via, &changes, at, now).await
+		self.tell_gbp_changed(tx, gmb, via, &changes, at, now).await?;
+		gmbs_db::log(tx, Some(gmb.id), gmb.gmail_id, None, now, &Event::GoogleChanged { via, changes }).await
 	}
 
-	//@codestyle::skip(swappable-args)
-	/// `from` → `to` read by `via` at `at`, in the GBP's log and told; the same, nothing.
-	#[expect(clippy::too_many_arguments, reason = "each is said")]
-	async fn told_standing(&self, tx: &mut SqliteConnection, gmb: &Gmb, via: Via, from: Standing, to: Standing, at: Timestamp, now: Timestamp) -> eyre::Result<()> {
-		if from == to {
-			return Ok(());
+	/// `from` → `to` read by `via` at `at`, in the GBP's log and told; the same, or a first read live, nothing.
+	async fn told_standing(&self, tx: &mut SqliteConnection, gmb: &Gmb, via: Via, (from, to): (Option<Standing>, Standing), at: Timestamp, now: Timestamp) -> eyre::Result<()> {
+		if from == Some(to) || (from.is_none() && to == Standing::Live) {
+			return Ok(()); // a first read of a live GBP is what it was taken for
 		}
 		gmbs_db::log(tx, Some(gmb.id), gmb.gmail_id, None, now, &Event::Standing { via, from, to }).await?;
 		self.tell_gbp_standing(tx, gmb, via, (from, to), at, now).await

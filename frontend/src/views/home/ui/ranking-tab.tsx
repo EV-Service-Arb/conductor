@@ -7,9 +7,9 @@ import { useMemo, useState } from "react";
 import type { RankScan } from "@/shared/api/schema";
 
 import { type Listed, categoryName, categoryOf, googleName, openWindow, useGmbTags, useTrade, windowKeys } from "@/entities/gmb";
-import { usd } from "@/entities/tokens";
+import { Suggested, Volume, VolumesAsk, useSearched } from "@/features/keyword-research";
 import { pressureAt, setMapView, usePlacement } from "@/features/placement-overlay";
-import { Launcher, Suggestions, useVolumes, ScanView, Schedules, SCAN_STATE, scanKeys, setScanParams, useScanParams, useScans } from "@/features/rank-scan";
+import { Launcher, RivalCategories, ScanView, Schedules, SCAN_STATE, scanKeys, setScanParams, useScanParams, useScans } from "@/features/rank-scan";
 import { useLocale, useT } from "@/shared/i18n";
 import { useButtonSize } from "@/shared/ui/touch";
 
@@ -38,7 +38,8 @@ export function RankingTab({ listed }: { listed: Listed }) {
   const offered = placed?.status === "set_up" ? placed.category.head.keywords.map((k) => k.text) : [];
   const last = list[0]?.setup ?? null;
   const tracked = placed?.status === "set_up" ? placed.category.head.keywords.map((k) => k.text) : [];
-  const vol = useVolumes(gmb, tracked);
+  const searching = useSearched(gmb.country?.code ?? null, tracked, tracked);
+  const shownTyped = placed?.status === "set_up" ? typed(list, placed.category.head.keywords) : [];
   const keep = placed?.status === "set_up" ? () => openWindow({ kind: "trade", trade: placed.category.trade.id, country: placed.category.country }) : null;
   return (
     <div className="flex flex-col gap-5 p-5">
@@ -134,16 +135,16 @@ export function RankingTab({ listed }: { listed: Listed }) {
                     <ItemTitle>{k.text}</ItemTitle>
                   </ItemContent>
                   <ItemActions>
-                    {vol.volumes !== null && <span className="text-xs tabular-nums text-ink-soft">{t(scanKeys.suggest.volume, "{n}/mo", { n: vol.volumes.get(k.text.toLowerCase()) ?? "–" })}</span>}
+                    <Volume of={searching.known.get(k.text)} />
                     <TermFigures term={k.text} list={list} />
                   </ItemActions>
                 </Item>
               ))}
             </ItemGroup>
           ))}
-        {placed?.status === "set_up" && typed(list, placed.category.head.keywords).length > 0 && (
+        {placed?.status === "set_up" && shownTyped.length > 0 && (
           <ItemGroup className="divide-y divide-border rounded-panel border border-dashed border-border">
-            {typed(list, placed.category.head.keywords).map((x) => (
+            {shownTyped.map((x) => (
               <Item key={x} size="sm" role="listitem">
                 <ItemContent>
                   <ItemTitle>{x}</ItemTitle>
@@ -158,13 +159,14 @@ export function RankingTab({ listed }: { listed: Listed }) {
             ))}
           </ItemGroup>
         )}
-        {vol.ask !== null && (
-          <Button variant="ghost" size={button("xs")} className="self-start" disabled={vol.price === undefined} onClick={vol.ask}>
-            {t(scanKeys.volumes, "Searches a month · {n}", { n: vol.price === undefined ? "…" : usd(vol.price) })}
-          </Button>
+        {tracked.length > 0 && (
+          <span className="self-start">
+            <VolumesAsk searching={searching} />
+          </span>
         )}
-        {vol.dialog}
-        <Suggestions gmb={gmb} seeds={tracked} tracked={[...tracked, ...(placed?.status === "set_up" ? typed(list, placed.category.head.keywords) : [])]} scan={list[0]?.id ?? null} keep={keep} />
+        {searching.dialog}
+        <Suggested searching={searching} texts={[...tracked, ...shownTyped]} take={keep} />
+        {list[0] !== undefined && <RivalCategories scan={list[0].id} has={(c) => [...tracked, ...shownTyped].some((x) => x.toLowerCase() === c.toLowerCase())} keep={keep} />}
       </section>
     </div>
   );

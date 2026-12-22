@@ -1444,7 +1444,8 @@ priced in money, so an account overshoots by its hours behind.
   additional Google categories, its keywords (placement's `keywords`, the trade's name among
   them at weight 1; a weight from searches is a keyword's monthly volume over the trade's name's, the editor's
   proposal on a press, the person's to move), the terms every GBP of the category is compared on, in the country's
-  language, and what its studies read (placement's `Category`, Placement); any other term is one
+  language, and what its studies read (placement's `Category`, Placement; of any country, studied only in a
+  `Country` placement holds a base of); any other term is one
   location's own and stays out of comparisons. Not set up there is shown so, never filled from
   another country. Its settings are versions and its head a pointer (Library); it is deleted only
   while no live GBP, review draft or brand holds it, its history kept.
@@ -1533,7 +1534,7 @@ push (a change, a page, 60 s)
   browser (`POST /gmails/{id}/browser/thread`); the conductor never reads Gmail on the web. review_archive's events of the GBP (reviews appeared, gone,
   back, appeals, failed scans) are its own (`/me/gmbs/{gmb}/events`): the page merges both by time.
 - **A GBP's watch** (`gmb_watch`): what Google shows of it, as each source last read it, the baseline its next read
-  is compared with. review_archive's walks (PROFILES feed): the header in the page's language, a closure Google marks a
+  is compared with; its first read is told only off live, and a GBP switched off is not read. review_archive's walks (PROFILES feed): the header in the page's language, a closure Google marks a
   standing, off Maps after two walks running show no place. Its gmail's Business Profile, every 12 h once the grant's check answers (#119): the fields
   Google holds against ours, and its Voice of Merchant standing. Read only: a change is logged and told
   (gbp_changed, gbp_standing); the GBP's row and state stay its owner's.

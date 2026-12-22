@@ -86,7 +86,7 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 	]
 }
 
-/// Keywords searched like the seeds (a category's terms, say) where `at` is, most searched first, each
+/// Keywords searched like the seeds (a category's terms, say) in `country`, most searched first, each
 /// with why; one ask, charged unless held.
 ///
 /// 400 no seed, or more than 20; 404 not held, when it may not buy; 503 none answers keyword data here.

@@ -5,6 +5,6 @@ export { ScanLayer } from "./ui/scan-layer";
 export { RankStats } from "./ui/rank-stats";
 export { ScanView, type Study } from "./ui/scan-view";
 export { Schedules } from "./ui/schedules";
-export { Suggestions, useVolumes } from "./ui/keywords";
+export { RivalCategories } from "./ui/keywords";
 export { ScansWindow, type Demand } from "./ui/batch";
 export { SCAN_STATE, scanKeys, setScanParams, useScanParams, useScans } from "./model/scan";

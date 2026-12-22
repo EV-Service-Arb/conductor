@@ -227,7 +227,8 @@ pub enum Event {
 	/// Where it stands with Google, read by `via`.
 	Standing {
 		via: Via,
-		from: Standing,
+		/// None: its first read.
+		from: Option<Standing>,
 		to: Standing,
 	},
 	/// A message with Google in its gmail's inbox naming it; one naming none is the gmail's.
@@ -264,8 +265,9 @@ pub struct Changed {
 	pub to: serde_json::Value,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, serde::Deserialize, schemars::JsonSchema, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, serde::Deserialize, schemars::JsonSchema, serde::Serialize, strum::AsRefStr)]
 #[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
 pub enum Field {
 	Name,
 	/// Its primary category as Google labels it.

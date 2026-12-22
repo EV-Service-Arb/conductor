@@ -34,7 +34,7 @@ pub async fn seed(panel: &Panel, owner: Uuid, tokens: i64, now: Timestamp) -> ey
 		panel.create_gmb(owner, draft, now).await??;
 	}
 	let key = sa_panel::categories::Key::try_new(owner, TRADE, COUNTRY)?;
-	panel.apply(key, sa_panel::categories::Body::empty(key), now).await??;
+	panel.apply(key, sa_panel::categories::Body::empty(key), None, now).await??;
 	panel
 		.change_balance(
 			owner,

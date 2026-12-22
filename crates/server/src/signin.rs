@@ -650,7 +650,7 @@ impl Vouch<Flags> for ApiState {
 			}
 			None => {
 				let caller = caller_of(&self.sign_in, parts, gate.flags.freshness).await?;
-				let path = parts.extensions.get::<OriginalUri>().map_or(&parts.uri, |o| &o.0).path(); // nested under /api/v1
+				let path = parts.extensions.get::<OriginalUri>().expect("axum's Router sets it on every request").0.path(); // nested under /api/v1
 				crate::tools::hold(&self.catalog, parts, path, &caller)?;
 				caller
 			}

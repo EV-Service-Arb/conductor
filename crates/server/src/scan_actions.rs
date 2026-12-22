@@ -10,7 +10,12 @@
 use ask_llm::ThinkingLevel;
 use axum::{Extension, Json, extract::State, http::Method};
 use ev_lib::api::{Ids, JsonSchema, Refusal};
-use gmaps_scan_core::{Kind, Place, scan::Read};
+use eyre::WrapErr;
+use gmaps_scan_core::{
+	Kind, Place,
+	definition::{MAX_ADDITIONAL, MAX_KEYWORDS},
+	scan::Read,
+};
 use jiff::Timestamp;
 use sa_panel::{
 	Refused,
@@ -38,17 +43,13 @@ const SKILL: &str = include_str!("../../../skills/scan-actions/SKILL.md");
 const UNCONNECTED: &str = "no model is connected to read it";
 /// Per term, the rivals above the GBP the evidence describes.
 const RIVALS: usize = 5;
-/// Of a category, as Apply refuses past them.
-const MAX_ADDITIONAL: usize = 9;
-const MAX_KEYWORDS: usize = 50;
 
 /// What the model read off a scan.
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields)]
 #[schemars(rename = "ScanActions")]
 pub(crate) struct ActionsDto {
-	/// RFC 3339.
-	written_at: String,
+	written_at: Timestamp,
 	/// Where the GBP is strong and weak, and why.
 	summary: String,
 	/// What the evidence lacked that would change the advice.
@@ -168,15 +169,15 @@ alone, null otherwise.\n\n{}",
 	)
 }
 
-/// The GBP's category, its key and its settings; none without a trade and a country.
-async fn category(s: &ApiState, owner: uuid::Uuid, gmb: &Gmb) -> eyre::Result<Option<(Key, Body)>> {
+/// The GBP's category, its key and its settings (none: not set up); none without a trade and a country.
+async fn category(s: &ApiState, owner: uuid::Uuid, gmb: &Gmb) -> eyre::Result<Option<(Key, Option<Body>)>> {
 	let (Some(trade), Some(country)) = (&gmb.trade, &gmb.country) else { return Ok(None) };
 	let key = Key {
 		owner,
 		trade: GoogleCategory::find(country.code, trade)?,
 		country: country.code,
 	};
-	let body = s.sign_in.panel.category(key).await?.map_or_else(|| Body::empty(key), |c| c.head.body);
+	let body = s.sign_in.panel.category(key).await?.map(|c| c.head.body);
 	Ok(Some((key, body)))
 }
 
@@ -208,7 +209,7 @@ fn place(p: &Place, country: Country) -> String {
 }
 
 /// What the model reads off `read`; `Err`, why nothing can be.
-fn evidence(read: &Read, gmb: &Gmb, category: Option<&(Key, Body)>, reviews: &[scorecard::Row]) -> Result<String, String> {
+fn evidence(read: &Read, gmb: &Gmb, category: Option<&(Key, Option<Body>)>, reviews: &[scorecard::Row]) -> Result<String, String> {
 	let target = read.setup.target.as_ref().ok_or("a scan of an area follows no GBP")?;
 	let asked = read.asked();
 	let all: Vec<usize> = (0..read.setup.terms.len()).collect();
@@ -227,18 +228,23 @@ fn evidence(read: &Read, gmb: &Gmb, category: Option<&(Key, Body)>, reviews: &[s
 		Some(p) => format!("primary category on Google: {}", named(p, country)),
 		None => "primary category on Google: not known (never synced)".to_owned(),
 	});
-	if let Some((key, body)) = category {
-		ours.push(format!("trade, the primary it is meant to have: {}", named(key.trade.id, country)));
-		let additional: Vec<String> = body.additional.iter().map(|a| format!("{} weighing {}", named(&a.id, country), a.weight)).collect();
-		ours.push(format!(
-			"additional categories, as its category's settings say (entered in Google's form by hand), each with its weight: \
+	match category {
+		None => ours.push("trade: not set, so no category of its is known".to_owned()),
+		Some((key, None)) => {
+			ours.push(format!("trade, the primary it is meant to have: {}", named(key.trade.id, country)));
+			ours.push("its category: not set up, so no additional categories or keywords of its are held".to_owned());
+		}
+		Some((key, Some(body))) => {
+			ours.push(format!("trade, the primary it is meant to have: {}", named(key.trade.id, country)));
+			let additional: Vec<String> = body.additional.iter().map(|a| format!("{} weighing {}", named(&a.id, country), a.weight)).collect();
+			ours.push(format!(
+				"additional categories, as its category's settings say (entered in Google's form by hand), each with its weight: \
 what one competitor of its tier counts for in the category's studies against one of the trade's, which weighs 1: {}",
-			if additional.is_empty() { "none".to_owned() } else { additional.join(", ") }
-		));
-		let keywords: Vec<String> = body.keywords.iter().map(|k| data(&k.text)).collect();
-		ours.push(format!("its category's keywords: {}", keywords.join(", ")));
-	} else {
-		ours.push("trade: not set, so no category of its is known".to_owned());
+				if additional.is_empty() { "none".to_owned() } else { additional.join(", ") }
+			));
+			let keywords: Vec<String> = body.keywords.iter().map(|k| data(&k.text)).collect();
+			ours.push(format!("its category's keywords: {}", keywords.join(", ")));
+		}
 	}
 	ours.push(format!("website on Google: {}", gmb.website.as_deref().map_or("none".to_owned(), data)));
 	ours.push(format!("phone on Google: {}", if gmb.phone.is_some() { "set" } else { "none" }));
@@ -304,7 +310,8 @@ what one competitor of its tier counts for in the category's studies against one
 }
 
 /// `said` as kept; `Err`, why it does not serve.
-fn checked(said: Answer, country: Option<Country>, category: Option<&(Key, Body)>, now: Timestamp) -> Result<ActionsDto, String> {
+fn checked(said: Answer, category: Option<&(Key, Option<Body>)>, now: Timestamp) -> Result<ActionsDto, String> {
+	let category = category.map(|(key, body)| (*key, body.clone().unwrap_or_else(|| Body::empty(*key)))); // one not set up starts as a trade picked does
 	let actions = said
 		.actions
 		.into_iter()
@@ -319,8 +326,8 @@ fn checked(said: Answer, country: Option<Country>, category: Option<&(Key, Body)
 				Applies::None => empty(Apply::None)?,
 				Applies::ReviewKit => empty(Apply::ReviewKit)?,
 				Applies::AddCategory => {
-					let (key, body) = category.ok_or("a category is added to the GBP's category: it has none")?;
-					let country = country.expect("a category is of a country");
+					let (key, body) = category.as_ref().ok_or("a category is added to the GBP's category: it has none")?;
+					let country = key.country;
 					let c = GoogleCategory::find(country, value).map_err(|e| e.to_string())?;
 					if c.id == key.trade.id || body.additional.iter().any(|x| x.id == c.id) {
 						return Err(format!("{} is the category's already", c.id));
@@ -340,7 +347,7 @@ fn checked(said: Answer, country: Option<Country>, category: Option<&(Key, Body)
 					}
 				}
 				Applies::AddKeyword => {
-					let (_, body) = category.ok_or("a keyword is added to the GBP's category: it has none")?;
+					let (_, body) = category.as_ref().ok_or("a keyword is added to the GBP's category: it has none")?;
 					let text = gmaps_scan_core::keywords(&[value.to_owned()]).map_err(|e| e.to_string())?.remove(0);
 					if body.keywords.iter().any(|k| k.text == text) {
 						return Err(format!("{text:?} is the category's already"));
@@ -361,15 +368,11 @@ fn checked(said: Answer, country: Option<Country>, category: Option<&(Key, Body)
 		})
 		.collect::<Result<_, String>>()?;
 	Ok(ActionsDto {
-		written_at: now.to_string(),
+		written_at: now,
 		summary: said.summary,
 		lacking: said.lacking,
 		actions,
 	})
-}
-
-fn kept(work: &ScanActions) -> eyre::Result<Option<ActionsDto>> {
-	work.kept.as_ref().map(|(body, _)| Ok(serde_json::from_str(body)?)).transpose()
 }
 
 /// Why actions cannot be read off the scan, if they cannot: skills/scan-actions reads a scan of Maps.
@@ -385,7 +388,7 @@ fn ended(work: &ScanActions) -> Result<(), String> {
 async fn rank_scan_actions(State(s): State<ApiState>, Extension(caller): Extension<Caller>, Ids(Id { id }): Ids<Id<i64>>) -> ApiResult<Json<ReadDto>> {
 	let panel = &s.sign_in.panel;
 	let work = panel.scan_actions(caller.user_id, id).await??;
-	let kept = kept(&work)?;
+	let kept: Option<ActionsDto> = work.kept.as_ref().map(|(body, _)| serde_json::from_str(body)).transpose().wrap_err("kept scan actions")?;
 	let own = match &s.model {
 		Some(model) => model.own(panel, caller.user_id, caller.asker()).await?,
 		None => false,
@@ -465,7 +468,7 @@ async fn read_rank_scan_actions(State(s): State<ApiState>, Spends(caller, by): S
 		Unanswered::Internal(e) => e.into(),
 	})?;
 	let actions =
-		checked(answer, work.gmb.country.map(|c| c.code), category.as_ref(), now).map_err(|why| Refusal::new(Code::BadGateway, format!("what the model wrote does not serve: {why}")))?;
+		checked(answer, category.as_ref(), now).map_err(|why| Refusal::new(Code::BadGateway, format!("what the model wrote does not serve: {why}")))?;
 	let body = serde_json::to_string(&actions).expect("actions serialise");
 	panel.keep_scan_actions(caller.user_id, id, &body, now).await??;
 	Ok(Json(actions))

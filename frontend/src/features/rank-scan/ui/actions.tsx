@@ -7,7 +7,7 @@ import { useState } from "react";
 
 import { KitTargetSegment, LANG, categoryName, categoryOf, googleName, openWindow, useCategories, useGmails } from "@/entities/gmb";
 import { usd, useSpendConfirm, useTokens } from "@/entities/tokens";
-import { api, ok } from "@/shared/api";
+import { Refused, api, ok } from "@/shared/api";
 import type { Category, CategorySettings, Gmb, ScanAction } from "@/shared/api/schema";
 import { useLocale, useT } from "@/shared/i18n";
 import { formatDateTime } from "@/shared/lib/format";
@@ -108,6 +108,7 @@ function Add({ adds, gmb, category, reload }: { adds: Adds; gmb: Gmb; category: 
   const gmails = useGmails();
   const [asked, setAsked] = useState(false);
   const [weight, setWeight] = useState("");
+  const [moved, setMoved] = useState(false);
   if (category === null) return <p className="text-accent-warn">{t(scanKeys.actions.unset, "Its category is not set up: set it up to apply this")}</p>;
   const head = category.head;
   const name = categoryName(category.trade, category.country, locale);
@@ -123,10 +124,13 @@ function Add({ adds, gmb, category, reload }: { adds: Adds; gmb: Gmb; category: 
       if (weight === "" || !(w > 0)) throw new Error(t(scanKeys.actions.weigh.missing, "Give it a weight above 0: a weight is a person's to give"));
       settings.additional.push({ id: adds.gcid, weight: w });
     } else settings.keywords = [...head.keywords, { text: adds.text, weight: null }];
-    await ok(api.PUT("/categories/{trade}/{country}", { params: { path: { trade: category.trade.id, country: category.country } }, body: settings })).catch((e: unknown) => {
+    try {
+      await ok(api.PUT("/categories/{trade}/{country}", { params: { path: { trade: category.trade.id, country: category.country }, query: { head: head.id } }, body: settings }));
+    } catch (e) {
+      if (e instanceof Refused && e.failure.code === "conflict") return setMoved(true);
       notifyFailure(e, t);
       throw e;
-    });
+    }
     reload();
   };
   return (
@@ -142,7 +146,21 @@ function Add({ adds, gmb, category, reload }: { adds: Adds; gmb: Gmb; category: 
           )}
         </p>
       )}
-      {there ? (
+      {moved ? (
+        <p className="flex flex-wrap items-center gap-2 text-accent-warn">
+          {t(scanKeys.actions.moved, "{category} changed since it was read: nothing was added.", { category: name })}
+          <Button
+            variant="outline"
+            size={button("xs")}
+            onClick={() => {
+              setMoved(false);
+              reload();
+            }}
+          >
+            {t(scanKeys.actions.reread, "Read again")}
+          </Button>
+        </p>
+      ) : there ? (
         <Badge tone="positive" className="self-start">
           {t(scanKeys.actions.there, "In {category}", { category: name })}
         </Badge>

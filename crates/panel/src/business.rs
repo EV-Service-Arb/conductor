@@ -203,7 +203,11 @@ impl Profiles for BusinessProfile {
 			let (mut all, mut token) = (Vec::new(), None::<String>);
 			loop {
 				let page = match &token {
-					Some(t) => format!("{url}{}pageToken={t}", if url.contains('?') { '&' } else { '?' }),
+					Some(t) => {
+						let mut u = url::Url::parse(url).wrap_err_with(|| format!("{url} is a URL"))?;
+						u.query_pairs_mut().append_pair("pageToken", t);
+						u.to_string()
+					}
 					None => url.to_owned(),
 				};
 				let mut answer = match get(page).await? {

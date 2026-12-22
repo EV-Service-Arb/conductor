@@ -28,6 +28,7 @@ mod meters;
 mod model;
 mod operations;
 mod paths;
+mod placed;
 mod placement;
 mod premises;
 mod replica;

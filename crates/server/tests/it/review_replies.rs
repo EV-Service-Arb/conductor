@@ -290,7 +290,7 @@ async fn its_services_are_its_categorys_keywords() {
 	let key = Key::try_new(w.owner, "gcid:plumber", Country::FR).unwrap();
 	let mut body = Settings::empty(key);
 	body.keywords.push(serde_json::from_value(json!({ "text": "débouchage wc", "weight": 2.0 })).unwrap());
-	w.p.apply(key, body, Timestamp::now()).await.unwrap().unwrap();
+	w.p.apply(key, body, None, Timestamp::now()).await.unwrap().unwrap();
 	assert_eq!(w.write("r1", false).await.0, 200);
 	let said = w.asked.lock().unwrap()[0]["messages"][0].to_string();
 	assert!(said.contains("- plombier\\n- débouchage wc"), "{said}");

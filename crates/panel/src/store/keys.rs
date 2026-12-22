@@ -58,7 +58,7 @@ pub async fn set_approval(conn: &mut SqliteConnection, user_id: Uuid, id: Uuid, 
 		== 1)
 }
 
-pub async fn revoke(conn: &mut SqliteConnection, user_id: Uuid, id: Uuid, why: Revoked, now: Timestamp) -> eyre::Result<bool> {
+pub(crate) async fn revoke(conn: &mut SqliteConnection, user_id: Uuid, id: Uuid, why: Revoked, now: Timestamp) -> eyre::Result<bool> {
 	Ok(
 		sqlx::query("UPDATE api_keys SET revoked_at = $3, revoked_why = $4 WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL")
 			.bind(id)
@@ -74,7 +74,7 @@ pub async fn revoke(conn: &mut SqliteConnection, user_id: Uuid, id: Uuid, why: R
 }
 
 /// Revokes the user's live keys made before `before`; their ids.
-pub async fn revoke_before(conn: &mut SqliteConnection, user_id: Uuid, before: Timestamp, why: Revoked) -> eyre::Result<Vec<Uuid>> {
+pub(crate) async fn revoke_before(conn: &mut SqliteConnection, user_id: Uuid, before: Timestamp, why: Revoked) -> eyre::Result<Vec<Uuid>> {
 	sqlx::query_scalar("UPDATE api_keys SET revoked_at = $2, revoked_why = $3 WHERE user_id = $1 AND created_at < $2 AND revoked_at IS NULL RETURNING id")
 		.bind(user_id)
 		.bind(to_db(before))

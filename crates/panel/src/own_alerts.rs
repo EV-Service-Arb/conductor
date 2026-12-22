@@ -260,8 +260,7 @@ impl Panel {
 		};
 		let mut said = text(&format!("Google changed {}", one_line(&gmb.name, MAX_NAME)));
 		for c in changes {
-			let field = serde_json::to_value(c.field).expect("a field serializes");
-			let field = field.as_str().expect("a field is a name").replace('_', " ");
+			let field = c.field.as_ref().replace('_', " ");
 			said.push(&format!("\n{field}: {} → {}", shown(&c.from), shown(&c.to)));
 		}
 		let telling = Telling {
@@ -280,21 +279,25 @@ impl Panel {
 	}
 
 	//@codestyle::skip(swappable-args)
-	/// `gmb` moved `from` → `to` with Google, read by `via` at `at`; its own state is its owner's to move.
-	pub(crate) async fn tell_gbp_standing(&self, tx: &mut SqliteConnection, gmb: &Gmb, via: Via, (from, to): (Standing, Standing), at: Timestamp, now: Timestamp) -> eyre::Result<()> {
+	/// `gmb` moved `from` (none: its first read) → `to` with Google, read by `via` at `at`; its own state is its
+	/// owner's to move.
+	pub(crate) async fn tell_gbp_standing(&self, tx: &mut SqliteConnection, gmb: &Gmb, via: Via, (from, to): (Option<Standing>, Standing), at: Timestamp, now: Timestamp) -> eyre::Result<()> {
 		let state = serde_json::to_value(gmb.state).expect("a state serializes");
+		let was = match from {
+			Some(f) => format!("It was {}", f.as_ref().replace('_', " ")),
+			None => "Its first read".to_owned(),
+		};
 		let said = format!(
-			"{} on Google: {}\nIt was {}; here it stays {} until you move it.",
+			"{} on Google: {}\n{was}; here it stays {} until you move it.",
 			one_line(&gmb.name, MAX_NAME),
 			to.as_ref().replace('_', " "),
-			from.as_ref().replace('_', " "),
 			state.as_str().expect("a state is a name")
 		);
 		let telling = Telling {
 			person: Some(gmb.owner),
 			gmbs: vec![gmb.id],
 			link: Some(format!("/?gmb={}&tab=log", gmb.id)),
-			tier: (to == Standing::Live).then_some(Tier::Info),
+			tier: Some(to.tier()),
 			..Telling::new(
 				Rule::GbpStanding,
 				derived_event_id(&["gbp_standing", &gmb.id.to_string(), via.as_ref(), &at.as_millisecond().to_string()]),

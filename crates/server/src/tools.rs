@@ -599,7 +599,7 @@ impl Class {
 		match self {
 			Self::Read => "Read",
 			Self::Write => "Change a record",
-			Self::Spend => "Buy with tokens",
+			Self::Spend => "Buy",
 			Self::Delete => "Delete",
 			Self::Send => "Send outside",
 		}
@@ -609,7 +609,7 @@ impl Class {
 		match self {
 			Self::Read => "only reads, and buys nothing",
 			Self::Write => "changes the person's records, and neither deletes, sends nor buys",
-			Self::Spend => "buys something with the person's tokens (Google Places requests, a model's answer, a browser's or a phone's minutes, a study's searches)",
+			Self::Spend => "buys something, paid in dollars from the person's credits and what they allocated to Service-Arb (Google Places requests, a model's answer, a browser's or a phone's minutes, a study's searches)",
 			Self::Delete => "removes something",
 			Self::Send => "sends something to someone outside the panel (mail to Google's support, a message to a chat or a webhook), which is not taken back",
 		}
@@ -646,15 +646,13 @@ pub(crate) fn hold(catalog: &Catalog, parts: &request::Parts, path: &str, caller
 	if approval == Approval::Act || parts.extensions.get::<Agent>().is_some() {
 		return Ok(());
 	}
-	let what = match catalog.operation(&parts.method, path) {
-		Some((template, op)) => {
-			let class = hints(&parts.method.as_str().to_lowercase(), &op).tool;
-			if !class.held_by(approval) {
-				return Ok(());
-			}
-			let id = op.operation_id.as_deref().expect("every operation has an id");
-			format!("{} {template} ({id}) {}", parts.method, class.what())
-		}
+	let what = match catalog.operation(&parts.method, path, |template, op| {
+		let class: Class = op.extensions["x-class"].as_str().and_then(|c| c.parse().ok()).expect("x-class set on every operation as a Class when pulled");
+		let id = op.operation_id.as_deref().expect("every operation has an id");
+		class.held_by(approval).then(|| format!("{} {template} ({id}) {}", parts.method, class.what()))
+	}) {
+		Some(None) => return Ok(()),
+		Some(Some(what)) => what,
 		None if matches!(parts.method, Method::GET | Method::HEAD) => return Ok(()),
 		None => format!("{} {path} is no operation the catalog holds, so what it does is not known", parts.method),
 	};

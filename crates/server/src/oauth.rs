@@ -577,10 +577,9 @@ pub(crate) struct KeyDto {
 	tail: String,
 	#[schemars(with = "String")]
 	approval: Approval,
-	/// RFC 3339.
-	created_at: String,
-	/// RFC 3339; none, never used.
-	used_at: Option<String>,
+	created_at: Timestamp,
+	/// None: never used.
+	used_at: Option<Timestamp>,
 }
 
 impl From<sa_panel::keys::Key> for KeyDto {
@@ -590,8 +589,8 @@ impl From<sa_panel::keys::Key> for KeyDto {
 			name: k.name,
 			tail: k.tail,
 			approval: k.approval,
-			created_at: k.created_at.to_string(),
-			used_at: k.used_at.map(|t| t.to_string()),
+			created_at: k.created_at,
+			used_at: k.used_at,
 		}
 	}
 }

@@ -11,8 +11,11 @@
 //! ```
 
 use axum::{Extension, Json, extract::State, http::Method, response::NoContent};
-use ev_lib::api::{Body, Ids, JsonSchema};
-use gmaps_scan_core::{Demand, Excluded, Keyword};
+use ev_lib::api::{Body, Ids, JsonSchema, Params};
+use gmaps_scan_core::{
+	Demand, Excluded, Keyword,
+	definition::{MAX_ADDITIONAL, MAX_KEYWORDS},
+};
 use jiff::Timestamp;
 use sa_panel::{
 	Panel,
@@ -234,8 +237,10 @@ pub(crate) struct VersionIn {
 #[schemars(rename = "CategorySettings")]
 pub(crate) struct SettingsIn {
 	/// In the country's language, each once normalized; the trade's name among them at weight 1.
+	#[schemars(length(max = MAX_KEYWORDS))]
 	keywords: Vec<Keyword>,
-	/// At most 9, none the trade.
+	/// None the trade.
+	#[schemars(length(max = MAX_ADDITIONAL))]
 	additional: Vec<AdditionalIn>,
 	excluded: Excluded,
 	demand: Option<Demand>,
@@ -261,6 +266,14 @@ impl From<SettingsIn> for Settings {
 	}
 }
 
+/// What an apply was read against.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ApplyIn {
+	/// The head's version the settings were read off: 409 if the head moved since. Absent: applied over whatever stands.
+	head: Option<i64>,
+}
+
 /// Where a head moves.
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -283,12 +296,12 @@ async fn categories(State(panel): State<Panel>, Extension(caller): Extension<Cal
 /// a new version, the head moved onto it. Settings equal to the head's move nothing.
 ///
 /// 400 a gcid Google does not list in the country, a keyword twice once normalized, keywords
-/// without the trade's name at weight 1, a weight not positive, a gcid twice, past 9 additional
+/// without the trade's name at weight 1, a weight not positive, a gcid twice, too many additional
 /// ones, an excluded word twice or a type that is none, a demand with an empty expression or a
-/// column twice.
-async fn apply_category(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(at): Ids<CategoryIn>, Body(b): Body<SettingsIn>) -> ApiResult<Json<CategoryDto>> {
+/// column twice; 409 the head moved off `head`.
+async fn apply_category(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(at): Ids<CategoryIn>, Params(read): Params<ApplyIn>, Body(b): Body<SettingsIn>) -> ApiResult<Json<CategoryDto>> {
 	let key = at.key(&caller)?;
-	let set = panel.apply(key, b.into(), Timestamp::now()).await??;
+	let set = panel.apply(key, b.into(), read.head, Timestamp::now()).await??;
 	tracing::info!(user_id = %caller.user_id, trade = key.trade.id, country = %key.country, head = set.head.id, "category applied");
 	Ok(Json(CategoryDto::of(set)?))
 }

@@ -198,7 +198,7 @@ pub(super) async fn kit(db: &TestDb) -> Kit {
 		.secret
 		.to_string();
 	let key = Key::try_new(owner, "gcid:plumber", Country::FR).unwrap();
-	panel.apply(key, Settings::empty(key), now).await.unwrap().unwrap();
+	panel.apply(key, Settings::empty(key), None, now).await.unwrap().unwrap();
 	let gmail = panel.add_gmail(owner, "lyon@gmail.com", now).await.unwrap().unwrap().id;
 	let gmb = async |place: &str, name: &str| {
 		let e = Existing {

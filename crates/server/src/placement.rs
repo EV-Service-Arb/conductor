@@ -839,8 +839,6 @@ async fn define(s: &ApiState, caller: &Caller, area: &str, of: Option<Of>) -> Ap
 	let unstudied = || Refusal::new(Code::Unstudied, format!("{} is in {}, where nothing is studied", area.name, area.country));
 	let of_area: gbp::Country = area.country.parse().map_err(|_| unstudied())?;
 	let another = |what: &str, of: gbp::Country| Refusal::new(Code::AnotherCountry, format!("{what} is of {of}, not {of_area}, where {} is", area.name));
-	// no Country: none of placement's bases
-	let country = || of_area.as_str().parse::<Country>().map_err(|_| unstudied());
 	let category = match of {
 		None => None,
 		Some(Of::Version(id)) => {
@@ -848,16 +846,16 @@ async fn define(s: &ApiState, caller: &Caller, area: &str, of: Option<Of>) -> Ap
 			if v.country != of_area {
 				return Err(another(&format!("version {id}"), v.country));
 			}
-			Some(v.category(country()?)?)
+			Some(v.category()?)
 		}
 		Some(Of::Staged(key, settings)) => {
 			if key.country != of_area {
 				return Err(another(key.trade.id, key.country));
 			}
-			Some(settings.study(key, country()?)?)
+			Some(settings.study(key)?)
 		}
 	};
-	let country = country()?;
+	let country = of_area.as_str().parse::<Country>().map_err(|_| unstudied())?; // no Country: none of placement's bases
 	let def = Definition {
 		area: placed(area, country),
 		category,

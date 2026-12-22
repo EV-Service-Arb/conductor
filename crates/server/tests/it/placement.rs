@@ -4,38 +4,21 @@
 //! names (Tokens and GBPs): the library says what the study lacks, the conductor buys it into the queries
 //! cache and charges the person for it.
 
-use std::sync::{
-	Arc,
-	atomic::{AtomicBool, AtomicUsize, Ordering},
-};
+use std::sync::atomic::Ordering;
 
 use axum::{
-	Json, Router,
 	body::Body,
 	http::{Method, StatusCode},
-	response::IntoResponse,
-	routing::post,
 };
-use gmaps_scan::testing;
-use gmaps_scan_core::Cover;
 use jiff::Timestamp;
-use sa_auth::PermissionSet;
 use sa_panel::{
-	Panel,
-	areas::{Area, Mode},
-	import::Export,
-	seal::DataKey,
-	testing::{TestDb, account, admin, operator, panel, panel_on},
+	testing::{TestDb, admin, operator, panel},
 	tokens::Change,
 };
-use sa_places::{Google, Keys, LatLng};
-use sa_server::{
-	concierge::DevIdentity,
-	placement::Placement,
-	testing::{Browser, upstream},
-};
-use sa_wire::prices::{Item, ListingAsk};
+use sa_server::{concierge::DevIdentity, testing::Browser};
 use serde_json::{Value, json};
+
+use super::placed::Conductor;
 
 const PLUMBER: &str = "gcid:plumber";
 const EMAIL: &str = "dev-admin@localhost";
@@ -48,205 +31,6 @@ const SEARCH: i64 = 9600;
 const HELD: i64 = 1_000_000;
 /// Each listing read to two pages: the first page and the one behind it.
 const DEPTH: &str = "depth=40";
-/// What Places answers a key whose project spent today's quota of searches.
-fn spent_quota() -> Value {
-	let today = Timestamp::now().as_second().div_euclid(86_400) * 86_400;
-	json!({"error": {"code": 429, "message": "Quota exceeded", "status": "RESOURCE_EXHAUSTED", "details": [{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "RATE_LIMIT_EXCEEDED",
-		"metadata": {"consumer": "projects/457304112528", "quota_limit": "SearchTextRequestPerDayPerProject", "window_start_time": today.to_string(), "quota_limit_value": "100"}}]}})
-}
-
-struct Conductor {
-	_db: TestDb,
-	/// Placement's work dir.
-	dir: tempfile::TempDir,
-	panel: Panel,
-	app: Router,
-	/// Searches Places answered.
-	searched: Arc<AtomicUsize>,
-	/// Maps SERPs DataForSEO answered.
-	serped: Arc<AtomicUsize>,
-	/// Places refuses every search: its project's daily quota is spent.
-	spent: Arc<AtomicBool>,
-	/// What Places was sent.
-	places: sa_server::testing::Log,
-	b: Browser,
-}
-
-impl Conductor {
-	/// Placement over its fixture, Places and DataForSEO up, central Clermont drawn, a listing's unit priced
-	/// as given (in tokens), the caller holding `balance` µ$. Places answers every first page with one plumber, and the
-	/// first of them with a page behind it; DataForSEO's Maps SERP the same plumber.
-	async fn new(permissions: PermissionSet, price: i64, balance: i64) -> Self {
-		let db = TestDb::create().await;
-		let searched = Arc::<AtomicUsize>::default();
-		let spent = Arc::<AtomicBool>::default();
-		let (counted, behind, quota) = (searched.clone(), Arc::new(AtomicBool::new(true)), spent.clone());
-		let search = move |Json(body): Json<Value>| async move {
-			counted.fetch_add(1, Ordering::SeqCst);
-			if quota.load(Ordering::SeqCst) {
-				return (StatusCode::TOO_MANY_REQUESTS, Json(spent_quota())).into_response();
-			}
-			if body.get("pageToken").is_some() {
-				return Json(json!({ "places": [] })).into_response();
-			}
-			let plumber = json!({
-				"id": "dupont", "displayName": {"text": "Dupont plombier"}, "rating": 4.5, "userRatingCount": 10,
-				"location": {"latitude": testing::CENTER.lat, "longitude": testing::CENTER.lng},
-			});
-			match behind.swap(false, Ordering::SeqCst) {
-				true => Json(json!({ "places": [plumber], "nextPageToken": "t" })).into_response(),
-				false => Json(json!({ "places": [plumber] })).into_response(),
-			}
-		};
-		let probe = |axum::extract::Path(id): axum::extract::Path<String>| async move { Json(json!({ "id": id })) };
-		let serped = Arc::<AtomicUsize>::default();
-		let counted = serped.clone();
-		let serp = move || async move {
-			counted.fetch_add(1, Ordering::SeqCst);
-			let plumber = json!({"type": "maps_search", "rank_group": 1, "place_id": "dupont", "title": "Dupont plombier", "latitude": testing::CENTER.lat,
-				"longitude": testing::CENTER.lng, "rating": {"value": 4.5, "votes_count": 10}, "category": "Plombier", "category_ids": ["plumber"]});
-			Json(json!({"status_code": 20000, "cost": 0.002, "tasks": [{"status_code": 20000, "result": [{"items_count": 1, "items": [plumber]}]}]}))
-		};
-		let (places, log) = upstream(
-			Router::new()
-				.route("/v1/places:searchText", post(search))
-				.route("/v1/places/{id}", axum::routing::get(probe))
-				.route("/v3/serp/google/maps/live/advanced", post(serp)),
-		)
-		.await;
-		let google = Google::try_new(Keys::new(vec![("house".to_owned(), "k".to_owned())]), Arc::new(sa_places::InOrder), Arc::new(db.store().await))
-			.unwrap()
-			.spend(true)
-			.at(format!("{places}/v1/places"));
-		let p = panel_on(
-			db.store().await,
-			DataKey::from_hex(&DataKey::generate_hex().unwrap()).unwrap(),
-			google,
-			sa_places::Accounts::new(vec![account("house", Some("k"), None)], sa_panel::testing::slices()),
-		);
-		p.import_review_archive(Export {
-			people: vec![],
-			gmails: vec![],
-			gmbs: vec![],
-			ledger: vec![],
-			kickbacks: vec![],
-		})
-		.await
-		.unwrap()
-		.unwrap();
-		let now = jiff::Timestamp::now();
-		sa_panel::testing::priced(
-			&p,
-			&[
-				(Item::Listing(ListingAsk::Places), price),
-				(Item::Listing(ListingAsk::PlacesIds), price),
-				(Item::Listing(ListingAsk::DataForSeo), price),
-			],
-		)
-		.await;
-		let dir = tempfile::tempdir().unwrap();
-		testing::fixture(dir.path()).unwrap();
-		let (sign_in, forward) = sa_server::testing::conductor(p.clone(), permissions, EMAIL, &"http://127.0.0.1:9".parse().unwrap());
-		let app = sa_server::http::app(
-			sign_in,
-			Some(forward),
-			None,
-			Default::default(),
-			None,
-			None,
-			None,
-			sa_server::testing::sandbox(),
-			Some(Placement::new(dir.path().to_owned(), sa_server::testing::listings(&places), None, None, None)),
-		);
-		let mut b = Browser::default();
-		b.sign_in(&app).await;
-		let mut c = Self {
-			_db: db,
-			dir,
-			panel: p.clone(),
-			app,
-			searched,
-			serped,
-			spent,
-			places: log,
-			b,
-		};
-		c.call(Method::GET, "/api/v1/tokens", Value::Null).await; // the gate records who they are, whom the area is by
-		p.change_balance(DevIdentity::named(EMAIL), Change::Set { n: balance, note: None }, "admin@localhost", now)
-			.await
-			.unwrap()
-			.unwrap();
-		let chamalieres = Mode::City {
-			place: testing::CHAMALIERES.into(),
-			cover: Cover::Core,
-		};
-		for (slug, country, lat, lng, radius_m, mode) in [
-			("clermont", "FR", testing::CENTER.lat, testing::CENTER.lng, testing::RADIUS_M as i64, Mode::Point),
-			("london", "GB", 51.5, -0.12, 6000, Mode::Point),
-			("chamalieres", "FR", 45.774845, 3.064652, 966, chamalieres),
-		] {
-			let area = Area {
-				slug: slug.into(),
-				name: slug.into(),
-				country: country.into(),
-				center: LatLng { lat, lng },
-				radius_m,
-				city: matches!(mode, Mode::City { .. }).then(|| "ChIJchamalieres".to_owned()),
-				mode,
-				created_by: DevIdentity::named(EMAIL),
-				created_at: now,
-			};
-			sa_panel::store::areas::put_area(&mut c._db.pool().await.acquire().await.unwrap(), &area).await.unwrap();
-		}
-		c
-	}
-
-	async fn send(&mut self, method: Method, uri: &str, body: Value) -> (StatusCode, Vec<u8>) {
-		let body = match body {
-			Value::Null => Body::empty(),
-			v => Body::from(v.to_string()),
-		};
-		let (status, _, bytes) = self.b.send_body(&self.app, method, uri, &[("content-type", "application/json")], true, body).await;
-		(status, bytes.to_vec())
-	}
-
-	/// A pull's status, and the searches it ended short of its reach by.
-	async fn pull(&mut self, uri: &str) -> (StatusCode, Option<String>) {
-		let (status, headers, _) = self.b.send_body(&self.app, Method::POST, uri, &[("content-type", "application/json")], true, Body::empty()).await;
-		(status, headers.get("x-pull-short").map(|h| h.to_str().unwrap().to_owned()))
-	}
-
-	async fn call(&mut self, method: Method, uri: &str, body: Value) -> (StatusCode, Value) {
-		let (status, bytes) = self.send(method, uri, body).await;
-		(status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
-	}
-
-	/// `trade` set up for `country` as `settings` says: its head's version id.
-	async fn category(&mut self, trade: &str, country: &str, settings: Value) -> i64 {
-		let (status, body) = self.call(Method::PUT, &format!("/api/v1/categories/{trade}/{country}"), settings).await;
-		assert_eq!(status, StatusCode::OK, "{body}");
-		body["head"]["id"].as_i64().unwrap()
-	}
-
-	async fn balance(&mut self) -> Value {
-		self.call(Method::GET, "/api/v1/tokens", Value::Null).await.1["credits"].clone()
-	}
-
-	fn searched(&self) -> usize {
-		self.searched.load(Ordering::SeqCst)
-	}
-
-	/// The ids of the definitions placement studied, as its work dir keeps them for `fit`.
-	fn studied(&self) -> Vec<String> {
-		let mut ids: Vec<String> = std::fs::read_dir(self.dir.path().join("studies"))
-			.unwrap()
-			.map(|e| e.unwrap().path().file_stem().unwrap().to_str().unwrap().to_owned())
-			.collect();
-		ids.sort();
-		ids
-	}
-}
-
 fn settings(keywords: &[(&str, Option<f64>)], demand: Value) -> Value {
 	let keywords: Vec<Value> = keywords.iter().map(|(text, weight)| json!({ "text": text, "weight": weight })).collect();
 	json!({ "keywords": keywords, "additional": [], "excluded": { "words": [], "types": [] }, "demand": demand })
@@ -258,7 +42,7 @@ fn plumbing() -> Value {
 
 #[tokio::test]
 async fn a_study_is_built_from_the_conductors_rows() {
-	let mut c = Conductor::new(operator(), 8, HELD).await;
+	let mut c = Conductor::new(operator(), 8, &[(EMAIL, HELD)]).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 
 	let (status, payload) = c.call(Method::GET, &format!("/api/v1/placement/study?area=clermont&version={plumbing}"), Value::Null).await;
@@ -282,7 +66,7 @@ async fn a_study_is_built_from_the_conductors_rows() {
 
 #[tokio::test]
 async fn a_category_not_to_be_studied_is_refused_by_why() {
-	let mut c = Conductor::new(operator(), 8, HELD).await;
+	let mut c = Conductor::new(operator(), 8, &[(EMAIL, HELD)]).await;
 	let version = c.category(PLUMBER, "US", settings(&[("plumber", Some(1.))], Value::Null)).await;
 	let (status, body) = c.call(Method::GET, &format!("/api/v1/placement/study?area=clermont&version={version}"), Value::Null).await;
 	assert_eq!((status, &body["code"]), (StatusCode::UNPROCESSABLE_ENTITY, &json!("another_country")), "{body}");
@@ -307,7 +91,7 @@ async fn a_category_not_to_be_studied_is_refused_by_why() {
 
 #[tokio::test]
 async fn a_pull_buys_what_the_study_lacks_and_is_charged_for_it() {
-	let mut c = Conductor::new(admin(), 8, HELD).await;
+	let mut c = Conductor::new(admin(), 8, &[(EMAIL, HELD)]).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 	let study = format!("/api/v1/placement/study?area=clermont&version={plumbing}");
 	assert_eq!(c.call(Method::GET, &study, Value::Null).await.1["notice"]["missing"], NEED, "read, and kept");
@@ -339,7 +123,7 @@ async fn a_pull_buys_what_the_study_lacks_and_is_charged_for_it() {
 /// moves a competitor out of its tier, and what a pull lacks is said before one.
 #[tokio::test]
 async fn tiers_file_a_staged_category_over_what_is_held() {
-	let mut c = Conductor::new(admin(), 8, HELD).await;
+	let mut c = Conductor::new(admin(), 8, &[(EMAIL, HELD)]).await;
 	let tiers = "/api/v1/placement/tiers?area=clermont&trade=gcid:plumber&country=FR";
 	let (status, unpulled) = c.call(Method::POST, tiers, plumbing()).await;
 	assert_eq!(status, StatusCode::OK, "{unpulled}");
@@ -384,7 +168,7 @@ async fn tiers_file_a_staged_category_over_what_is_held() {
 /// point's lattice is its own, and each of its searches is sold at the unshared premium.
 #[tokio::test]
 async fn a_point_pull_pays_the_unshared_premium_over_a_city_pull() {
-	let mut c = Conductor::new(admin(), 10, 10 * HELD).await;
+	let mut c = Conductor::new(admin(), 10, &[(EMAIL, 10 * HELD)]).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 	let mut per_search = Vec::new();
 	for area in ["clermont", "chamalieres"] {
@@ -406,7 +190,7 @@ async fn a_point_pull_pays_the_unshared_premium_over_a_city_pull() {
 
 #[tokio::test]
 async fn a_pull_buys_on_its_callers_own_maps_key_first_and_charges_only_the_rotation() {
-	let mut c = Conductor::new(admin(), 8, HELD).await;
+	let mut c = Conductor::new(admin(), 8, &[(EMAIL, HELD)]).await;
 	let (status, gmail) = c.call(Method::POST, "/api/v1/gmails", json!({ "gmail": "a@gmail.com" })).await;
 	assert_eq!(status, StatusCode::CREATED, "{gmail}");
 	let (status, set) = c.call(Method::PUT, &format!("/api/v1/gmails/{}/maps_key", gmail["id"]), json!({ "key": "own-key-1234" })).await;
@@ -435,7 +219,7 @@ async fn a_pull_buys_on_its_callers_own_maps_key_first_and_charges_only_the_rota
 
 #[tokio::test]
 async fn a_balance_below_the_first_round_buys_nothing_and_is_told_the_need() {
-	let mut c = Conductor::new(admin(), 8, 20_000).await;
+	let mut c = Conductor::new(admin(), 8, &[(EMAIL, 20_000)]).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 
 	let (status, body) = c
@@ -459,7 +243,7 @@ async fn a_balance_below_the_first_round_buys_nothing_and_is_told_the_need() {
 /// reach, built and charged for what it bought, none of it owed back; its retry buys only the rest.
 #[tokio::test]
 async fn a_pull_past_its_budget_ends_short_and_its_retry_buys_only_the_rest() {
-	let mut c = Conductor::new(admin(), 8, NEED as i64 * SEARCH).await;
+	let mut c = Conductor::new(admin(), 8, &[(EMAIL, NEED as i64 * SEARCH)]).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 	let uri = format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&depth=20&precision=1&via=places");
 
@@ -496,7 +280,7 @@ async fn a_pull_past_its_budget_ends_short_and_its_retry_buys_only_the_rest() {
 /// up to every tile at the depth, and once held, what it was answered with. Places reads no further than 60.
 #[tokio::test]
 async fn a_quote_is_what_a_pull_at_a_reach_buys_in_each_vias_units() {
-	let mut c = Conductor::new(admin(), 8, HELD).await;
+	let mut c = Conductor::new(admin(), 8, &[(EMAIL, HELD)]).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 	let quote = |reach: &str| format!("/api/v1/placement/study/quote?area=clermont&version={plumbing}&{reach}");
 	let via = |via: &str, unit: &str, units: Value, refused: Value| json!({ "via": via, "unit": unit, "price": SEARCH, "units": units, "refused": refused });
@@ -534,7 +318,7 @@ async fn a_quote_is_what_a_pull_at_a_reach_buys_in_each_vias_units() {
 /// A study is pulled over DataForSEO as over Places: a task a listing, charged at its price, built the same.
 #[tokio::test]
 async fn a_pull_over_dataforseo_buys_a_task_a_listing() {
-	let mut c = Conductor::new(admin(), 8, HELD).await;
+	let mut c = Conductor::new(admin(), 8, &[(EMAIL, HELD)]).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 	let (status, payload) = c
 		.call(
@@ -553,7 +337,7 @@ async fn a_pull_over_dataforseo_buys_a_task_a_listing() {
 /// pulled over DataForSEO then completes, and builds.
 #[tokio::test]
 async fn a_spent_places_quota_is_said_and_the_pull_completes_over_dataforseo() {
-	let mut c = Conductor::new(admin(), 8, HELD).await;
+	let mut c = Conductor::new(admin(), 8, &[(EMAIL, HELD)]).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 	c.spent.store(true, Ordering::SeqCst);
 	let (status, body) = c
@@ -586,7 +370,7 @@ async fn a_spent_places_quota_is_said_and_the_pull_completes_over_dataforseo() {
 
 #[tokio::test]
 async fn a_failed_pull_is_charged_what_it_bought_and_owes_it_all_back() {
-	let mut c = Conductor::new(admin(), 8, HELD).await;
+	let mut c = Conductor::new(admin(), 8, &[(EMAIL, HELD)]).await;
 	let unknown = json!({ "expr": "no_such_column", "columns": [], "layers": [] });
 	let fails = c.category(PLUMBER, "FR", settings(&[("plombier", Some(1.))], unknown)).await;
 
@@ -612,7 +396,7 @@ async fn a_failed_pull_is_charged_what_it_bought_and_owes_it_all_back() {
 
 #[tokio::test]
 async fn a_study_is_filed_under_the_postal_codes_of_its_communes() {
-	let mut c = Conductor::new(operator(), 8, 1000).await;
+	let mut c = Conductor::new(operator(), 8, &[(EMAIL, 1000)]).await;
 	let demand = json!({ "expr": "ind", "columns": [], "layers": [] });
 	let plumbing = c.category(PLUMBER, "FR", settings(&[("plombier", Some(1.))], demand)).await;
 
@@ -641,7 +425,7 @@ async fn a_study_is_filed_under_the_postal_codes_of_its_communes() {
 
 #[tokio::test]
 async fn reading_studies_is_not_pulling_them() {
-	let mut c = Conductor::new(operator(), 8, HELD).await;
+	let mut c = Conductor::new(operator(), 8, &[(EMAIL, HELD)]).await;
 	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
 
 	let (status, _) = c
@@ -657,7 +441,7 @@ async fn reading_studies_is_not_pulling_them() {
 
 #[tokio::test]
 async fn a_person_reads_the_prices_and_sets_above_what_they_are_asked() {
-	let mut c = Conductor::new(admin(), 8, HELD).await;
+	let mut c = Conductor::new(admin(), 8, &[(EMAIL, HELD)]).await;
 
 	let (_, tokens) = c.call(Method::GET, "/api/v1/tokens", Value::Null).await;
 	assert_eq!(

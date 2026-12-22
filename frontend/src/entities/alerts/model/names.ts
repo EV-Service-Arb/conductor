@@ -91,7 +91,7 @@ export const VARIES: Partial<Named<Rule>> = {
   review_new: (t) => t(alerts.varies.review, "★3 or less Important, else Info"),
   review_changed: (t) => t(alerts.varies.review, "★3 or less Important, else Info"),
   google_mail: (t) => t(alerts.varies.google_mail, "a suspension Urgent, else Important"),
-  gbp_standing: (t) => t(alerts.varies.gbp_standing, "back to live Info, else Urgent"),
+  gbp_standing: (t) => t(alerts.varies.gbp_standing, "live Info, pending or unverified Important, else Urgent"),
 };
 
 export const RULE_HINT: Partial<Named<Rule>> = {

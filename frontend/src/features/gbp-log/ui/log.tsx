@@ -8,7 +8,7 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from "rea
 import { STATE_NAME, useGmails, windowKeys } from "@/entities/gmb";
 import { sentBy, useOpenThread } from "@/entities/mail";
 import { type Failure, api, ok, reviewArchive } from "@/shared/api";
-import type { Changed, Gmb, GoogleStanding as Standing, LogDto, LoggedDto, WatchVia as Via } from "@/shared/api/schema";
+import type { Changed, Gmb, GoogleStanding as Standing, LogDto, LoggedDto, Tier, WatchRead, WatchVia as Via } from "@/shared/api/schema";
 import type { GmbEvent, GmbEvents } from "@/shared/api/services/review_archive";
 import { type T, useLocale, useT } from "@/shared/i18n";
 import { formatDateTime } from "@/shared/lib/format";
@@ -107,7 +107,7 @@ function Watched({ gmb }: { gmb: number }) {
       </div>
     );
   const { walk, business, business_error } = watch.data;
-  const read = (r: { standing: Standing; read_at: string }) => t(windowKeys.log.watch.read, "{standing}, read {at}", { standing: STANDING[r.standing](t), at: formatDateTime(r.read_at, locale) });
+  const read = (r: WatchRead) => t(windowKeys.log.watch.read, "{standing}, read {at}", { standing: STANDING[r.standing](t), at: formatDateTime(r.read_at, locale) });
   return (
     <div className="flex flex-col gap-0.5 px-4 pt-3 text-xs text-ink-soft">
       <p>{t(windowKeys.log.watch.walk, "Maps: {said}", { said: walk === null ? t(windowKeys.log.watch.notWalked, "not read yet: its Maps listing is read once it is verified") : read(walk) })}</p>
@@ -309,6 +309,8 @@ const FIELD = {
 } satisfies Record<Field, (t: T) => string>;
 const FIELD_NAME = (t: T, field: Field): string => FIELD[field](t);
 
+const TIER_TONE = { info: "positive", important: "warn", urgent: "error" } as const satisfies Record<Tier, "positive" | "warn" | "error">;
+
 const STANDING = {
   live: (t) => t(windowKeys.log.standing.live, "live"),
   pending: (t) => t(windowKeys.log.standing.pending, "verification pending"),
@@ -345,11 +347,11 @@ function Ours({ e }: { e: LoggedDto }) {
     case "state":
       return <Row mark={<Mark tone={e.to === "suspended" ? "error" : e.to === "verified" ? "positive" : "info"} icon={e.to === "suspended" ? <ShieldAlert /> : <ShieldCheck />} />} title={`${STATE_NAME[e.from](t)} → ${STATE_NAME[e.to](t)}`} detail={by} />;
     case "standing": {
-      const bad = e.to === "suspended" || e.to === "disabled" || e.to === "off_maps" || e.to === "unlisted" || e.to === "conflict" || e.to === "closed_temporarily" || e.to === "closed_permanently";
+      if (e.tier === null) throw new Error("a move of its standing is told at a tier");
       return (
         <Row
-          mark={<Mark tone={bad ? "error" : e.to === "live" ? "positive" : "warn"} icon={bad ? <ShieldAlert /> : <ShieldCheck />} />}
-          title={t(windowKeys.log.standingMoved, "On Google: {from} → {to}", { from: STANDING[e.from](t), to: STANDING[e.to](t) })}
+          mark={<Mark tone={TIER_TONE[e.tier]} icon={e.tier === "urgent" ? <ShieldAlert /> : <ShieldCheck />} />}
+          title={e.from === null ? t(windowKeys.log.standingFirst, "On Google, first read: {to}", { to: STANDING[e.to](t) }) : t(windowKeys.log.standingMoved, "On Google: {from} → {to}", { from: STANDING[e.from](t), to: STANDING[e.to](t) })}
           detail={VIA[e.via](t)}
         />
       );

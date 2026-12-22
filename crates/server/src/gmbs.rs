@@ -233,6 +233,8 @@ pub struct LoggedDto {
 	pub of_gmail: bool,
 	/// An email of ours: who sent it.
 	pub sent_by: Option<sa_panel::mail::SentBy>,
+	/// A move of its standing with Google: how much it matters, as it is told.
+	pub tier: Option<sa_alerts::Tier>,
 	#[serde(flatten)]
 	pub event: sa_panel::gmbs::Event,
 }
@@ -821,6 +823,10 @@ impl From<Vec<sa_panel::gmbs::Logged>> for LogDto {
 					gmail_id: l.gmail_id,
 					gmb_id: l.gmb_id,
 					of_gmail: l.of_gmail,
+					tier: match &l.event {
+						sa_panel::gmbs::Event::Standing { to, .. } => Some(to.tier()),
+						_ => None,
+					},
 					sent_by: l.sent_by,
 					event: l.event,
 				})

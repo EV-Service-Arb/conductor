@@ -18,7 +18,7 @@ use crate::{
 };
 
 /// What every key starts with: a bearer is looked up as a key or as a grant's token by it.
-pub const PREFIX: &str = "sa_key_";
+pub(crate) const PREFIX: &str = "sa_key_";
 
 /// How stale a key's `used_at` may be before a request writes it again.
 const USED_EVERY: SignedDuration = SignedDuration::from_secs(60);
@@ -37,7 +37,7 @@ pub struct Key {
 /// Why a key ended.
 #[derive(Clone, Copy, Debug, strum::IntoStaticStr)]
 #[strum(serialize_all = "snake_case")]
-pub enum Revoked {
+pub(crate) enum Revoked {
 	Person,
 	/// concierge ended every session of the user (`SESSIONS_REVOKED`).
 	SessionsRevoked,

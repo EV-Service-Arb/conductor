@@ -682,7 +682,7 @@ async fn beside_another(db: &TestDb) -> (Router, Browser, i64) {
 	opened(&p).await;
 	let other = seen(&p, "other@localhost").await;
 	let key = Key::try_new(other, PLUMBER, Country::FR).unwrap();
-	p.apply(key, Settings::empty(key), jiff::Timestamp::now()).await.unwrap().unwrap();
+	p.apply(key, Settings::empty(key), None, jiff::Timestamp::now()).await.unwrap().unwrap();
 	let unplaced = Unplaced {
 		name: "Theirs".to_owned(),
 		trade: PLUMBER.to_owned(),

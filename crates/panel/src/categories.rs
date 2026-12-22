@@ -60,16 +60,16 @@ impl Body {
 		}
 	}
 
-	/// Placement's category of it, in placement's `placed`: every gcid named in `country`'s
-	/// language. Fails on a gcid Google does not list there.
-	fn category(&self, trade: GoogleCategory, country: Country, placed: gmaps_scan_core::Country) -> Result<Category, Invalid> {
+	/// Placement's category of it, every gcid named in `country`'s language. Fails on a gcid Google
+	/// does not list there.
+	fn category(&self, trade: GoogleCategory, country: Country) -> Result<Category, Invalid> {
 		let named = |g: GoogleCategory| Gcid {
 			id: g.id.to_owned(),
 			name: g.names.get(country.lang()).expect("google_categories.json names each in its countries' languages").clone(),
 		};
 		Ok(Category {
 			trade: named(trade),
-			country: placed,
+			country: country.as_str().to_owned(),
 			additional: self
 				.additional
 				.iter()
@@ -86,10 +86,9 @@ impl Body {
 		})
 	}
 
-	/// What a study of it under `key` reads, in placement's `placed`, checked as Apply checks it: a
-	/// staged category previewed.
-	pub fn study(self, key: Key, placed: gmaps_scan_core::Country) -> Result<Category, Refused> {
-		self.checked(key)?.category(key.trade, key.country, placed).map_err(|e| Refused::Invalid(e.0))
+	/// What a study of it under `key` reads, checked as Apply checks it: a staged category previewed.
+	pub fn study(self, key: Key) -> Result<Category, Refused> {
+		self.checked(key)?.category(key.trade, key.country).map_err(|e| Refused::Invalid(e.0))
 	}
 
 	/// As stored: keywords in their normalized form, excluded words trimmed lowercase; refused where a
@@ -106,18 +105,7 @@ impl Body {
 			},
 			..self
 		};
-		match key.country.as_str().parse::<gmaps_scan_core::Country>() {
-			Ok(placed) => body.category(key.trade, key.country, placed).map_err(|e| Refused::Invalid(e.0))?.check().map_err(invalid)?,
-			// shortcut: a country placement holds no base for has no placement Category, so it is checked part by part (tmp/ongoing_dev/logic_duplication.md)
-			Err(_) => {
-				for a in &body.additional {
-					GoogleCategory::find(key.country, &a.id).map_err(|e| Refused::Invalid(e.to_string()))?;
-				}
-				gmaps_scan_core::weighed(&body.keywords).map_err(invalid)?;
-				body.excluded.check().map_err(invalid)?;
-				body.demand.as_ref().map_or(Ok(()), Demand::check).map_err(invalid)?;
-			}
-		}
+		body.category(key.trade, key.country).map_err(|e| Refused::Invalid(e.0))?.check().map_err(invalid)?;
 		Ok(body)
 	}
 }
@@ -144,11 +132,11 @@ pub struct Version {
 }
 
 impl Version {
-	/// Placement's category of it, in placement's `placed`, named in its country's language.
-	pub fn category(&self, placed: gmaps_scan_core::Country) -> eyre::Result<Category> {
+	/// Placement's category of it, named in its country's language.
+	pub fn category(&self) -> eyre::Result<Category> {
 		// a gcid a refresh of Google's list dropped: its rows need migrating to what Google replaced it with
 		let trade = GoogleCategory::find(self.country, &self.trade).wrap_err_with(|| format!("version {}", self.id))?;
-		self.body.category(trade, self.country, placed).wrap_err_with(|| format!("version {}", self.id))
+		self.body.category(trade, self.country).wrap_err_with(|| format!("version {}", self.id))
 	}
 }
 
@@ -218,8 +206,8 @@ impl Panel {
 	}
 
 	/// `body` applied to `key`, set up there if it was not: a new version and a move onto it; a
-	/// body equal to its head's moves nothing.
-	pub async fn apply(&self, key: Key, body: Body, now: Timestamp) -> eyre::Result<Result<Mine, Refused>> {
+	/// body equal to its head's moves nothing. Refused if the head moved off `read`, when given.
+	pub async fn apply(&self, key: Key, body: Body, read: Option<i64>, now: Timestamp) -> eyre::Result<Result<Mine, Refused>> {
 		let body = match body.checked(key) {
 			Ok(b) => b,
 			Err(e) => return Ok(Err(e)),
@@ -229,6 +217,11 @@ impl Panel {
 			return Ok(Err(Refused::Closed));
 		}
 		let head = db::head(&mut tx, key).await?;
+		if let Some(read) = read
+			&& head != Some(read)
+		{
+			return Ok(Err(Refused::Conflict(format!("the category moved since it was read: its head is {}, not version {read}", head.map_or("none".to_owned(), |h| format!("version {h}"))))));
+		}
 		let same = match head {
 			Some(h) => db::version(&mut tx, h).await?.expect("a head is a version").body == body,
 			None => false,

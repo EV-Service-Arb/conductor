@@ -194,7 +194,7 @@ async fn two_walks_running_without_a_place_tell_it_off_maps() {
 		s.logged().await,
 		vec![Event::Standing {
 			via: Via::Walk,
-			from: Standing::Live,
+			from: Some(Standing::Live),
 			to: Standing::OffMaps,
 		}]
 	);
@@ -217,7 +217,7 @@ async fn a_walk_showing_it_closed_moves_its_standing() {
 	s.walked(&[("fr", Some(open.clone())), ("fr", closed(Closed::Temporarily)), ("fr", closed(Closed::Temporarily))])
 		.await;
 	s.walked(&[("fr", closed(Closed::Permanently)), ("fr", Some(open.clone()))]).await;
-	let moved = |from, to| Event::Standing { via: Via::Walk, from, to };
+	let moved = |from, to| Event::Standing { via: Via::Walk, from: Some(from), to };
 	assert_eq!(
 		s.logged().await,
 		vec![
@@ -229,6 +229,16 @@ async fn a_walk_showing_it_closed_moves_its_standing() {
 	);
 	let summary: Vec<(Rule, Tier)> = s.told().await.iter().map(|a| (a.rule, a.tier)).collect();
 	assert_eq!(summary, [(Rule::GbpStanding, Tier::Urgent), (Rule::GbpStanding, Tier::Urgent), (Rule::GbpStanding, Tier::Info)]);
+}
+
+#[tokio::test]
+async fn a_walk_of_a_gbp_switched_off_is_neither_logged_nor_told() {
+	let s = Setup::new().await;
+	let open = header("Plomberie Dupont", "+33 1 23 45 67 89");
+	s.walked(&[("fr", Some(open.clone()))]).await;
+	s.panel.switch_gmbs(s.owner, &[s.gmb], false).await.unwrap().unwrap();
+	s.walked(&[("fr", Some(Header { closed: Some(Closed::Permanently), ..open }))]).await;
+	assert_eq!((s.logged().await, s.told().await.len()), (vec![], 0));
 }
 
 /// The gmail's locations as Google would answer them, or its refusal.
@@ -282,11 +292,11 @@ async fn a_business_profile_read_tells_googles_updates_and_its_standing() {
 			Event::GoogleChanged { via: Via::Business, changes },
 			Event::Standing {
 				via: Via::Business,
-				from: Standing::Live,
+				from: None,
 				to: Standing::Suspended,
 			},
 		],
-		"read again as it was, nothing more"
+		"its first read, then read again as it was: nothing more"
 	);
 	let summary: Vec<(Rule, Tier)> = s.told().await.iter().map(|a| (a.rule, a.tier)).collect();
 	assert_eq!(summary, [(Rule::GbpChanged, Tier::Important), (Rule::GbpStanding, Tier::Urgent)]);
@@ -302,7 +312,7 @@ async fn a_business_profile_read_tells_googles_updates_and_its_standing() {
 		s.logged().await.last(),
 		Some(&Event::Standing {
 			via: Via::Business,
-			from: Standing::Suspended,
+			from: Some(Standing::Suspended),
 			to: Standing::Unlisted,
 		}),
 		"no longer among the gmail's locations"

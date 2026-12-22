@@ -45,6 +45,16 @@ pub enum Standing {
 	ClosedTemporarily,
 	ClosedPermanently,
 }
+impl Standing {
+	/// As a move to it is told.
+	pub fn tier(self) -> sa_alerts::Tier {
+		match self {
+			Self::Live => sa_alerts::Tier::Info,
+			Self::Pending | Self::Unverified => sa_alerts::Tier::Important,
+			Self::Conflict | Self::Suspended | Self::Disabled | Self::Unlisted | Self::OffMaps | Self::ClosedTemporarily | Self::ClosedPermanently => sa_alerts::Tier::Urgent,
+		}
+	}
+}
 
 /// What a source last read of a GBP.
 #[derive(Clone, Debug, PartialEq)]
@@ -149,12 +159,12 @@ pub async fn business_read(conn: &mut SqliteConnection, gmail: i64, at: Timestam
 	Ok(())
 }
 
-/// The gmail's last Business Profile pass: when, and what Google refused it.
-pub async fn business_last(conn: &mut SqliteConnection, gmail: i64) -> eyre::Result<Option<(Timestamp, Option<String>)>> {
-	let row: Option<(i64, Option<String>)> = sqlx::query_as("SELECT read_at, error FROM gmail_watch WHERE gmail_id = $1")
+/// What Google refused the gmail's last Business Profile pass; none, none read or none refused.
+pub async fn business_error(conn: &mut SqliteConnection, gmail: i64) -> eyre::Result<Option<String>> {
+	let row: Option<(Option<String>,)> = sqlx::query_as("SELECT error FROM gmail_watch WHERE gmail_id = $1")
 		.bind(gmail)
 		.fetch_optional(&mut *conn)
 		.await
 		.wrap_err("reading a gmail's Business Profile read")?;
-	row.map(|(at, error)| Ok((from_db(at)?, error))).transpose()
+	Ok(row.and_then(|(error,)| error))
 }

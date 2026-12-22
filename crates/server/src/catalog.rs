@@ -106,9 +106,9 @@ impl Catalog {
 		Ok((Method::from_bytes(method.to_uppercase().as_bytes()).expect("the document's methods are standard"), uri))
 	}
 
-	/// The operation `method path` (absolute, as the origin is asked) is, and its template: of those whose template
-	/// matches, the one with the most literal segments, so `/gmbs/log` is never `/gmbs/{id}`.
-	pub(crate) fn operation(&self, method: &Method, path: &str) -> Option<(String, Operation)> {
+	/// `read` of the operation `method path` (absolute, as the origin is asked) is, and its template: of those whose
+	/// template matches, the one with the most literal segments, so `/gmbs/log` is never `/gmbs/{id}`.
+	pub(crate) fn operation<R>(&self, method: &Method, path: &str, read: impl FnOnce(&str, &Operation) -> R) -> Option<R> {
 		let doc = self.document();
 		let method = method.as_str().to_lowercase();
 		let asked: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
@@ -120,20 +120,21 @@ impl Catalog {
 				matches.then(|| (segments.iter().filter(|t| !t.starts_with('{')).count(), template, op))
 			})
 			.max_by_key(|(literal, ..)| *literal)
-			.map(|(_, template, op)| (template.to_owned(), op.clone()))
+			.map(|(_, template, op)| read(template, op))
 	}
 
 	/// What the operation `method path` states it buys at most (`x-quote`), and the GBP its `{gmb}` names, the
-	/// conductor's id in a service's paths.
-	pub(crate) fn quote(&self, method: &Method, path: &str) -> Option<(Units, Option<i64>)> {
-		let (template, op) = self.operation(method, path)?;
-		let quote = op.extensions.get("x-quote")?;
-		let named = template.split('/').zip(path.split('/')).find(|(t, _)| *t == "{gmb}");
-		let gmb = match named {
-			Some((_, id)) => Some(id.parse().ok()?), // not a GBP id: not this operation
-			None => None,
+	/// conductor's id in a service's paths; `Err`, a `{gmb}` that is no id.
+	pub(crate) fn quote(&self, method: &Method, path: &str) -> Result<Option<(Units, Option<i64>)>, String> {
+		let segments = |p: &str| p.split('/').filter(|s| !s.is_empty()).map(str::to_owned).collect::<Vec<_>>();
+		let Some(Some((quote, named))) = self.operation(method, path, |template, op| {
+			let quote: Units = serde_json::from_value(op.extensions.get("x-quote")?.clone()).expect("held to Units when pulled");
+			Some((quote, segments(template).into_iter().zip(segments(path)).find(|(t, _)| t == "{gmb}").map(|(_, id)| id)))
+		}) else {
+			return Ok(None);
 		};
-		Some((serde_json::from_value(quote.clone()).expect("held to Units when pulled"), gmb))
+		let gmb = named.map(|id| id.parse().map_err(|_| format!("{id:?} is no GBP's id"))).transpose()?;
+		Ok(Some((quote, gmb)))
 	}
 
 	/// What an agent is told of the panel before anything: the conductor's document's description,

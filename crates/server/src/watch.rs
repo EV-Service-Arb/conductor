@@ -4,13 +4,12 @@
 use std::time::Duration;
 
 use axum::{Extension, Json, extract::State, http::Method};
-use ev_lib::api::{Ids, JsonSchema};
+use ev_lib::api::Ids;
 use jiff::Timestamp;
 use sa_panel::{
 	Panel,
-	watch::{BusinessProfile, Read, Standing},
+	watch::{BusinessProfile, Watch},
 };
-use serde::Serialize;
 use tokio::sync::watch;
 
 use crate::{
@@ -20,36 +19,7 @@ use crate::{
 };
 
 /// How often the gmails due a Business Profile read are looked for.
-const BUSINESS_EVERY: Duration = Duration::from_secs(10 * 60);
-
-/// What a source last read of a GBP on Google.
-#[derive(Clone, Debug, JsonSchema, Serialize)]
-#[schemars(rename = "WatchRead")]
-pub struct ReadDto {
-	pub standing: Standing,
-	pub read_at: Timestamp,
-}
-
-impl From<Read> for ReadDto {
-	fn from(r: Read) -> Self {
-		Self {
-			standing: r.standing,
-			read_at: r.read_at,
-		}
-	}
-}
-
-/// `GET /gmbs/{id}/watch`.
-#[derive(Clone, Debug, JsonSchema, Serialize)]
-#[schemars(rename = "Watch")]
-pub struct WatchDto {
-	/// review_archive's last walk of its place; none until one read it.
-	pub walk: Option<ReadDto>,
-	/// Its gmail's last Business Profile read of it; none until one answered.
-	pub business: Option<ReadDto>,
-	/// What Google refused its gmail's last Business Profile read.
-	pub business_error: Option<String>,
-}
+const LOOK_EVERY: Duration = Duration::from_secs(10 * 60);
 
 /// Reads each gmail due its Business Profile until `shutdown` turns true; a replica's are upstream's. Nothing here
 /// ends `serve`.
@@ -57,11 +27,10 @@ pub async fn run(panel: Panel, shutdown: watch::Receiver<bool>) {
 	if panel.upstream().is_some() {
 		return;
 	}
-	crate::every(BUSINESS_EVERY, shutdown, "reading the gmails' Business Profiles", || async {
+	crate::every(LOOK_EVERY, shutdown, "reading the gmails' Business Profiles", || async {
 		for gmail in panel.watch_business_due(Timestamp::now()).await? {
-			// ours: the others are read all the same
 			if let Err(e) = panel.watch_business(gmail, &BusinessProfile, Timestamp::now()).await {
-				crate::report(&e, "reading a gmail's Business Profile");
+				crate::report(&e, "reading a gmail's Business Profile"); // one gmail's failure leaves the rest read
 			}
 		}
 		Ok(())
@@ -74,11 +43,6 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 }
 
 /// What Google showed of the GBP when each source last read it.
-async fn gmb_watch(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(Id { id: gmb }): Ids<Id<i64>>) -> ApiResult<Json<WatchDto>> {
-	let w = panel.watch_of(caller.user_id, gmb).await??;
-	Ok(Json(WatchDto {
-		walk: w.walk.map(Into::into),
-		business: w.business.map(Into::into),
-		business_error: w.business_error,
-	}))
+async fn gmb_watch(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(Id { id: gmb }): Ids<Id<i64>>) -> ApiResult<Json<Watch>> {
+	Ok(Json(panel.watch_of(caller.user_id, gmb).await??))
 }
