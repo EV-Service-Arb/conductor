@@ -105,11 +105,11 @@ bearer_token_env_var = "SA_API_KEY"`}</Block>
       <DocSection title="Gemini CLI and Antigravity CLI">
         <Block>{`gemini mcp add --transport http service-arb ${MCP_URL}
 # then, in Gemini CLI: /mcp auth service-arb`}</Block>
-        <p>Antigravity CLI, Gemini CLI's successor:</p>
+        <p>Antigravity CLI, Gemini CLI’s successor:</p>
         <Block>{`agy mcp add service-arb ${MCP_URL}
 # then, in agy: /mcp, pick service-arb, Authenticate`}</Block>
         <p>
-          With {KEY} instead, add <Code>-H "Authorization: Bearer $SA_API_KEY"</Code> to either command.
+          With {KEY} instead, add <Code>{`-H "Authorization: Bearer $SA_API_KEY"`}</Code> to either command.
         </p>
       </DocSection>
 
@@ -117,7 +117,7 @@ bearer_token_env_var = "SA_API_KEY"`}</Block>
         <DocList
           items={[
             <>
-              An AI Agent's MCP Client Tool: endpoint <Code>{MCP_URL}</Code>, server transport HTTP Streamable, authentication Bearer Auth with {KEY}.
+              An AI Agent’s MCP Client Tool: endpoint <Code>{MCP_URL}</Code>, server transport HTTP Streamable, authentication Bearer Auth with {KEY}.
             </>,
             <>
               Or no agent: an HTTP Request node with Bearer Auth (the same key) on any operation of <a className="underline" href="/docs/api">the API</a>.
