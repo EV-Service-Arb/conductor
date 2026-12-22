@@ -979,3 +979,90 @@ async fn a_gbps_log_is_append_only_and_its_owners() {
 		assert!(err.to_string().contains("append-only"), "{refused}: {err}");
 	}
 }
+
+/// A LocalFalcon file: a CSV naming a place id column, or a place id a line.
+async fn read_localfalcon(b: &mut Browser, app: &Router, file: &str) -> Vec<Value> {
+	let (status, read) = call(b, app, Method::POST, "/api/v1/gmbs/localfalcon/read", Some(json!({ "file": file }))).await;
+	assert_eq!(status, StatusCode::OK, "{read}");
+	read["rows"].as_array().unwrap().clone()
+}
+
+#[tokio::test]
+async fn a_localfalcon_file_reads_into_where_each_place_lands_and_buys_nothing() {
+	let (asked, base) = places().await;
+	let db = TestDb::create().await;
+	let p = panel(&db, Some(&base)).await;
+	opened(&p).await;
+	let other = seen(&p, "other@localhost").await;
+	let others = p.add_gmail(other, "o@gmail.com", jiff::Timestamp::now()).await.unwrap().unwrap();
+	let flore = add(&p, other, others.id, FLORE).await;
+	let app = app(p, admin());
+	let mut b = Browser::default();
+	b.sign_in(&app).await;
+	let (_, gmail) = call(&mut b, &app, Method::POST, "/api/v1/gmails", Some(json!({ "gmail": "a@gmail.com" }))).await;
+	let add_on = |place: &str| (format!("/api/v1/gmails/{}/gmbs", gmail["id"]), json!({ "place_id": place, "state": "verified", "country": "FR" }));
+	let (uri, body) = add_on(PROCOPE);
+	let (_, procope) = call(&mut b, &app, Method::POST, &uri, Some(body)).await;
+	let (uri, body) = add_on(ASSIST);
+	let (_, assist) = call(&mut b, &app, Method::POST, &uri, Some(body)).await;
+	call(&mut b, &app, Method::DELETE, &format!("/api/v1/gmbs/{}", assist["id"]), None).await;
+	let bought = asked.lock().unwrap().len();
+
+	let csv = format!(
+		"Business Name,Place ID,Address\n\"Le Procope\",{PROCOPE},\"13 Rue de l'Ancienne Comédie, Paris\"\nFlore,{FLORE},Paris\nAssist,{ASSIST},\nMerged,{MERGED},\nAn Apple one,apple:7,\nLe Procope again,{PROCOPE},\n"
+	);
+	let rows = read_localfalcon(&mut b, &app, &csv).await;
+	assert_eq!(
+		rows,
+		[
+			json!({ "place_id": PROCOPE, "name": "Le Procope", "address": "13 Rue de l'Ancienne Comédie, Paris", "landing": { "as": "yours", "gmb": procope["id"] } }),
+			json!({ "place_id": FLORE, "name": "Flore", "address": "Paris", "landing": { "as": "others" } }),
+			json!({ "place_id": ASSIST, "name": "Assist", "address": null, "landing": { "as": "trashed", "gmb": assist["id"] } }),
+			json!({ "place_id": MERGED, "name": "Merged", "address": null, "landing": { "as": "new" } }),
+			json!({ "place_id": "apple:7", "name": "An Apple one", "address": null, "landing": { "as": "not_a_place" } }),
+		],
+		"a place once, the first row naming it"
+	);
+	let rows = read_localfalcon(&mut b, &app, &format!("{MERGED}\n\n{PROCOPE}\n")).await;
+	assert_eq!(rows.iter().map(|r| (r["place_id"].clone(), r["name"].clone(), r["landing"]["as"].clone())).collect::<Vec<_>>(), [(json!(MERGED), Value::Null, json!("new")), (json!(PROCOPE), Value::Null, json!("yours"))]);
+	assert_eq!(asked.lock().unwrap().len(), bought, "reading asks Places nothing");
+
+	let (uri, body) = add_on(FLORE);
+	let (status, refused) = call(&mut b, &app, Method::POST, &uri, Some(body)).await;
+	assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+	let refused = refused["error"].as_str().unwrap();
+	assert!(refused.starts_with("another person manages a GBP that ") && !refused.contains(&flore.id.to_string()), "nobody named, not even by the GBP's id {}: {refused}", flore.id);
+}
+
+#[tokio::test]
+async fn a_localfalcon_export_is_the_place_ids_of_the_gbps_named_and_reads_back_as_theirs() {
+	let (_asked, base) = places().await;
+	let db = TestDb::create().await;
+	let p = panel(&db, Some(&base)).await;
+	opened(&p).await;
+	let other = seen(&p, "other@localhost").await;
+	let others = p.add_gmail(other, "o@gmail.com", jiff::Timestamp::now()).await.unwrap().unwrap();
+	let flore = add(&p, other, others.id, FLORE).await;
+	let app = app(p, admin());
+	let mut b = Browser::default();
+	b.sign_in(&app).await;
+	let (_, gmail) = call(&mut b, &app, Method::POST, "/api/v1/gmails", Some(json!({ "gmail": "a@gmail.com" }))).await;
+	let mut ids = Vec::new();
+	for place in [PROCOPE, ASSIST] {
+		let (_, gbp) = call(&mut b, &app, Method::POST, &format!("/api/v1/gmails/{}/gmbs", gmail["id"]), Some(json!({ "place_id": place, "state": "verified", "country": "FR" }))).await;
+		ids.push(gbp["id"].as_i64().unwrap());
+	}
+	let (_, draft) = call(&mut b, &app, Method::POST, "/api/v1/gmbs", Some(json!({ "name": "Nowhere yet", "trade": PLUMBER, "state": "draft", "spots": [{ "lat": 45.76, "lng": 4.84 }] }))).await;
+	ids.push(draft["id"].as_i64().unwrap());
+
+	let export = |ids: &[i64]| format!("/api/v1/gmbs/localfalcon?gmbs={}", ids.iter().map(i64::to_string).collect::<Vec<_>>().join(","));
+	let (status, headers, file) = b.send_body(&app, Method::GET, &export(&ids), &[], true, Body::empty()).await;
+	assert_eq!((status, &headers["content-type"]), (StatusCode::OK, &"text/csv; charset=utf-8".parse::<axum::http::HeaderValue>().unwrap()));
+	let file = String::from_utf8(file.to_vec()).unwrap();
+	assert_eq!(file, format!("{PROCOPE}\n{ASSIST}\n"), "a place id a line, the draft without one left out");
+	let (status, _, _) = b.send_body(&app, Method::GET, &export(&[ids[0], flore.id]), &[], true, Body::empty()).await;
+	assert_eq!(status, StatusCode::NOT_FOUND, "another's GBP is no one's to export but theirs");
+
+	let rows = read_localfalcon(&mut b, &app, &file).await;
+	assert_eq!(rows.iter().map(|r| r["landing"].clone()).collect::<Vec<_>>(), [json!({ "as": "yours", "gmb": ids[0] }), json!({ "as": "yours", "gmb": ids[1] })]);
+}

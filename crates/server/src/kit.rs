@@ -51,7 +51,7 @@ use tower_http::timeout::{RequestBodyTimeoutLayer, TimeoutLayer};
 use uuid::Uuid;
 
 use crate::{
-	api::{ApiResult, Code, Id},
+	api::{ApiResult, Code, Format, Id, Payload},
 	areas::SlugIn,
 	brands::BrandDto,
 	categories::CategoryIn,
@@ -93,13 +93,6 @@ pub async fn follow_jobs(panel: Panel, services: Services, shutdown: tokio::sync
 		Ok(Pass::Done(panel.take_jobs(page, after).await?))
 	})
 	.await;
-}
-
-/// What a [`Payload`] is answered as.
-pub(crate) trait Format {
-	const MIME: &'static str;
-	const CACHE: &'static str;
-	const DESCRIPTION: &'static str;
 }
 
 #[derive(Clone, Debug, JsonSchema, Serialize)]
@@ -588,31 +581,6 @@ impl Format for Jpeg {
 	const CACHE: &'static str = "private, max-age=31536000, immutable";
 	const DESCRIPTION: &'static str = "A JPEG.";
 	const MIME: &'static str = "image/jpeg";
-}
-
-/// Bytes, in their format.
-pub(crate) struct Payload<F>(pub(crate) Vec<u8>, pub(crate) F);
-
-impl<F: Format> IntoResponse for Payload<F> {
-	fn into_response(self) -> Response {
-		([(header::CONTENT_TYPE, F::MIME), (header::CACHE_CONTROL, F::CACHE)], self.0).into_response()
-	}
-}
-
-impl<F: Format> OperationOutput for Payload<F> {
-	type Inner = Self;
-
-	fn operation_response(_: &mut GenContext, _: &mut Operation) -> Option<Answer> {
-		Some(Answer {
-			description: F::DESCRIPTION.to_owned(),
-			content: [(F::MIME.into(), MediaType::default())].into_iter().collect(),
-			..Answer::default()
-		})
-	}
-
-	fn inferred_responses(ctx: &mut GenContext, op: &mut Operation) -> Vec<(Option<Status>, Answer)> {
-		Self::operation_response(ctx, op).map(|r| (Some(Status::Code(200)), r)).into_iter().collect()
-	}
 }
 
 /// An uploaded photo: JPEG, PNG or WebP, ≤ [`PHOTO_MAX`].

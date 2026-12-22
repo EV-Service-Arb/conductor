@@ -1,14 +1,14 @@
 "use client";
 
 import { Button, Count, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, InputGroup, InputGroupAddon, InputGroupInput, SectionLabel, Skeleton, Switch, cn, toast } from "@evinvest/uikit";
-import { CircleMinus, CirclePlus, Link2, Mail, Pencil, RefreshCw, Search, Trash2 } from "lucide-react";
+import { CircleMinus, CirclePlus, Download, Link2, Mail, Pencil, RefreshCw, Search, Trash2, Upload } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { useNow } from "@/entities/alerts";
-import { byView, chooseGmailScope, ISSUE_NAME, ISSUE_TONE, issueCounts, issueOf, ISSUES, issueText, type Listed, LiveReviews, clickGmb, openWindow, readyCount, select, setFilter, setOnly, setOnMap, setTrades, type SiteTag, STATE_NAME, switchGmbs, syncGmb, type Tags, gmbsOf, needsOf, useGmails, useGmbTags, useGmbTo, useMailCases, useOnMap, usePeeked, useScope, useSelection, TradePicker, useTrash, useUndoable, gmbs as gmbsKeys, trash as trashKeys, trades as tradesKeys } from "@/entities/gmb";
+import { byView, chooseGmailScope, ISSUE_NAME, ISSUE_TONE, issueCounts, issueOf, ISSUES, issueText, type Listed, LiveReviews, clickGmb, openWindow, readyCount, saveLocalFalcon, select, setFilter, setOnly, setOnMap, setTrades, type SiteTag, STATE_NAME, switchGmbs, syncGmb, type Tags, gmbsOf, needsOf, useGmails, useGmbTags, useGmbTo, useMailCases, useOnMap, usePeeked, useScope, useSelection, TradePicker, useTrash, useUndoable, gmbs as gmbsKeys, trash as trashKeys, trades as tradesKeys } from "@/entities/gmb";
 import { useMe } from "@/entities/session";
 import { useSpendConfirm, useTokens } from "@/entities/tokens";
-import { AddGmbButton } from "@/features/add-gmb";
+import { AddGmbButton, LocalFalconImport } from "@/features/add-gmb";
 import { EditGbp } from "@/features/edit-gbp";
 import { LinkPlace } from "@/features/link-gmb-place";
 import { PlaceButton } from "@/features/place-gmb";
@@ -214,9 +214,50 @@ export function GmbTree({ onNavigate }: { onNavigate?: () => void }) {
           <AddGmbButton labeled gmail={scoped[0]?.id ?? null} trade={categories?.length === 1 && categories[0]!.trade !== "*" ? categories[0]!.trade : null} />
         )}
         <span className="flex-1" />
+        <LocalFalconMenu shown={rows.map((l) => l.gmb)} />
         <TrashButton />
       </footer>
     </section>
+  );
+}
+
+/** LocalFalcon's locations: the shown GBPs' places out, a file of its read in. */
+function LocalFalconMenu({ shown }: { shown: Gmb[] }) {
+  const t = useT();
+  const button = useButtonSize();
+  const [importing, setImporting] = useState(false);
+  const placed = shown.filter((b) => b.place_id !== null);
+  const save = async () => {
+    try {
+      await saveLocalFalcon(placed.map((b) => b.id));
+    } catch (e) {
+      notifyFailure(e, t);
+    }
+  };
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size={button("sm")} className="text-ink-soft">
+            {t(gmbsKeys.localfalcon, "LocalFalcon")}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64">
+          <DropdownMenuItem disabled={placed.length === 0} onClick={() => void save()}>
+            <Download aria-hidden />
+            <span className="flex flex-col">
+              {t(gmbsKeys.localfalcon.export, "Export the {n} shown", { n: placed.length })}
+              {placed.length < shown.length && <span className="text-xs text-ink-soft">{t(gmbsKeys.localfalcon.unplaced, "{n} with no place yet left out", { n: shown.length - placed.length })}</span>}
+            </span>
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setImporting(true)}>
+            <Upload aria-hidden />
+            {t(gmbsKeys.localfalcon.import, "Import…")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {importing && <LocalFalconImport onClose={() => setImporting(false)} />}
+    </>
   );
 }
 

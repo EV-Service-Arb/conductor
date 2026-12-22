@@ -124,6 +124,7 @@ crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`;
                          listener they work on, the services' dashboards; its own in dashboards.rs
   src/live.rs            GET /api/v1/live, and the follower of sites' change feed
   src/gmbs.rs            /api/v1/gmails, /api/v1/gmbs, /api/v1/google-categories
+  src/localfalcon.rs     /api/v1/gmbs/localfalcon: LocalFalcon's locations, a file out, a file read in
   src/categories.rs      /api/v1/categories, /api/v1/category-versions
   src/library.rs         /api/v1/library: listings, their versions, the standard library
   src/connections.rs     /api/v1/gmails/{id}/{connections,imap,maps_key,business}; each gmail's inbox followed
@@ -830,6 +831,8 @@ POST   /gmails/{id}/browser/pull            slow
 PUT    /gmails/{id}/browser/film            slow
 DELETE /gmails/{id}/browser/film
 GET    /gmbs/{resolve,suggest}
+GET    /gmbs/localfalcon                    text/csv
+POST   /gmbs/localfalcon/read
 POST   /gmbs
 POST   /gmails/{id}/gmbs
 PATCH  /gmbs/{id}
@@ -1546,6 +1549,10 @@ push (a change, a page, 60 s)
 - **A GBP's country** (FR, US, CA, GB: `sa_wire::gbp::Country`, the one country → review
   language table) follows the point's rule: Google's (its address), else set by hand
   (`PUT /gmbs/{id}/country`); a Sync brings Google's over one set by hand.
+- **LocalFalcon** (its rank tracker) knows a location by its place id alone. Out: the GBPs' place ids, a
+  line each (its bulk "By Place ID" upload). In: a file of its read against the GBPs, free (`Landing`): the
+  caller's, in their trash, another person's (never named), or new; a new one lands only by add-gmb, a
+  verified GBP under the gmail its person picks: a business no gmail of theirs manages is no GBP of ours.
 
 ## Google's mail
 

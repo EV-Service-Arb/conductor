@@ -7,11 +7,12 @@ use std::{borrow::Cow, collections::BTreeSet};
 use axum::{
 	Extension, Json,
 	extract::State,
-	http::{Method, StatusCode},
-	response::NoContent,
+	http::{Method, StatusCode, header},
+	response::{IntoResponse, NoContent, Response},
 };
 use ev_lib::api::{
-	Body, Created, ErrorCode, Ids, JsonSchema, OpenApi, Refusal, Refuses,
+	Body, Created, ErrorCode, GenContext, Ids, JsonSchema, OpenApi, OperationOutput, Refusal, Refuses,
+	openapi::{MediaType, Operation, Response as Answer, StatusCode as Status},
 	schemars::{Schema, SchemaGenerator, json_schema},
 };
 use sa_auth::{Members, SourceKind, Sources};
@@ -29,6 +30,38 @@ use crate::{
 };
 
 pub(crate) type ApiResult<T> = Result<T, Refusal<Code>>;
+
+/// What a [`Payload`] is answered as.
+pub(crate) trait Format {
+	const MIME: &'static str;
+	const CACHE: &'static str;
+	const DESCRIPTION: &'static str;
+}
+
+/// Bytes, in their format.
+pub(crate) struct Payload<F>(pub(crate) Vec<u8>, pub(crate) F);
+
+impl<F: Format> IntoResponse for Payload<F> {
+	fn into_response(self) -> Response {
+		([(header::CONTENT_TYPE, F::MIME), (header::CACHE_CONTROL, F::CACHE)], self.0).into_response()
+	}
+}
+
+impl<F: Format> OperationOutput for Payload<F> {
+	type Inner = Self;
+
+	fn operation_response(_: &mut GenContext, _: &mut Operation) -> Option<Answer> {
+		Some(Answer {
+			description: F::DESCRIPTION.to_owned(),
+			content: [(F::MIME.into(), MediaType::default())].into_iter().collect(),
+			..Answer::default()
+		})
+	}
+
+	fn inferred_responses(ctx: &mut GenContext, op: &mut Operation) -> Vec<(Option<Status>, Answer)> {
+		Self::operation_response(ctx, op).map(|r| (Some(Status::Code(200)), r)).into_iter().collect()
+	}
+}
 
 /// Why a request was refused, as a client is told: every refusal the conductor writes itself.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, strum::VariantArray)]

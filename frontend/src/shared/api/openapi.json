@@ -3732,19 +3732,6 @@
         ],
         "type": "object"
       },
-      "File": {
-        "additionalProperties": false,
-        "properties": {
-          "file": {
-            "description": "The text of a file out of LocalFalcon.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "file"
-        ],
-        "type": "object"
-      },
       "FiledPlace": {
         "properties": {
           "id": {
@@ -6220,6 +6207,19 @@
         "required": [
           "release",
           "body"
+        ],
+        "type": "object"
+      },
+      "LocalFalconFile": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "description": "The text of a file out of LocalFalcon.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
         ],
         "type": "object"
       },
@@ -35105,7 +35105,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/File"
+                "$ref": "#/components/schemas/LocalFalconFile"
               }
             }
           },

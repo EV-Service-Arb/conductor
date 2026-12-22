@@ -566,26 +566,44 @@ pub struct Unique<'a> {
 	pub phone: Option<&'a str>,
 }
 
-/// Why `u` cannot be GBP `except`'s: another live GBP has some of it.
-pub async fn taken(conn: &mut SqliteConnection, u: Unique<'_>, except: Option<i64>) -> eyre::Result<Option<String>> {
-	let (by_name, by_place, by_phone): (Option<i64>, Option<i64>, Option<i64>) = sqlx::query_as(
-		"SELECT (SELECT id FROM gmbs WHERE name = $1 AND removed_at IS NULL AND id IS NOT $4), \
-		 (SELECT id FROM gmbs WHERE place_id = $2 AND removed_at IS NULL AND id IS NOT $4), \
-		 (SELECT id FROM gmbs WHERE phone = $3 AND removed_at IS NULL AND id IS NOT $4)",
+/// Why `u` cannot be `owner`'s GBP `except`: another live GBP has some of it, named only when it is `owner`'s too.
+pub async fn taken(conn: &mut SqliteConnection, owner: Uuid, u: Unique<'_>, except: Option<i64>) -> eyre::Result<Option<String>> {
+	let clash: Option<(i64, i64, Uuid)> = sqlx::query_as(
+		"SELECT 0, id, owner FROM gmbs WHERE name = $1 AND removed_at IS NULL AND id IS NOT $4 \
+		 UNION ALL SELECT 1, id, owner FROM gmbs WHERE place_id = $2 AND removed_at IS NULL AND id IS NOT $4 \
+		 UNION ALL SELECT 2, id, owner FROM gmbs WHERE phone = $3 AND removed_at IS NULL AND id IS NOT $4 \
+		 ORDER BY 1 LIMIT 1",
 	)
 	.bind(u.name)
 	.bind(u.place_id)
 	.bind(u.phone)
 	.bind(except)
-	.fetch_one(&mut *conn)
+	.fetch_optional(&mut *conn)
 	.await
 	.wrap_err("looking for a GMB's name, place and phone")?;
-	Ok(match (by_name, by_place, by_phone) {
-		(Some(id), _, _) => Some(format!("GBP {id} is named {:?} already", u.name.expect("matched by it"))),
-		(None, Some(id), _) => Some(format!("GBP {id} is on {} already", u.place_id.expect("matched by it"))),
-		(None, None, Some(id)) => Some(format!("GBP {id} has {} already", u.phone.expect("matched by it"))),
-		(None, None, None) => None,
-	})
+	Ok(clash.map(|(by, id, of)| {
+		let what = match by {
+			0 => format!("is named {:?}", u.name.expect("matched by it")),
+			1 => format!("is on {}", u.place_id.expect("matched by it")),
+			2 => format!("has {}", u.phone.expect("matched by it")),
+			_ => unreachable!("ranked 0 to 2"),
+		};
+		if of == owner { format!("GBP {id} {what} already") } else { format!("another person manages a GBP that {what}") }
+	}))
+}
+
+/// Of `place_ids`, each one a live GBP or one of `owner`'s in the trash is on: its id, whose, and whether removed.
+pub async fn on_places(conn: &mut SqliteConnection, owner: Uuid, place_ids: &[&str]) -> eyre::Result<Vec<(String, i64, Uuid, bool)>> {
+	let ids = serde_json::to_string(place_ids).expect("strings serialise");
+	sqlx::query_as(
+		"SELECT place_id, id, owner, removed_at IS NOT NULL FROM gmbs WHERE place_id IN (SELECT value FROM json_each($1)) \
+		 AND purged_at IS NULL AND (removed_at IS NULL OR owner = $2)",
+	)
+	.bind(ids)
+	.bind(owner)
+	.fetch_all(&mut *conn)
+	.await
+	.wrap_err("looking for GBPs on places")
 }
 
 /// `id` explicit only on import. Its name and place are free ([`taken`]).

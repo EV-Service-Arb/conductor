@@ -26,6 +26,7 @@ axum = { workspace = true, features = ["ws"] }
 base64.workspace = true
 clap.workspace = true
 color-eyre.workspace = true
+csv.workspace = true
 ev_lib = { workspace = true, features = ["settings", "error_monitoring", "api", "api_ws"] }
 evbanking_contracts.workspace = true
 eyre.workspace = true

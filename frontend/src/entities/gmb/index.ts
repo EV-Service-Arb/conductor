@@ -1,4 +1,4 @@
-export { gmbPhotoSrc, placeGmb, setTrades, switchGmbs, syncGmb } from "./api/gmbs";
+export { gmbPhotoSrc, placeGmb, saveLocalFalcon, setTrades, switchGmbs, syncGmb } from "./api/gmbs";
 export { linkPlace } from "./api/sites";
 export { encoded, keepDocument, removeDocument, saveDocument } from "./api/documents";
 export { AttachFiles, fileSize, useDocuments } from "./ui/documents";

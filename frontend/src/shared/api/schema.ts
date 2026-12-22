@@ -5087,10 +5087,6 @@ export interface components {
              */
             solv: number | null;
         };
-        File: {
-            /** @description The text of a file out of LocalFalcon. */
-            file: string;
-        };
         FiledPlace: {
             /** @description Google's place id. */
             id: string;
@@ -5916,6 +5912,10 @@ export interface components {
         ListingVersion: {
             body: components["schemas"]["CategoryVersion"];
             release: components["schemas"]["Release"];
+        };
+        LocalFalconFile: {
+            /** @description The text of a file out of LocalFalcon. */
+            file: string;
         };
         /** @description `POST /gmbs/localfalcon/read`. */
         LocalFalconRead: {
@@ -9506,7 +9506,6 @@ export type Family = components['schemas']['Family'];
 export type Feedback = components['schemas']['Feedback'];
 export type Field = components['schemas']['Field'];
 export type Figures = components['schemas']['Figures'];
-export type File = components['schemas']['File'];
 export type FiledPlace = components['schemas']['FiledPlace'];
 export type Filter = components['schemas']['Filter'];
 export type Flow = components['schemas']['Flow'];
@@ -9580,6 +9579,7 @@ export type Lineage = components['schemas']['Lineage'];
 export type Listing = components['schemas']['Listing'];
 export type ListingDetail = components['schemas']['ListingDetail'];
 export type ListingVersion = components['schemas']['ListingVersion'];
+export type LocalFalconFile = components['schemas']['LocalFalconFile'];
 export type LocalFalconRead = components['schemas']['LocalFalconRead'];
 export type LocalFalconRow = components['schemas']['LocalFalconRow'];
 export type Locale = components['schemas']['Locale'];
@@ -23808,7 +23808,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["File"];
+                "application/json": components["schemas"]["LocalFalconFile"];
             };
         };
         responses: {

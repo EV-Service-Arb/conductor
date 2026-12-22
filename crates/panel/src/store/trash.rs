@@ -142,20 +142,20 @@ pub(crate) async fn coming_back(conn: &mut SqliteConnection, owner: Uuid, gmail:
 
 /// Why `b` cannot come back on its own: its gmail is not live, or a live GBP took its name,
 /// place or phone.
-pub(crate) async fn gmb_blocked(conn: &mut SqliteConnection, b: &TrashedGmb) -> eyre::Result<Option<String>> {
+pub(crate) async fn gmb_blocked(conn: &mut SqliteConnection, owner: Uuid, b: &TrashedGmb) -> eyre::Result<Option<String>> {
 	if b.gmail_gone {
 		return Ok(Some(format!("its gmail {} is removed: restore it first", b.gmail.as_deref().expect("joined on its gmail_id"))));
 	}
-	unique_blocked(conn, b).await
+	unique_blocked(conn, owner, b).await
 }
 
-async fn unique_blocked(conn: &mut SqliteConnection, b: &TrashedGmb) -> eyre::Result<Option<String>> {
+async fn unique_blocked(conn: &mut SqliteConnection, owner: Uuid, b: &TrashedGmb) -> eyre::Result<Option<String>> {
 	let u = Unique {
 		name: Some(&b.name),
 		place_id: b.place_id.as_deref(),
 		phone: b.phone.as_deref(),
 	};
-	taken(conn, u, Some(b.id)).await
+	taken(conn, owner, u, Some(b.id)).await
 }
 
 /// Why the owner's trashed gmail `g` cannot come back with its GBPs.
@@ -170,7 +170,7 @@ pub(crate) async fn gmail_blocked(conn: &mut SqliteConnection, owner: Uuid, g: &
 		return Ok(Some(format!("{} is one of your gmails again", g.gmail)));
 	}
 	for b in coming_back(conn, owner, Some(g.id), None).await? {
-		if let Some(why) = unique_blocked(conn, &b).await? {
+		if let Some(why) = unique_blocked(conn, owner, &b).await? {
 			return Ok(Some(format!("{}: {why}", b.name)));
 		}
 	}

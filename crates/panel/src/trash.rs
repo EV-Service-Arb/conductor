@@ -95,7 +95,7 @@ impl Panel {
 		}
 		let mut gmbs = Vec::new();
 		for b in db::gmbs(&mut conn, owner).await? {
-			let blocked = db::gmb_blocked(&mut conn, &b).await?;
+			let blocked = db::gmb_blocked(&mut conn, owner, &b).await?;
 			let (gmail_id, gmail, removed_at) = (b.gmail_id, b.gmail.clone(), b.removed_at);
 			gmbs.push(TrashedGmb {
 				listing: b.into(),
@@ -152,7 +152,7 @@ impl Panel {
 		let Some(b) = db::gmb_of(&mut tx, owner, id).await? else {
 			return Ok(Err(Refused::NotFound));
 		};
-		if let Some(why) = db::gmb_blocked(&mut tx, &b).await? {
+		if let Some(why) = db::gmb_blocked(&mut tx, owner, &b).await? {
 			return Ok(Err(Refused::Conflict(why)));
 		}
 		db::restore(&mut tx, None, Some(id)).await?;

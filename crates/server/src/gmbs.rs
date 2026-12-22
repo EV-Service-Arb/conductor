@@ -21,7 +21,7 @@ use sa_wire::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-	api::{ApiResult, Code, Id},
+	api::{ApiResult, Code, Id, Payload},
 	connections::CheckedDto,
 	http::{ApiRoute, ApiState, USER},
 	signin::Caller,
@@ -753,8 +753,8 @@ pub(crate) struct PhotoIn {
 }
 
 /// A photo a GBP's last Sync took, never another under its id.
-async fn gmb_photo(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(PhotoIn { id, photo }): Ids<PhotoIn>) -> ApiResult<crate::kit::Payload<crate::kit::Jpeg>> {
-	Ok(crate::kit::Payload(panel.gmb_photo(caller.user_id, id, photo).await??, crate::kit::Jpeg))
+async fn gmb_photo(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(PhotoIn { id, photo }): Ids<PhotoIn>) -> ApiResult<Payload<crate::kit::Jpeg>> {
+	Ok(Payload(panel.gmb_photo(caller.user_id, id, photo).await??, crate::kit::Jpeg))
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -787,18 +787,17 @@ pub(crate) struct FleetLogQuery {
 /// Every GBP's log of the caller's, or of the GBPs named, newest first, a page at a time, each row naming its GBP; their
 /// gmails' own beside, an email once.
 async fn fleet_log(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Params(q): Params<FleetLogQuery>) -> ApiResult<Json<LogDto>> {
-	let gmbs = q
-		.gmbs
-		.as_deref()
-		.map(|ids| {
-			ids.split(',')
-				.filter(|id| !id.is_empty())
-				.map(|id| id.parse::<i64>().map_err(|_| Refusal::new(Code::BadRequest, format!("gmbs: {id:?} is no GBP's id"))))
-				.collect::<Result<BTreeSet<_>, _>>()
-		})
-		.transpose()?;
+	let gmbs = q.gmbs.as_deref().map(gmb_ids).transpose()?;
 	let page = panel.fleet_log(caller.user_id, gmbs.as_ref(), q.before, &kinds(q.kinds.as_deref())?, Timestamp::now()).await?;
 	Ok(Json(page.into()))
+}
+
+/// GBP ids, comma-separated.
+pub(crate) fn gmb_ids(ids: &str) -> ApiResult<BTreeSet<i64>> {
+	ids.split(',')
+		.filter(|id| !id.is_empty())
+		.map(|id| id.parse::<i64>().map_err(|_| Refusal::new(Code::BadRequest, format!("gmbs: {id:?} is no GBP's id"))))
+		.collect()
 }
 
 fn kinds(kinds: Option<&str>) -> Result<Vec<sa_panel::gmbs::EventKind>, Refusal<Code>> {
@@ -823,11 +822,11 @@ impl From<Vec<sa_panel::gmbs::Logged>> for LogDto {
 					gmail_id: l.gmail_id,
 					gmb_id: l.gmb_id,
 					of_gmail: l.of_gmail,
+					sent_by: l.sent_by,
 					tier: match &l.event {
 						sa_panel::gmbs::Event::Standing { to, .. } => Some(to.tier()),
 						_ => None,
 					},
-					sent_by: l.sent_by,
 					event: l.event,
 				})
 				.collect(),

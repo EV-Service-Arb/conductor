@@ -33,6 +33,7 @@ mod keywords;
 pub mod kit;
 mod layouts;
 mod library;
+mod localfalcon;
 pub mod live;
 pub mod mail;
 mod mcp;

@@ -19,18 +19,19 @@ export function useDocuments(gmb: number) {
 export const fileSize = (bytes: number) => (bytes < 100 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
 /** Files picked off the device: on a phone, its camera's too. */
-export function AttachFiles({ multiple = false, busy = false, input, onFiles }: { multiple?: boolean; busy?: boolean; input?: Ref<HTMLInputElement>; onFiles: (files: File[]) => void }) {
+export function AttachFiles({ multiple = false, busy = false, input, label, accept, onFiles }: { multiple?: boolean; busy?: boolean; input?: Ref<HTMLInputElement>; label?: string; accept?: string; onFiles: (files: File[]) => void }) {
   const t = useT();
   const button = useButtonSize();
   return (
     <Button asChild variant="outline" size={button("sm")}>
       <label className="relative cursor-pointer has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:opacity-50">
         {busy ? <Spinner aria-hidden /> : <Paperclip aria-hidden />}
-        {multiple ? t(gmbsKeys.documents.attach, "Attach files") : t(gmbsKeys.documents.attach.one, "Attach")}
+        {label ?? (multiple ? t(gmbsKeys.documents.attach, "Attach files") : t(gmbsKeys.documents.attach.one, "Attach"))}
         <input
           ref={input}
           type="file"
           multiple={multiple}
+          accept={accept}
           disabled={busy}
           className="sr-only"
           onChange={(e) => {

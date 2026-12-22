@@ -84,3 +84,11 @@ export function switchGmbs(gmbs: Gmb[], enabled: boolean, t: T): Promise<UndoEnt
 export function setTrades(gmbs: Gmb[], trade: string | null, t: T): Promise<UndoEntry> {
   return set(TRADE, gmbs, trade, t(undo.trade, "Trade set on {n}", { n: gmbs.length }), t);
 }
+
+/** The GBPs' place ids as LocalFalcon's bulk "By Place ID" upload takes them, handed to the browser as a download. */
+export async function saveLocalFalcon(gmbs: number[]): Promise<void> {
+  const text = await ok(api.GET("/gmbs/localfalcon", { params: { query: { gmbs: gmbs.join(",") } }, parseAs: "text" }));
+  const href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+  Object.assign(document.createElement("a"), { href, download: "localfalcon-place-ids.csv" }).click();
+  URL.revokeObjectURL(href);
+}

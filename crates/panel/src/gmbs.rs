@@ -32,6 +32,22 @@ pub const LOG_PAGE: u32 = 100;
 const MAX_SPOTS: usize = 20;
 const MAX_NOTE: usize = 4000;
 
+/// What a place a person brings lands as among their GBPs.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, schemars::JsonSchema, serde::Serialize)]
+#[serde(tag = "as", rename_all = "snake_case")]
+pub enum Landing {
+	/// A live GBP of theirs is on it.
+	Yours { gmb: i64 },
+	/// One of theirs in the trash is on it: restored there.
+	Trashed { gmb: i64 },
+	/// Another person manages a GBP on it.
+	Others,
+	/// No GBP is on it: added under a gmail of theirs, by its place.
+	New,
+	/// Not a Google place id.
+	NotAPlace,
+}
+
 /// A GBP that is on Google already, added under a gmail.
 #[derive(Clone, Debug)]
 pub struct Existing {
@@ -238,6 +254,26 @@ fn google_country(place: Option<&Place>) -> Result<Option<Country>, Refused> {
 }
 
 impl Panel {
+	/// What each of `place_ids` lands as among `owner`'s GBPs, in order; nothing written, nothing bought.
+	pub async fn landing(&self, owner: Uuid, place_ids: &[&str]) -> eyre::Result<Vec<Landing>> {
+		let on = db::on_places(&mut *self.store.pool().acquire().await.wrap_err("a connection for places")?, owner, place_ids).await?;
+		Ok(place_ids
+			.iter()
+			.map(|&place| {
+				if !sa_places::parse::looks_like_place_id(place) {
+					return Landing::NotAPlace;
+				}
+				let held = || on.iter().filter(move |(p, ..)| p == place);
+				match (held().find(|(.., removed)| !removed), held().map(|&(_, gmb, ..)| gmb).max()) {
+					(Some(&(_, gmb, of, _)), _) if of == owner => Landing::Yours { gmb },
+					(Some(_), _) => Landing::Others,
+					(None, Some(gmb)) => Landing::Trashed { gmb },
+					(None, None) => Landing::New,
+				}
+			})
+			.collect())
+	}
+
 	/// The owner's gmails and GBPs; the removed left out.
 	pub async fn gmails(&self, owner: Uuid) -> eyre::Result<(Vec<Gmail>, Vec<Gmb>)> {
 		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for gmails")?;
@@ -364,6 +400,7 @@ impl Panel {
 		}
 		if let Some(why) = db::taken(
 			&mut tx,
+			owner,
 			Unique {
 				name: Some(&name),
 				..Unique::default()
@@ -445,6 +482,7 @@ impl Panel {
 		};
 		if let Some(why) = db::taken(
 			&mut tx,
+			gmail_owner,
 			Unique {
 				name: Some(&name),
 				place_id: Some(&place_id),
@@ -537,6 +575,7 @@ impl Panel {
 		}
 		if let Some(why) = db::taken(
 			&mut tx,
+			owner,
 			Unique {
 				name: Some(&name),
 				..Unique::default()
@@ -588,7 +627,7 @@ impl Panel {
 			phone: edit.phone.as_ref().and_then(Option::as_deref),
 			..Unique::default()
 		};
-		if let Some(why) = db::taken(&mut tx, unique, Some(id)).await? {
+		if let Some(why) = db::taken(&mut tx, owner, unique, Some(id)).await? {
 			return Ok(Err(Refused::Conflict(why)));
 		}
 		if let Some(n) = &edit.name {
@@ -674,6 +713,7 @@ impl Panel {
 			Some((place_id, place)) => {
 				if let Some(why) = db::taken(
 					&mut tx,
+					gbp.owner,
 					Unique {
 						place_id: Some(&place_id),
 						..Unique::default()
@@ -759,7 +799,7 @@ impl Panel {
 			phone: phone.as_deref(),
 			..Unique::default()
 		};
-		if let Some(why) = db::taken(&mut tx, unique, Some(id)).await? {
+		if let Some(why) = db::taken(&mut tx, owner, unique, Some(id)).await? {
 			return Ok(Err(Refused::Conflict(why)));
 		}
 		// country first: the schema refuses a placed GBP without one
