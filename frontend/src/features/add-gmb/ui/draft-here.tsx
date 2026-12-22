@@ -14,8 +14,8 @@ import { useButtonSize, useControlSize } from "@/shared/ui/touch";
 import { add as addKeys } from "../model/i18n";
 import { useLanded } from "../model/use-landed";
 
-/** A draft started at a point of the map, its first spot: named, noted if wanted, of the trade and in the area the map's study shows; the trade asked only when it shows none. */
-export function DraftHere({ at, trade: shown, area, onClose }: { at: LatLng; trade: string | null; area: Area | null; onClose: () => void }) {
+/** A draft started at a point of the map, its first spot: named, noted if wanted, of the trade and in the area the map's study shows, with what the study says of it under the name typed; the trade asked only when it shows none. */
+export function DraftHere({ at, trade: shown, area, report, onClose }: { at: LatLng; trade: string | null; area: Area | null; report: ((name: string | null) => ReactNode) | null; onClose: () => void }) {
   const t = useT();
   const id = useId();
   const size = useControlSize();
@@ -107,6 +107,7 @@ export function DraftHere({ at, trade: shown, area, onClose }: { at: LatLng; tra
             {area !== null && inherited(t(placement.area, "Area"), [area.name, country].filter(Boolean).join(" · "))}
             {inherited(t(addKeys.where, "Where"), <span className="font-mono tabular-nums">{`${at.lat.toFixed(4)}, ${at.lng.toFixed(4)}`}</span>)}
           </dl>
+          {report?.(name.trim() === "" ? null : name.trim())}
           {shown === null && <TradePicker value={picked} onPick={setPicked} label={t(trades.trade, "Trade")} country={country} className="w-full" />}
           <Field className="flex flex-col gap-1">
             <FieldLabel htmlFor={`${id}-name`}>{t(gmbs.gbp.name, "Name")}</FieldLabel>

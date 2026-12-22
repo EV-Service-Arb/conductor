@@ -6,18 +6,21 @@
 //! ```text
 //! GET  /placement/catalog                   → the countries placement holds a base for
 //! GET  /placement/study?area&version        → Definition → its payload, built once and kept
-//! GET  /placement/study/quote?area&version&depth&precision
+//! GET  /placement/study/quote?area&version&depth&precision&older
 //!                                           → what a pull at that reach buys, in listings and in each Via's
 //!                                             units, at what a unit costs
-//! POST /placement/study/pull?area&version&depth&precision&via
-//!                                           → held: what the study lacks at the reach, each listing bought of
-//!                                             the Via, asked again until it lacks none or the budget runs out
-//!                                             past the first round (short) → built again, charged what was bought
+//! POST /placement/study/pull?area&version&depth&precision&older&via
+//!                                           → held: what the study lacks at the reach, and what is held older
+//!                                             than `older`, each listing bought of the Via, asked again until it
+//!                                             lacks none or the budget runs out past the first round (short)
+//!                                             → built again, charged what was bought
+//! GET  /placement/study/pulling?area&version → the caller's pull of it under way, tile by tile; none otherwise
 //! POST /placement/tiers?area&trade&country  settings (Apply's body) → how they file what the area holds,
 //!                                           what a whole pull lacks; nothing bought or kept
 //! GET  /placement/studies/{sha}             a published one, as the study above
-//! GET  /placement/studies/{sha}/quote?depth&precision
-//! POST /placement/studies/{sha}/pull?depth&precision&via  as the pull above, charged to whoever pulls
+//! GET  /placement/studies/{sha}/quote?depth&precision&older
+//! POST /placement/studies/{sha}/pull?depth&precision&older&via  as the pull above, charged to whoever pulls
+//! GET  /placement/studies/{sha}/pulling
 //! POST /library/studies                     publish: on a released version, or releasing it
 //! GET  /library/studies?trade&country&area
 //! POST /library/studies/{sha}/withdraw
@@ -41,8 +44,16 @@ use ev_lib::api::{
 	Body, Created, GenContext, Ids, JsonSchema, OperationOutput, Params, Refusal,
 	openapi::{MediaType, Operation, Response as Answer, SchemaObject, StatusCode as Status},
 };
-use gmaps_scan::{Answered, Evidence, Held, Work};
-use gmaps_scan_core::{Area, Country, Cover, Definition, Key as AskKey, LatLng, Node, Reach, Sampling, Searches, Via, grid::Bbox, postal::Postal};
+use gmaps_scan::{
+	Answered, Evidence, Held, Work,
+	pull::{Out, Round, Shopper},
+};
+use gmaps_scan_core::{
+	Area, Ask, Country, Cover, DEPTH_STEP, Definition, Key as AskKey, LatLng, MAX_DEPTH, MAX_PRECISION, Node, Reach, Sampling, Searches, Via,
+	grid::Bbox,
+	postal::Postal,
+	pull::{OLDER, Progress, Told},
+};
 use gmaps_scan_listing::Listings;
 use jiff::Timestamp;
 use sa_auth::Study;
@@ -91,6 +102,8 @@ pub struct Placement {
 	pub(crate) answers: Option<Arc<gmaps_scan_ai::Answers>>,
 	// shortcut: unbounded, one payload per area × category any operator opened; an LRU when the process grows
 	built: Arc<Mutex<HashMap<String, Slot>>>,
+	/// Each study's pull under way, and who pulls it: in memory, as a pull dies with the process.
+	pulling: Arc<Mutex<HashMap<String, (uuid::Uuid, Progress)>>>,
 }
 impl Placement {
 	/// Over the work dir at `dir` (`PANEL_PLACEMENT_DIR`).
@@ -108,6 +121,7 @@ impl Placement {
 			keywords: keywords.map(Arc::new),
 			answers: answers.map(Arc::new),
 			built: Arc::default(),
+			pulling: Arc::default(),
 		}
 	}
 
@@ -133,6 +147,10 @@ impl Placement {
 	/// One study's: a pull and a read of it take turns.
 	fn slot(&self, sha: &str) -> Slot {
 		self.built.lock().expect("no holder panics").entry(sha.to_owned()).or_default().clone()
+	}
+	/// Study `sha`'s pull under way, when `caller` pulls it.
+	fn progress(&self, sha: &str, caller: &Caller) -> Option<Progress> {
+		self.pulling.lock().expect("no holder panics").get(sha).filter(|(by, _)| *by == caller.user_id).map(|(_, p)| p.clone())
 	}
 }
 
@@ -174,11 +192,13 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 		ApiRoute::new(M::GET, "/placement/study/quote", SLOW.needs(Study::Spend), quote),
 		ApiRoute::new(M::GET, "/placement/study/postal", SLOW.needs(Study::Read), postal),
 		ApiRoute::new(M::POST, "/placement/study/pull", PULL.needs(Study::Spend), pull),
+		ApiRoute::new(M::GET, "/placement/study/pulling", USER.needs(Study::Spend), pulling),
 		ApiRoute::new(M::POST, "/placement/tiers", SLOW.needs(Study::Read), tiers),
 		ApiRoute::new(M::GET, "/placement/studies/{sha}", SLOW.needs(Study::Read), published_study),
 		ApiRoute::new(M::GET, "/placement/studies/{sha}/quote", SLOW.needs(Study::Spend), quote_published_study),
 		ApiRoute::new(M::GET, "/placement/studies/{sha}/postal", SLOW.needs(Study::Read), published_postal),
 		ApiRoute::new(M::POST, "/placement/studies/{sha}/pull", PULL.needs(Study::Spend), pull_published_study),
+		ApiRoute::new(M::GET, "/placement/studies/{sha}/pulling", USER.needs(Study::Spend), published_pulling),
 		ApiRoute::new(M::POST, "/library/studies", USER, publish_study),
 		ApiRoute::new(M::GET, "/library/studies", USER, published_studies),
 		ApiRoute::new(M::POST, "/library/studies/{sha}/withdraw", USER, withdraw_study),
@@ -214,6 +234,24 @@ impl TryFrom<ReachIn> for Reach {
 		};
 		reach.check().map_err(|e| Refusal::new(Code::BadRequest, e.0))?;
 		Ok(reach)
+	}
+}
+
+/// What of what is held a pull asks again.
+#[derive(Deserialize, JsonSchema)]
+struct OlderIn {
+	/// Seconds: what is held older than this is asked again, as what is lacking is; none, only what is lacking.
+	older: Option<u64>,
+}
+impl OlderIn {
+	/// What is fetched before it is lacking.
+	fn since(&self) -> ApiResult<Option<Timestamp>> {
+		self.older
+			.map(|s| {
+				let back = i64::try_from(s).ok().and_then(|s| Timestamp::now().checked_sub(jiff::SignedDuration::from_secs(s)).ok());
+				back.ok_or_else(|| Refusal::new(Code::BadRequest, format!("older={s} reaches back past any time held")))
+			})
+			.transpose()
 	}
 }
 
@@ -365,11 +403,25 @@ struct LackingDto {
 	at_most: usize,
 }
 
-/// The countries placement holds a base for, and who may answer a pull's listings here.
+/// The countries placement holds a base for, who may answer a pull's listings here, and the reaches and
+/// refreshes a pull is asked at.
 #[derive(JsonSchema, Serialize)]
 struct Catalog {
 	countries: Vec<Country>,
 	vias: Vec<Via>,
+	/// The places a listing may be read to.
+	depths: Vec<u8>,
+	/// The lattice's step × 2^-precision, coarsest last.
+	precisions: Vec<i8>,
+	/// How far back is old, as a refresh is asked: each about twice the one before.
+	older: Vec<OlderStop>,
+}
+
+#[derive(JsonSchema, Serialize)]
+struct OlderStop {
+	/// As a person reads it: 1h, 2d, 1w, 1M, 1y.
+	label: String,
+	secs: u64,
 }
 
 /// A study's payload as placement serialised it: the home map's overlay reads it.
@@ -418,6 +470,9 @@ async fn catalog(State(s): State<ApiState>) -> ApiResult<Json<Catalog>> {
 	Ok(Json(Catalog {
 		countries: Country::VARIANTS.to_vec(),
 		vias: p.listings.vias(),
+		depths: (DEPTH_STEP..=MAX_DEPTH).step_by(DEPTH_STEP.into()).collect(),
+		precisions: (-MAX_PRECISION..=MAX_PRECISION).rev().collect(),
+		older: OLDER.iter().map(|(label, secs)| OlderStop { label: (*label).to_owned(), secs: *secs }).collect(),
 	}))
 }
 
@@ -582,22 +637,34 @@ async fn opened(s: &ApiState, p: &Placement, def: Definition) -> ApiResult<Paylo
 /// spends.
 ///
 /// As the study is refused, and: 400 a reach past depth 20 to 100 by 20 or precision -2 to 2.
-async fn quote(State(s): State<ApiState>, Extension(caller): Extension<Caller>, Params(at): Params<StudyIn>, Params(reach): Params<ReachIn>) -> ApiResult<Json<QuoteDto>> {
+async fn quote(
+	State(s): State<ApiState>,
+	Extension(caller): Extension<Caller>,
+	Params(at): Params<StudyIn>,
+	Params(reach): Params<ReachIn>,
+	Params(older): Params<OlderIn>,
+) -> ApiResult<Json<QuoteDto>> {
 	let p = connected(&s)?.clone();
 	let def = define(&s, &caller, &at.area, at.version.map(Of::Version)).await?;
-	quoted(&s, &p, def, reach.try_into()?).await
+	quoted(&s, &p, def, reach.try_into()?, older.since()?).await
 }
 
 /// What a pull of a published study at a reach buys, as a study's quote.
-async fn quote_published_study(State(s): State<ApiState>, Extension(caller): Extension<Caller>, Ids(ShaIn { sha }): Ids<ShaIn>, Params(reach): Params<ReachIn>) -> ApiResult<Json<QuoteDto>> {
+async fn quote_published_study(
+	State(s): State<ApiState>,
+	Extension(caller): Extension<Caller>,
+	Ids(ShaIn { sha }): Ids<ShaIn>,
+	Params(reach): Params<ReachIn>,
+	Params(older): Params<OlderIn>,
+) -> ApiResult<Json<QuoteDto>> {
 	let p = connected(&s)?.clone();
 	let def = s.sign_in.panel.published_study(caller.user_id, &sha, Timestamp::now()).await??.definition;
-	quoted(&s, &p, def, reach.try_into()?).await
+	quoted(&s, &p, def, reach.try_into()?, older.since()?).await
 }
 
-async fn quoted(s: &ApiState, p: &Placement, def: Definition, reach: Reach) -> ApiResult<Json<QuoteDto>> {
-	let (prices, since) = s.sign_in.panel.quoted(&def.area, &def.id()).await?;
-	let Searches { first, expected, at_most } = blocking(&s.sign_in.panel, p, Some(since), move |work| gmaps_scan::load(&def)?.quote(work, reach)).await?;
+async fn quoted(s: &ApiState, p: &Placement, def: Definition, reach: Reach, since: Option<Timestamp>) -> ApiResult<Json<QuoteDto>> {
+	let prices = s.sign_in.panel.quoted(&def.area).await?;
+	let Searches { first, expected, at_most } = blocking(&s.sign_in.panel, p, since, move |work| gmaps_scan::load(&def)?.quote(work, reach)).await?;
 	let vias = p
 		.listings
 		.vias()
@@ -627,7 +694,8 @@ async fn quoted(s: &ApiState, p: &Placement, def: Definition, reach: Reach) -> A
 	Ok(Json(QuoteDto { first, expected, at_most, vias }))
 }
 
-/// Builds a study again, buying the listings it lacks at a reach, of the Via named, at the caller's money.
+/// Builds a study again, buying the listings it lacks at a reach and those held older than `older`, of the Via
+/// named, at the caller's money.
 ///
 /// As the study is refused, and: 400 a reach past depth 20 to 100 by 20 or precision -2 to 2; 402
 /// `unaffordable` when the first round may cost more than the balance, nothing bought; 502 what the Via
@@ -639,11 +707,12 @@ async fn pull(
 	Spends(caller, _): Spends<ListingAsk, Caller>,
 	Params(at): Params<StudyIn>,
 	Params(reach): Params<ReachIn>,
+	Params(older): Params<OlderIn>,
 	Params(ViaIn { via }): Params<ViaIn>,
 ) -> ApiResult<Pulled> {
 	let p = connected(&s)?.clone();
 	let def = define(&s, &caller, &at.area, at.version.map(Of::Version)).await?;
-	pulled(&s, &caller, &p, def, reach.try_into()?, via).await
+	pulled(&s, &caller, &p, def, reach.try_into()?, older.since()?, via).await
 }
 
 /// Builds a published study again, buying what it lacks at the caller's money, as a pull does.
@@ -652,76 +721,148 @@ async fn pull_published_study(
 	Spends(caller, _): Spends<ListingAsk, Caller>,
 	Ids(ShaIn { sha }): Ids<ShaIn>,
 	Params(reach): Params<ReachIn>,
+	Params(older): Params<OlderIn>,
 	Params(ViaIn { via }): Params<ViaIn>,
 ) -> ApiResult<Pulled> {
 	let p = connected(&s)?.clone();
 	let def = s.sign_in.panel.published_study(caller.user_id, &sha, Timestamp::now()).await??.definition;
-	pulled(&s, &caller, &p, def, reach.try_into()?, via).await
+	pulled(&s, &caller, &p, def, reach.try_into()?, older.since()?, via).await
 }
 
-/// `def` built again, what it lacks at `reach` bought of `via` at `caller`'s money.
-async fn pulled(s: &ApiState, caller: &Caller, p: &Placement, def: Definition, reach: Reach, via: Via) -> ApiResult<Pulled> {
+/// The caller's pull of a study under way: each tile it asks of, its listings asked and answered, what it spent
+/// and what is left at the pace so far; none while the caller pulls none of it.
+///
+/// As the study is refused.
+async fn pulling(State(s): State<ApiState>, Extension(caller): Extension<Caller>, Params(at): Params<StudyIn>) -> ApiResult<Json<Option<Progress>>> {
+	let p = connected(&s)?.clone();
+	let def = define(&s, &caller, &at.area, at.version.map(Of::Version)).await?;
+	Ok(Json(p.progress(&def.id(), &caller)))
+}
+
+/// The caller's pull of a published study under way, as a study's.
+async fn published_pulling(State(s): State<ApiState>, Extension(caller): Extension<Caller>, Ids(ShaIn { sha }): Ids<ShaIn>) -> ApiResult<Json<Option<Progress>>> {
+	let p = connected(&s)?.clone();
+	let def = s.sign_in.panel.published_study(caller.user_id, &sha, Timestamp::now()).await??.definition;
+	Ok(Json(p.progress(&def.id(), &caller)))
+}
+
+/// `def` built again, what it lacks at `reach` and what is fetched before `since` bought of `via` at `caller`'s money.
+#[expect(clippy::too_many_arguments, reason = "each is the pull's")]
+async fn pulled(s: &ApiState, caller: &Caller, p: &Placement, def: Definition, reach: Reach, since: Option<Timestamp>, via: Via) -> ApiResult<Pulled> {
 	if !p.listings.vias().contains(&via) {
 		return Err(Refusal::new(Code::Unavailable, format!("{via} is not configured on this server")));
 	}
 	let sha = def.id();
 	let slot = p.slot(&sha);
 	let mut slot = slot.lock().await;
-	let held = s.sign_in.panel.pull(caller.payer(), &def.area, via).await??;
-	let pulled = match bought(s, p, &def, reach, &held).await {
-		Ok(short) => built(s, p, def).await.map(|b| (b, short)),
-		Err(e) => Err(e),
+	let quoted = def.clone();
+	let expected = blocking(&s.sign_in.panel, p, since, move |work| gmaps_scan::load(&quoted)?.quote(work, reach)).await?.expected;
+	let mut shop = Shop {
+		panel: s.sign_in.panel.clone(),
+		listings: p.listings.clone(),
+		held: s.sign_in.panel.pull(caller.payer(), &def.area, via).await??,
+		told: Telling::new(p, &sha, caller),
+		expected,
+		listing_usd: None,
+		round: None,
+		rt: tokio::runtime::Handle::current(),
 	};
-	let end = match &pulled {
-		Err(_) => End::Failed,
-		Ok((_, Some(_))) => End::Short,
-		Ok((_, None)) => End::Whole,
+	let (dir, store, rt) = (p.dir.clone(), s.sign_in.panel.store().clone(), shop.rt.clone());
+	let pulling = def.clone();
+	let (shop, pulled) = tokio::task::spawn_blocking(move || {
+		let work = || Ok(Work::at(dir.clone(), Box::new(Cached { store: store.clone(), rt: rt.clone() })).since(since.map(SystemTime::from)));
+		let pulled = gmaps_scan::load(&pulling).map_err(BuyError::from).and_then(|study| study.pull(work, reach, &mut shop));
+		(shop, pulled)
+	})
+	.await
+	.unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
+	let Shop { held, told, .. } = shop;
+	drop(told);
+	let pulled = match pulled {
+		Ok(end) => built(s, p, def).await.map(|b| (b, if let gmaps_scan::pull::Pulled::Short(left) = end { Some(left) } else { None })),
+		Err(e) => Err(match e {
+			BuyError::Unpaid(why) => Refusal::new(Code::Unaffordable, why),
+			BuyError::Refused(why) | BuyError::Run(why) => Refusal::new(Code::BadGateway, why),
+			BuyError::Failed(e) => e.wrap_err("buying a study's listing").into(),
+		}),
 	};
-	held.paid(&sha, end).await?;
+	held.paid(&sha, if pulled.is_ok() { End::Bought } else { End::Failed }).await?;
 	let (built, short) = pulled?;
+	// any other study may share a tile with it; one locked is being built or pulled
+	for (other, kept) in p.built.lock().expect("no holder panics").iter() {
+		if *other != sha
+			&& let Ok(mut kept) = kept.try_lock()
+		{
+			*kept = None;
+		}
+	}
 	*slot = Some(built.clone());
 	Ok(Pulled { payload: Payload(built), short })
 }
 
-/// Every listing `def` lacks at `reach`, bought of the pull's Via: it is asked again after each round, since
-/// whether a quadrant is behind one is known only once it is answered. Past the first round, the listings of
-/// the round the budget did not reach.
-async fn bought(s: &ApiState, p: &Placement, def: &Definition, reach: Reach, held: &sa_panel::placement::Pull) -> ApiResult<Option<usize>> {
-	let since = held.since(&def.id()).await?;
-	let mut asked = std::collections::HashSet::new();
-	let refused = |e: BuyError| match e {
-		BuyError::Unpaid(why) => Refusal::new(Code::Unaffordable, why),
-		BuyError::Refused(why) | BuyError::Run(why) => Refusal::new(Code::BadGateway, why),
-		BuyError::Failed(e) => e.wrap_err("buying a study's listing").into(),
-	};
-	let mut first = true;
-	//LOOP: a repeated ask errors, so it ends once placement asks for nothing
-	loop {
-		let def = def.clone();
-		let round = Timestamp::now();
-		let asks = blocking(&s.sign_in.panel, p, Some(since), move |work| gmaps_scan::load(&def)?.asks(work, reach)).await?;
-		if asks.is_empty() {
-			return Ok(None);
+/// A pull's progress told as it goes, under its study and its puller; gone when the pull is, however it ends.
+struct Telling {
+	pulling: Arc<Mutex<HashMap<String, (uuid::Uuid, Progress)>>>,
+	sha: String,
+	user: uuid::Uuid,
+	began: std::time::Instant,
+}
+impl Telling {
+	fn new(p: &Placement, sha: &str, caller: &Caller) -> Self {
+		Self {
+			pulling: p.pulling.clone(),
+			sha: sha.to_owned(),
+			user: caller.user_id,
+			began: std::time::Instant::now(),
 		}
-		if first {
-			held.affords(&asks).map_err(refused)?;
+	}
+}
+impl Drop for Telling {
+	fn drop(&mut self) {
+		self.pulling.lock().expect("no holder panics").remove(&self.sha);
+	}
+}
+
+/// A study's pull bought of its Via at its person's money, on the blocking thread its rounds run on.
+struct Shop {
+	panel: Panel,
+	listings: Arc<Listings>,
+	held: sa_panel::placement::Pull,
+	told: Telling,
+	/// The listings the quote expects.
+	expected: Option<f64>,
+	/// The most a listing comes to, once the first round is afforded.
+	listing_usd: Option<f64>,
+	/// When the round being bought began: a listing held since then is not bought again.
+	round: Option<Timestamp>,
+	rt: tokio::runtime::Handle,
+}
+impl Shopper for Shop {
+	type Stop = BuyError;
+
+	fn round(&mut self, asks: &[Ask], round: Round, began: SystemTime) -> Result<(), BuyError> {
+		self.round = Some(Timestamp::try_from(began).map_err(eyre::Report::from)?);
+		if round == Round::First {
+			self.held.affords(asks)?;
+			self.listing_usd = Some(self.held.most(&asks[0])? as f64 / 1e6);
 		}
-		for (i, a) in asks.iter().enumerate() {
-			let key = a.key().to_string();
-			// what was bought is answered, so asking it again would never end
-			if asked.contains(&key) {
-				return Err(eyre::eyre!("placement asked again for {key} once it was bought").into());
-			}
-			match s.sign_in.panel.listed(&p.listings, a, held.via, round, None, Purse::Pull(held), "a study's listing").await {
-				Ok(Some(_)) => {
-					asked.insert(key);
-				}
-				Ok(None) => {} // bought by another since this round began
-				Err(BuyError::Unpaid(_)) if !first => return Ok(Some(asks.len() - i)),
-				Err(e) => return Err(refused(e)),
-			}
+		Ok(())
+	}
+
+	fn buy(&mut self, ask: &Ask) -> Result<f64, Out<BuyError>> {
+		let round = self.round.expect("a round begins before its asks are bought");
+		match self.rt.block_on(self.panel.listed(&self.listings, ask, self.held.via, round, None, Purse::Pull(&self.held), "a study's listing")) {
+			Ok(charged) => Ok(charged.map_or(0., |micros| micros as f64 / 1e6)), // none: bought by another since this round began
+			Err(e @ BuyError::Unpaid(_)) => Err(Out::Broke(e)),
+			Err(e) => Err(Out::Stop(e)),
 		}
-		first = false;
+	}
+
+	fn told(&mut self, told: Told<'_>) {
+		let listing_usd = self.listing_usd.expect("told once the first round is afforded");
+		let mut pulling = self.told.pulling.lock().expect("no holder panics");
+		let (_, progress) = pulling.entry(self.told.sha.clone()).or_insert_with(|| (self.told.user, Progress::new(self.expected, listing_usd)));
+		progress.hear(told, self.told.began.elapsed().as_secs_f64());
 	}
 }
 

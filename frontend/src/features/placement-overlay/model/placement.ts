@@ -1,15 +1,15 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { Refused, api, ok } from "@/shared/api";
 import { covers, draftAt, useCategories, useScope } from "@/entities/gmb";
-import { type Area, type Category, type Country, type Via, countryValues } from "@/shared/api/schema";
-import type { Event, Legend, Notice, Overlay, Summary, Tune } from "@/shared/placement_overlay/placement_overlay";
+import { type Area, type Category, type Country, type LatLng, type Via, countryValues } from "@/shared/api/schema";
+import type { Event, Left, Legend, Notice, Overlay, Progress, Report, Summary, Sweep, Tune } from "@/shared/placement_overlay/placement_overlay";
 import { setHome, useHome } from "@/shared/lib/location";
 import { useResource } from "@evinvest/api/react";
 
-export type { Legend, Tune };
+export type { Left, Legend, Report, Sweep, Tune };
 export type Ages = NonNullable<Legend["ages"]>;
 export type Data = Summary;
 export type Layer = Summary["layers"][number];
@@ -24,6 +24,19 @@ export type Placement =
       countries: readonly string[];
       /** Who may answer a pull's listings here. */
       vias: readonly Via[];
+      /** The places a listing may be read to, and the lattice's step × 2^-precision, coarsest last. */
+      depths: readonly number[];
+      precisions: readonly number[];
+      /** How far back is old, as a refresh is asked. */
+      olders: readonly { label: string; secs: number }[];
+      /** The reach a pull is asked at, as picked: none until a depth is. */
+      reach: Reach | null;
+      /** A refresh's: what is held older than this many seconds is asked again. */
+      older: number | null;
+      /** Where the pull under way stands, as the conductor tells it. */
+      progress: Left | null;
+      /** The best sites of the study shown, numbered on the map. */
+      sweep: Sweep | null;
       data: Data | null;
       legend: Legend | null;
       notice: (Notice & { text: string }) | null;
@@ -69,11 +82,13 @@ export function attach(map: google.maps.Map): Promise<Overlay | null> {
     }
     const drawing = await import("@/shared/placement_overlay/placement_overlay");
     await drawing.default();
-    set({ status: "ok", countries: answer.data.countries, vias: answer.data.vias, data: null, legend: null, notice: null, pulling: false, pullFailed: null, pullShort: null, refused: null });
+    const { countries, vias, depths, precisions, older } = answer.data;
+    set({ status: "ok", countries, vias, depths, precisions, olders: older, reach: null, older: null, progress: null, sweep: null, data: null, legend: null, notice: null, pulling: false, pullFailed: null, pullShort: null, refused: null });
     const overlay = new drawing.Overlay(map, (e: Event) => {
       switch (e.kind) {
         case "data":
-          return update({ data: e.detail });
+          overlay.pins([]); // a sweep is of the study it was asked of
+          return update({ data: e.detail, sweep: null });
         case "legend":
           return update({ legend: e.detail });
         case "notice":
@@ -82,9 +97,13 @@ export function attach(map: google.maps.Map): Promise<Overlay | null> {
           return draftAt(e.detail);
         case "competitor":
           return;
+        case "pin": {
+          const pick = state.status === "ok" ? state.sweep?.picks[Number(e.detail) - 1] : undefined;
+          if (pick === undefined) throw new Error(`placement: pin ${e.detail} of no sweep's pick`);
+          return draftAt({ lat: pick.lat, lng: pick.lng });
+        }
       }
     });
-    overlay.grid(false); // the home map shows what a study found, not where it asked
     return overlay;
   })().catch((e: unknown) => {
     set({ status: "error", message: e instanceof Error ? e.message : String(e) });
@@ -115,18 +134,70 @@ export async function pressureAt(points: readonly { lat: number; lng: number }[]
 /** How far a pull goes: the places each listing is read to, and the lattice's step × 2^-precision. */
 export type Reach = { depth: number; precision: number };
 
-export async function pull(q: Query, reach: Reach, via: Via): Promise<void> {
+/** The reach a pull is asked at, and what of what is held a refresh asks again: the grid draws them. */
+export function setReach(reach: Reach | null): void {
+  update({ reach });
+}
+export function setOlder(older: number | null): void {
+  update({ older });
+}
+
+/** How often a pull under way is asked after. */
+const PROGRESS_MS = 1000;
+
+/** A pull of what `q` lacks at `reach`, and with `older` what is held older than it, of `via`; told tile by tile while it runs. */
+export async function pull(q: Query, reach: Reach, via: Via, older: number | null): Promise<void> {
   const overlay = await attached;
   if (overlay === null) throw new Error("placement: a pull with no overlay attached");
-  update({ pulling: true, pullFailed: null, pullShort: null });
+  update({ pulling: true, pullFailed: null, pullShort: null, progress: null });
+  const query = { ...reach, via, ...(older !== null && { older }) };
+  const told = setInterval(() => {
+    void ("sha" in q ? api.GET("/placement/studies/{sha}/pulling", { params: { path: { sha: q.sha } } }) : api.GET("/placement/study/pulling", { params: { query: q } })).then((answer) => {
+      if (answer.error !== undefined || state.status !== "ok" || !state.pulling) return; // a tick missed is the next one's to tell; one past the pull's end has nothing to
+      update({ progress: overlay.pulling(answer.data as Progress | null) }); // the API's schema widens a tile's pairs to arrays; the overlay reads them back as pairs
+    });
+  }, PROGRESS_MS);
   try {
-    const answer = await ("sha" in q ? api.POST("/placement/studies/{sha}/pull", { params: { path: { sha: q.sha }, query: { ...reach, via } }, parseAs: "text" }) : api.POST("/placement/study/pull", { params: { query: { ...q, ...reach, via } }, parseAs: "text" }));
+    const answer = await ("sha" in q ? api.POST("/placement/studies/{sha}/pull", { params: { path: { sha: q.sha }, query }, parseAs: "text" }) : api.POST("/placement/study/pull", { params: { query: { ...q, ...query } }, parseAs: "text" }));
+    clearInterval(told);
+    overlay.pulling(null);
     overlay.show(await ok(Promise.resolve(answer)), true);
     const short = answer.response?.headers.get("x-pull-short") ?? null; // the pull's answer arrived, read above; a header absent is a pull that ended whole
-    update({ pulling: false, pullShort: short === null ? null : Number(short) });
+    update({ pulling: false, progress: null, pullShort: short === null ? null : Number(short) });
   } catch (e) {
-    update({ pulling: false, pullFailed: e instanceof Refused ? e.failure.error : e instanceof Error ? e.message : String(e) });
+    clearInterval(told);
+    overlay.pulling(null);
+    update({ pulling: false, progress: null, pullFailed: e instanceof Refused ? e.failure.error : e instanceof Error ? e.message : String(e) });
   }
+}
+
+/** The shown study's ten best sites, numbered on the map: a pin opens a draft there. */
+export async function sweep(): Promise<void> {
+  const overlay = await attached;
+  if (overlay === null) throw new Error("placement: a sweep with no overlay attached");
+  const swept = overlay.sweep(10);
+  overlay.pins(swept?.picks.map((p, i) => ({ id: String(i + 1), lat: p.lat, lng: p.lng, label: String(i + 1) })) ?? []);
+  update({ sweep: swept });
+}
+
+export async function clearSweep(): Promise<void> {
+  (await attached)?.pins([]);
+  update({ sweep: null });
+}
+
+/** What the shown study says of `at`, a draft there named `name` scored in it; null with none shown. */
+export function useReport(at: LatLng, name: string | null): Report | null {
+  const placement = usePlacement();
+  const [overlay, setOverlay] = useState<Overlay | null>(null);
+  useEffect(() => {
+    let mounted = true;
+    void attached?.then((o) => mounted && setOverlay(o));
+    return () => {
+      mounted = false;
+    };
+  }, []);
+  const data = placement.status === "ok" ? placement.data : null;
+  return useMemo(() => (overlay === null || data === null ? null : overlay.report(at.lat, at.lng, null, name)), [overlay, data, at.lat, at.lng, name]);
 }
 
 /** A study's category version, as `?study` spells it: `<gcid>.<country>` the caller's category's head, `v<id>` a version, `s<sha>` a published study. */
@@ -165,6 +236,8 @@ export interface MapView {
   /** Each heat cell as transparent as it is low on the ramp. */
   fade: boolean;
   hideImputed: boolean;
+  /** The sampling lattice at the reach picked, and what of it is held. */
+  grid: boolean;
 }
 
 /** The panel's state, in Home's URL as `?at` is; `?study=` empty: none picked, whatever the scope. */
@@ -185,6 +258,7 @@ export function useMapView(): MapView {
     opacity: home.opacity ?? 0.5,
     fade: home.fade === true,
     hideImputed: home.hide_imputed === true,
+    grid: home.grid === true,
   };
 }
 
@@ -219,6 +293,7 @@ export function setMapView(change: Partial<MapView>): void {
     ...(change.opacity !== undefined && { opacity: change.opacity }),
     ...(change.fade !== undefined && { fade: change.fade }),
     ...(change.hideImputed !== undefined && { hide_imputed: change.hideImputed }),
+    ...(change.grid !== undefined && { grid: change.grid }),
   });
 }
 

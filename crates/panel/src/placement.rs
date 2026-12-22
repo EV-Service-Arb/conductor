@@ -3,12 +3,10 @@
 //!
 //! ```text
 //! pull(by, area, via): the person's turn held, the prices read, their reach its budget (crate::wallet)
-//!   ─ since(study): when its first pull since its last whole one began
 //!   ─ each listing placement says the study lacks bought (bought.rs, Purse::Pull), on the person's own Maps
 //!     keys first, refused past the budget ─ paid(study, end): what it spent charged; a failed pull's to
-//!     credits alone and owed back whole, as a failed walk's is; one that stopped short keeps its `since` for the next to
-//!     resume, a whole one forgets it; the turn let go
-//! quoted(area, study): each Via's unit price, and the `since` the next pull asks again before, nothing held
+//!     credits alone and owed back whole, as a failed walk's is; the turn let go
+//! quoted(area): each Via's unit price, nothing held
 //! ```
 
 use std::{collections::BTreeMap, sync::Mutex};
@@ -24,10 +22,7 @@ use uuid::Uuid;
 use crate::{
 	Panel, Refused,
 	bought::{Afforded, BuyError, listing_item},
-	store::{
-		self,
-		tokens::{self as ledger, Charged},
-	},
+	store::tokens::{self as ledger, Charged},
 	tokens::is_open,
 	wallet::{Reach, Room, Spend},
 };
@@ -58,12 +53,17 @@ impl Pull {
 	pub fn affords(&self, asks: &[Ask]) -> Result<(), BuyError> {
 		let mut need = 0;
 		for a in asks {
-			need += self.rates[&crate::bought::item(a, self.via)].0 * i64::from(gmaps_scan_listing::most(a, self.via)?.units);
+			need += self.most(a)?;
 		}
 		match need > self.reach.total() {
 			true => Err(BuyError::Unpaid(self.unaffordable(need))),
 			false => Ok(()),
 		}
+	}
+
+	/// The most `a` is charged, in millionths of a dollar.
+	pub fn most(&self, a: &Ask) -> Result<i64, BuyError> {
+		Ok(self.rates[&crate::bought::item(a, self.via)].0 * i64::from(gmaps_scan_listing::most(a, self.via)?.units))
 	}
 
 	/// What a person is told when the pull needs more than reaches.
@@ -87,15 +87,6 @@ impl Pull {
 		a.price * units
 	}
 
-	/// When the first pull of `study` since its last whole one began: what is fetched before it is
-	/// bought again, and what is fetched since is what a pull that stopped part-way already paid for.
-	pub async fn since(&self, study: &str) -> eyre::Result<Timestamp> {
-		let mut tx = self.panel.store.begin_write().await?;
-		let since = store::placement::began(&mut tx, study, Timestamp::now()).await?;
-		tx.commit().await.wrap_err("committing a pull's beginning")?;
-		Ok(since)
-	}
-
 	/// What study `sha`'s pull bought, charged; one that failed is owed back whole.
 	pub async fn paid(self, sha: &str, end: End) -> eyre::Result<()> {
 		let Self {
@@ -112,12 +103,7 @@ impl Pull {
 		let bought = bought.into_inner().expect("never poisoned: no panic while held");
 		let price: i64 = bought.iter().map(|(i, n)| rates[i].0 * n).sum();
 		let cost: i64 = bought.iter().map(|(i, n)| rates[i].1 * n).sum();
-		let mut tx = panel.store.begin_write().await?;
-		if end == End::Whole {
-			store::placement::ended(&mut tx, sha).await?;
-		}
 		if price == 0 {
-			tx.commit().await.wrap_err("committing a pull's end")?;
 			drop(turn);
 			return Ok(());
 		}
@@ -134,9 +120,10 @@ impl Pull {
 			of: bought.into_iter().collect(),
 			unshared,
 		};
+		let mut tx = panel.store.begin_write().await?;
 		let charged = match end {
 			End::Failed => room.kick_back(&mut tx, &panel.renewal, price, spend).await?,
-			End::Whole | End::Short => room.spend_up_to(&mut tx, &panel.renewal, price, spend).await?,
+			End::Bought => room.spend_up_to(&mut tx, &panel.renewal, price, spend).await?,
 		};
 		tx.commit().await.wrap_err("committing a pull's charge")?;
 		drop(turn);
@@ -149,10 +136,8 @@ impl Pull {
 /// How a pull ended.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum End {
-	/// Nothing the study lacks at its reach is left.
-	Whole,
-	/// Its budget ran out past its first round, on what it bought.
-	Short,
+	/// On what it bought: all the study lacked, or what its budget reached past the first round.
+	Bought,
 	Failed,
 }
 
@@ -170,9 +155,8 @@ pub(crate) fn unshared(rate: i64) -> i64 {
 }
 
 impl Panel {
-	/// What a pull of study `sha` over `area` pays each Via's unit at most, and what it asks again:
-	/// whatever was fetched before the `since` returned.
-	pub async fn quoted(&self, area: &Area, sha: &str) -> eyre::Result<(Vec<(Via, i64)>, Timestamp)> {
+	/// What a pull of a study over `area` pays each Via's unit at most.
+	pub async fn quoted(&self, area: &Area) -> eyre::Result<Vec<(Via, i64)>> {
 		let mut tx = self.store.begin_write().await?;
 		let mut prices = Vec::new();
 		for via in Via::VARIANTS {
@@ -182,9 +166,8 @@ impl Panel {
 			}
 			prices.push((*via, priced(most, area)));
 		}
-		let since = store::placement::since(&mut tx, sha).await?;
 		tx.commit().await.wrap_err("committing a quote's read")?;
-		Ok((prices, since.unwrap_or_else(Timestamp::now)))
+		Ok(prices)
 	}
 
 	/// A pull of a study of `area` over `via`, for `by`.

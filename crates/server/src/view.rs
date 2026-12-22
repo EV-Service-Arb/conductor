@@ -98,6 +98,8 @@ pub enum View {
 		opacity: Option<f64>,
 		/// Each heat cell as transparent as it is low on the ramp.
 		fade: bool,
+		/// The sampling lattice drawn at the reach a pull is picked at, and what of it is held.
+		grid: bool,
 	},
 	/// The assistant, full screen.
 	#[view("/assistant")]

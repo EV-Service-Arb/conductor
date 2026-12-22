@@ -510,11 +510,6 @@ pub const TABLES: &[Table] = &[
 		class: Class::Prod,
 	},
 	Table {
-		name: "placement_pulls",
-		section: "Studies",
-		class: Class::Prod,
-	},
-	Table {
 		name: "premises",
 		section: "Premises",
 		class: Class::Owned {

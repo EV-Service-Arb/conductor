@@ -56,6 +56,18 @@ export function PlacementOverlay({ map }: { map: google.maps.Map }) {
   useEffect(() => {
     live?.hideImputed(view.hideImputed);
   }, [live, view.hideImputed]);
+  const reach = placement.status === "ok" ? placement.reach : null;
+  useEffect(() => {
+    if (reach !== null) live?.reach(reach.depth, reach.precision, 0);
+  }, [live, reach]);
+  const older = placement.status === "ok" ? placement.older : null;
+  useEffect(() => {
+    live?.older(older);
+  }, [live, older]);
+  const grid = view.grid && reach !== null; // a lattice is of a reach: none is drawn until a depth is picked
+  useEffect(() => {
+    live?.grid(grid);
+  }, [live, grid]);
 
   return (
     <>

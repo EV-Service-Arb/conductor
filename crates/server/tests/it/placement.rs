@@ -22,6 +22,7 @@ use super::placed::Conductor;
 
 const PLUMBER: &str = "gcid:plumber";
 const EMAIL: &str = "dev-admin@localhost";
+const OTHER: &str = "other@localhost";
 /// The listings of the sweep over central Clermont: its two terms from each of its lattice's 21 nodes. A page
 /// more lies behind the first of them.
 const NEED: usize = 42;
@@ -61,7 +62,26 @@ async fn a_study_is_built_from_the_conductors_rows() {
 	assert_eq!(c.studied().len(), 2, "both kept where `fit` harvests them");
 
 	let (status, catalog) = c.call(Method::GET, "/api/v1/placement/catalog", Value::Null).await;
-	assert_eq!((status, catalog), (StatusCode::OK, json!({ "countries": ["FR", "US"], "vias": ["places", "data_for_seo"] })));
+	assert_eq!(status, StatusCode::OK);
+	assert_eq!(
+		(
+			&catalog["countries"],
+			&catalog["vias"],
+			&catalog["depths"],
+			&catalog["precisions"],
+			&catalog["older"][0],
+			&catalog["older"][14]
+		),
+		(
+			&json!(["FR", "US"]),
+			&json!(["places", "data_for_seo"]),
+			&json!([20, 40, 60, 80, 100]),
+			&json!([2, 1, 0, -1, -2]),
+			&json!({ "label": "1h", "secs": 3600 }),
+			&json!({ "label": "1y", "secs": 365 * 86_400 })
+		),
+		"{catalog}"
+	);
 }
 
 #[tokio::test]
@@ -268,12 +288,35 @@ async fn a_pull_past_its_budget_ends_short_and_its_retry_buys_only_the_rest() {
 		.await
 		.unwrap()
 		.unwrap();
-	assert_eq!(c.send(Method::POST, &uri, Value::Null).await.0, StatusCode::OK);
+	assert_eq!(c.pull(&uri).await, (StatusCode::OK, None));
+	assert_eq!(c.searched(), NEED + 4, "a pull buys what is lacking, and nothing is");
+	assert_eq!(c.pull(&format!("{uri}&older=3600")).await, (StatusCode::OK, None));
+	assert_eq!(c.searched(), NEED + 4, "nothing held is an hour old");
+	assert_eq!(c.pull(&format!("{uri}&older=0")).await, (StatusCode::OK, None));
+	assert_eq!(c.searched(), 2 * NEED + 4, "a refresh of all that is held asks the roots again, none cut short now");
+}
+
+/// A pull under way is told to whoever pulls it, tile by tile, and is gone once it ends.
+#[tokio::test]
+async fn a_pull_under_way_is_told_tile_by_tile_to_its_puller() {
+	let mut c = Conductor::new(admin(), 8, &[(EMAIL, HELD), (OTHER, HELD)]).await;
+	let plumbing = c.category(PLUMBER, "FR", plumbing()).await;
+	let pulling = format!("/api/v1/placement/study/pulling?area=clermont&version={plumbing}");
+	assert_eq!(c.call(Method::GET, &pulling, Value::Null).await, (StatusCode::OK, Value::Null), "none under way");
+
+	let pull = format!("/api/v1/placement/study/pull?area=clermont&version={plumbing}&{DEPTH}&via=places");
+	let (status, [(_, mine), theirs]) = c.mid_pull(&pull, OTHER, &pulling).await;
+	assert_eq!(status, StatusCode::OK);
+	let tiles = mine["tiles"].as_array().unwrap_or_else(|| panic!("{mine}"));
+	let sum = |k: &str| tiles.iter().map(|t| t[k].as_u64().unwrap()).sum::<u64>();
+	assert_eq!((sum("asked"), sum("answered")), (NEED as u64, 0), "its first round, held at its first listing: {mine}");
 	assert_eq!(
-		c.searched(),
-		2 * NEED + 4,
-		"a whole pull's answers are what the next one asks again: the roots, none cut short now"
+		(&mine["usd"], &mine["expected"], &mine["listing_usd"]),
+		(&json!(0.), &Value::Null, &json!(2. * SEARCH as f64 / 1e6)),
+		"a listing at most two Places requests, nothing held to expect more by: {mine}"
 	);
+	assert_eq!(theirs.0, StatusCode::NOT_FOUND, "a study of a category only its owner reads: {}", theirs.1);
+	assert_eq!(c.call(Method::GET, &pulling, Value::Null).await, (StatusCode::OK, Value::Null), "gone once it ends");
 }
 
 /// A quote is what a pull at a reach buys, in listings and in each Via's units at its price: this round's,
@@ -312,7 +355,9 @@ async fn a_quote_is_what_a_pull_at_a_reach_buys_in_each_vias_units() {
 		(StatusCode::OK, None)
 	);
 	let (_, q) = c.call(Method::GET, &quote(DEPTH), Value::Null).await;
-	assert_eq!(q["expected"], json!(NEED as f64), "the next pull asks it all again, as it was answered: {q}");
+	assert_eq!(q["first"], 0, "nothing is lacking: {q}");
+	let (_, q) = c.call(Method::GET, &quote(&format!("{DEPTH}&older=0")), Value::Null).await;
+	assert_eq!(q["expected"], json!(NEED as f64), "a refresh of all that is held asks it again, as it was answered: {q}");
 }
 
 /// A study is pulled over DataForSEO as over Places: a task a listing, charged at its price, built the same.

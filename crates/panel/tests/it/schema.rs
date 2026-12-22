@@ -807,7 +807,6 @@ async fn trades_as_they_were(db: &TestDb) -> sqlx::pool::PoolConnection<sqlx::Sq
 		"INSERT INTO brands (id, owner, gmail_id, trade_id, country, name, site, created_at) VALUES (1, x'00000000000000000000000000000001', 1, 1, 'FR', 'Aquafix', 'aquafix', 1)".to_owned(),
 		"UPDATE gmbs SET brand_id = 1 WHERE id = 10".to_owned(),
 		"INSERT INTO kit_drafts (id, trade_id, country, text, created_at) VALUES (1, 1, 'FR', 'Quick and clean.', 1)".to_owned(),
-		format!("INSERT INTO placement_pulls VALUES ('{}', 1)", "a".repeat(64)),
 	] {
 		sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&mut *conn).await.unwrap();
 	}
@@ -815,7 +814,7 @@ async fn trades_as_they_were(db: &TestDb) -> sqlx::pool::PoolConnection<sqlx::Sq
 }
 
 /// Each old category becomes its owner's category of its primary Google category, its body one
-/// version and one move; GBPs, brands and drafts follow to the gcid; a pull's resume state goes.
+/// version and one move; GBPs, brands and drafts follow to the gcid.
 #[tokio::test]
 async fn trades_become_googles_categories() {
 	let db = TestDb::create().await;
@@ -859,8 +858,6 @@ async fn trades_become_googles_categories() {
 	assert_eq!(brand, ("gcid:plumber".to_owned(), "FR".to_owned()));
 	let draft: (uuid::Uuid, String) = sqlx::query_as("SELECT owner, trade FROM kit_drafts").fetch_one(&mut *conn).await.unwrap();
 	assert_eq!(draft, (uuid::Uuid::from_u128(1), "gcid:plumber".to_owned()));
-	let pulls: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM placement_pulls").fetch_one(&mut *conn).await.unwrap();
-	assert_eq!(pulls, 0, "resume state keyed by definitions that hashed the retired trade ids");
 }
 
 /// What the migration cannot map stops it, each offender named.
@@ -910,7 +907,7 @@ fn cabinet() -> url::Url {
 }
 
 /// Every area was a circle on its own lattice: a point. A study published on one is of that point,
-/// its margin in its radius; a pull's resume state goes, as the study's id moved.
+/// its margin in its radius.
 #[tokio::test]
 async fn circles_become_points() {
 	let db = TestDb::create().await;
@@ -928,7 +925,6 @@ async fn circles_become_points() {
 			"INSERT INTO published_studies (sha, definition, listing_version, author, title, at) VALUES ('{}', '{circle}', 1, x'00000000000000000000000000000001', 'Clermont', 1)",
 			"a".repeat(64)
 		),
-		format!("INSERT INTO placement_pulls VALUES ('{}', 1)", "b".repeat(64)),
 		"PRAGMA foreign_keys = ON".to_owned(),
 	] {
 		sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&mut *conn).await.unwrap();
@@ -954,8 +950,6 @@ async fn circles_become_points() {
 	);
 	assert_eq!(def.category, None);
 	assert!(!kept.contains("\"target\""), "a study follows no business: {kept}");
-	let pulls: i64 = sqlx::query_scalar("SELECT count(*) FROM placement_pulls").fetch_one(&mut *conn).await.unwrap();
-	assert_eq!(pulls, 0);
 }
 
 /// An MCP client keeps its bearer across grants replacing sessions: its session's id goes on as
