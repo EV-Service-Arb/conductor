@@ -11,7 +11,8 @@ review archive, and the playbook, a knowledge base on the trade where every clai
 Add the plugin and press **Connect** on its `service-arb` connector. Sign in with Google, then pick on one page how
 far Claude acts on its own:
 
-- **Ask me first** (the default): whatever deletes, sends or spends is proposed, and waits for you to agree
+- **Ask me first** (the default): whatever deletes, sends or spends waits for you: Claude asks, or the call waits in
+  your alerts (the panel's bell, Telegram) until you run it ([how](https://sa.evinvest.ltd/connect#held))
 - **Spend on its own**
 - **Act on its own**
 
