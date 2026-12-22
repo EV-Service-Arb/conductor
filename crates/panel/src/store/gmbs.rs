@@ -11,7 +11,11 @@ use sa_wire::gbp::{Country, Managed};
 use sqlx::SqliteConnection;
 use uuid::Uuid;
 
-use super::{connections::Checked, from_db, to_db};
+use super::{
+	connections::Checked,
+	from_db, to_db,
+	watch::{Standing, Via},
+};
 use crate::mail::SentBy;
 
 const GMB: &str = "SELECT b.id, b.owner, b.gmail_id, b.place_id, b.name, b.address, b.state, b.country, b.country_by IS NOT NULL AS country_by_hand, b.phone, \
@@ -215,6 +219,17 @@ pub enum Event {
 	},
 	/// Its gmail's browser stopped by its owner.
 	Stopped,
+	/// What Google shows of it, read by `via`, changed since read before.
+	GoogleChanged {
+		via: Via,
+		changes: Vec<Changed>,
+	},
+	/// Where it stands with Google, read by `via`.
+	Standing {
+		via: Via,
+		from: Standing,
+		to: Standing,
+	},
 	/// A message with Google in its gmail's inbox naming it; one naming none is the gmail's.
 	Email {
 		/// Gmail's X-GM-MSGID.
@@ -249,10 +264,15 @@ pub struct Changed {
 	pub to: serde_json::Value,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, schemars::JsonSchema, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, serde::Deserialize, schemars::JsonSchema, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Field {
 	Name,
+	/// Its primary category as Google labels it.
+	Category,
+	/// Its other categories, as Google labels them.
+	Categories,
+	Description,
 	PlaceId,
 	Address,
 	Phone,

@@ -225,7 +225,7 @@ pub struct BalanceDto {
 	pub balance: i64,
 }
 
-/// Follows review_archive's charges and reviews and pushes it the snapshot until `shutdown` turns true.
+/// Follows review_archive's charges, reviews and profiles and pushes it the snapshot until `shutdown` turns true.
 /// Nothing here ends `serve`.
 pub async fn run(panel: Panel, services: Services, shutdown: watch::Receiver<bool>) {
 	let follow = repeat("following review_archive's charges", FOLLOW_EVERY, std::future::pending, shutdown.clone(), || async {
@@ -253,6 +253,20 @@ pub async fn run(panel: Panel, services: Services, shutdown: watch::Receiver<boo
 		let page: sa_wire::feeds::ReviewPage = serde_json::from_slice(&answer).map_err(|e| eyre::eyre!("review_archive's reviews: {e}"))?;
 		Ok(Pass::Done(panel.take_reviews(page, after).await?))
 	});
+	let profiles = repeat("following review_archive's profiles", FOLLOW_EVERY, std::future::pending, shutdown.clone(), || async {
+		if panel.charges_after().await?.is_none() {
+			return Ok(Pass::Closed); // the GBPs walked arrive with the import
+		}
+		let after = panel.profiles_after().await?;
+		let (status, answer) = call(&services, Method::GET, &format!("{}?after={after}&limit={PAGE}", sa_wire::feeds::PROFILES), None).await?;
+		match status {
+			StatusCode::NOT_FOUND => return Ok(Pass::NotCutOver),
+			StatusCode::OK => {}
+			other => eyre::bail!("review_archive answered its profiles with {other}: {}", String::from_utf8_lossy(&answer)),
+		}
+		let page: sa_wire::feeds::ProfilePage = serde_json::from_slice(&answer).map_err(|e| eyre::eyre!("review_archive's profiles: {e}"))?;
+		Ok(Pass::Done(panel.take_profiles(page, after, Timestamp::now()).await?))
+	});
 	let push = repeat(
 		"pushing review_archive the snapshot",
 		PUSH_EVERY,
@@ -269,7 +283,7 @@ pub async fn run(panel: Panel, services: Services, shutdown: watch::Receiver<boo
 			}
 		},
 	);
-	tokio::join!(follow, reviews, push);
+	tokio::join!(follow, reviews, profiles, push);
 }
 
 /// A catalog item: what `per` units cost us, the multiplier charged over it and the price they make.

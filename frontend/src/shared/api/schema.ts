@@ -1983,6 +1983,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/gmbs/{id}/watch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What Google showed of the GBP when each source last read it. */
+        get: operations["gmb_watch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/google-categories/{country}": {
         parameters: {
             query?: never;
@@ -2673,6 +2690,42 @@ export interface paths {
         post?: never;
         /** Revokes a connection: its client signs in again to come back. 404 none of the caller's. */
         delete: operations["revoke_connection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's API keys, newest first. */
+        get: operations["keys"];
+        put?: never;
+        /** Makes an API key, its person's own bearer held by `approval` as a connection is: the key is in this answer alone. 400 for a name empty or past 100 characters. */
+        post: operations["make_key"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/keys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sets what a key does without asking. 404 none of the caller's. */
+        put: operations["set_key"];
+        post?: never;
+        /** Revokes a key: whatever holds it is refused from now on. 404 none of the caller's. */
+        delete: operations["revoke_key"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3379,6 +3432,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/scans/{id}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The actions read off the caller's scan, and what reading them again is charged. */
+        get: operations["rank_scan_actions"];
+        put?: never;
+        /**
+         * Reads what to change off the caller's ended scan of a GBP: the model, told the scan against the rivals ranked above the GBP, the GBP and its category, writes actions, each with what of the scan it rests on; kept over those before.
+         * @description 404 no such scan; 409 a scan of an area, one still running, or one nothing of is answered; 502 what the model
+         *     wrote does not serve; 503 no model to write it, or placement is not connected.
+         */
+        post: operations["read_rank_scan_actions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/scans/{id}/resume": {
         parameters: {
             query?: never;
@@ -3996,6 +4071,22 @@ export interface components {
         };
         /** @enum {string} */
         AnswerState: "working" | "writing" | "done" | "stopped";
+        /** @description A personal API key, never the key itself. */
+        ApiKey: {
+            approval: string;
+            /** @description RFC 3339. */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description The key's last four characters. */
+            tail: string;
+            /** @description RFC 3339; none, never used. */
+            used_at: string | null;
+        };
+        ApiKeys: {
+            keys: components["schemas"]["ApiKey"][];
+        };
         /**
          * @description What an agent does without asking its person first; each level runs what the one before it does.
          *     What neither destroys nor spends always runs.
@@ -4756,7 +4847,7 @@ export interface components {
          * @description Which refusal, for a client to act on: its status follows from it.
          * @enum {string}
          */
-        ErrorCode: "another_country" | "bad_gateway" | "bad_request" | "browsers_not_connected" | "conflict" | "csrf" | "forbidden" | "internal" | "not_found" | "too_large" | "too_many" | "unaffordable" | "unauthenticated" | "unavailable" | "unreleased_category" | "unstudied";
+        ErrorCode: "another_country" | "bad_gateway" | "bad_request" | "browsers_not_connected" | "conflict" | "csrf" | "forbidden" | "held" | "internal" | "not_found" | "too_large" | "too_many" | "unaffordable" | "unauthenticated" | "unavailable" | "unreleased_category" | "unstudied";
         /** @description Places the sweep turns up that are never competitors, checked before any tier. */
         Excluded: {
             /** @description Business Profile categories (`gcid:hardware_store`); a place a category describes, as one of them. */
@@ -4841,8 +4932,12 @@ export interface components {
         Family: "leads" | "jobs" | "reviews" | "profiles" | "money" | "panel" | "team";
         /** @enum {string} */
         Feedback: "up" | "down";
-        /** @enum {string} */
-        Field: "name" | "place_id" | "address" | "phone" | "website" | "hours" | "google_primary" | "country" | "point" | "photos" | "areas" | "hidden_address" | "customers_visit" | "spots" | "role" | "owner_gmail";
+        /**
+         * @description - `category`: Its primary category as Google labels it.
+         *     - `categories`: Its other categories, as Google labels them.
+         * @enum {string}
+         */
+        Field: "name" | "description" | "place_id" | "address" | "phone" | "website" | "hours" | "google_primary" | "country" | "point" | "photos" | "areas" | "hidden_address" | "customers_visit" | "spots" | "role" | "owner_gmail" | "category" | "categories";
         /** @description One business's figures over some cells (the module's doc). */
         Figures: {
             /**
@@ -5167,6 +5262,16 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /**
+         * @description Where a GBP stands with Google.
+         *
+         *     - `pending`: Google holds its verification.
+         *     - `conflict`: Another account claims it.
+         *     - `unlisted`: Not among its gmail's locations.
+         *     - `off_maps`: Maps shows no place for its id.
+         * @enum {string}
+         */
+        GoogleStanding: "live" | "unverified" | "suspended" | "disabled" | "pending" | "conflict" | "unlisted" | "off_maps";
         /** @description Where a head moves. */
         HeadIn: {
             /**
@@ -5761,6 +5866,17 @@ export interface components {
             /** @constant */
             kind: "stopped";
         } | {
+            changes: components["schemas"]["Changed"][];
+            /** @constant */
+            kind: "google_changed";
+            via: components["schemas"]["WatchVia"];
+        } | {
+            from: components["schemas"]["GoogleStanding"];
+            /** @constant */
+            kind: "standing";
+            to: components["schemas"]["GoogleStanding"];
+            via: components["schemas"]["WatchVia"];
+        } | {
             /** @description Its sender; one sent, its recipients. */
             counterparts: string[];
             /**
@@ -5779,6 +5895,21 @@ export interface components {
             /** @description Gmail's X-GM-THRID, hex: the thread's address in Gmail. */
             thread: string;
         });
+        /** @description A key just made: `key` is answered this once. */
+        MadeApiKey: {
+            approval: string;
+            /** @description RFC 3339. */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** @description `Authorization: Bearer <key>` on `/api/v1`, a service's API and `/mcp`, as its person. */
+            key: string;
+            name: string;
+            /** @description The key's last four characters. */
+            tail: string;
+            /** @description RFC 3339; none, never used. */
+            used_at: string | null;
+        };
         MailAsk: {
             /** @description Google's last word before the next of ours; `null`: none. */
             answer: components["schemas"]["MailKind"] | null;
@@ -6814,6 +6945,10 @@ export interface components {
             /** @description A gcid Google lists in its country. */
             trade?: string | null;
         };
+        NewKey: {
+            approval: string;
+            name: string;
+        };
         NewKitDraft: {
             /** @description Area slugs; none: everywhere. */
             places: string[];
@@ -7716,9 +7851,11 @@ export interface components {
          *     - `meter_held`: A Google account's meter reached its stop, or its guard unlinked its billing.
          *     - `rank_drop`: A scheduled rank scan read its GBP's ATRP worse than the run before, by its schedule's threshold or more.
          *     - `rank_scan_failed`: A scheduled rank scan failed, or its schedule stopped.
+         *     - `gbp_changed`: What Google shows of a GBP changed since it was read before.
+         *     - `gbp_standing`: Where a GBP stands with Google moved.
          * @enum {string}
          */
-        Rule: "new_lead" | "contact_overdue" | "booked" | "payment_received" | "invoice_paid" | "review_new" | "review_changed" | "review_gone" | "review_reappeared" | "scan_failed" | "tokens_low" | "browser_stopped" | "kickback" | "access_granted" | "access_requested" | "source_silent" | "invoice_lost" | "calendar_lost" | "lead_taken" | "job" | "job_late" | "no_show" | "google_mail" | "connection_lost" | "spilled" | "assistant_waiting" | "release_out" | "trash_purge" | "feed_stalled" | "meter_held" | "rank_drop" | "rank_scan_failed";
+        Rule: "new_lead" | "contact_overdue" | "booked" | "payment_received" | "invoice_paid" | "review_new" | "review_changed" | "review_gone" | "review_reappeared" | "scan_failed" | "tokens_low" | "browser_stopped" | "kickback" | "access_granted" | "access_requested" | "source_silent" | "invoice_lost" | "calendar_lost" | "lead_taken" | "job" | "job_late" | "no_show" | "google_mail" | "connection_lost" | "spilled" | "assistant_waiting" | "release_out" | "trash_purge" | "feed_stalled" | "meter_held" | "rank_drop" | "rank_scan_failed" | "gbp_changed" | "gbp_standing";
         Running: {
             /** Format: int64 */
             gmb: number | null;
@@ -7729,6 +7866,62 @@ export interface components {
          * @enum {string}
          */
         Scale: "linear" | "percentile";
+        ScanAction: {
+            apply: components["schemas"]["ScanActionApply"];
+            /** @description What it is expected to move. */
+            effect: string;
+            effort: components["schemas"]["ScanActionEffort"];
+            /** @description What of this scan it rests on. */
+            evidence: string;
+            title: string;
+        };
+        /** @description An operation that applies it, where one exists. */
+        ScanActionApply: {
+            /** @constant */
+            kind: "none";
+        } | {
+            gcid: string;
+            /** @constant */
+            kind: "add_category";
+            name: string;
+        } | {
+            /** @constant */
+            kind: "add_keyword";
+            text: string;
+        } | {
+            /** @constant */
+            kind: "review_kit";
+        };
+        /**
+         * @description - `quick`: Done in a day.
+         *     - `medium`: Weeks.
+         * @enum {string}
+         */
+        ScanActionEffort: "quick" | "medium";
+        /** @description What the model read off a scan. */
+        ScanActions: {
+            /** @description The most effect first. */
+            actions: components["schemas"]["ScanAction"][];
+            /** @description What the evidence lacked that would change the advice. */
+            lacking: string[];
+            /** @description Where the GBP is strong and weak, and why. */
+            summary: string;
+            /** @description RFC 3339. */
+            written_at: string;
+        };
+        /** @description `GET /scans/{id}/actions`. */
+        ScanActionsRead: {
+            kept: components["schemas"]["ScanActions"] | null;
+            /** @description The caller's own models read it, at no charge here. */
+            own: boolean;
+            /**
+             * Format: int64
+             * @description What reading them now is charged, about, in millionths of a dollar; `null`: they cannot be.
+             */
+            run: number | null;
+            /** @description Why they cannot be. */
+            stuck: string | null;
+        };
         /** @enum {string} */
         ScanDevice: "desktop" | "mobile";
         /**
@@ -8772,6 +8965,29 @@ export interface components {
             /** @constant */
             state: "linked";
         };
+        /** @description `GET /gmbs/{id}/watch`. */
+        Watch: {
+            /** @description Its gmail's last Business Profile read of it; none until one answered. */
+            business: components["schemas"]["WatchRead"] | null;
+            /** @description What Google refused its gmail's last Business Profile read. */
+            business_error: string | null;
+            /** @description review_archive's last walk of its place; none until one read it. */
+            walk: components["schemas"]["WatchRead"] | null;
+        };
+        /** @description What a source last read of a GBP on Google. */
+        WatchRead: {
+            /** Format: date-time */
+            read_at: string;
+            standing: components["schemas"]["GoogleStanding"];
+        };
+        /**
+         * @description What reads a GBP on Google.
+         *
+         *     - `walk`: review_archive's walk of its place on Maps.
+         *     - `business`: Its gmail's Business Profile grant.
+         * @enum {string}
+         */
+        WatchVia: "walk" | "business";
         /**
          * @description Why a category's head moved.
          *
@@ -8841,6 +9057,8 @@ export type AlertsUnread = components['schemas']['AlertsUnread'];
 export type Allow = components['schemas']['Allow'];
 export type Answer = components['schemas']['Answer'];
 export type AnswerState = components['schemas']['AnswerState'];
+export type ApiKey = components['schemas']['ApiKey'];
+export type ApiKeys = components['schemas']['ApiKeys'];
 export type Approval = components['schemas']['Approval'];
 export type Area = components['schemas']['Area'];
 export type AreaFrame = components['schemas']['AreaFrame'];
@@ -8950,6 +9168,7 @@ export type GmbPhoto = components['schemas']['GmbPhoto'];
 export type GoneReview = components['schemas']['GoneReview'];
 export type GoogleCategories = components['schemas']['GoogleCategories'];
 export type GoogleCategory = components['schemas']['GoogleCategory'];
+export type GoogleStanding = components['schemas']['GoogleStanding'];
 export type HeadIn = components['schemas']['HeadIn'];
 export type Hold = components['schemas']['Hold'];
 export type How = components['schemas']['How'];
@@ -9002,6 +9221,7 @@ export type Locale = components['schemas']['Locale'];
 export type Locality = components['schemas']['Locality'];
 export type LogDto = components['schemas']['LogDto'];
 export type LoggedDto = components['schemas']['LoggedDto'];
+export type MadeApiKey = components['schemas']['MadeApiKey'];
 export type MailAsk = components['schemas']['MailAsk'];
 export type MailAuto = components['schemas']['MailAuto'];
 export type MailAutoSwitch = components['schemas']['MailAutoSwitch'];
@@ -9073,6 +9293,7 @@ export type NewBrand = components['schemas']['NewBrand'];
 export type NewChat = components['schemas']['NewChat'];
 export type NewGmail = components['schemas']['NewGmail'];
 export type NewGmb = components['schemas']['NewGmb'];
+export type NewKey = components['schemas']['NewKey'];
 export type NewKitDraft = components['schemas']['NewKitDraft'];
 export type NewListing = components['schemas']['NewListing'];
 export type NewSourceKey = components['schemas']['NewSourceKey'];
@@ -9168,6 +9389,11 @@ export type Role = components['schemas']['Role'];
 export type Rule = components['schemas']['Rule'];
 export type Running = components['schemas']['Running'];
 export type Scale = components['schemas']['Scale'];
+export type ScanAction = components['schemas']['ScanAction'];
+export type ScanActionApply = components['schemas']['ScanActionApply'];
+export type ScanActionEffort = components['schemas']['ScanActionEffort'];
+export type ScanActions = components['schemas']['ScanActions'];
+export type ScanActionsRead = components['schemas']['ScanActionsRead'];
 export type ScanDevice = components['schemas']['ScanDevice'];
 export type ScanSource = components['schemas']['ScanSource'];
 export type ScanTarget = components['schemas']['ScanTarget'];
@@ -9253,6 +9479,9 @@ export type VerificationOutcome = components['schemas']['VerificationOutcome'];
 export type Via = components['schemas']['Via'];
 export type Viewport = components['schemas']['Viewport'];
 export type Wallet = components['schemas']['Wallet'];
+export type Watch = components['schemas']['Watch'];
+export type WatchRead = components['schemas']['WatchRead'];
+export type WatchVia = components['schemas']['WatchVia'];
 export type Why = components['schemas']['Why'];
 export type WorkerYield = components['schemas']['WorkerYield'];
 export type $defs = Record<string, never>;
@@ -9315,7 +9544,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9442,7 +9671,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9574,7 +9803,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9704,7 +9933,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9832,7 +10061,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9967,7 +10196,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10100,7 +10329,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10233,7 +10462,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10361,7 +10590,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10494,7 +10723,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10622,7 +10851,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10758,7 +10987,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10891,7 +11120,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11029,7 +11258,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11162,7 +11391,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11290,7 +11519,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11424,7 +11653,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11552,7 +11781,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11680,7 +11909,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11808,7 +12037,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11940,7 +12169,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12072,7 +12301,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12204,7 +12433,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12336,7 +12565,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12474,7 +12703,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12604,7 +12833,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12737,7 +12966,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12867,7 +13096,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13003,7 +13232,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13135,7 +13364,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13267,7 +13496,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13401,7 +13630,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13533,7 +13762,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13665,7 +13894,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13793,7 +14022,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13924,7 +14153,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14051,7 +14280,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14180,7 +14409,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14314,7 +14543,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14448,7 +14677,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14574,7 +14803,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14702,7 +14931,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14834,7 +15063,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14964,7 +15193,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15092,7 +15321,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15222,7 +15451,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15356,7 +15585,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15488,7 +15717,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15622,7 +15851,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15756,7 +15985,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15890,7 +16119,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16019,7 +16248,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16151,7 +16380,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16285,7 +16514,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16419,7 +16648,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16550,7 +16779,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16678,7 +16907,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16810,7 +17039,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16938,7 +17167,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17072,7 +17301,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17202,7 +17431,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17338,7 +17567,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17468,7 +17697,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17604,7 +17833,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17736,7 +17965,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17866,7 +18095,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18002,7 +18231,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18129,7 +18358,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18266,7 +18495,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18396,7 +18625,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18533,7 +18762,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18664,7 +18893,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18796,7 +19025,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18932,7 +19161,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19063,7 +19292,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19200,7 +19429,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19330,7 +19559,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19458,7 +19687,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19590,7 +19819,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19718,7 +19947,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19850,7 +20079,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19983,7 +20212,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20111,7 +20340,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20243,7 +20472,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20371,7 +20600,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20501,7 +20730,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20633,7 +20862,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20761,7 +20990,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20890,7 +21119,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21023,7 +21252,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21156,7 +21385,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21284,7 +21513,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21413,7 +21642,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21542,7 +21771,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21671,7 +21900,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21805,7 +22034,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21938,7 +22167,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22066,7 +22295,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22195,7 +22424,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22328,7 +22557,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22456,7 +22685,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22585,7 +22814,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22717,7 +22946,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22847,7 +23076,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22977,7 +23206,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23112,7 +23341,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23245,7 +23474,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23378,7 +23607,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23508,7 +23737,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23636,7 +23865,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23771,7 +24000,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23903,7 +24132,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24033,7 +24262,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24167,7 +24396,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24297,7 +24526,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24426,7 +24655,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24558,7 +24787,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24692,7 +24921,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24823,7 +25052,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24955,7 +25184,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -25083,7 +25312,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -25218,7 +25447,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -25348,7 +25577,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -25478,7 +25707,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -25610,7 +25839,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -25741,7 +25970,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -25871,7 +26100,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26005,7 +26234,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26141,7 +26370,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26270,7 +26499,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26404,7 +26633,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26533,7 +26762,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26667,7 +26896,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26801,7 +27030,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -26935,7 +27164,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27065,7 +27294,137 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    gmb_watch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `GET /gmbs/{id}/watch`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Watch"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27195,7 +27554,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27326,7 +27685,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27457,7 +27816,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27588,7 +27947,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27719,7 +28078,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27848,7 +28207,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27978,7 +28337,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28105,7 +28464,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28237,7 +28596,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28369,7 +28728,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28497,7 +28856,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28632,7 +28991,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28765,7 +29124,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28898,7 +29257,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29030,7 +29389,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29159,7 +29518,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29288,7 +29647,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29420,7 +29779,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29554,7 +29913,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29682,7 +30041,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29812,7 +30171,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29940,7 +30299,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30072,7 +30431,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30204,7 +30563,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30334,7 +30693,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30469,7 +30828,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30603,7 +30962,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30737,7 +31096,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30871,7 +31230,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30999,7 +31358,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -31129,7 +31488,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -31263,7 +31622,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -31398,7 +31757,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -31526,7 +31885,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -31659,7 +32018,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -31789,7 +32148,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -31920,7 +32279,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -32053,7 +32412,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -32186,7 +32545,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -32296,7 +32655,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf` */
+            /** @description `csrf`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -32381,7 +32740,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -32507,7 +32866,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -32634,7 +32993,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -32766,7 +33125,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -32892,7 +33251,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -33020,7 +33379,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -33147,7 +33506,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -33279,7 +33638,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -33407,7 +33766,526 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    keys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeys"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden`, `held` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    make_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewKey"];
+            };
+        };
+        responses: {
+            /** @description A key just made: `key` is answered this once. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MadeApiKey"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden`, `held` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    set_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetConnection"];
+            };
+        };
+        responses: {
+            /** @description no content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden`, `held` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    revoke_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description no content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -33537,7 +34415,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -33665,7 +34543,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -33799,7 +34677,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -33926,7 +34804,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -34058,7 +34936,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -34184,7 +35062,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -34311,7 +35189,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -34438,7 +35316,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -34570,7 +35448,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -34696,7 +35574,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -34824,7 +35702,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -34934,7 +35812,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf` */
+            /** @description `csrf`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -35017,7 +35895,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -35148,7 +36026,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -35278,7 +36156,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -35415,7 +36293,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -35551,7 +36429,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -35687,7 +36565,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -35822,7 +36700,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -35963,7 +36841,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -36103,7 +36981,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -36242,7 +37120,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -36369,7 +37247,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -36501,7 +37379,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -36635,7 +37513,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -36763,7 +37641,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -36891,7 +37769,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -37021,7 +37899,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -37151,7 +38029,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -37279,7 +38157,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -37409,7 +38287,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -37541,7 +38419,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -37669,7 +38547,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -37801,7 +38679,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -37932,7 +38810,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -38066,7 +38944,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -38199,7 +39077,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -38327,7 +39205,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -38454,7 +39332,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -38581,7 +39459,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -38713,7 +39591,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -38843,7 +39721,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -38971,7 +39849,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -39104,7 +39982,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -39232,7 +40110,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -39362,7 +40240,267 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    rank_scan_actions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `GET /scans/{id}/actions`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanActionsRead"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden`, `held` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    read_rank_scan_actions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the model read off a scan. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanActions"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -39490,7 +40628,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -39618,7 +40756,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -39746,7 +40884,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -39873,7 +41011,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -40005,7 +41143,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -40132,7 +41270,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -40260,7 +41398,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -40392,7 +41530,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -40520,7 +41658,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -40648,7 +41786,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -40781,7 +41919,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -40912,7 +42050,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -41040,7 +42178,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -41168,7 +42306,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -41296,7 +42434,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -41424,7 +42562,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -41552,7 +42690,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -41680,7 +42818,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -41811,7 +42949,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -41939,7 +43077,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `csrf`, `forbidden` */
+            /** @description `csrf`, `forbidden`, `held` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -42046,13 +43184,14 @@ export const destinationKindValues: ReadonlyArray<FlattenedDeepRequired<componen
 export const deviceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Device"]> = ["pixel_7", "galaxy_s23", "redmi_note_14"];
 export const dockValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Dock"]> = ["admin_tokens"];
 export const dockBandValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DockBand"]> = ["sm", "md", "xl"];
-export const errorCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorCode"]> = ["another_country", "bad_gateway", "bad_request", "browsers_not_connected", "conflict", "csrf", "forbidden", "internal", "not_found", "too_large", "too_many", "unaffordable", "unauthenticated", "unavailable", "unreleased_category", "unstudied"];
+export const errorCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorCode"]> = ["another_country", "bad_gateway", "bad_request", "browsers_not_connected", "conflict", "csrf", "forbidden", "held", "internal", "not_found", "too_large", "too_many", "unaffordable", "unauthenticated", "unavailable", "unreleased_category", "unstudied"];
 export const familyValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Family"]> = ["leads", "jobs", "reviews", "profiles", "money", "panel", "team"];
 export const feedbackValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Feedback"]> = ["up", "down"];
-export const fieldValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Field"]> = ["name", "place_id", "address", "phone", "website", "hours", "google_primary", "country", "point", "photos", "areas", "hidden_address", "customers_visit", "spots", "role", "owner_gmail"];
+export const fieldValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Field"]> = ["name", "description", "place_id", "address", "phone", "website", "hours", "google_primary", "country", "point", "photos", "areas", "hidden_address", "customers_visit", "spots", "role", "owner_gmail", "category", "categories"];
 export const flowKindDtoValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FlowKindDto"]> = ["renewal", "purchase", "set", "spend", "grant_claimed", "refund", "granted"];
 export const gbpRoleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GbpRole"]> = ["owner", "manager"];
 export const generalAccessValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GeneralAccess"]> = ["none", "view"];
+export const googleStandingValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GoogleStanding"]> = ["live", "unverified", "suspended", "disabled", "pending", "conflict", "unlisted", "off_maps"];
 export const howValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["How"]> = ["reach", "whole", "up_to", "back"];
 export const keyedSourceKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KeyedSourceKind"]> = ["site", "review_archive", "gbp", "posthog", "sheet", "telephony", "bot"];
 export const kitBlockValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KitBlock"]> = ["suspended", "draft", "verifying", "off", "no_page"];
@@ -42080,8 +43219,9 @@ export const rankScanBatchKindValues: ReadonlyArray<FlattenedDeepRequired<compon
 export const rankScanStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankScanState"]> = ["queued", "running", "cancelled", "failed", "done", "partial"];
 export const replicaValueOneOf0Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ReplicaValue"]> = ["null"];
 export const roleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Role"]> = ["owner", "member", "viewer"];
-export const ruleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Rule"]> = ["new_lead", "contact_overdue", "booked", "payment_received", "invoice_paid", "review_new", "review_changed", "review_gone", "review_reappeared", "scan_failed", "tokens_low", "browser_stopped", "kickback", "access_granted", "access_requested", "source_silent", "invoice_lost", "calendar_lost", "lead_taken", "job", "job_late", "no_show", "google_mail", "connection_lost", "spilled", "assistant_waiting", "release_out", "trash_purge", "feed_stalled", "meter_held", "rank_drop", "rank_scan_failed"];
+export const ruleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Rule"]> = ["new_lead", "contact_overdue", "booked", "payment_received", "invoice_paid", "review_new", "review_changed", "review_gone", "review_reappeared", "scan_failed", "tokens_low", "browser_stopped", "kickback", "access_granted", "access_requested", "source_silent", "invoice_lost", "calendar_lost", "lead_taken", "job", "job_late", "no_show", "google_mail", "connection_lost", "spilled", "assistant_waiting", "release_out", "trash_purge", "feed_stalled", "meter_held", "rank_drop", "rank_scan_failed", "gbp_changed", "gbp_standing"];
 export const scaleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Scale"]> = ["linear", "percentile"];
+export const scanActionEffortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ScanActionEffort"]> = ["quick", "medium"];
 export const scanDeviceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ScanDevice"]> = ["desktop", "mobile"];
 export const scopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Scope"]> = ["conductor", "review_archive", "browsers", "placement"];
 export const sortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Sort"]> = ["rank", "recent", "used"];
@@ -42098,4 +43238,5 @@ export const vendorValues: ReadonlyArray<FlattenedDeepRequired<components>["sche
 export const verificationMethodValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VerificationMethod"]> = ["video", "call", "unknown", "code"];
 export const verificationOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VerificationOutcome"]> = ["in_review", "rejected", "offered", "failed", "verified"];
 export const viaValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Via"]> = ["places", "data_for_seo"];
+export const watchViaValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["WatchVia"]> = ["walk", "business"];
 export const whyValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Why"]> = ["edit", "adopt", "update", "revert"];

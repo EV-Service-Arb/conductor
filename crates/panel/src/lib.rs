@@ -35,6 +35,7 @@ mod google_categories;
 mod imap;
 pub mod import;
 pub mod inbox;
+pub mod keys;
 pub mod kit;
 pub mod layouts;
 pub mod library;
@@ -62,6 +63,7 @@ pub mod tokens;
 pub mod trash;
 pub mod usage;
 pub mod wallet;
+pub mod watch;
 
 use std::{collections::BTreeSet, sync::Arc};
 

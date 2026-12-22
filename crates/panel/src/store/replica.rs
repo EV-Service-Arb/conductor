@@ -222,6 +222,11 @@ pub const TABLES: &[Table] = &[
 		class: Class::Prod,
 	},
 	Table {
+		name: "gmail_watch",
+		section: "Gmails",
+		class: Class::Prod,
+	},
+	Table {
 		name: "gmails",
 		section: "Gmails",
 		class: Class::Owned {
@@ -273,6 +278,16 @@ pub const TABLES: &[Table] = &[
 			down: "gmb_id IN (SELECT id FROM gmbs WHERE owner = ?1)",
 			up: "gmb_id IN (SELECT id FROM gmbs WHERE owner = ?1)",
 		},
+	},
+	Table {
+		name: "gmb_watch",
+		section: "GBPs",
+		class: Class::Prod,
+	},
+	Table {
+		name: "gmb_watch_cursor",
+		section: "GBPs",
+		class: Class::Prod,
 	},
 	Table {
 		name: "gmbs",

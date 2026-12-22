@@ -17,6 +17,8 @@
 //! trash_purge        3 days before what was kept a week or more goes
 //! rank_drop          a scheduled scan's ATRP worse than its run before, by the schedule's threshold
 //! rank_scan_failed   a scheduled scan failed, or its schedule stopped
+//! gbp_changed        what Google shows of a GBP changed since read before ([`crate::watch`])
+//! gbp_standing       where a GBP stands with Google moved; back to live at info
 //! ```
 
 use std::collections::BTreeMap;
@@ -39,12 +41,14 @@ use crate::{
 	access::AccessRequest,
 	alerts::{Body, Telling, derived_event_id},
 	connections::{Checked, Connection},
+	gmbs::{Changed, Gmb},
 	library::{Listing, Released},
 	meters::{Gauge, Lever},
 	store::{
 		alerts as alerts_db, connections as connections_db, gmbs as gmbs_db, own_alerts as db,
 		tokens::{Kickback, Owed},
 	},
+	watch::{Standing, Via},
 };
 
 /// What goes on failing is said again after this.
@@ -240,6 +244,63 @@ impl Panel {
 			person: Some(user),
 			link: Some(format!("/?gmb={gmb}&tab=ranking")),
 			..Telling::new(Rule::RankScanFailed, derived_event_id(&["rank_scan_failed", what]), now, Localized::of(|_| said.clone()))
+		};
+		self.tell(tx, &telling, now).await?;
+		Ok(())
+	}
+
+	//@codestyle::skip(swappable-args)
+	/// `changes` Google made to `gmb`, read by `via` at `at`.
+	pub(crate) async fn tell_gbp_changed(&self, tx: &mut SqliteConnection, gmb: &Gmb, via: Via, changes: &[Changed], at: Timestamp, now: Timestamp) -> eyre::Result<()> {
+		let shown = |v: &serde_json::Value| match v {
+			serde_json::Value::Null => "none".to_owned(),
+			serde_json::Value::String(s) => one_line(s, QUOTE),
+			serde_json::Value::Array(a) => one_line(&a.iter().map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_owned)).collect::<Vec<_>>().join("; "), QUOTE),
+			other => other.to_string(),
+		};
+		let mut said = text(&format!("Google changed {}", one_line(&gmb.name, MAX_NAME)));
+		for c in changes {
+			let field = serde_json::to_value(c.field).expect("a field serializes");
+			let field = field.as_str().expect("a field is a name").replace('_', " ");
+			said.push(&format!("\n{field}: {} → {}", shown(&c.from), shown(&c.to)));
+		}
+		let telling = Telling {
+			person: Some(gmb.owner),
+			gmbs: vec![gmb.id],
+			link: Some(format!("/?gmb={}&tab=log", gmb.id)),
+			..Telling::new(
+				Rule::GbpChanged,
+				derived_event_id(&["gbp_changed", &gmb.id.to_string(), via.as_ref(), &at.as_millisecond().to_string()]),
+				now,
+				Localized::of(|_| said.clone()),
+			)
+		};
+		self.tell(tx, &telling, now).await?;
+		Ok(())
+	}
+
+	//@codestyle::skip(swappable-args)
+	/// `gmb` moved `from` → `to` with Google, read by `via` at `at`; its own state is its owner's to move.
+	pub(crate) async fn tell_gbp_standing(&self, tx: &mut SqliteConnection, gmb: &Gmb, via: Via, (from, to): (Standing, Standing), at: Timestamp, now: Timestamp) -> eyre::Result<()> {
+		let state = serde_json::to_value(gmb.state).expect("a state serializes");
+		let said = format!(
+			"{} on Google: {}\nIt was {}; here it stays {} until you move it.",
+			one_line(&gmb.name, MAX_NAME),
+			to.as_ref().replace('_', " "),
+			from.as_ref().replace('_', " "),
+			state.as_str().expect("a state is a name")
+		);
+		let telling = Telling {
+			person: Some(gmb.owner),
+			gmbs: vec![gmb.id],
+			link: Some(format!("/?gmb={}&tab=log", gmb.id)),
+			tier: (to == Standing::Live).then_some(Tier::Info),
+			..Telling::new(
+				Rule::GbpStanding,
+				derived_event_id(&["gbp_standing", &gmb.id.to_string(), via.as_ref(), &at.as_millisecond().to_string()]),
+				now,
+				Localized::of(|_| text(&said)),
+			)
 		};
 		self.tell(tx, &telling, now).await?;
 		Ok(())

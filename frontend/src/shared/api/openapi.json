@@ -855,6 +855,59 @@
         ],
         "type": "string"
       },
+      "ApiKey": {
+        "description": "A personal API key, never the key itself.",
+        "properties": {
+          "approval": {
+            "type": "string"
+          },
+          "created_at": {
+            "description": "RFC 3339.",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tail": {
+            "description": "The key's last four characters.",
+            "type": "string"
+          },
+          "used_at": {
+            "description": "RFC 3339; none, never used.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "tail",
+          "approval",
+          "created_at",
+          "used_at"
+        ],
+        "type": "object"
+      },
+      "ApiKeys": {
+        "properties": {
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/ApiKey"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "keys"
+        ],
+        "type": "object"
+      },
       "Approval": {
         "description": "What an agent does without asking its person first; each level runs what the one before it does.\nWhat neither destroys nor spends always runs.\n\n- `ask`: Everything that destroys, speaks to someone outside or spends is proposed.\n- `spend`: What spends runs; what destroys is proposed.\n- `act`: What spends and what destroys run.",
         "enum": [
@@ -3148,6 +3201,7 @@
           "conflict",
           "csrf",
           "forbidden",
+          "held",
           "internal",
           "not_found",
           "too_large",
@@ -3455,8 +3509,10 @@
         "type": "string"
       },
       "Field": {
+        "description": "- `category`: Its primary category as Google labels it.\n- `categories`: Its other categories, as Google labels them.",
         "enum": [
           "name",
+          "description",
           "place_id",
           "address",
           "phone",
@@ -3471,7 +3527,9 @@
           "customers_visit",
           "spots",
           "role",
-          "owner_gmail"
+          "owner_gmail",
+          "category",
+          "categories"
         ],
         "type": "string"
       },
@@ -4464,6 +4522,20 @@
           "names"
         ],
         "type": "object"
+      },
+      "GoogleStanding": {
+        "description": "Where a GBP stands with Google.\n\n- `pending`: Google holds its verification.\n- `conflict`: Another account claims it.\n- `unlisted`: Not among its gmail's locations.\n- `off_maps`: Maps shows no place for its id.",
+        "enum": [
+          "live",
+          "unverified",
+          "suspended",
+          "disabled",
+          "pending",
+          "conflict",
+          "unlisted",
+          "off_maps"
+        ],
+        "type": "string"
       },
       "HeadIn": {
         "additionalProperties": false,
@@ -6227,6 +6299,55 @@
             "type": "object"
           },
           {
+            "description": "What Google shows of it, read by `via`, changed since read before.",
+            "properties": {
+              "changes": {
+                "items": {
+                  "$ref": "#/components/schemas/Changed"
+                },
+                "type": "array"
+              },
+              "kind": {
+                "const": "google_changed",
+                "type": "string"
+              },
+              "via": {
+                "$ref": "#/components/schemas/WatchVia"
+              }
+            },
+            "required": [
+              "kind",
+              "via",
+              "changes"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Where it stands with Google, read by `via`.",
+            "properties": {
+              "from": {
+                "$ref": "#/components/schemas/GoogleStanding"
+              },
+              "kind": {
+                "const": "standing",
+                "type": "string"
+              },
+              "to": {
+                "$ref": "#/components/schemas/GoogleStanding"
+              },
+              "via": {
+                "$ref": "#/components/schemas/WatchVia"
+              }
+            },
+            "required": [
+              "kind",
+              "via",
+              "from",
+              "to"
+            ],
+            "type": "object"
+          },
+          {
             "description": "A message with Google in its gmail's inbox naming it; one naming none is the gmail's.",
             "properties": {
               "counterparts": {
@@ -6336,6 +6457,50 @@
           "gmb_id",
           "of_gmail",
           "sent_by"
+        ],
+        "type": "object"
+      },
+      "MadeApiKey": {
+        "description": "A key just made: `key` is answered this once.",
+        "properties": {
+          "approval": {
+            "type": "string"
+          },
+          "created_at": {
+            "description": "RFC 3339.",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "key": {
+            "description": "`Authorization: Bearer <key>` on `/api/v1`, a service's API and `/mcp`, as its person.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tail": {
+            "description": "The key's last four characters.",
+            "type": "string"
+          },
+          "used_at": {
+            "description": "RFC 3339; none, never used.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "tail",
+          "approval",
+          "created_at",
+          "used_at",
+          "key"
         ],
         "type": "object"
       },
@@ -9359,6 +9524,22 @@
         ],
         "type": "object"
       },
+      "NewKey": {
+        "additionalProperties": false,
+        "properties": {
+          "approval": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "approval"
+        ],
+        "type": "object"
+      },
       "NewKitDraft": {
         "additionalProperties": false,
         "properties": {
@@ -12244,7 +12425,7 @@
         "type": "string"
       },
       "Rule": {
-        "description": "- `invoice_lost`: An invoice cancelled or expired, unpaid.\n- `calendar_lost`: A brand's Google Calendar no longer answers: its bookings are not read.\n- `lead_taken`: A lead that waited for its first contact was taken: what was told of it is settled.\n- `job`: A job given to its worker, moved, or taken from them: told to that worker.\n- `job_late`: A booked job's worker not on site past its start, or the later time they said.\n- `no_show`: A worker at the door found nobody: what becomes of a deposit is an operator's call.\n- `google_mail`: A case of Google's mail turned to a person.\n- `connection_lost`: A gmail's inbox no longer answers.\n- `spilled`: Their own action drew on their wallet past what is allocated to SA.\n- `assistant_waiting`: The assistant holds a call until the person agrees to it.\n- `release_out`: A newer version of a listing a category was taken from.\n- `trash_purge`: What was removed is about to be deleted for good.\n- `feed_stalled`: A service's feed keeps failing.\n- `meter_held`: A Google account's meter reached its stop, or its guard unlinked its billing.\n- `rank_drop`: A scheduled rank scan read its GBP's ATRP worse than the run before, by its schedule's threshold or more.\n- `rank_scan_failed`: A scheduled rank scan failed, or its schedule stopped.",
+        "description": "- `invoice_lost`: An invoice cancelled or expired, unpaid.\n- `calendar_lost`: A brand's Google Calendar no longer answers: its bookings are not read.\n- `lead_taken`: A lead that waited for its first contact was taken: what was told of it is settled.\n- `job`: A job given to its worker, moved, or taken from them: told to that worker.\n- `job_late`: A booked job's worker not on site past its start, or the later time they said.\n- `no_show`: A worker at the door found nobody: what becomes of a deposit is an operator's call.\n- `google_mail`: A case of Google's mail turned to a person.\n- `connection_lost`: A gmail's inbox no longer answers.\n- `spilled`: Their own action drew on their wallet past what is allocated to SA.\n- `assistant_waiting`: The assistant holds a call until the person agrees to it.\n- `release_out`: A newer version of a listing a category was taken from.\n- `trash_purge`: What was removed is about to be deleted for good.\n- `feed_stalled`: A service's feed keeps failing.\n- `meter_held`: A Google account's meter reached its stop, or its guard unlinked its billing.\n- `rank_drop`: A scheduled rank scan read its GBP's ATRP worse than the run before, by its schedule's threshold or more.\n- `rank_scan_failed`: A scheduled rank scan failed, or its schedule stopped.\n- `gbp_changed`: What Google shows of a GBP changed since it was read before.\n- `gbp_standing`: Where a GBP stands with Google moved.",
         "enum": [
           "new_lead",
           "contact_overdue",
@@ -12277,7 +12458,9 @@
           "feed_stalled",
           "meter_held",
           "rank_drop",
-          "rank_scan_failed"
+          "rank_scan_failed",
+          "gbp_changed",
+          "gbp_standing"
         ],
         "type": "string"
       },
@@ -12310,6 +12493,192 @@
           "percentile"
         ],
         "type": "string"
+      },
+      "ScanAction": {
+        "additionalProperties": false,
+        "properties": {
+          "apply": {
+            "$ref": "#/components/schemas/ScanActionApply"
+          },
+          "effect": {
+            "description": "What it is expected to move.",
+            "type": "string"
+          },
+          "effort": {
+            "$ref": "#/components/schemas/ScanActionEffort"
+          },
+          "evidence": {
+            "description": "What of this scan it rests on.",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "evidence",
+          "effect",
+          "effort",
+          "apply"
+        ],
+        "type": "object"
+      },
+      "ScanActionApply": {
+        "description": "An operation that applies it, where one exists.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "none",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "An additional category of the GBP's category (`PUT /categories/{trade}/{country}`), then entered in Google's form by hand.",
+            "properties": {
+              "gcid": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "add_category",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "gcid",
+              "name"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A keyword of the GBP's category (`PUT /categories/{trade}/{country}`).",
+            "properties": {
+              "kind": {
+                "const": "add_keyword",
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "text"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The GBP's review kit offering drafts (`PUT /gmbs/{id}/kit`).",
+            "properties": {
+              "kind": {
+                "const": "review_kit",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "ScanActionEffort": {
+        "description": "- `quick`: Done in a day.\n- `medium`: Weeks.",
+        "enum": [
+          "quick",
+          "medium"
+        ],
+        "type": "string"
+      },
+      "ScanActions": {
+        "additionalProperties": false,
+        "description": "What the model read off a scan.",
+        "properties": {
+          "actions": {
+            "description": "The most effect first.",
+            "items": {
+              "$ref": "#/components/schemas/ScanAction"
+            },
+            "type": "array"
+          },
+          "lacking": {
+            "description": "What the evidence lacked that would change the advice.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "description": "Where the GBP is strong and weak, and why.",
+            "type": "string"
+          },
+          "written_at": {
+            "description": "RFC 3339.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "written_at",
+          "summary",
+          "lacking",
+          "actions"
+        ],
+        "type": "object"
+      },
+      "ScanActionsRead": {
+        "description": "`GET /scans/{id}/actions`.",
+        "properties": {
+          "kept": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScanActions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "own": {
+            "description": "The caller's own models read it, at no charge here.",
+            "type": "boolean"
+          },
+          "run": {
+            "description": "What reading them now is charged, about, in millionths of a dollar; `null`: they cannot be.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "stuck": {
+            "description": "Why they cannot be.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kept",
+          "own",
+          "run",
+          "stuck"
+        ],
+        "type": "object"
       },
       "ScanDevice": {
         "enum": [
@@ -15155,6 +15524,71 @@
           }
         ]
       },
+      "Watch": {
+        "description": "`GET /gmbs/{id}/watch`.",
+        "properties": {
+          "business": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WatchRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its gmail's last Business Profile read of it; none until one answered."
+          },
+          "business_error": {
+            "description": "What Google refused its gmail's last Business Profile read.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "walk": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WatchRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "review_archive's last walk of its place; none until one read it."
+          }
+        },
+        "required": [
+          "walk",
+          "business",
+          "business_error"
+        ],
+        "type": "object"
+      },
+      "WatchRead": {
+        "description": "What a source last read of a GBP on Google.",
+        "properties": {
+          "read_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/GoogleStanding"
+          }
+        },
+        "required": [
+          "standing",
+          "read_at"
+        ],
+        "type": "object"
+      },
+      "WatchVia": {
+        "description": "What reads a GBP on Google.\n\n- `walk`: review_archive's walk of its place on Maps.\n- `business`: Its gmail's Business Profile grant.",
+        "enum": [
+          "walk",
+          "business"
+        ],
+        "type": "string"
+      },
       "Why": {
         "description": "Why a category's head moved.\n\n- `edit`: A version of its own, applied.\n- `adopt`: A listing's version, taken.\n- `update`: Its listing's newer version, taken.\n- `revert`: Back to one of its own history's.",
         "enum": [
@@ -15283,7 +15717,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -15378,6 +15812,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -15442,7 +15877,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -15537,6 +15972,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -15612,7 +16048,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -15707,6 +16143,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -15776,7 +16213,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -15871,6 +16308,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -15936,7 +16374,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -16028,6 +16466,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -16115,7 +16554,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -16210,6 +16649,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -16301,7 +16741,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -16396,6 +16836,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -16487,7 +16928,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -16582,6 +17023,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -16647,7 +17089,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -16742,6 +17184,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -16833,7 +17276,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -16928,6 +17371,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -16993,7 +17437,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -17088,6 +17532,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -17163,7 +17608,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -17258,6 +17703,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -17334,7 +17780,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -17429,6 +17875,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -17517,7 +17964,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -17612,6 +18059,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -17703,7 +18151,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -17798,6 +18246,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -17863,7 +18312,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -17955,6 +18404,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -18024,7 +18474,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -18119,6 +18569,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -18203,7 +18654,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -18298,6 +18749,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -18367,7 +18819,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -18462,6 +18914,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -18531,7 +18984,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -18626,6 +19079,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -18701,7 +19155,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -18796,6 +19250,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -18872,7 +19327,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -18967,6 +19422,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -19043,7 +19499,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -19138,6 +19594,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -19213,7 +19670,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -19308,6 +19765,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -19451,7 +19909,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -19546,6 +20004,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -19613,7 +20072,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -19708,6 +20167,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -19795,7 +20255,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -19890,6 +20350,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -19962,7 +20423,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -20057,6 +20518,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -20155,7 +20617,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -20250,6 +20712,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -20324,7 +20787,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -20419,6 +20882,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -20493,7 +20957,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -20588,6 +21052,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -20675,7 +21140,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -20770,6 +21235,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -20845,7 +21311,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -20940,6 +21406,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -21017,7 +21484,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -21112,6 +21579,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -21179,7 +21647,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -21274,6 +21742,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -21350,7 +21819,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -21445,6 +21914,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -21511,7 +21981,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -21603,6 +22073,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -21679,7 +22150,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -21774,6 +22245,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -21860,7 +22332,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -21955,6 +22427,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -22060,7 +22533,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -22155,6 +22628,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -22220,7 +22694,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -22315,6 +22789,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -22379,7 +22854,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -22474,6 +22949,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -22546,7 +23022,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -22641,6 +23117,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -22710,7 +23187,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -22805,6 +23282,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -22879,7 +23357,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -22974,6 +23452,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -23050,7 +23529,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -23145,6 +23624,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -23232,7 +23712,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -23327,6 +23807,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -23416,7 +23897,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -23511,6 +23992,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -23597,7 +24079,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -23689,6 +24171,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -23785,7 +24268,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -23880,6 +24363,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -23966,7 +24450,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -24061,6 +24545,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -24140,7 +24625,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -24235,6 +24720,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -24314,7 +24800,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -24409,6 +24895,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -24495,7 +24982,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -24590,6 +25077,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -24677,7 +25165,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -24772,6 +25260,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -24849,7 +25338,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -24944,6 +25433,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -25008,7 +25498,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -25100,6 +25590,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -25172,7 +25663,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -25267,6 +25758,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -25336,7 +25828,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -25431,6 +25923,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -25515,7 +26008,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -25610,6 +26103,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -25682,7 +26176,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -25777,6 +26271,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -25877,7 +26372,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -25972,6 +26467,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -26048,7 +26544,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -26143,6 +26639,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -26243,7 +26740,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -26338,6 +26835,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -26418,7 +26916,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -26513,6 +27011,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -26594,7 +27093,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -26689,6 +27188,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -26784,7 +27284,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -26879,6 +27379,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -26943,7 +27444,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -27035,6 +27536,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -27115,7 +27617,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -27210,6 +27712,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -27306,7 +27809,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -27401,6 +27904,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -27499,7 +28003,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -27594,6 +28098,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -27680,7 +28185,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -27775,6 +28280,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -27861,7 +28367,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -27956,6 +28462,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -28052,7 +28559,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -28147,6 +28654,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -28236,7 +28744,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -28331,6 +28839,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -28436,7 +28945,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -28531,6 +29040,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -28607,7 +29117,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -28702,6 +29212,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -28767,7 +29278,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -28862,6 +29373,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -28934,7 +29446,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -29029,6 +29541,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -29098,7 +29611,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -29193,6 +29706,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -29262,7 +29776,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -29357,6 +29871,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -29461,7 +29976,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -29556,6 +30071,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -29642,7 +30158,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -29737,6 +30253,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -29806,7 +30323,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -29901,6 +30418,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -29975,7 +30493,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -30070,6 +30588,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -30147,7 +30666,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -30242,6 +30761,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -30333,7 +30853,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -30428,6 +30948,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -30502,7 +31023,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -30597,6 +31118,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -30673,7 +31195,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -30768,6 +31290,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -30848,7 +31371,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -30943,6 +31466,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -31012,7 +31536,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -31107,6 +31631,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -31192,7 +31717,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -31287,6 +31812,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -31363,7 +31889,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -31458,6 +31984,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -31534,7 +32061,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -31629,6 +32156,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -31705,7 +32233,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -31800,6 +32328,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -31887,7 +32416,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -31982,6 +32511,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -32059,7 +32589,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -32154,6 +32684,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -32239,7 +32770,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -32334,6 +32865,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -32410,7 +32942,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -32505,6 +33037,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -32574,7 +33107,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -32669,6 +33202,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -32754,7 +33288,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -32849,6 +33383,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -32925,7 +33460,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -33020,6 +33555,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -33095,7 +33631,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -33190,6 +33726,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -33257,7 +33794,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -33352,6 +33889,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -33419,7 +33957,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -33514,6 +34052,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -33620,7 +34159,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -33715,6 +34254,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -33807,7 +34347,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -33902,6 +34442,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -34001,7 +34542,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -34096,6 +34637,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -34171,7 +34713,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -34266,6 +34808,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -34335,7 +34878,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -34430,6 +34973,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -34516,7 +35060,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -34611,6 +35155,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -34690,7 +35235,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -34785,6 +35330,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -34861,7 +35407,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -34956,6 +35502,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -35040,7 +35587,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -35135,6 +35682,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -35214,7 +35762,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -35309,6 +35857,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -35393,7 +35942,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -35488,6 +36037,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -35574,7 +36124,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -35669,6 +36219,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -35754,7 +36305,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -35849,6 +36400,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -35940,7 +36492,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -36035,6 +36587,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -36104,7 +36657,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -36199,6 +36752,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -36276,7 +36830,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -36371,6 +36925,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -36474,7 +37029,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -36569,6 +37124,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -36645,7 +37201,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -36740,6 +37296,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -36816,7 +37373,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -36911,6 +37468,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -36989,7 +37547,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -37084,6 +37642,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -37166,7 +37725,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -37261,6 +37820,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -37337,7 +37897,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -37429,6 +37989,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -37527,7 +38088,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -37622,6 +38183,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -37721,7 +38283,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -37816,6 +38378,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -37892,7 +38455,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -37987,6 +38550,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -38073,7 +38637,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -38168,6 +38732,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -38252,7 +38817,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -38347,6 +38912,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -38432,7 +38998,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -38527,6 +39093,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -38621,7 +39188,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -38716,6 +39283,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -38802,7 +39370,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -38897,6 +39465,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -38982,7 +39551,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -39077,6 +39646,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -39095,6 +39665,178 @@
           "places.profile",
           "places.photo"
         ]
+      }
+    },
+    "/gmbs/{id}/watch": {
+      "get": {
+        "operationId": "gmb_watch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Watch"
+                }
+              }
+            },
+            "description": "`GET /gmbs/{id}/watch`."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`, `held`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "What Google showed of the GBP when each source last read it.",
+        "tags": [
+          "watch"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "held": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        }
       }
     },
     "/google-categories/{country}": {
@@ -39160,7 +39902,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -39255,6 +39997,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -39340,7 +40083,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -39435,6 +40178,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -39510,7 +40254,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -39605,6 +40349,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -39684,7 +40429,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -39779,6 +40524,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -39860,7 +40606,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -39955,6 +40701,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -40038,7 +40785,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -40133,6 +40880,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -40227,7 +40975,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -40322,6 +41070,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -40394,7 +41143,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -40489,6 +41238,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -40558,7 +41308,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -40653,6 +41403,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -40737,7 +41488,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -40829,6 +41580,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -40907,7 +41659,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -41002,6 +41754,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -41133,7 +41886,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -41225,6 +41978,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -41299,7 +42053,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -41394,6 +42148,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -41501,7 +42256,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -41596,6 +42351,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -41669,7 +42425,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -41764,6 +42520,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -41834,7 +42591,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -41929,6 +42686,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -42005,7 +42763,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -42100,6 +42858,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -42179,7 +42938,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -42274,6 +43033,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -42362,7 +43122,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -42457,6 +43217,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -42526,7 +43287,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -42621,6 +43382,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -42715,7 +43477,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -42807,6 +43569,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -42872,7 +43635,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -42967,6 +43730,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -43039,7 +43803,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -43134,6 +43898,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -43240,7 +44005,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -43335,6 +44100,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -43411,7 +44177,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -43506,6 +44272,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -43592,7 +44359,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -43687,6 +44454,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -43775,7 +44543,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -43870,6 +44638,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -43966,7 +44735,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -44061,6 +44830,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -44130,7 +44900,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -44225,6 +44995,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -44309,7 +45080,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -44404,6 +45175,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -44481,7 +45253,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -44576,6 +45348,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -44664,7 +45437,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -44759,6 +45532,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -44848,7 +45622,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -44943,6 +45717,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -45008,7 +45783,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -45103,6 +45878,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -45176,7 +45952,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -45271,6 +46047,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -45350,7 +46127,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -45445,6 +46222,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -45509,7 +46287,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -45604,6 +46382,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -45680,7 +46459,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -45775,6 +46554,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -45854,7 +46634,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -45949,6 +46729,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -45996,7 +46777,7 @@
                 }
               }
             },
-            "description": "`csrf`"
+            "description": "`csrf`, `held`"
           },
           "500": {
             "content": {
@@ -46036,6 +46817,7 @@
         "x-errors": {
           "bad_gateway": 502,
           "csrf": 403,
+          "held": 403,
           "internal": 500,
           "unauthenticated": 401,
           "unavailable": 503
@@ -46087,7 +46869,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -46182,6 +46964,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -46248,7 +47031,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -46343,6 +47126,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -46401,7 +47185,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -46496,6 +47280,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -46566,7 +47351,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -46658,6 +47443,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -46732,7 +47518,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -46827,6 +47613,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -46892,7 +47679,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -46987,6 +47774,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -47052,7 +47840,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -47147,6 +47935,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -47217,7 +48006,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -47312,6 +48101,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -47390,7 +48180,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -47485,6 +48275,677 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        },
+        "x-permission": "sa:own:credentials"
+      }
+    },
+    "/me/keys": {
+      "get": {
+        "operationId": "keys",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKeys"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`, `held`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "The caller's API keys, newest first.",
+        "tags": [
+          "oauth"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "held": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        },
+        "x-permission": "sa:own:credentials"
+      },
+      "post": {
+        "operationId": "make_key",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MadeApiKey"
+                }
+              }
+            },
+            "description": "A key just made: `key` is answered this once."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`, `held`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "Makes an API key, its person's own bearer held by `approval` as a connection is: the key is in this answer alone. 400 for a name empty or past 100 characters.",
+        "tags": [
+          "oauth"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "held": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        },
+        "x-permission": "sa:own:credentials"
+      }
+    },
+    "/me/keys/{id}": {
+      "delete": {
+        "operationId": "revoke_key",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "no content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`, `held`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "Revokes a key: whatever holds it is refused from now on. 404 none of the caller's.",
+        "tags": [
+          "oauth"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "held": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        },
+        "x-permission": "sa:own:credentials"
+      },
+      "put": {
+        "operationId": "set_key",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetConnection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "no content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`, `held`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "Sets what a key does without asking. 404 none of the caller's.",
+        "tags": [
+          "oauth"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -47554,7 +49015,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -47649,6 +49110,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -47722,7 +49184,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -47814,6 +49276,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -47902,7 +49365,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -47997,6 +49460,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -48054,7 +49518,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -48149,6 +49613,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -48219,7 +49684,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -48314,6 +49779,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -48388,7 +49854,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -48483,6 +49949,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -48551,7 +50018,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -48646,6 +50113,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -48704,7 +50172,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -48799,6 +50267,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -48869,7 +50338,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -48961,6 +50430,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -49035,7 +50505,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -49130,6 +50600,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -49195,7 +50666,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -49290,6 +50761,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -49336,7 +50808,7 @@
                 }
               }
             },
-            "description": "`csrf`"
+            "description": "`csrf`, `held`"
           },
           "500": {
             "content": {
@@ -49376,6 +50848,7 @@
         "x-errors": {
           "bad_gateway": 502,
           "csrf": 403,
+          "held": 403,
           "internal": 500,
           "unauthenticated": 401,
           "unavailable": 503
@@ -49435,7 +50908,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -49530,6 +51003,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -49607,7 +51081,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -49702,6 +51176,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -49780,7 +51255,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -49875,6 +51350,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -49988,7 +51464,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -50083,6 +51559,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -50194,7 +51671,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -50289,6 +51766,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -50380,7 +51858,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -50475,6 +51953,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -50568,7 +52047,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -50663,6 +52142,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -50791,7 +52271,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -50886,6 +52366,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -51012,7 +52493,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -51107,6 +52588,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -51217,7 +52699,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -51312,6 +52794,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -51377,7 +52860,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -51469,6 +52952,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -51542,7 +53026,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -51637,6 +53121,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -51706,7 +53191,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -51801,6 +53286,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -51886,7 +53372,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -51981,6 +53467,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -52041,7 +53528,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -52136,6 +53623,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -52203,7 +53691,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -52298,6 +53786,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -52365,7 +53854,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -52460,6 +53949,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -52524,7 +54014,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -52619,6 +54109,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -52697,7 +54188,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -52792,6 +54283,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -52870,7 +54362,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -52965,6 +54457,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -53025,7 +54518,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -53120,6 +54613,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -53187,7 +54681,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -53282,6 +54776,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -53355,7 +54850,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -53450,6 +54945,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -53535,7 +55031,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -53630,6 +55126,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -53705,7 +55202,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -53800,6 +55297,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -53864,7 +55362,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -53959,6 +55457,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -54023,7 +55522,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -54118,6 +55617,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -54182,7 +55682,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -54277,6 +55777,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -54350,7 +55851,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -54445,6 +55946,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -54529,7 +56031,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -54624,6 +56126,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -54688,7 +56191,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -54783,6 +56286,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -54859,7 +56363,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -54954,6 +56458,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -55018,7 +56523,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -55113,6 +56618,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -55190,7 +56696,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -55285,6 +56791,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -55295,6 +56802,359 @@
           "unreleased_category": 422,
           "unstudied": 422
         }
+      }
+    },
+    "/scans/{id}/actions": {
+      "get": {
+        "operationId": "rank_scan_actions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanActionsRead"
+                }
+              }
+            },
+            "description": "`GET /scans/{id}/actions`."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`, `held`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "The actions read off the caller's scan, and what reading them again is charged.",
+        "tags": [
+          "scan_actions"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "held": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        }
+      },
+      "post": {
+        "description": "404 no such scan; 409 a scan of an area, one still running, or one nothing of is answered; 502 what the model\nwrote does not serve; 503 no model to write it, or placement is not connected.",
+        "operationId": "read_rank_scan_actions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanActions"
+                }
+              }
+            },
+            "description": "What the model read off a scan."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`, `held`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "Reads what to change off the caller's ended scan of a GBP: the model, told the scan against the rivals ranked above the GBP, the GBP and its category, writes actions, each with what of the scan it rests on; kept over those before.",
+        "tags": [
+          "scan_actions"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "held": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        },
+        "x-spends": [
+          "claude.input",
+          "claude.cache_write",
+          "claude.cache_read",
+          "claude.output",
+          "openai.input",
+          "openai.cache_write",
+          "openai.cache_read",
+          "openai.output"
+        ]
       }
     },
     "/scans/{id}/resume": {
@@ -55354,7 +57214,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -55449,6 +57309,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -55526,7 +57387,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -55621,6 +57482,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -55690,7 +57552,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -55785,6 +57647,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -55849,7 +57712,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -55944,6 +57807,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -56018,7 +57882,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -56113,6 +57977,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -56179,7 +58044,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -56274,6 +58139,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -56344,7 +58210,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -56439,6 +58305,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -56520,7 +58387,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -56615,6 +58482,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -56680,7 +58548,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -56772,6 +58640,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -56836,7 +58705,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -56931,6 +58800,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -57024,7 +58894,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -57119,6 +58989,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -57187,7 +59058,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -57282,6 +59153,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -57347,7 +59219,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -57442,6 +59314,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -57507,7 +59380,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -57599,6 +59472,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -57668,7 +59542,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -57763,6 +59637,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -57833,7 +59708,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -57928,6 +59803,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -57997,7 +59873,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -58092,6 +59968,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -58162,7 +60039,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -58257,6 +60134,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -58325,7 +60203,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -58420,6 +60298,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -58484,7 +60363,7 @@
                 }
               }
             },
-            "description": "`csrf`, `forbidden`"
+            "description": "`csrf`, `forbidden`, `held`"
           },
           "404": {
             "content": {
@@ -58579,6 +60458,7 @@
           "conflict": 409,
           "csrf": 403,
           "forbidden": 403,
+          "held": 403,
           "internal": 500,
           "not_found": 404,
           "too_large": 413,
@@ -58863,6 +60743,20 @@
           "type": "object"
         }
       },
+      "api_docs": {
+        "description": "The operations the caller's permissions open, and how a key calls them.",
+        "params": {
+          "properties": {},
+          "required": [],
+          "type": "object"
+        },
+        "path": "/docs/api",
+        "query": {
+          "properties": {},
+          "required": [],
+          "type": "object"
+        }
+      },
       "assistant": {
         "description": "The assistant, full screen.",
         "params": {
@@ -58956,7 +60850,7 @@
         }
       },
       "connect": {
-        "description": "How to connect Claude to Service-Arb; public.",
+        "description": "How to connect Claude, ChatGPT, Codex, Gemini or n8n to Service-Arb; public.",
         "params": {
           "properties": {},
           "required": [],

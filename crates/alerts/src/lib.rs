@@ -125,6 +125,10 @@ pub enum Rule {
 	RankDrop,
 	/// A scheduled rank scan failed, or its schedule stopped.
 	RankScanFailed,
+	/// What Google shows of a GBP changed since it was read before.
+	GbpChanged,
+	/// Where a GBP stands with Google moved.
+	GbpStanding,
 }
 
 impl Rule {
@@ -158,14 +162,16 @@ impl Rule {
 			| Self::FeedStalled
 			| Self::MeterHeld
 			| Self::RankDrop
-			| Self::RankScanFailed => None,
+			| Self::RankScanFailed
+			| Self::GbpChanged
+			| Self::GbpStanding => None,
 		}
 	}
 
 	/// Its notes' tier, where neither the note nor the person says another.
 	pub const fn tier(self) -> Tier {
 		match self {
-			Self::NewLead | Self::ContactOverdue => Tier::Urgent,
+			Self::NewLead | Self::ContactOverdue | Self::GbpStanding => Tier::Urgent,
 			Self::Booked
 			| Self::Job
 			| Self::JobLate
@@ -176,8 +182,15 @@ impl Rule {
 			| Self::GoogleMail
 			| Self::ConnectionLost
 			| Self::TokensLow => Tier::Important,
-			Self::BrowserStopped | Self::AssistantWaiting | Self::AccessRequested | Self::SourceSilent | Self::FeedStalled | Self::MeterHeld | Self::RankDrop | Self::RankScanFailed =>
-				Tier::Important,
+			Self::BrowserStopped
+			| Self::AssistantWaiting
+			| Self::AccessRequested
+			| Self::SourceSilent
+			| Self::FeedStalled
+			| Self::MeterHeld
+			| Self::RankDrop
+			| Self::RankScanFailed
+			| Self::GbpChanged => Tier::Important,
 			Self::PaymentReceived
 			| Self::LeadTaken
 			| Self::InvoicePaid

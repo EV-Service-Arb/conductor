@@ -2,13 +2,13 @@
 
 import { type Resource, useResource } from "@evinvest/api/react";
 import { Button, Count, Skeleton, ToggleGroup, ToggleGroupItem, cn } from "@evinvest/uikit";
-import { ExternalLink, ImageIcon, Mail, MonitorSmartphone, Pencil, RefreshCw, ShieldAlert, ShieldCheck, Star, Tag, Video } from "lucide-react";
+import { ExternalLink, Globe, ImageIcon, Mail, MonitorSmartphone, Pencil, RefreshCw, ShieldAlert, ShieldCheck, Star, Tag, Video } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 
 import { STATE_NAME, useGmails, windowKeys } from "@/entities/gmb";
 import { sentBy, useOpenThread } from "@/entities/mail";
 import { type Failure, api, ok, reviewArchive } from "@/shared/api";
-import type { Changed, Gmb, LogDto, LoggedDto } from "@/shared/api/schema";
+import type { Changed, Gmb, GoogleStanding as Standing, LogDto, LoggedDto, WatchVia as Via } from "@/shared/api/schema";
 import type { GmbEvent, GmbEvents } from "@/shared/api/services/review_archive";
 import { type T, useLocale, useT } from "@/shared/i18n";
 import { formatDateTime } from "@/shared/lib/format";
@@ -19,11 +19,12 @@ import { notifyFailure } from "@/shared/ui/notify";
 type Field = Changed["field"];
 
 /** The log's chips: what an event is about. */
-type Topic = "reviews" | "verification" | "emails" | "edits" | "syncs";
-const TOPICS: readonly Topic[] = ["reviews", "verification", "emails", "edits", "syncs"];
+type Topic = "reviews" | "verification" | "google" | "emails" | "edits" | "syncs";
+const TOPICS: readonly Topic[] = ["reviews", "verification", "google", "emails", "edits", "syncs"];
 const TOPIC_NAME = {
   reviews: (t) => t(windowKeys.log.reviews, "Reviews"),
   verification: (t) => t(windowKeys.log.verification, "Verification"),
+  google: (t) => t(windowKeys.log.google, "Google"),
   emails: (t) => t(windowKeys.log.emails, "Emails"),
   edits: (t) => t(windowKeys.log.edits, "Edits"),
   syncs: (t) => t(windowKeys.log.syncs, "Syncs"),
@@ -36,7 +37,10 @@ function topicOfOurs(e: LoggedDto): Topic {
   switch (e.kind) {
     case "synced":
       return "syncs";
+    case "google_changed":
+      return "google";
     case "state":
+    case "standing":
     case "launched":
     case "stopped":
     case "film":
@@ -80,12 +84,39 @@ export function GbpLog({ gmb }: { gmb: number }) {
   const known = !(theirs.status === "error" && theirs.failure.code === "not_found");
   return (
     <Log
+      head={<Watched gmb={gmb} />}
       ours={ours}
       olderOurs={(before) => ok(api.GET("/gmbs/{id}/log", { params: { path: { id: gmb }, query: { before } } }))}
       theirs={known ? theirs : null}
       olderTheirs={(before) => ok(reviewArchive.GET("/me/events", { params: { query: { gmbs: String(gmb), before } } }))}
       of={null}
     />
+  );
+}
+
+/** What Google showed of GBP `gmb` when each source last read it. */
+function Watched({ gmb }: { gmb: number }) {
+  const t = useT();
+  const locale = useLocale();
+  const watch = useResource(api, "/gmbs/{id}/watch", { params: { path: { id: gmb } } });
+  if (watch.status === "loading") return <Skeleton className="mx-4 mt-3 h-4 w-2/3" />;
+  if (watch.status === "error")
+    return (
+      <div className="px-4 pt-3">
+        <ErrorState failure={watch.failure} onRetry={watch.reload} />
+      </div>
+    );
+  const { walk, business, business_error } = watch.data;
+  const read = (r: { standing: Standing; read_at: string }) => t(windowKeys.log.watch.read, "{standing}, read {at}", { standing: STANDING[r.standing](t), at: formatDateTime(r.read_at, locale) });
+  return (
+    <div className="flex flex-col gap-0.5 px-4 pt-3 text-xs text-ink-soft">
+      <p>{t(windowKeys.log.watch.walk, "Maps: {said}", { said: walk === null ? t(windowKeys.log.watch.notWalked, "not walked yet, review_archive reads its place daily once Verified") : read(walk) })}</p>
+      <p className={cn(business_error !== null && "text-accent-error")}>
+        {t(windowKeys.log.watch.business, "Business Profile: {said}", {
+          said: business_error ?? (business === null ? t(windowKeys.log.watch.notGranted, "not read, its gmail's grant has not answered (Connections)") : read(business)),
+        })}
+      </p>
+    </div>
   );
 }
 
@@ -111,12 +142,14 @@ export function FleetLog({ gmbs }: { gmbs: readonly Gmb[] }) {
  * a gap. `of`: the GBPs a line may be of, each line naming its own; `null`, one GBP's alone.
  */
 function Log({
+  head,
   ours,
   olderOurs,
   theirs,
   olderTheirs,
   of,
 }: {
+  head?: ReactNode;
   ours: Paged<LogDto>;
   olderOurs: (before: number) => Promise<LogDto>;
   theirs: Paged<GmbEvents> | null;
@@ -180,6 +213,7 @@ function Log({
   return (
     <div ref={box} className="flex flex-col">
       {focus !== null && <Reach key={focus} box={box} target={target ?? null} more={target === undefined && older && !busy ? more : null} />}
+      {head}
       <div className="flex overflow-x-auto border-b border-border px-4 py-3">
         <ToggleGroup type="single" variant="outline" size="xs" value={topic ?? "all"} onValueChange={(v) => v !== "" && setTopic(v === "all" ? null : (v as Topic))}>
           <ToggleGroupItem value="all">
@@ -269,8 +303,27 @@ const FIELD = {
   spots: (t) => t(windowKeys.log.field.spots, "spots"),
   role: (t) => t(windowKeys.log.field.role, "role"),
   owner_gmail: (t) => t(windowKeys.log.field.ownerGmail, "owner gmail"),
+  category: (t) => t(windowKeys.log.field.category, "category"),
+  categories: (t) => t(windowKeys.log.field.categories, "other categories"),
+  description: (t) => t(windowKeys.log.field.description, "description"),
 } satisfies Record<Field, (t: T) => string>;
 const FIELD_NAME = (t: T, field: Field): string => FIELD[field](t);
+
+const STANDING = {
+  live: (t) => t(windowKeys.log.standing.live, "live"),
+  pending: (t) => t(windowKeys.log.standing.pending, "verification pending"),
+  unverified: (t) => t(windowKeys.log.standing.unverified, "unverified"),
+  conflict: (t) => t(windowKeys.log.standing.conflict, "claimed by another account"),
+  suspended: (t) => t(windowKeys.log.standing.suspended, "suspended"),
+  disabled: (t) => t(windowKeys.log.standing.disabled, "disabled"),
+  unlisted: (t) => t(windowKeys.log.standing.unlisted, "not among its gmail's locations"),
+  off_maps: (t) => t(windowKeys.log.standing.offMaps, "off Maps"),
+} satisfies Record<Standing, (t: T) => string>;
+
+const VIA = {
+  walk: (t) => t(windowKeys.log.via.walk, "read on Maps"),
+  business: (t) => t(windowKeys.log.via.business, "read on its Business Profile"),
+} satisfies Record<Via, (t: T) => string>;
 
 function shownValue(v: unknown): string {
   if (v === null) return "—";
@@ -289,13 +342,32 @@ function Ours({ e }: { e: LoggedDto }) {
       return <Row mark={<Mark tone="info" icon={<Pencil />} />} title={t(windowKeys.log.added, "Added as {state}", { state: STATE_NAME[e.state](t) })} detail={by} />;
     case "state":
       return <Row mark={<Mark tone={e.to === "suspended" ? "error" : e.to === "verified" ? "positive" : "info"} icon={e.to === "suspended" ? <ShieldAlert /> : <ShieldCheck />} />} title={`${STATE_NAME[e.from](t)} → ${STATE_NAME[e.to](t)}`} detail={by} />;
-    case "edited":
-    case "synced":
+    case "standing": {
+      const bad = e.to === "suspended" || e.to === "disabled" || e.to === "off_maps" || e.to === "unlisted" || e.to === "conflict";
       return (
         <Row
-          mark={<Mark tone="muted" icon={e.kind === "synced" ? <RefreshCw /> : <Pencil />} />}
-          title={e.kind === "synced" ? (e.changes.length === 0 ? t(windowKeys.log.syncedSame, "Sync: nothing changed on Google") : t(windowKeys.log.synced, "Sync: {n} fields changed on Google", { n: e.changes.length })) : t(windowKeys.log.edited, "Edited: {fields}", { fields: e.changes.map((c) => FIELD_NAME(t, c.field)).join(", ") })}
-          detail={by}
+          mark={<Mark tone={bad ? "error" : e.to === "live" ? "positive" : "warn"} icon={bad ? <ShieldAlert /> : <ShieldCheck />} />}
+          title={t(windowKeys.log.standingMoved, "On Google: {from} → {to}", { from: STANDING[e.from](t), to: STANDING[e.to](t) })}
+          detail={VIA[e.via](t)}
+        />
+      );
+    }
+    case "edited":
+    case "synced":
+    case "google_changed":
+      return (
+        <Row
+          mark={<Mark tone={e.kind === "google_changed" ? "warn" : "muted"} icon={e.kind === "synced" ? <RefreshCw /> : e.kind === "google_changed" ? <Globe /> : <Pencil />} />}
+          title={
+            e.kind === "google_changed"
+              ? t(windowKeys.log.googleChanged, "Google changed: {fields}", { fields: e.changes.map((c) => FIELD_NAME(t, c.field)).join(", ") })
+              : e.kind === "synced"
+                ? e.changes.length === 0
+                  ? t(windowKeys.log.syncedSame, "Sync: nothing changed on Google")
+                  : t(windowKeys.log.synced, "Sync: {n} fields changed on Google", { n: e.changes.length })
+                : t(windowKeys.log.edited, "Edited: {fields}", { fields: e.changes.map((c) => FIELD_NAME(t, c.field)).join(", ") })
+          }
+          detail={e.kind === "google_changed" ? VIA[e.via](t) : by}
         >
           {e.changes.length > 0 && (
             <div className="mt-1 flex flex-col gap-0.5 rounded-md bg-hover/60 px-2 py-1.5 font-mono text-xs">

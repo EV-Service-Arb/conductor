@@ -653,6 +653,7 @@ async fn serve(
 		let connections = sa_server::connections::watch(engine.clone(), browsers_asked, stopped.clone());
 		let mail = mail::run(mail, stopped.clone());
 		let followed = engine.clone();
+		let profiles = sa_server::watch::run(engine.clone(), stopped.clone());
 		let jobs = async {
 			if let Some(services) = &services {
 				sa_server::kit::follow_jobs(followed, services.clone(), stopped.clone()).await;
@@ -692,7 +693,7 @@ async fn serve(
 			}
 		};
 		tokio::join!(
-			alerting, feed, usage, inboxes, connections, mail, jobs, tokens, grafana, purge, wrap, meters, catalog, workers, scope, scans, replica, banking
+			alerting, feed, usage, inboxes, connections, mail, jobs, tokens, grafana, purge, wrap, meters, catalog, workers, scope, scans, replica, banking, profiles
 		);
 	};
 	let (served, ()) = tokio::join!(server, hubs);

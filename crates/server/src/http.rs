@@ -39,7 +39,7 @@ use crate::{
 	signin::{self, Freshness, SignIn},
 	tokens,
 	tools::Tools,
-	trash, usage,
+	trash, usage, watch,
 };
 
 pub(crate) const USER: Gate = sa_auth::Gate::USER.with(Flags {
@@ -247,6 +247,7 @@ pub(crate) fn api_routes() -> Vec<ApiRoute> {
 		areas::routes(),
 		placement::routes(),
 		scans::routes().into_iter().map(upstream).collect(),
+		watch::routes().into_iter().map(upstream).collect(),
 		keywords::routes(),
 		premises::routes(),
 		meters::routes().into_iter().map(upstream).collect(),

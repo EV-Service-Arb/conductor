@@ -55,7 +55,8 @@ crates/panel/            the engine: `Panel` (sources and their authentication, 
                          (the hub: access, notes, inboxes, destinations, the feeds told; the
                          Directory, Feeds and Outlets ports), `own_alerts` (what the conductor tells
                          itself), `deliver` (the outbox sent), `telegram` (links, chats, buttons), `live` (the in-process bus), `gmbs`,
-                         `connections` (a gmail's inbox, Maps key and Business Profile client and grant; who pays a Places request), `inbox` (its mail
+                         `connections` (a gmail's inbox, Maps key and Business Profile client and grant; who pays a Places request), `watch` (what Google shows of a
+                         GBP, read by review_archive's walks and its gmail's grant; the Profiles port), `inbox` (its mail
                          with Google followed into its GBPs' logs; the Mailbox port), `mail` (that mail as
                          cases, their readings and drafts; the Smtp port), `review_replies` (the replies written to a GBP's
                          reviews), `own_models` (a person's own Claude and OpenAI key), `custody` (custody's client),
@@ -133,6 +134,7 @@ crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`;
                          the runner; the viewer's socket, the relay between it and a browser's devtools, a
                          phone's passed through
   src/tokens.rs          /api/v1/tokens, /api/v1/admin/tokens, /api/v1/wallet/mandate; review_archive followed and told
+  src/watch.rs           /api/v1/gmbs/{id}/watch; the gmails' Business Profiles read for their GBPs' watch
   src/banking.rs         banking's ScopeLedger (scope sa, evbanking_contracts): SA's unit, a person's wallet, the debits sent and refunded
   src/trash.rs           /api/v1/trash; the hourly purge
   src/usage.rs           /api/v1/map/load, /api/v1/admin/usage; the services' usage feeds followed
@@ -815,6 +817,7 @@ POST   /gmbs/{id}/sync
 GET    /gmbs/{id}/photos/{photo}
 GET    /gmbs/{id}/log
 GET    /gmbs/log
+GET    /gmbs/{id}/watch
 GET    /gmbs/{id}/note
 PUT    /gmbs/{id}/note
 DELETE /gmbs/{id}
@@ -1498,6 +1501,11 @@ push (a change, a page, 60 s)
   about a Business Profile is kept too, and then in the log of the GBP its case is of (Google's mail). Its thread opens in a new tab of the gmail's own running
   browser (`POST /gmails/{id}/browser/thread`); the conductor never reads Gmail on the web. review_archive's events of the GBP (reviews appeared, gone,
   back, appeals, failed scans) are its own (`/me/gmbs/{gmb}/events`): the page merges both by time.
+- **A GBP's watch** (`gmb_watch`): what Google shows of it, as each source last read it, the baseline its next read
+  is compared with. review_archive's walks (PROFILES feed): the header in the page's language, off Maps after two walks
+  running show no place. Its gmail's Business Profile, every 12 h once the grant's check answers (#119): the fields
+  Google holds against ours, and its Voice of Merchant standing. Read only: a change is logged and told
+  (gbp_changed, gbp_standing); the GBP's row and state stay its owner's.
 - **A note on a GBP** is a person's own (`gmb_notes`, one a person and GBP, plain text, at most 4000
   characters), in any state: only whoever wrote it reads it, `GET /gmbs/{id}/note` its one read, no
   log its record. Acting as another, the actor's own, never the subject's. It is deleted with its
@@ -1720,6 +1728,8 @@ review_new, review_changed, review_reappeared, scan_failed    review_archive  (t
 google_mail, connection_lost                                  conductor       the gmail's owner                     important
 tokens_low, browser_stopped, assistant_waiting                conductor       the person                            important
 rank_drop, rank_scan_failed                                   conductor       the person                            important
+gbp_changed                                                   conductor       the GBP's owner                       important
+gbp_standing                                                  conductor       the GBP's owner                       urgent; back to live info
 kickback, access_granted, release_out, trash_purge            conductor       the person                            info
 access_requested                                              conductor       every permission of sa:admin          important
 source_silent, feed_stalled, meter_held                       conductor       sa:admin:sources:manage               important

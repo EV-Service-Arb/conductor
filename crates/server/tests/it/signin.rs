@@ -1022,6 +1022,7 @@ async fn no_permission_opens_no_section() {
 			"/me/layouts/{dock}/{band}",
 			"/openapi.json",
 			"/gmbs/{id}/mail",
+			"/gmbs/{id}/watch",
 			"/mail/auto",
 			"/mail/cases",
 			"/mail/cases/{id}",

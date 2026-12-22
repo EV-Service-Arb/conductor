@@ -71,6 +71,8 @@ export const RULE_NAME: Named<Rule> = {
   browser_stopped: (t) => t(alerts.rule.browser_stopped, "Stopped browsers"),
   rank_drop: (t) => t(alerts.rule.rank_drop, "Rank drops"),
   rank_scan_failed: (t) => t(alerts.rule.rank_scan_failed, "Failed rank scans"),
+  gbp_changed: (t) => t(alerts.rule.gbp_changed, "Changes Google made"),
+  gbp_standing: (t) => t(alerts.rule.gbp_standing, "Standing with Google"),
   kickback: (t) => t(alerts.rule.kickback, "Kickbacks"),
   spilled: (t) => t(alerts.rule.spilled, "Drawn from your balance"),
   assistant_waiting: (t) => t(alerts.rule.assistant_waiting, "Assistant waiting for you"),
@@ -89,6 +91,7 @@ export const VARIES: Partial<Named<Rule>> = {
   review_new: (t) => t(alerts.varies.review, "★3 or less Important, else Info"),
   review_changed: (t) => t(alerts.varies.review, "★3 or less Important, else Info"),
   google_mail: (t) => t(alerts.varies.google_mail, "a suspension Urgent, else Important"),
+  gbp_standing: (t) => t(alerts.varies.gbp_standing, "back to live Info, else Urgent"),
 };
 
 export const RULE_HINT: Partial<Named<Rule>> = {
@@ -99,6 +102,8 @@ export const RULE_HINT: Partial<Named<Rule>> = {
   no_show: (t) => t(alerts.hint.no_show, "nobody at the door: keep, refund or rebook the deposit"),
   calendar_lost: (t) => t(alerts.hint.calendar_lost, "a brand's bookings not read"),
   connection_lost: (t) => t(alerts.hint.connection_lost, "inbox, Business Profile, Maps key, proxy"),
+  gbp_changed: (t) => t(alerts.hint.gbp_changed, "read by its walks on Maps and its Business Profile"),
+  gbp_standing: (t) => t(alerts.hint.gbp_standing, "suspended, disabled, off Maps; its state here stays yours to move"),
 };
 
 export const CADENCE_NAME: Named<Cadence> = {

@@ -10,3 +10,4 @@ mod sessions;
 mod trash;
 mod usage;
 mod wallet;
+mod watch;

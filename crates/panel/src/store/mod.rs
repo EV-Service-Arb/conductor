@@ -21,6 +21,7 @@ pub mod connections;
 pub mod documents;
 pub mod gmbs;
 pub(crate) mod inbox;
+pub mod keys;
 pub mod kit;
 pub(crate) mod layouts;
 pub(crate) mod library;
@@ -46,6 +47,7 @@ pub(crate) mod trash;
 pub mod usage;
 pub mod users;
 pub(crate) mod wallet;
+pub mod watch;
 
 use std::{path::Path, time::Duration};
 
