@@ -105,7 +105,7 @@ async fn priced(conn: &mut sqlx::SqliteConnection, units: &Units) -> eyre::Resul
 	let (mut price, mut cost) = (0, 0);
 	for (&item, &n) in units {
 		let rate = ledger::rate(conn, item).await?;
-		price += (n * rate.price() + item.per() - 1).div_euclid(item.per());
+		price += rate.charged(item, n);
 		cost += rate.cost_of(item, n);
 	}
 	Ok((price, cost))

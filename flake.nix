@@ -160,7 +160,7 @@
           jobs.errors.exclude = [ "frontend-typecheck" ];
           jobs.errors.augment = [ (e2e // { ciCache = [ e2e.ciCache rs.ciCache ]; }) frontendTypecheck ]; # e2e: local-stack's conductor build
           jobs.warnings.exclude = [ "code-duplication" ];
-          jobs.warnings.augment = [{ name = "code-duplication"; args.excludePatterns = [ "frontend/src/shared/api/schema.ts" "frontend/src/shared/api/services/**" "frontend/src/shared/api/views.ts" "crates/server/src/connections.rs" ]; }]; # generated; connections.rs: its route table, alike by nature to kit.rs'
+          jobs.warnings.augment = [{ name = "code-duplication"; args.excludePatterns = [ "frontend/src/shared/api/schema.ts" "frontend/src/shared/api/services/**" "frontend/src/shared/api/views.ts" "crates/server/src/connections.rs" "crates/wire/src/prices.rs" ]; }]; # generated; connections.rs: its route table, alike by nature to kit.rs'; prices.rs: its item enums, alike by nature
           lfs = false;
           envrc.extra = "watch_file scripts/local-stack.sh"; # baked into the shell's `figma`
         };

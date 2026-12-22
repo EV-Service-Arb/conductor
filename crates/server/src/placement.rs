@@ -753,7 +753,6 @@ async fn published_pulling(State(s): State<ApiState>, Extension(caller): Extensi
 }
 
 /// `def` built again, what it lacks at `reach` and what is fetched before `since` bought of `via` at `caller`'s money.
-#[expect(clippy::too_many_arguments, reason = "each is the pull's")]
 async fn pulled(s: &ApiState, caller: &Caller, p: &Placement, def: Definition, reach: Reach, since: Option<Timestamp>, via: Via) -> ApiResult<Pulled> {
 	if !p.listings.vias().contains(&via) {
 		return Err(Refusal::new(Code::Unavailable, format!("{via} is not configured on this server")));

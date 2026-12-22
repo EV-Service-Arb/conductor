@@ -55,13 +55,16 @@ impl Panel {
 		let bought = match h.quote {
 			None => String::new(),
 			Some(units) => {
-				let (prices, _) = self.spending(h.user).await?;
+				let rates = {
+					let mut conn = self.store.pool().acquire().await.wrap_err("a connection for a held call's rates")?;
+					crate::store::tokens::rates(&mut conn).await?
+				};
 				let each = units
 					.iter()
 					.map(|(item, n)| format!("{n} {} of {}", item.unit(), item.tool_title()))
 					.collect::<Vec<_>>()
 					.join(", ");
-				match units.iter().map(|(item, n)| prices.get(item).map(|p| p * n / item.per())).sum::<Option<i64>>() {
+				match units.iter().map(|(item, n)| rates.get(item).map(|r| r.charged(*item, *n))).sum::<Option<i64>>() {
 					Some(usd) => format!("\nIt buys at most {each}: {}.", Usd(usd)),
 					None => format!("\nIt buys at most {each}."), // an item not sold has no price; the call is refused when it runs
 				}

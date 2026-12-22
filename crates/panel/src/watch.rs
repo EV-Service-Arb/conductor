@@ -170,7 +170,7 @@ impl Panel {
 	}
 
 	/// The gmails due a Business Profile read: their grant answered its last check, and they were not read for
-	/// [`BUSINESS_EVERY`].
+	/// `BUSINESS_EVERY`.
 	pub async fn watch_business_due(&self, now: Timestamp) -> eyre::Result<Vec<i64>> {
 		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for the Business Profile reads due")?;
 		db::business_due(&mut conn, now - BUSINESS_EVERY).await

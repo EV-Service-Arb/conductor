@@ -37,6 +37,11 @@ impl Rate {
 		(self.cost * self.multiplier + 999).div_euclid(1000)
 	}
 
+	/// Millionths of a dollar charged for `units` of `item`, rounded up.
+	pub fn charged(self, item: Item, units: i64) -> i64 {
+		(units * self.price() + item.per() - 1).div_euclid(item.per())
+	}
+
 	/// What `units` of `item` cost us, in millionths of a dollar.
 	pub fn cost_of(self, item: Item, units: i64) -> i64 {
 		(units * self.cost).div_euclid(item.per())

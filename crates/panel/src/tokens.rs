@@ -468,8 +468,7 @@ async fn charge_price(conn: &mut SqliteConnection, c: &Charge) -> eyre::Result<i
 		let cost = usage::cost_at(conn, item, c.at)
 			.await?
 			.ok_or_else(|| eyre::eyre!("charge {}: {item} had no cost at {}", c.id, c.at))?;
-		let rate = Rate::new(cost, db::rate(conn, item).await?.multiplier);
-		total += (units * rate.price() + item.per() - 1).div_euclid(item.per());
+		total += Rate::new(cost, db::rate(conn, item).await?.multiplier).charged(item, units);
 	}
 	Ok(total)
 }

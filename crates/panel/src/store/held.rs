@@ -64,7 +64,8 @@ pub async fn admit(conn: &mut SqliteConnection, id: Uuid, h: &Hold<'_>, now: Tim
 }
 
 pub async fn of(conn: &mut SqliteConnection, id: Uuid) -> eyre::Result<Option<Held>> {
-	let row: Option<(Uuid, Uuid, Vec<u8>, i64, Option<i64>, Option<i64>)> = sqlx::query_as("SELECT user_id, bearer, binding, expires_at, run, used_at FROM held_calls WHERE id = $1")
+	type Row = (Uuid, Uuid, Vec<u8>, i64, Option<i64>, Option<i64>);
+	let row: Option<Row> = sqlx::query_as("SELECT user_id, bearer, binding, expires_at, run, used_at FROM held_calls WHERE id = $1")
 		.bind(id)
 		.fetch_optional(&mut *conn)
 		.await

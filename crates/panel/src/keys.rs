@@ -1,5 +1,5 @@
 //! A person's own API keys: each their bearer as a grant is, outliving every sign-in, held by its level
-//! (docs/ARCHITECTURE.md, Agents over MCP). A key is [`PREFIX`] and random hex, answered once; only its hash and last
+//! (docs/ARCHITECTURE.md, Agents over MCP). A key is `PREFIX` and random hex, answered once; only its hash and last
 //! four are kept.
 
 use eyre::WrapErr;
