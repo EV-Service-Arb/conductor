@@ -49,7 +49,7 @@ async fn a_client_signs_in_and_acts_as_its_user() {
 	assert!(!error, "{me}");
 	assert_eq!(me["body"]["email"], "dev@localhost");
 
-	let (added, error) = client.tool(&app, "write", json!({ "operation": "apply_category", "path": { "trade": "gcid:plumber", "country": "FR" }, "body": { "keywords": [{ "text": "plombier", "weight": 1.0 }], "additional": [], "excluded": { "words": [], "types": [] }, "demand": null } })).await;
+	let (added, error) = client.tool(&app, "write", json!({ "operation": "apply_category", "path": { "trade": "gcid:plumber", "country": "FR" }, "query": { "head": "none" }, "body": { "keywords": [{ "text": "plombier", "weight": 1.0 }], "additional": [], "excluded": { "words": [], "types": [] }, "demand": null } })).await;
 	assert!(!error, "a write with a bearer needs no CSRF: {added}");
 	let (proposal, error) = client
 		.tool(&app, "delete", json!({ "operation": "delete_category", "path": { "trade": "gcid:plumber", "country": "FR" } }))
@@ -257,7 +257,7 @@ async fn a_client_that_elicits_asks_its_user_before_what_the_grant_holds() {
 		.await;
 	assert!(refused["error"]["message"].as_str().unwrap().contains("asks its user itself"), "{refused}");
 
-	let (applied, _) = client.tool(&app, "write", json!({ "operation": "apply_category", "path": { "trade": "gcid:plumber", "country": "FR" }, "body": { "keywords": [{ "text": "plombier", "weight": 1.0 }], "additional": [], "excluded": { "words": [], "types": [] }, "demand": null } })).await;
+	let (applied, _) = client.tool(&app, "write", json!({ "operation": "apply_category", "path": { "trade": "gcid:plumber", "country": "FR" }, "query": { "head": "none" }, "body": { "keywords": [{ "text": "plombier", "weight": 1.0 }], "additional": [], "excluded": { "words": [], "types": [] }, "demand": null } })).await;
 	assert_eq!(applied["status"], 200, "{applied}");
 	let mut events = client
 		.tool_streamed(&app, "delete", json!({ "operation": "delete_category", "path": { "trade": "gcid:plumber", "country": "FR" } }))

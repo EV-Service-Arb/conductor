@@ -22,9 +22,10 @@ const HELD: i64 = 1_000_000;
 const PEOPLE: &[(&str, i64)] = &[(ANN, HELD), (BOB, HELD), (CAROL, HELD)];
 
 impl Conductor {
-	/// `who`'s plumber in FR applied as `settings`: its head version's id.
+	/// `who`'s plumber in FR applied as `settings` over its head as read: its head version's id.
 	async fn apply(&mut self, who: &str, settings: Value) -> i64 {
-		let (status, body) = self.call_as(who, Method::PUT, PLUMBER, settings).await;
+		let head = self.plumber(who).await["head"]["id"].as_i64().map_or("none".to_owned(), |h| h.to_string());
+		let (status, body) = self.call_as(who, Method::PUT, &format!("{PLUMBER}?head={head}"), settings).await;
 		assert_eq!(status, StatusCode::OK, "{body}");
 		body["head"]["id"].as_i64().unwrap()
 	}
@@ -81,6 +82,8 @@ async fn an_apply_read_against_a_head_since_moved_is_refused() {
 	let (status, body) = s.call_as(ANN, Method::PUT, &format!("{PLUMBER}?head={read}"), settings(0.9)).await;
 	assert_eq!(status, StatusCode::CONFLICT, "{body}");
 	assert_eq!(s.plumber(ANN).await["head"]["id"], moved, "nothing applied over the move");
+	assert_eq!(s.call_as(ANN, Method::PUT, &format!("{PLUMBER}?head=none"), settings(0.9)).await.0, StatusCode::CONFLICT, "read as not set up, it is");
+	assert_eq!(s.call_as(ANN, Method::PUT, PLUMBER, settings(0.9)).await.0, StatusCode::BAD_REQUEST, "no head read, nothing applied");
 
 	let (status, body) = s.call_as(ANN, Method::PUT, &format!("{PLUMBER}?head={moved}"), settings(0.9)).await;
 	assert_eq!(status, StatusCode::OK, "{body}");
@@ -165,7 +168,7 @@ async fn a_release_is_adopted_into_the_adopters_own_category_and_updated_only_by
 async fn a_category_where_placement_holds_no_base_is_checked_whole() {
 	let mut s = Conductor::new(operator(), PRICE, PEOPLE).await;
 	let off = json!({ "keywords": [{ "text": "plumber", "weight": 0.5 }], "additional": [], "excluded": { "words": [], "types": [] }, "demand": null });
-	let (status, body) = s.call_as(ANN, Method::PUT, "/api/v1/categories/gcid:plumber/GB", off).await;
+	let (status, body) = s.call_as(ANN, Method::PUT, "/api/v1/categories/gcid:plumber/GB?head=none", off).await;
 	assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
 	assert!(body["error"].as_str().unwrap().contains("trade's name"), "placement's own sentence: {body}");
 }

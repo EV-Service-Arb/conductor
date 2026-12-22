@@ -442,7 +442,7 @@ function Definition({ category, areas, base, draft, staged, setDraft }: { catego
     try {
       await ok(
         api.PUT("/categories/{trade}/{country}", {
-          params: { path: { trade: trade.id, country }, query: { head: head.id } },
+          params: { path: { trade: trade.id, country }, query: { head: String(head.id) } },
           body:
             settingsOf(draft) ??
             (() => {

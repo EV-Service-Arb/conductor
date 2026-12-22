@@ -206,7 +206,7 @@ impl Panel {
 	}
 
 	/// `body` applied to `key`, set up there if it was not: a new version and a move onto it; a
-	/// body equal to its head's moves nothing. Refused if the head moved off `read`, when given.
+	/// body equal to its head's moves nothing. Refused unless its head is `read` (none: not set up).
 	pub async fn apply(&self, key: Key, body: Body, read: Option<i64>, now: Timestamp) -> eyre::Result<Result<Mine, Refused>> {
 		let body = match body.checked(key) {
 			Ok(b) => b,
@@ -217,10 +217,9 @@ impl Panel {
 			return Ok(Err(Refused::Closed));
 		}
 		let head = db::head(&mut tx, key).await?;
-		if let Some(read) = read
-			&& head != Some(read)
-		{
-			return Ok(Err(Refused::Conflict(format!("the category moved since it was read: its head is {}, not version {read}", head.map_or("none".to_owned(), |h| format!("version {h}"))))));
+		if head != read {
+			let said = |h: Option<i64>| h.map_or("none".to_owned(), |h| format!("version {h}"));
+			return Ok(Err(Refused::Conflict(format!("the category moved since it was read: its head is {}, not {}", said(head), said(read)))));
 		}
 		let same = match head {
 			Some(h) => db::version(&mut tx, h).await?.expect("a head is a version").body == body,

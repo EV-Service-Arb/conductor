@@ -270,8 +270,21 @@ impl From<SettingsIn> for Settings {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ApplyIn {
-	/// The head's version the settings were read off: 409 if the head moved since. Absent: applied over whatever stands.
-	head: Option<i64>,
+	/// The head's version the settings were read off, or `none`: not set up. 409 if that is not the head now.
+	#[schemars(with = "String", pattern(r"^(none|[0-9]+)$"))]
+	head: Head,
+}
+
+/// A head as read: a version, or none.
+struct Head(Option<i64>);
+impl<'de> Deserialize<'de> for Head {
+	fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+		let s = String::deserialize(d)?;
+		match s.as_str() {
+			"none" => Ok(Self(None)),
+			v => v.parse().map(|v| Self(Some(v))).map_err(|_| serde::de::Error::custom(format!("head: {v:?} is a version or none"))),
+		}
+	}
 }
 
 /// Where a head moves.
@@ -298,10 +311,10 @@ async fn categories(State(panel): State<Panel>, Extension(caller): Extension<Cal
 /// 400 a gcid Google does not list in the country, a keyword twice once normalized, keywords
 /// without the trade's name at weight 1, a weight not positive, a gcid twice, too many additional
 /// ones, an excluded word twice or a type that is none, a demand with an empty expression or a
-/// column twice; 409 the head moved off `head`.
+/// column twice; 409 `head` is not its head.
 async fn apply_category(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(at): Ids<CategoryIn>, Params(read): Params<ApplyIn>, Body(b): Body<SettingsIn>) -> ApiResult<Json<CategoryDto>> {
 	let key = at.key(&caller)?;
-	let set = panel.apply(key, b.into(), read.head, Timestamp::now()).await??;
+	let set = panel.apply(key, b.into(), read.head.0, Timestamp::now()).await??;
 	tracing::info!(user_id = %caller.user_id, trade = key.trade.id, country = %key.country, head = set.head.id, "category applied");
 	Ok(Json(CategoryDto::of(set)?))
 }

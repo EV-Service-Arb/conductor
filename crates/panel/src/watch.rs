@@ -138,11 +138,11 @@ impl Panel {
 						Some(Closed::Temporarily) => Standing::ClosedTemporarily,
 						Some(Closed::Permanently) => Standing::ClosedPermanently,
 					};
-					self.told_standing(&mut tx, &gmb, Via::Walk, (was.map(|w| w.standing), standing), p.seen_at, now).await?;
+					self.told_standing(&mut tx, &gmb, Via::Walk, (was.and_then(|w| w.standing), standing), p.seen_at, now).await?;
 					db::Watched {
 						seen,
 						lang: p.lang.clone(),
-						standing,
+						standing: Some(standing),
 						misses: 0,
 						read_at: p.seen_at,
 					}
@@ -151,15 +151,15 @@ impl Panel {
 					let mut w = was.unwrap_or_else(|| db::Watched {
 						seen: Seen::new(),
 						lang: p.lang.clone(),
-						standing: Standing::Live,
+						standing: None,
 						misses: 0,
 						read_at: p.seen_at,
 					});
 					w.misses += 1;
 					w.read_at = p.seen_at;
 					if w.misses >= MISSES {
-						self.told_standing(&mut tx, &gmb, Via::Walk, (Some(w.standing), Standing::OffMaps), p.seen_at, now).await?;
-						w.standing = Standing::OffMaps;
+						self.told_standing(&mut tx, &gmb, Via::Walk, (w.standing, Standing::OffMaps), p.seen_at, now).await?;
+						w.standing = Some(Standing::OffMaps);
 					}
 					w
 				}
@@ -205,7 +205,7 @@ impl Panel {
 		for (id, place) in db::placed(&mut tx, gmail).await? {
 			let gmb = gmbs_db::gmb_of(&mut tx, None, id).await?.expect("listed in this write");
 			let was = db::watched(&mut tx, id, Via::Business).await?;
-			let standing = was.as_ref().map(|w| w.standing);
+			let standing = was.as_ref().and_then(|w| w.standing);
 			let read = match locations.iter().find(|l| l.place_id == place) {
 				Some(l) => {
 					let seen: Seen = l.google.iter().map(|(f, h)| (*f, h.google.clone())).collect();
@@ -224,7 +224,7 @@ impl Panel {
 					db::Watched {
 						seen,
 						lang: String::new(),
-						standing: l.standing,
+						standing: Some(l.standing),
 						misses: 0,
 						read_at: now,
 					}
@@ -234,7 +234,7 @@ impl Panel {
 					db::Watched {
 						seen: was.map(|w| w.seen).unwrap_or_default(),
 						lang: String::new(),
-						standing: Standing::Unlisted,
+						standing: Some(Standing::Unlisted),
 						misses: 0,
 						read_at: now,
 					}
@@ -251,17 +251,19 @@ impl Panel {
 		let Some(g) = gmbs_db::gmb_of(&mut conn, Some(owner), gmb).await? else {
 			return Ok(Err(Refused::NotFound));
 		};
-		let read = |w: db::Watched| Read {
-			standing: w.standing,
-			read_at: w.read_at,
+		let read = |w: db::Watched| {
+			Some(Read {
+				standing: w.standing?, // no walk has shown its place yet: not read
+				read_at: w.read_at,
+			})
 		};
 		let business_error = match g.gmail_id {
 			Some(gmail) => db::business_error(&mut conn, gmail).await?,
 			None => None,
 		};
 		Ok(Ok(Watch {
-			walk: db::watched(&mut conn, gmb, Via::Walk).await?.map(read),
-			business: db::watched(&mut conn, gmb, Via::Business).await?.map(read),
+			walk: db::watched(&mut conn, gmb, Via::Walk).await?.and_then(read),
+			business: db::watched(&mut conn, gmb, Via::Business).await?.and_then(read),
 			business_error,
 		}))
 	}

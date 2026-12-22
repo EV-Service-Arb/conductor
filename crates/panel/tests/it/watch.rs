@@ -241,6 +241,14 @@ async fn a_walk_of_a_gbp_switched_off_is_neither_logged_nor_told() {
 	assert_eq!((s.logged().await, s.told().await.len()), (vec![], 0));
 }
 
+#[tokio::test]
+async fn walks_that_never_showed_its_place_tell_it_off_maps_as_its_first_read() {
+	let s = Setup::new().await;
+	s.walked(&[("fr", None), ("fr", None)]).await;
+	assert_eq!(s.logged().await, vec![Event::Standing { via: Via::Walk, from: None, to: Standing::OffMaps }]);
+	assert_eq!(s.panel.watch_of(s.owner, s.gmb).await.unwrap().unwrap().walk.map(|r| r.standing), Some(Standing::OffMaps));
+}
+
 /// The gmail's locations as Google would answer them, or its refusal.
 struct Google(Mutex<Result<Vec<Location>, String>>);
 

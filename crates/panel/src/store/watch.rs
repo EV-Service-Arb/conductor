@@ -62,14 +62,15 @@ pub struct Watched {
 	pub seen: Seen,
 	/// The walk's page language `seen` is in; empty for business.
 	pub lang: String,
-	pub standing: Standing,
+	/// None: no walk has shown its place yet.
+	pub standing: Option<Standing>,
 	/// Walks running that showed no place.
 	pub misses: i64,
 	pub read_at: Timestamp,
 }
 
 pub async fn watched(conn: &mut SqliteConnection, gmb: i64, via: Via) -> eyre::Result<Option<Watched>> {
-	let row: Option<(String, String, String, i64, i64)> = sqlx::query_as("SELECT seen, lang, standing, misses, read_at FROM gmb_watch WHERE gmb_id = $1 AND via = $2")
+	let row: Option<(String, String, Option<String>, i64, i64)> = sqlx::query_as("SELECT seen, lang, standing, misses, read_at FROM gmb_watch WHERE gmb_id = $1 AND via = $2")
 		.bind(gmb)
 		.bind(via.as_ref())
 		.fetch_optional(&mut *conn)
@@ -78,7 +79,7 @@ pub async fn watched(conn: &mut SqliteConnection, gmb: i64, via: Via) -> eyre::R
 	row.map(|(seen, lang, standing, misses, read_at)| {
 		Ok(Watched {
 			seen: serde_json::from_str(&seen).wrap_err("a watch's seen")?,
-			standing: standing.parse().wrap_err_with(|| format!("a watch's standing {standing}"))?,
+			standing: standing.map(|s| s.parse().wrap_err_with(|| format!("a watch's standing {s}"))).transpose()?,
 			read_at: from_db(read_at)?,
 			lang,
 			misses,
@@ -96,7 +97,7 @@ pub async fn put(conn: &mut SqliteConnection, gmb: i64, via: Via, w: &Watched) -
 	.bind(via.as_ref())
 	.bind(serde_json::to_string(&w.seen).expect("a seen serializes"))
 	.bind(&w.lang)
-	.bind(w.standing.as_ref())
+	.bind(w.standing.as_ref().map(AsRef::<str>::as_ref))
 	.bind(w.misses)
 	.bind(to_db(w.read_at))
 	.execute(&mut *conn)

@@ -1043,7 +1043,7 @@ export interface paths {
          * @description 400 a gcid Google does not list in the country, a keyword twice once normalized, keywords
          *     without the trade's name at weight 1, a weight not positive, a gcid twice, too many additional
          *     ones, an excluded word twice or a type that is none, a demand with an empty expression or a
-         *     column twice; 409 the head moved off `head`.
+         *     column twice; 409 `head` is not its head.
          */
         put: operations["apply_category"];
         post?: never;
@@ -18819,9 +18819,9 @@ export interface operations {
     };
     apply_category: {
         parameters: {
-            query?: {
-                /** @description The head's version the settings were read off: 409 if the head moved since. Absent: applied over whatever stands. */
-                head?: number | null;
+            query: {
+                /** @description The head's version the settings were read off, or `none`: not set up. 409 if that is not the head now. */
+                head: string;
             };
             header?: never;
             path: {

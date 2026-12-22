@@ -11,7 +11,7 @@ how contested it is. Shared rules: the `service-arb` skill.
 - **Areas** are everyone's: `areas`, `area`. `put_area` draws one (a city or a circle around a point; Places
   requests), `frame` shows the circle a city would get; `put_step` sets its lattice's step.
 - **Categories** are the caller's, a trade in a country, versioned: `categories`, `apply_category` (a new version
-  becomes the head), `category_history`, `move_category_head` (adopt a listing's version or revert),
+  becomes the head; its `head` is the one read off `categories`, or `none` for one not set up, and a stale one is refused 409: read again), `category_history`, `move_category_head` (adopt a listing's version or revert),
   `category_version`. `google_categories` lists Google's in a country.
 - **Studies** need `sa:placement:study:read`: `catalog` lists the countries held, `study` reads one out of what is
   held and never spends; its notice says how many searches it lacks.

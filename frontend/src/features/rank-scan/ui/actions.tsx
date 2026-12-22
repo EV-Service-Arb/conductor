@@ -125,7 +125,7 @@ function Add({ adds, gmb, category, reload }: { adds: Adds; gmb: Gmb; category: 
       settings.additional.push({ id: adds.gcid, weight: w });
     } else settings.keywords = [...head.keywords, { text: adds.text, weight: null }];
     try {
-      await ok(api.PUT("/categories/{trade}/{country}", { params: { path: { trade: category.trade.id, country: category.country }, query: { head: head.id } }, body: settings }));
+      await ok(api.PUT("/categories/{trade}/{country}", { params: { path: { trade: category.trade.id, country: category.country }, query: { head: String(head.id) } }, body: settings }));
     } catch (e) {
       if (e instanceof Refused && e.failure.code === "conflict") return setMoved(true);
       notifyFailure(e, t);

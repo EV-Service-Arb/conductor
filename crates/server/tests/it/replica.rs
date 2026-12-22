@@ -76,7 +76,7 @@ impl Prod {
 		ann.sign_in_as(&app, ANN).await;
 		bob.sign_in_as(&app, BOB).await;
 		for (b, w) in [(&mut ann, 0.5), (&mut bob, 0.9)] {
-			let (status, body) = b.call(&app, Method::PUT, PLUMBER, Some(settings(w))).await;
+			let (status, body) = b.call(&app, Method::PUT, &format!("{PLUMBER}?head=none"), Some(settings(w))).await;
 			assert_eq!(status, StatusCode::OK, "{body}");
 		}
 		Self {
@@ -211,6 +211,11 @@ async fn count(db: &Path, sql: &str) -> i64 {
 	n
 }
 
+/// `b`'s plumber's head as read: its version.
+async fn read_head(b: &mut Browser, app: &Router) -> i64 {
+	b.call(app, Method::GET, "/api/v1/categories", None).await.1["categories"][0]["head"]["id"].as_i64().expect("set up")
+}
+
 #[tokio::test]
 async fn a_replica_grant_is_ones_own_or_one_acting_as_lends() {
 	let mut prod = Prod::new(admin()).await;
@@ -264,7 +269,8 @@ async fn what_is_written_goes_up_even_after_a_crash_and_a_concurrent_edit_is_a_c
 	let dev = profile.open().await;
 	profile.upstream().install(dev.store(), false).await.unwrap();
 	let (app, mut ann) = Profile::app(&dev).await;
-	let (status, body) = ann.call(&app, Method::PUT, PLUMBER, Some(settings(0.25))).await;
+	let at = format!("{PLUMBER}?head={}", read_head(&mut ann, &app).await);
+	let (status, body) = ann.call(&app, Method::PUT, &at, Some(settings(0.25))).await;
 	assert_eq!(status, StatusCode::OK, "{body}");
 	assert!(
 		count(&profile.db(), "SELECT count(*) FROM upstream_outbox").await >= 2,
@@ -281,11 +287,13 @@ async fn what_is_written_goes_up_even_after_a_crash_and_a_concurrent_edit_is_a_c
 	let (_, bob) = prod.bob.call(&prod.app, Method::GET, "/api/v1/categories", None).await;
 	assert_eq!(bob["categories"][0]["head"]["keywords"][1]["weight"], 0.9, "Bob's untouched");
 
-	let (status, _) = prod.ann.call(&prod.app, Method::PUT, PLUMBER, Some(settings(0.75))).await;
+	let at = format!("{PLUMBER}?head={}", read_head(&mut prod.ann, &prod.app).await);
+	let (status, _) = prod.ann.call(&prod.app, Method::PUT, &at, Some(settings(0.75))).await;
 	assert_eq!(status, StatusCode::OK);
 	let (_, history) = prod.ann.call(&prod.app, Method::GET, &format!("{PLUMBER}/history"), None).await;
 	let (app, mut ann) = Profile::app(&dev).await;
-	let (status, _) = ann.call(&app, Method::PUT, PLUMBER, Some(settings(0.1))).await;
+	let at = format!("{PLUMBER}?head={}", read_head(&mut ann, &app).await);
+	let (status, _) = ann.call(&app, Method::PUT, &at, Some(settings(0.1))).await;
 	assert_eq!(status, StatusCode::OK);
 	profile.upstream().drain(dev.store()).await.unwrap();
 	assert_eq!(prod.plumber().await["head"]["keywords"][1]["weight"], 0.75, "upstream's edit stands");
@@ -343,7 +351,8 @@ async fn a_table_one_sides_migrations_alone_touch_does_not_sync_and_is_written_o
 
 	// upstream redeployed since: the push is answered `moved`, and its head read again
 	let (app, mut b) = Profile::app(&dev).await;
-	let (status, _) = b.call(&app, Method::PUT, PLUMBER, Some(settings(0.3))).await;
+	let at = format!("{PLUMBER}?head={}", read_head(&mut b, &app).await);
+	let (status, _) = b.call(&app, Method::PUT, &at, Some(settings(0.3))).await;
 	assert_eq!(status, StatusCode::OK);
 	assert_eq!(profile.upstream().flush(dev.store()).await.unwrap(), 0, "moved: nothing went");
 	assert!(profile.upstream().state(dev.store()).await.unwrap().unsynced.is_empty(), "upstream's head as it is: one build");

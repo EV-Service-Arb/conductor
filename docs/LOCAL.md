@@ -126,7 +126,10 @@ What it does (`scripts/local-stack.sh`, which the flake app runs as is):
 
 Iterating on the backend: `cargo build -p sa_server`, then
 `PANEL_BIN=$PWD/target/debug/panel nix run .#local-stack` (the same as
-`scripts/local-stack.sh`): what you do not name is built with `nix build`. `SITES_BIN` and
+`scripts/local-stack.sh`): what you do not name is built with `nix build`. A checkout overriding a
+dependency by path (`[patch]` in `.cargo/config.toml`) cannot be built by Nix: there the stack builds the
+conductor and its front end as `--fixed` does, with cargo into this checkout's build dir, and refuses `PANEL_BIN` /
+`PANEL_WEB_DIR`; leave them unset. `SITES_BIN` and
 `SITES_MFE_DIR` do the same for sites_panel, `REVIEW_ARCHIVE_BIN` and `REVIEW_ARCHIVE_MFE_DIR`
 for review_archive, `PANEL_GRAFANA_SERVER` for Grafana (`nix build .#grafana-server`).
 

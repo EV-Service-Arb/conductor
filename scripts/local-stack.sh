@@ -19,7 +19,8 @@
 #                                          on a copy of .local's state; -o (--open) opens it in the default browser
 #
 # The conductor and its front end come from `nix build .#bin` / `.#frontend` of this checkout,
-# unless PANEL_BIN / PANEL_WEB_DIR name others (PANEL_BIN=target/debug/panel for a cargo build);
+# unless PANEL_BIN / PANEL_WEB_DIR name others (PANEL_BIN=target/debug/panel for a cargo build; refused under a path
+# [patch], whose build is --fixed's);
 # sites_panel and its bundle from its checkout's, unless SITES_BIN / SITES_MFE_DIR do; review_archive
 # likewise (REVIEW_ARCHIVE_BIN / REVIEW_ARCHIVE_MFE_DIR), and Grafana's server (PANEL_GRAFANA_SERVER).
 # Under --watch each is cargo's (npm's for the bundles) of its checkout instead, and the *_BIN /
@@ -1210,7 +1211,8 @@ if [ "$run_panel" = 1 ]; then
 		for f in "$root"/scripts/seed/categories/*.json; do
 			rank=$((rank + 1))
 			trade="$(jq -r .trade "$f")" country="$(jq -r .country "$f")" title="$(jq -r .title "$f")"
-			head="$(api PUT "/categories/$trade/$country" -d "$(jq -c .body "$f")" | jq -r .head.id)"
+			read="$(api GET /categories | jq -r --arg t "$trade" --arg c "$country" '[.categories[] | select(.trade.id == $t and .country == $c)][0].head.id // "none"')"
+			head="$(api PUT "/categories/$trade/$country?head=$read" -d "$(jq -c .body "$f")" | jq -r .head.id)"
 			listing="$(api GET "/library?trade=$trade&country=$country&kind=mine&sort=recent" | jq -c --arg t "$title" '[.listings[] | select(.title == $t)][0] // empty')"
 			if [ -z "$listing" ]; then
 				id="$(api POST /library -d "$(jq -nc --argjson v "$head" --arg t "$title" '{version: $v, title: $t, about: "", notes: "", forked_from: null}')" | jq -r .id)"

@@ -728,7 +728,7 @@ async fn a_category_a_live_gbp_holds_is_not_deleted() {
 	let db = TestDb::create().await;
 	let (app, mut b, _) = beside_another(&db).await;
 	let uri = "/api/v1/categories/gcid:plumber/FR";
-	let (status, set) = call(&mut b, &app, Method::PUT, uri, settings(json!([{ "text": "plombier", "weight": 1.0 }]), json!([]))).await;
+	let (status, set) = call(&mut b, &app, Method::PUT, &format!("{uri}?head=none"), settings(json!([{ "text": "plombier", "weight": 1.0 }]), json!([]))).await;
 	assert_eq!(status, StatusCode::OK, "{set}");
 	let (_, gmail) = call(&mut b, &app, Method::POST, "/api/v1/gmails", Some(json!({ "gmail": "a@gmail.com" }))).await;
 	let new = json!({ "name": "Flore", "trade": PLUMBER, "state": "verifying", "gmail_id": gmail["id"], "country": "FR", "location": { "lat": 48.85, "lng": 2.33 } });
@@ -753,9 +753,9 @@ async fn keywords_are_one_spelling_each_none_twice_and_the_trades_name_among_the
 	let unweighed = |texts: &[&str]| json!(texts.iter().map(|t| json!({ "text": t, "weight": null })).collect::<Vec<_>>());
 	let own = json!({ "text": "Plombier", "weight": 1.0 });
 
-	let (status, body) = call(&mut b, &app, Method::PUT, uri, settings(json!([own, { "text": " plombier  ", "weight": null }]), json!([]))).await;
+	let (status, body) = call(&mut b, &app, Method::PUT, &format!("{uri}?head=none"), settings(json!([own, { "text": " plombier  ", "weight": null }]), json!([]))).await;
 	assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-	let (status, body) = call(&mut b, &app, Method::PUT, uri, settings(json!([{ "text": "  Fuite \t d'eau ", "weight": null }, own]), json!([]))).await;
+	let (status, body) = call(&mut b, &app, Method::PUT, &format!("{uri}?head=none"), settings(json!([{ "text": "  Fuite \t d'eau ", "weight": null }, own]), json!([]))).await;
 	assert_eq!(
 		(status, &body["head"]["keywords"]),
 		(StatusCode::OK, &json!([{ "text": "fuite d'eau", "weight": null }, { "text": "plombier", "weight": 1.0 }])),
@@ -767,7 +767,7 @@ async fn keywords_are_one_spelling_each_none_twice_and_the_trades_name_among_the
 		(unweighed(&["fuite d'eau"]), "the trade's name missing"),
 		(json!([{ "text": "plombier", "weight": 1.0 }, { "text": "fuite d'eau", "weight": 0.0 }]), "a weight not positive"),
 	] {
-		let (status, body) = call(&mut b, &app, Method::PUT, uri, settings(k, json!([]))).await;
+		let (status, body) = call(&mut b, &app, Method::PUT, &format!("{uri}?head=none"), settings(k, json!([]))).await;
 		assert_eq!(status, StatusCode::BAD_REQUEST, "{why}: {body}");
 	}
 }
@@ -780,7 +780,7 @@ async fn additional_google_categories_are_googles_in_the_country_in_order() {
 	let keywords = json!([{ "text": "plombier", "weight": 1.0 }]);
 	let google = |additional: &[Value]| settings(keywords.clone(), json!(additional.iter().map(|id| json!({ "id": id, "weight": 0.5 })).collect::<Vec<_>>()));
 
-	let (status, body) = call(&mut b, &app, Method::PUT, uri, google(&[json!("gcid:heating_contractor"), json!("gcid:drainage_service")])).await;
+	let (status, body) = call(&mut b, &app, Method::PUT, &format!("{uri}?head=none"), google(&[json!("gcid:heating_contractor"), json!("gcid:drainage_service")])).await;
 	assert_eq!(status, StatusCode::OK, "{body}");
 	assert_eq!(body["trade"]["id"], "gcid:plumber");
 	assert_eq!(body["trade"]["names"]["fr"], "Plombier");
@@ -804,10 +804,10 @@ async fn additional_google_categories_are_googles_in_the_country_in_order() {
 		(vec![json!("gcid:electrician"), json!("gcid:electrician")], "an additional twice"),
 		(ten, "10 additional"),
 	] {
-		let (status, body) = call(&mut b, &app, Method::PUT, uri, google(&additional)).await;
+		let (status, body) = call(&mut b, &app, Method::PUT, &format!("{uri}?head=none"), google(&additional)).await;
 		assert_eq!(status, StatusCode::BAD_REQUEST, "{why}: {body}");
 	}
-	let (status, body) = call(&mut b, &app, Method::PUT, "/api/v1/categories/gcid:chinatown/FR", settings(keywords.clone(), json!([]))).await;
+	let (status, body) = call(&mut b, &app, Method::PUT, "/api/v1/categories/gcid:chinatown/FR?head=none", settings(keywords.clone(), json!([]))).await;
 	assert_eq!(status, StatusCode::BAD_REQUEST, "a trade not Google's in FR: {body}");
 
 	let (status, listed) = call(&mut b, &app, Method::GET, "/api/v1/google-categories/FR", None).await;

@@ -156,7 +156,7 @@ impl Model {
 		let (prices, _) = panel.spending(user).await?;
 		let read = prompt.iter().map(|p| p.len()).sum::<usize>(); // a token spans a byte at least
 		let [read, answer] = [read, ANSWER_TOKENS].map(|n| i64::try_from(n).expect("a prompt fits an address space"));
-		// every model the fallback may reach, each answering in full: one that fails is billed no more than that
+		// summed over the chain: an answer empty or unusable is billed (`billed`) and the next model asked
 		let used: Vec<_> = awake.asked.iter().flat_map(|a| a.provider.used([read, 0, 0, answer])).collect();
 		let per = used[0].0.per();
 		assert!(used.iter().all(|(item, _)| item.per() == per), "a model's items are priced per the same units");
