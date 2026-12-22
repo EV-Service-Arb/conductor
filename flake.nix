@@ -295,7 +295,7 @@
           nativeBuildInputs = [ wasm-bindgen-cli pkgs.binaryen ];
           buildPhase = ''
             runHook preBuild
-            cargo build --release -p placement_overlay --target wasm32-unknown-unknown
+            cargo build --release -p placement_overlay --target wasm32-unknown-unknown --config 'resolver.feature-unification="selected"' # the workspace's native features (uuid's v4) don't build for wasm32
             wasm-bindgen --target web --out-dir "$out" --out-name placement_overlay target/wasm32-unknown-unknown/release/placement_overlay.wasm
             wasm-opt -Oz "$out/placement_overlay_bg.wasm" -o "$out/placement_overlay_bg.wasm"
             runHook postBuild
@@ -311,7 +311,7 @@
           runtimeInputs = [ wasm-bindgen-cli pkgs.gitMinimal pkgs.jq ]; # the shell's cargo
           text = ''
             cd "$(git rev-parse --show-toplevel)"
-            cargo build -q -p placement_overlay --target wasm32-unknown-unknown
+            cargo build -q -p placement_overlay --target wasm32-unknown-unknown --config 'resolver.feature-unification="selected"' # as placementOverlay
             target="$(cargo metadata --format-version 1 --no-deps | jq -r .target_directory)"
             wasm-bindgen --target web --out-dir frontend/src/shared/placement_overlay --out-name placement_overlay "$target/wasm32-unknown-unknown/debug/placement_overlay.wasm"
           '';

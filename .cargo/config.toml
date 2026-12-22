@@ -3,6 +3,10 @@ optional = true
 path = "local.toml"
 [unstable]
 checksum-freshness = true # a source's content, not its mtime: `dev --fixed`'s copies build into this checkout's build dir
+feature-unification = true
+
+[resolver]
+feature-unification = "workspace" # one build of each dep whatever `-p` selects; per-selection features gave each its own hash
 
 [profile.rust]
 codegen-backend = "cranelift"
