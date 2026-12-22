@@ -150,13 +150,20 @@ function Add({ adds, gmb, category, reload }: { adds: Adds; gmb: Gmb; category: 
         title={t(scanKeys.actions.confirm, "Add {what} to {category}?", { what, category: name })}
         description={
           <>
-            {t(scanKeys.actions.confirm.body, "Adds {what} to {category}: every GBP of it ({n}) and its studies, not this GBP alone.", { what, category: name, n: n ?? "…" })}
+            {n === null ? "…" : t(scanKeys.actions.confirm.body, "Adds {what} to {category}: {n, plural, one {its # GBP} other {all # GBPs}} and its studies, not this GBP alone.", { what, category: name, n })}
             {adds.kind === "add_keyword" && ` ${t(scanKeys.actions.confirm.unscored, "Scanned, not scored, until it is weighed in the category.")}`}
             {adds.kind === "add_category" && (
-              <label className="mt-3 flex items-center gap-2 text-ink">
-                {t(scanKeys.actions.weigh, "Weight of one {tier} against one {trade}", { tier: adds.name, trade: googleName(category.trade, locale) })}
-                <Input type="number" min={0} step={0.1} inputMode="decimal" className="w-24" value={weight} onChange={(e) => setWeight(e.target.value)} />
-              </label>
+              <span className="mt-3 flex flex-col gap-2">
+                <span>{t(scanKeys.actions.weigh.what, "A weight is what one competitor found under {tier} counts for in this category's studies, against one found under {trade}.", { tier: adds.name, trade: googleName(category.trade, locale) })}</span>
+                <span className="text-ink">
+                  {t(scanKeys.actions.weigh.now, "Its tiers now: {tiers}", { tiers: [`${googleName(category.trade, locale)} 1`, ...head.additional.map((x) => `${googleName(x.google, locale)} ${x.weight}`)].join(" · ") })}
+                </span>
+                <label className="flex items-center gap-2 text-ink">
+                  {t(scanKeys.actions.weigh, "Weight of one {tier}", { tier: adds.name })}
+                  <Input type="number" min={0} step={0.1} inputMode="decimal" className="w-24" value={weight} onChange={(e) => setWeight(e.target.value)} />
+                </label>
+                <span>{t(scanKeys.actions.weigh.suggested, "The model suggests {weight}: {why}", { weight: adds.weight, why: adds.weight_why })}</span>
+              </span>
             )}
           </>
         }

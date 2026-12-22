@@ -611,7 +611,10 @@ async fn keyword_data_is_a_countrys_bought_once_and_read_free_once_held() {
 /// and what it writes is checked; kept with the scan, read again at no charge, written anew and charged on a press.
 #[tokio::test]
 async fn actions_are_read_off_an_ended_scan_kept_and_written_anew_on_a_press() {
-	let action = |apply: &str, value: &str| json!({"title": "t", "evidence": "e", "effect": "f", "effort": "quick", "apply": apply, "value": value});
+	let action = |apply: &str, value: &str| {
+		let weight = (apply == "add_category").then_some(0.5);
+		json!({"title": "t", "evidence": "e", "effect": "f", "effort": "quick", "apply": apply, "value": value, "weight": weight, "weight_why": weight.map(|_| "w")})
+	};
 	let says = |actions: Vec<Value>| json!({"summary": "Ranked second everywhere, under one rival", "lacking": [], "actions": actions});
 	let (base, asked) = crate::mail::claude(vec![
 		says(vec![
@@ -643,7 +646,7 @@ async fn actions_are_read_off_an_ended_scan_kept_and_written_anew_on_a_press() {
 	assert_eq!(
 		applies,
 		[
-			&json!({"kind": "add_category", "gcid": "gcid:drainage_service", "name": "Service d'évacuation des eaux"}),
+			&json!({"kind": "add_category", "gcid": "gcid:drainage_service", "name": "Service d'évacuation des eaux", "weight": 0.5, "weight_why": "w"}),
 			&json!({"kind": "add_keyword", "text": "débouchage wc"}),
 			&json!({"kind": "review_kit"}),
 		]

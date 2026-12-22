@@ -12555,12 +12555,23 @@
               },
               "name": {
                 "type": "string"
+              },
+              "weight": {
+                "description": "The model's: what one competitor of its tier would weigh against one of the trade's; the person's to give.",
+                "format": "double",
+                "type": "number"
+              },
+              "weight_why": {
+                "description": "Why that weight, off this scan.",
+                "type": "string"
               }
             },
             "required": [
               "kind",
               "gcid",
-              "name"
+              "name",
+              "weight",
+              "weight_why"
             ],
             "type": "object"
           },

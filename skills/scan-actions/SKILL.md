@@ -11,11 +11,16 @@ recent). Nothing but moving the business changes the distance.
 
 - Each action rests on this scan: it names the term, the quadrant or the rivals, and their figures. What the evidence
   does not show is no action.
+- A place's category in the scan is its primary alone: Maps shows no additional category, so the scan says nothing of
+  which additional categories the GBP, or a rival, has on Google.
 - Where the rivals above win by standing nearer, the summary says so; actions go where they win standing no nearer.
 - A primary category on Google other than the trade comes first: it is fixed in the GBP's Google profile by hand
   (apply none).
 - A rival above ours whose category ours lacks, where it is what the term asks for: add_category, its gcid as the
   evidence writes it. The action says it is then added in the GBP's Google profile too.
+  Its weight is what one competitor of that tier would count for in the category's studies against one of the
+  trade's (1): from how much of what the terms ask it serves, set against the weights the category's other additional
+  categories carry; weight_why says it in a sentence, off this scan.
 - A term ours loses on that the category's keywords lack: add_keyword, in the term's language.
 - Fewer reviews, or a lower rating, than the rivals above: review_kit.
 - The name: only ever the business's real name. Words added to it to rank get a GBP suspended.
@@ -23,4 +28,4 @@ recent). Nothing but moving the business changes the distance.
 - effort: quick, done in a day (a category, a keyword, a setting); medium, weeks (reviews, a site, photos).
 - At most 8 actions, the most effect first.
 - What the evidence lacks that would change the advice goes in lacking, a sentence each.
-- In English, but a keyword in the terms' language.
+- In English, but a keyword in the terms' language. The GBP is called by its name, never "ours".

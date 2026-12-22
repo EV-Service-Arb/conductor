@@ -7884,6 +7884,13 @@ export interface components {
             /** @constant */
             kind: "add_category";
             name: string;
+            /**
+             * Format: double
+             * @description The model's: what one competitor of its tier would weigh against one of the trade's; the person's to give.
+             */
+            weight: number;
+            /** @description Why that weight, off this scan. */
+            weight_why: string;
         } | {
             /** @constant */
             kind: "add_keyword";
