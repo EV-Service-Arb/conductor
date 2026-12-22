@@ -461,7 +461,7 @@ function Definition({ category, areas, base, draft, staged, setDraft }: { catego
 
   return (
     <div className="@container flex flex-1 flex-col">
-      <div className="grid gap-8 p-6 @4xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-8 p-6 @4xl:grid-cols-2">
         <div className="flex flex-col gap-6">
           <Heading title={t(tradesKeys.definition.google, "To Google")} what={t(tradesKeys.definition.google.what, "What its GBPs are filed under and scanned on.")} />
           <section className={SECTION}>
@@ -688,8 +688,8 @@ function Keywords({ country, lang, primary, keywords, set }: { country: Category
         {keywords.map((k) => {
           const isReference = k.text === primary;
           return (
-            <li key={k.text} className={cn("flex h-(--control-h-sm) items-center gap-3 text-sm", k.weight === null && "bg-accent-warn/5")}>
-              <span className={cn("min-w-0 flex-1 truncate", k.weight === null ? "text-accent-warn" : "text-ink")}>
+            <li key={k.text} className={cn("flex min-h-(--control-h-sm) flex-wrap items-center gap-x-3 text-sm", k.weight === null && "bg-accent-warn/5")}>
+              <span className={cn("min-w-0 basis-full truncate @md:flex-1 @md:basis-0", k.weight === null ? "text-accent-warn" : "text-ink")}>
                 {k.text}
                 {isReference && <span className="ml-2 text-xs text-ink-soft">{t(tradesKeys.keywords.reference, "the primary's name · the reference")}</span>}
                 {k.weight === null && <span className="ml-2 text-xs">{t(tradesKeys.keywords.unscored, "scanned, not scored")}</span>}
@@ -731,7 +731,7 @@ function Keywords({ country, lang, primary, keywords, set }: { country: Category
         <Input size={size} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t(tradesKeys.keywords.add, "Add a keyword in {lang} — no city: the grid point is the place", { lang })} aria-label={t(tradesKeys.keywords.add, "Add a keyword in {lang} — no city: the grid point is the place", { lang })} />
       </form>
       <p className="text-xs text-ink-soft">{t(tradesKeys.keywords.why, "Every GBP of the category is scanned on these. Placement scores a competitor by how it ranks for each, weighed so; a keyword with no weight is scanned, not scored.")}</p>
-      <span className="flex items-center gap-2 text-sm font-medium text-ink">
+      <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
         <Sparkles aria-hidden className="size-4" />
         {t(tradesKeys.keywords.suggested, "Suggested keywords")}
         <span className="flex-1" />
@@ -743,8 +743,8 @@ function Keywords({ country, lang, primary, keywords, set }: { country: Category
       {fresh.length > 0 && (
         <ul className="flex flex-col divide-y divide-border rounded-lg border border-border text-sm">
           {fresh.map((i) => (
-            <li key={i.keyword} className="flex items-center gap-2 py-1 pr-1 pl-3" title={i.why}>
-              <span className="min-w-0 flex-1 truncate text-ink">{i.keyword}</span>
+            <li key={i.keyword} className="flex flex-wrap items-center justify-end gap-x-2 py-1 pr-1 pl-3" title={i.why}>
+              <span className="min-w-0 basis-full truncate text-ink @md:flex-1 @md:basis-0">{i.keyword}</span>
               {i.competition !== null && <span className="text-xs text-ink-soft tabular-nums">{t(tradesKeys.keywords.competition, "competition {n}", { n: i.competition })}</span>}
               <span className="w-14 shrink-0 text-right text-xs text-ink-soft tabular-nums">{searched(i.volume)}</span>
               <IconButton
