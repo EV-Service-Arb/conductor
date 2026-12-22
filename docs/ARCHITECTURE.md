@@ -494,9 +494,9 @@ on its pin), a category's (its terms all, so they compare), or one grid over an 
 theirs (`gmb_id` none), ranking rivals alone. The launcher orders by W = 90 days' leads × (1 − SoLV on
 the terms) and cuts to the balance, keeping what it cut and why with the batch.
 
-Keyword ideas and monthly volumes are Google Ads' figures at a GBP's pin (its country's), keyword data
-asked of gmaps_scan_keywords through the same queries cache, each charged at its item once: an ask held is
-not bought again.
+Keyword ideas and monthly volumes are Google Ads' figures of a country, keyword data asked of
+gmaps_scan_keywords through the same queries cache, each charged at its item once: an ask held is not bought
+again, and one asked not to buy answers only what is held.
 
 The Maps pack is gmaps_scan_pack's to answer (gmaps_scan, Scans), keyword data gmaps_scan_keywords': the
 conductor builds each from its settings, the only place a source is named — `MAPS_PACK` (`dataforseo` or
@@ -1408,7 +1408,8 @@ priced in money, so an account overshoots by its hours behind.
 - **A GBP's category** is its owner's category of its trade in its own country, derived, never
   stored: Plombier · FR. A category is a person's settings for a trade in a country: its
   additional Google categories, its keywords (placement's `keywords`, the trade's name among
-  them at weight 1), the terms every GBP of the category is compared on, in the country's
+  them at weight 1; a weight from searches is a keyword's monthly volume over the trade's name's, the editor's
+  proposal on a press, the person's to move), the terms every GBP of the category is compared on, in the country's
   language, and what its studies read (placement's `Category`, Placement); any other term is one
   location's own and stays out of comparisons. Not set up there is shown so, never filled from
   another country. Its settings are versions and its head a pointer (Library); it is deleted only

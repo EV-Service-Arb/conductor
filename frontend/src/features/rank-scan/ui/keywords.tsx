@@ -4,7 +4,6 @@ import { Button, Skeleton } from "@evinvest/uikit";
 import { Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { LANG } from "@/entities/gmb";
 import { usd, useSpendConfirm, useTokens } from "@/entities/tokens";
 import { api, ok } from "@/shared/api";
 import type { Gmb, KeywordIdea, KeywordVolume } from "@/shared/api/schema";
@@ -14,10 +13,9 @@ import { useButtonSize } from "@/shared/ui/touch";
 
 import { readOf, scanKeys, useScanRead, kindLabel } from "../model/scan";
 
-/** Where and in what a GBP's keywords are searched; none without a pin or a country. */
+/** Where a GBP's keywords are searched; none without a country. */
 function asked(gmb: Gmb) {
-  if (gmb.location === null || gmb.country === null) return null;
-  return { at: { lat: gmb.location.lat, lng: gmb.location.lng }, language: LANG[gmb.country.code] };
+  return gmb.country === null ? null : { country: gmb.country.code };
 }
 
 /** How often each of `terms` is searched a month in `gmb`'s country, asked when pressed, at its price. */
@@ -35,7 +33,7 @@ export function useVolumes(gmb: Gmb, terms: readonly string[]): { volumes: Reado
       : () =>
           void spend.ask(price, async () => {
             try {
-              const r = await ok(api.POST("/keywords/volumes", { body: { keywords: [...terms], ...where } }));
+              const r = await ok(api.POST("/keywords/volumes", { body: { keywords: [...terms], ...where, buy: true } }));
               setVolumes({ of: key, v: new Map(r.volumes.map((v: KeywordVolume) => [v.keyword, v.volume])) });
             } catch (e) {
               notifyFailure(e, t);
@@ -63,7 +61,7 @@ export function Suggestions({ gmb, seeds, tracked, scan, keep }: { gmb: Gmb; see
     void spend.ask(price, async () => {
       setAsking(true);
       try {
-        const r = await ok(api.POST("/keywords/ideas", { body: { keywords: seeds.slice(0, 20), ...where! } }));
+        const r = await ok(api.POST("/keywords/ideas", { body: { keywords: seeds.slice(0, 20), ...where!, buy: true } }));
         setIdeas(r.ideas);
       } catch (e) {
         notifyFailure(e, t);
@@ -84,7 +82,7 @@ export function Suggestions({ gmb, seeds, tracked, scan, keep }: { gmb: Gmb; see
           </Button>
         )}
       </h4>
-      {where === null && <p className="text-xs text-ink-soft">{t(scanKeys.suggest.nowhere, "It has no pin or no country: Google Ads is read where it stands.")}</p>}
+      {where === null && <p className="text-xs text-ink-soft">{t(scanKeys.suggest.nowhere, "It has no country: Google Ads is read per country.")}</p>}
       {asking && <Skeleton className="h-16" />}
       {ideas !== null && (
         <ul className="flex flex-col divide-y divide-border rounded-lg border border-border text-sm">

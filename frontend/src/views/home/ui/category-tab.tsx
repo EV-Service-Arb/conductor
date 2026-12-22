@@ -1,16 +1,17 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Button, Count, IconButton, Input, NativeSelect, NativeSelectOption, SectionLabel, Slider, Tabs, TabsList, TabsTrigger, Textarea, cn } from "@evinvest/uikit";
-import { History as HistoryIcon, LayoutGrid, Lock, Map as MapIcon, Plus, Settings2, Upload, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { Button, Count, IconButton, Input, NativeSelect, NativeSelectOption, SectionLabel, Skeleton, Slider, Tabs, TabsList, TabsTrigger, Textarea, cn } from "@evinvest/uikit";
+import { History as HistoryIcon, LayoutGrid, Lock, Map as MapIcon, Plus, Settings2, Sparkles, Upload, X } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import { BrandMark, HeadBadges, PublishDialog, STATE_NAME, VersionDiff, VersionRead, adoptRelease, categoryName, googleName, kit, normalized, openWindow, revertCategory, select, trades as tradesKeys, useBrands, useCategories } from "@/entities/gmb";
 import { setMapView } from "@/features/placement-overlay";
 import { Refused, api, ok } from "@/shared/api";
-import { type Category, type CategoryMove, type Demand, type Excluded, type Gmb, type GoogleCategory, type Keyword, type State, type Tiers, type Why, scaleValues, stateValues } from "@/shared/api/schema";
+import { type Category, type CategoryMove, type Demand, type Excluded, type Gmb, type GoogleCategory, type Keyword, type KeywordIdea, type KeywordVolume, type State, type Tiers, type Why, scaleValues, stateValues } from "@/shared/api/schema";
 import { type T, state, useLocale, useT } from "@/shared/i18n";
 import { formatDateTime } from "@/shared/lib/format";
+import { usd, useSpendConfirm, useTokens } from "@/entities/tokens";
 import { failureText } from "@/shared/ui/failure-text";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize, useControlSize } from "@/shared/ui/touch";
@@ -472,7 +473,7 @@ function Definition({ category, areas, base, draft, staged, setDraft }: { catego
             <p className="text-sm text-ink">{t(tradesKeys.google.primaryIs, "Primary: {trade}, the trade itself", { trade: googleName(trade, locale) })}</p>
             <GoogleCategories country={country} lang={head.lang} trade={trade} additional={draft.additional} setAdditional={(additional) => change({ additional })} />
           </section>
-          <Keywords lang={lang} primary={normalized(googleName(trade, head.lang))} keywords={draft.keywords} set={(keywords) => change({ keywords })} />
+          <Keywords country={country} lang={lang} primary={normalized(googleName(trade, head.lang))} keywords={draft.keywords} set={(keywords) => change({ keywords })} />
         </div>
         <div className="flex flex-col gap-6">
           <Heading title={t(tradesKeys.definition.placement, "To placement")} what={t(tradesKeys.definition.placement.what, "What every area's study of it is built from. The map's sliders try other weights for one view.")} />
@@ -589,26 +590,93 @@ function Heading({ title, what }: { title: string; what: string }) {
   );
 }
 
-/** A weight 0–2; 0 is none: `null`. */
+/** A weight from 0, its slider to 2 or past it; 0 is none: `null`. */
 function Weight({ label, value, set, locked }: { label: string; value: number | null; set?: (w: number | null) => void; locked?: boolean }) {
   return (
     <span className="flex w-44 shrink-0 items-center gap-2">
       {locked === true || set === undefined ? (
         <Lock aria-hidden className="ml-auto size-3 text-ink-faint" />
       ) : (
-        <Slider min={0} max={2} step={0.05} value={value ?? 0} onValueChange={(w) => set(w === 0 ? null : w)} aria-label={label} className={cn(value === null && "opacity-40")} />
+        <Slider min={0} max={Math.max(2, Math.ceil(value ?? 0))} step={0.05} value={value ?? 0} onValueChange={(w) => set(w === 0 ? null : w)} aria-label={label} className={cn(value === null && "opacity-40")} />
       )}
-      <span className={cn("w-9 shrink-0 text-right font-mono text-xs tabular-nums", value === null ? "text-ink-soft" : "text-ink")}>{value === null ? "–" : value.toFixed(2)}</span>
+      <span className={cn("w-9 shrink-0 text-right font-mono text-xs tabular-nums", value === null ? "text-ink-soft" : "text-ink")}>{value === null ? "–" : value < 0.01 ? value.toPrecision(2) : value.toFixed(2)}</span>
     </span>
   );
 }
 
-function Keywords({ lang, primary, keywords, set }: { lang: string; primary: string | null; keywords: readonly Keyword[]; set: (k: Keyword[]) => void }) {
+/** What Google Ads says of a keyword in the category's country. */
+type Searched = { volume: number | null; competition: number | null };
+
+/**
+ * Its keywords and their weights, with what Google Ads says of each in `country`: what is held read free, the rest asked
+ * when pressed at its price. A weight derived from volume is the keyword's searches over the reference's, the person's
+ * to move after.
+ */
+function Keywords({ country, lang, primary, keywords, set }: { country: Category["country"]; lang: string; primary: string; keywords: readonly Keyword[]; set: (k: Keyword[]) => void }) {
   const t = useT();
+  const locale = useLocale();
   const size = useControlSize();
+  const button = useButtonSize();
+  const tokens = useTokens();
+  const spend = useSpendConfirm();
   const [typed, setTyped] = useState("");
+  const [known, setKnown] = useState<ReadonlyMap<string, Searched>>(new Map());
+  const [ideas, setIdeas] = useState<KeywordIdea[] | null>(null);
+  const [asking, setAsking] = useState(false);
+  const texts = keywords.map((k) => k.text);
+  const seeds = [primary, ...keywords.filter((k) => k.text !== primary).toSorted((a, b) => (b.weight ?? 0) - (a.weight ?? 0)).map((k) => k.text)].slice(0, 20);
+  const learn = (vs: readonly KeywordVolume[]) => setKnown((m) => new Map([...m, ...vs.map((v) => [normalized(v.keyword), { volume: v.volume, competition: v.competition }] as const)]));
+  const asked = async (what: "volumes" | "ideas", buy: boolean) => {
+    if (what === "volumes") return learn((await ok(api.POST("/keywords/volumes", { body: { keywords: texts, country, buy } }))).volumes);
+    const r = await ok(api.POST("/keywords/ideas", { body: { keywords: seeds, country, buy } }));
+    learn(r.ideas);
+    setIdeas(r.ideas);
+  };
+  const key = JSON.stringify([texts.toSorted(), country]);
+  useEffect(() => {
+    let live = true;
+    const unheld = (e: unknown) => {
+      if (!(e instanceof Refused && e.failure.code === "not_found")) notifyFailure(e, t); // not held: asked when pressed
+    };
+    void ok(api.POST("/keywords/volumes", { body: { keywords: texts, country, buy: false } })).then((r) => {
+      if (live) learn(r.volumes);
+    }, unheld);
+    void ok(api.POST("/keywords/ideas", { body: { keywords: seeds, country, buy: false } })).then((r) => {
+      if (!live) return;
+      learn(r.ideas);
+      setIdeas(r.ideas);
+    }, unheld);
+    return () => {
+      live = false;
+    };
+    // the keywords and the country are what it reads
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  const price = (what: "volumes" | "ideas") => (tokens.status === "ok" ? tokens.data.prices[`keywords.${what}`] : undefined);
+  const ask = (what: "volumes" | "ideas") =>
+    void spend.ask(price(what), async () => {
+      setAsking(true);
+      try {
+        await asked(what, true);
+      } catch (e) {
+        notifyFailure(e, t);
+      } finally {
+        setAsking(false);
+      }
+    });
+  const reference = known.get(primary)?.volume ?? null;
+  const ratio = (v: number) => (reference === null || reference === 0 || v === 0 ? null : Number((v / reference).toPrecision(2)));
+  const weighed = (k: Keyword): Keyword => {
+    const v = known.get(k.text)?.volume ?? null;
+    return k.text === primary || k.weight === null || v === null ? k : { ...k, weight: ratio(v) };
+  };
+  const compact = new Intl.NumberFormat(locale, { notation: "compact" });
+  const searched = (v: number | null | undefined) => (v === undefined ? "" : v === null ? "–" : t(tradesKeys.keywords.volume, "{n}/mo", { n: compact.format(v) }));
+  const fresh = (ideas ?? []).filter((i) => !texts.includes(normalized(i.keyword)));
+  const full = keywords.length >= MAX_KEYWORDS;
   return (
     <section className={SECTION}>
+      {spend.dialog}
       <SectionLabel as="h4" className="flex items-baseline gap-2">
         {t(tradesKeys.keywords.weight, "Keywords · weight")}
         <span className="flex-1" />
@@ -618,16 +686,17 @@ function Keywords({ lang, primary, keywords, set }: { lang: string; primary: str
       </SectionLabel>
       <ul className="flex flex-col divide-y divide-border">
         {keywords.map((k) => {
-          const reference = k.text === primary;
+          const isReference = k.text === primary;
           return (
             <li key={k.text} className={cn("flex h-(--control-h-sm) items-center gap-3 text-sm", k.weight === null && "bg-accent-warn/5")}>
               <span className={cn("min-w-0 flex-1 truncate", k.weight === null ? "text-accent-warn" : "text-ink")}>
                 {k.text}
-                {reference && <span className="ml-2 text-xs text-ink-soft">{t(tradesKeys.keywords.reference, "the primary's name · the reference")}</span>}
+                {isReference && <span className="ml-2 text-xs text-ink-soft">{t(tradesKeys.keywords.reference, "the primary's name · the reference")}</span>}
                 {k.weight === null && <span className="ml-2 text-xs">{t(tradesKeys.keywords.unscored, "scanned, not scored")}</span>}
               </span>
-              <Weight label={t(tradesKeys.keywords.weigh, "Weight of {keyword}", { keyword: k.text })} value={k.weight} locked={reference} set={(w) => set(keywords.map((x) => (x.text === k.text ? { ...x, weight: w } : x)))} />
-              {reference ? (
+              <span className="w-14 shrink-0 text-right text-xs text-ink-soft tabular-nums">{searched(known.get(k.text)?.volume)}</span>
+              <Weight label={t(tradesKeys.keywords.weigh, "Weight of {keyword}", { keyword: k.text })} value={k.weight} locked={isReference} set={(w) => set(keywords.map((x) => (x.text === k.text ? { ...x, weight: w } : x)))} />
+              {isReference ? (
                 <span className="size-4" />
               ) : (
                 <IconButton size="sm" aria-label={t(tradesKeys.keywords.remove, "Remove {keyword}", { keyword: k.text })} onClick={() => set(keywords.filter((x) => x.text !== k.text))}>
@@ -638,17 +707,59 @@ function Keywords({ lang, primary, keywords, set }: { lang: string; primary: str
           );
         })}
       </ul>
+      <span className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size={button("xs")} disabled={asking || price("volumes") === undefined || texts.every((x) => known.has(x))} onClick={() => ask("volumes")}>
+          {t(tradesKeys.keywords.volumes, "Monthly searches · {n}", { n: price("volumes") === undefined ? "…" : usd(price("volumes")!) })}
+        </Button>
+        <Button variant="outline" size={button("xs")} disabled={reference === null || reference === 0} onClick={() => set(keywords.map(weighed))}>
+          {t(tradesKeys.keywords.byVolume, "Weigh by searches")}
+        </Button>
+        <span className="text-xs text-ink-soft">
+          {reference === null || reference === 0
+            ? t(tradesKeys.keywords.byVolume.none, "needs the searches of {reference}, the reference", { reference: primary })
+            : t(tradesKeys.keywords.byVolume.what, "each scored keyword: its searches over {reference}'s", { reference: primary })}
+        </span>
+      </span>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          const fresh = [...new Set(typed.split(",").map(normalized).filter((k) => k !== "" && !keywords.some((x) => x.text === k)))];
-          if (fresh.length > 0) set([...keywords, ...fresh.map((text) => ({ text, weight: null }))]);
+          const added = [...new Set(typed.split(",").map(normalized).filter((k) => k !== "" && !keywords.some((x) => x.text === k)))];
+          if (added.length > 0) set([...keywords, ...added.map((text) => ({ text, weight: null }))]);
           setTyped("");
         }}
       >
         <Input size={size} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t(tradesKeys.keywords.add, "Add a keyword in {lang} — no city: the grid point is the place", { lang })} aria-label={t(tradesKeys.keywords.add, "Add a keyword in {lang} — no city: the grid point is the place", { lang })} />
       </form>
       <p className="text-xs text-ink-soft">{t(tradesKeys.keywords.why, "Every GBP of the category is scanned on these. Placement scores a competitor by how it ranks for each, weighed so; a keyword with no weight is scanned, not scored.")}</p>
+      <span className="flex items-center gap-2 text-sm font-medium text-ink">
+        <Sparkles aria-hidden className="size-4" />
+        {t(tradesKeys.keywords.suggested, "Suggested keywords")}
+        <span className="flex-1" />
+        <Button variant="outline" size={button("xs")} disabled={asking || price("ideas") === undefined} onClick={() => ask("ideas")}>
+          {t(tradesKeys.keywords.suggest, "Ask Google Ads · {n}", { n: price("ideas") === undefined ? "…" : usd(price("ideas")!) })}
+        </Button>
+      </span>
+      {asking && <Skeleton className="h-16" />}
+      {fresh.length > 0 && (
+        <ul className="flex flex-col divide-y divide-border rounded-lg border border-border text-sm">
+          {fresh.map((i) => (
+            <li key={i.keyword} className="flex items-center gap-2 py-1 pr-1 pl-3" title={i.why}>
+              <span className="min-w-0 flex-1 truncate text-ink">{i.keyword}</span>
+              {i.competition !== null && <span className="text-xs text-ink-soft tabular-nums">{t(tradesKeys.keywords.competition, "competition {n}", { n: i.competition })}</span>}
+              <span className="w-14 shrink-0 text-right text-xs text-ink-soft tabular-nums">{searched(i.volume)}</span>
+              <IconButton
+                size="sm"
+                disabled={full}
+                aria-label={t(tradesKeys.keywords.take, "Add {keyword}", { keyword: i.keyword })}
+                onClick={() => set([...keywords, { text: normalized(i.keyword), weight: i.volume === null ? null : ratio(i.volume) }])}
+              >
+                <Plus aria-hidden />
+              </IconButton>
+            </li>
+          ))}
+        </ul>
+      )}
+      {ideas !== null && fresh.length === 0 && <p className="text-xs text-ink-soft">{t(tradesKeys.keywords.suggested.none, "Every suggestion is among its keywords.")}</p>}
     </section>
   );
 }

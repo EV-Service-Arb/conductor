@@ -6,13 +6,16 @@
 //! POST /keywords/ideas ─── seeds (a category's terms) ─▶ ideas, each with why
 //! POST /keywords/volumes ── terms ─▶ each term's monthly searches
 //! ```
-//! Both read Google Ads at a point (a GBP's pin), answered for the country it is in.
+//! Both read Google Ads for a country, in its language; either answers only what is held unless it may buy.
 
 use axum::{Json, extract::State, http::Method};
 use ev_lib::api::{Body, JsonSchema, Refusal};
 use gmaps_scan_core::keywords;
 use sa_panel::bought::BuyError;
-use sa_wire::prices::{KeywordsAsk, Payer, Spends, Wallet};
+use sa_wire::{
+	gbp::Country,
+	prices::{KeywordsAsk, Payer, Spends, Wallet},
+};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -33,14 +36,15 @@ const IDEAS_KEPT: usize = 40;
 #[serde(deny_unknown_fields)]
 #[schemars(rename = "KeywordsIn")]
 pub(crate) struct KeywordsIn {
+	/// Written in its language.
 	keywords: Vec<String>,
-	/// Where they are searched: answered for its country.
-	at: sa_core::geo::LatLng,
-	/// ISO 639-1, as they are written.
-	language: String,
+	/// Where they are searched.
+	country: Country,
+	/// False: only what is held is answered, and nothing is charged.
+	buy: bool,
 }
 
-/// A keyword and how often it is searched a month in the GBP's country; none where Google Ads gives none.
+/// A keyword and how often it is searched a month in its country; none where Google Ads gives none.
 #[derive(Clone, Debug, JsonSchema, Serialize)]
 #[schemars(rename = "KeywordVolume")]
 pub(crate) struct VolumeDto {
@@ -85,14 +89,14 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 /// Keywords searched like the seeds (a category's terms, say) where `at` is, most searched first, each
 /// with why; one ask, charged unless held.
 ///
-/// 400 no seed, or more than 20, or a language not a two-letter code; 503 none answers keyword data here.
+/// 400 no seed, or more than 20; 404 not held, when it may not buy; 503 none answers keyword data here.
 async fn keyword_ideas(Spends(caller, _): Spends<KeywordsAsk, Caller>, State(s): State<ApiState>, Body(b): Body<KeywordsIn>) -> ApiResult<Json<IdeasDto>> {
 	if b.keywords.is_empty() || b.keywords.len() > MAX_SEEDS {
 		return Err(Refusal::new(Code::BadRequest, format!("{} seeds: ideas grow from 1 to {MAX_SEEDS}", b.keywords.len())));
 	}
 	let ask = keywords::Ask::Ideas(terms(&b)?);
 	let seeds = b.keywords;
-	let (answer, charged) = buy(&s, caller.payer(), &ask, "Keyword ideas").await?;
+	let (answer, charged) = answered(&s, caller.payer(), &ask, b.buy, "Keyword ideas").await?;
 	let mut ideas: Vec<VolumeDto> = answer.into_iter().filter(|v| !seeds.iter().any(|x| x.eq_ignore_ascii_case(&v.keyword))).collect();
 	ideas.sort_by(|a, b| b.volume.cmp(&a.volume).then_with(|| a.keyword.cmp(&b.keyword)));
 	ideas.truncate(IDEAS_KEPT);
@@ -103,37 +107,49 @@ async fn keyword_ideas(Spends(caller, _): Spends<KeywordsAsk, Caller>, State(s):
 	}))
 }
 
-/// How often each keyword is searched a month in the country `at` is in; one ask, charged unless held.
+/// How often each keyword is searched a month in `country`; one ask, charged unless held.
 ///
-/// 400 no keyword, or more than 1000, or a language not a two-letter code; 503 none answers keyword data here.
+/// 400 no keyword, or more than 1000; 404 not held, when it may not buy; 503 none answers keyword data here.
 async fn keyword_volumes(Spends(caller, _): Spends<KeywordsAsk, Caller>, State(s): State<ApiState>, Body(b): Body<KeywordsIn>) -> ApiResult<Json<VolumesDto>> {
 	if b.keywords.is_empty() || b.keywords.len() > MAX_TERMS {
 		return Err(Refusal::new(Code::BadRequest, format!("{} keywords: a volume is asked of 1 to {MAX_TERMS}", b.keywords.len())));
 	}
 	let ask = keywords::Ask::Volumes(terms(&b)?);
-	let (answer, charged) = buy(&s, caller.payer(), &ask, "Keyword volumes").await?;
+	let (answer, charged) = answered(&s, caller.payer(), &ask, b.buy, "Keyword volumes").await?;
 	Ok(Json(VolumesDto { volumes: answer, charged }))
 }
 
 /// `b`'s keywords as one ask, sorted and each once, so asking them again is the same ask.
 fn terms(b: &KeywordsIn) -> ApiResult<keywords::Terms> {
-	let at = gmaps_scan_core::LatLng { lat: b.at.lat, lng: b.at.lng };
-	keywords::Terms::try_new(&b.keywords, at, &b.language).map_err(|e| Refusal::new(Code::BadRequest, e.0))
+	keywords::Terms::try_new(&b.keywords, b.country.as_str(), b.country.lang()).map_err(|e| Refusal::new(Code::BadRequest, e.0))
 }
 
-/// `ask` bought for `owner`, or held already; with what was charged.
-async fn buy(s: &ApiState, owner: Wallet, ask: &keywords::Ask, label: &str) -> ApiResult<(Vec<VolumeDto>, Option<i64>)> {
-	let p = connected(s)?;
-	let source = p
-		.keywords
-		.as_ref()
-		.ok_or_else(|| Refusal::new(Code::Unavailable, "no keyword data source is configured on this server".to_owned()))?;
-	let (answer, charged) = s.sign_in.panel.keywords(source, owner, ask, label).await.map_err(|e| match e {
+/// `ask` as held, else bought for `owner` when it may `buy`; with what was charged.
+async fn answered(s: &ApiState, owner: Wallet, ask: &keywords::Ask, buy: bool, label: &str) -> ApiResult<(Vec<VolumeDto>, Option<i64>)> {
+	let refused = |e| match e {
 		BuyError::Unpaid(why) => Refusal::new(Code::Unaffordable, why),
 		BuyError::Refused(why) => Refusal::new(Code::Conflict, why),
 		BuyError::Run(why) => Refusal::new(Code::Unavailable, why),
 		BuyError::Failed(e) => e.into(),
-	})?;
+	};
+	let (answer, charged) = match buy {
+		true => {
+			let source = connected(s)?
+				.keywords
+				.as_ref()
+				.ok_or_else(|| Refusal::new(Code::Unavailable, "no keyword data source is configured on this server".to_owned()))?;
+			s.sign_in.panel.keywords(source, owner, ask, label).await.map_err(refused)?
+		}
+		false => (
+			s.sign_in
+				.panel
+				.held_keywords(ask)
+				.await
+				.map_err(refused)?
+				.ok_or_else(|| Refusal::new(Code::NotFound, "not held: it is asked only when bought".to_owned()))?,
+			None,
+		),
+	};
 	let words: Vec<keywords::Keyword> = serde_json::from_value(answer).map_err(|e| eyre::eyre!("a keyword answer held is not one: {e}"))?;
 	Ok((
 		words

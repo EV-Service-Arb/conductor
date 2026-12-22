@@ -5,8 +5,9 @@
 //! queries_cache_legacy, queries_history_legacy (moved aside by the migrations, kept)
 //!   a Places search's first page + the pages chained to it by token ─▶ one Listing, at the depth read, in the
 //!                                       language of the country of the area or scan whose point it was asked from
-//!   a Places details request ─▶ a Place          a pack's or keyword data's ─▶ its ask
-//!   anything else, or a point in no frame or in two countries' ─▶ `unread`, its why, never guessed
+//!   a Places details request ─▶ a Place          a pack's ─▶ its ask
+//!   anything else (keyword data, asked at a point), or a point in no frame or in two countries' ─▶ `unread`, its why,
+//!   never guessed
 //!   each version kept under its Key's text, as a keep does; a listing's node beside it
 //! rank scans' and schedules' setups ─▶ the Setup they are now (Places → Listing, the language onto the
 //!   setup), their ids again
@@ -87,13 +88,11 @@ impl Store {
 			}
 			let keyed: eyre::Result<(AskKey, Value)> = match r.url.as_str() {
 				"pack" => serde_json::from_str(&r.body).map(|a| (AskKey::Pack(a), r.answer.clone())).wrap_err("a pack's ask"),
-				"keywords" => serde_json::from_str(&r.body).map(|a| (AskKey::Keywords(a), r.answer.clone())).wrap_err("keyword data's ask"),
 				url if url.starts_with(DETAILS) => gmaps_scan_listing::rekeyed_place(url, &r.answer),
-				url => match (gmaps_scan_pack::rekeyed(url, &r.body, &r.answer), gmaps_scan_keywords::rekeyed(url, &r.body, &r.answer)) {
-					(Ok(Some((at, answer))), _) => Ok((AskKey::Pack(at), answer)),
-					(_, Ok(Some((ask, answer)))) => Ok((AskKey::Keywords(ask), answer)),
-					(Err(e), _) | (_, Err(e)) => Err(e),
-					(Ok(None), Ok(None)) => Err(eyre!("no request anything here keyed answers by")),
+				url => match gmaps_scan_pack::rekeyed(url, &r.body, &r.answer) {
+					Ok(Some((at, answer))) => Ok((AskKey::Pack(at), answer)),
+					Ok(None) => Err(eyre!("no request anything here keyed answers by")),
+					Err(e) => Err(e),
 				},
 			};
 			match keyed {

@@ -4638,7 +4638,7 @@
         "type": "object"
       },
       "KeywordIdea": {
-        "description": "A keyword and how often it is searched a month in the GBP's country; none where Google Ads gives none.",
+        "description": "A keyword and how often it is searched a month in its country; none where Google Ads gives none.",
         "properties": {
           "competition": {
             "description": "Advertisers' competition for it, 0–100.",
@@ -4718,7 +4718,7 @@
         "type": "object"
       },
       "KeywordVolume": {
-        "description": "A keyword and how often it is searched a month in the GBP's country; none where Google Ads gives none.",
+        "description": "A keyword and how often it is searched a month in its country; none where Google Ads gives none.",
         "properties": {
           "competition": {
             "description": "Advertisers' competition for it, 0–100.",
@@ -4774,29 +4774,30 @@
       "KeywordsIn": {
         "additionalProperties": false,
         "properties": {
-          "at": {
+          "buy": {
+            "description": "False: only what is held is answered, and nothing is charged.",
+            "type": "boolean"
+          },
+          "country": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/LatLng"
+                "$ref": "#/components/schemas/Country"
               }
             ],
-            "description": "Where they are searched: answered for its country."
+            "description": "Where they are searched."
           },
           "keywords": {
+            "description": "Written in its language.",
             "items": {
               "type": "string"
             },
             "type": "array"
-          },
-          "language": {
-            "description": "ISO 639-1, as they are written.",
-            "type": "string"
           }
         },
         "required": [
           "keywords",
-          "at",
-          "language"
+          "country",
+          "buy"
         ],
         "type": "object"
       },
@@ -39448,7 +39449,7 @@
     },
     "/keywords/ideas": {
       "post": {
-        "description": "400 no seed, or more than 20, or a language not a two-letter code; 503 none answers keyword data here.",
+        "description": "400 no seed, or more than 20; 404 not held, when it may not buy; 503 none answers keyword data here.",
         "operationId": "keyword_ideas",
         "requestBody": {
           "content": {
@@ -39622,7 +39623,7 @@
     },
     "/keywords/volumes": {
       "post": {
-        "description": "400 no keyword, or more than 1000, or a language not a two-letter code; 503 none answers keyword data here.",
+        "description": "400 no keyword, or more than 1000; 404 not held, when it may not buy; 503 none answers keyword data here.",
         "operationId": "keyword_volumes",
         "requestBody": {
           "content": {
@@ -39766,7 +39767,7 @@
             "description": "`unavailable`, `browsers_not_connected`"
           }
         },
-        "summary": "How often each keyword is searched a month in the country `at` is in; one ask, charged unless held.",
+        "summary": "How often each keyword is searched a month in `country`; one ask, charged unless held.",
         "tags": [
           "keywords"
         ],

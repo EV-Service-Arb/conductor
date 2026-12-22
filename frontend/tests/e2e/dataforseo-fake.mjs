@@ -1,4 +1,4 @@
-// DataForSEO's Maps SERP and business profile, answering what the conductor asks of a configured account: three places about the coordinate asked from, each a USD cost.
+// DataForSEO's Maps SERP, business profile and Google Ads keyword data, answering what the conductor asks of a configured account: three places about the coordinate asked from, each a USD cost.
 import { createServer } from "node:http";
 
 import { readFileSync } from "node:fs";
@@ -45,6 +45,14 @@ createServer((req, res) => {
     }
     if (req.url === "/v3/business_data/google/my_business_info/live") {
       return res.end(JSON.stringify(answer({ result: [{ items: [{ ...place(0, lat, lng), place_id: String(ask.keyword).replace(/^place_id:/, "") }] }] })));
+    }
+    if (req.url === "/v3/keywords_data/google_ads/search_volume/live") {
+      return res.end(JSON.stringify(answer({ result: ask.keywords.map((keyword, i) => ({ keyword, search_volume: i === 1 ? null : Math.round(9900 / (i + 1)), competition_index: 40 + i })) })));
+    }
+    if (req.url === "/v3/keywords_data/google_ads/keywords_for_keywords/live") {
+      const seed = ask.keywords[0];
+      const ideas = ["urgence", "pas cher", "24h", "fuite", "chauffe eau"].map((w, i) => ({ keyword: `${seed} ${w}`, search_volume: 2400 - 400 * i, competition_index: 30 + 10 * i }));
+      return res.end(JSON.stringify(answer({ result: ideas })));
     }
     res.statusCode = 404;
     res.end(JSON.stringify({ status_code: 40400, status_message: "Not Found." }));

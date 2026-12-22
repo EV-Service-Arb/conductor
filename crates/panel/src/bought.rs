@@ -310,6 +310,12 @@ impl Panel {
 		self.ours(&Ask::Keywords(ask.clone()), item.into(), by, None, label, answer).await
 	}
 
+	/// `ask`'s answer as the queries cache holds it, whenever it was fetched; none when it holds none. Buys nothing.
+	pub async fn held_keywords(&self, ask: &keywords::Ask) -> Result<Option<Value>, BuyError> {
+		let cache: &dyn QueriesCache = &self.store;
+		Ok(cache.get(Scheme::Gop, Key::of(&Ask::Keywords(ask.clone()).key().to_string())).await?.map(|s| s.answer))
+	}
+
 	/// `ask`, one unit of `item` on our account, charged to `by` at the buy.
 	async fn ours(
 		&self,

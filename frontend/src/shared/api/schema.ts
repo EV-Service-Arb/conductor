@@ -2031,7 +2031,7 @@ export interface paths {
         put?: never;
         /**
          * Keywords searched like the seeds (a category's terms, say) where `at` is, most searched first, each with why; one ask, charged unless held.
-         * @description 400 no seed, or more than 20, or a language not a two-letter code; 503 none answers keyword data here.
+         * @description 400 no seed, or more than 20; 404 not held, when it may not buy; 503 none answers keyword data here.
          */
         post: operations["keyword_ideas"];
         delete?: never;
@@ -2050,8 +2050,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * How often each keyword is searched a month in the country `at` is in; one ask, charged unless held.
-         * @description 400 no keyword, or more than 1000, or a language not a two-letter code; 503 none answers keyword data here.
+         * How often each keyword is searched a month in `country`; one ask, charged unless held.
+         * @description 400 no keyword, or more than 1000; 404 not held, when it may not buy; 503 none answers keyword data here.
          */
         post: operations["keyword_volumes"];
         delete?: never;
@@ -5228,7 +5228,7 @@ export interface components {
              */
             weight: number | null;
         };
-        /** @description A keyword and how often it is searched a month in the GBP's country; none where Google Ads gives none. */
+        /** @description A keyword and how often it is searched a month in its country; none where Google Ads gives none. */
         KeywordIdea: {
             /**
              * Format: uint8
@@ -5257,7 +5257,7 @@ export interface components {
              */
             weight?: number | null;
         };
-        /** @description A keyword and how often it is searched a month in the GBP's country; none where Google Ads gives none. */
+        /** @description A keyword and how often it is searched a month in its country; none where Google Ads gives none. */
         KeywordVolume: {
             /**
              * Format: uint8
@@ -5274,11 +5274,12 @@ export interface components {
             volumes: components["schemas"]["KeywordVolume"][];
         };
         KeywordsIn: {
-            /** @description Where they are searched: answered for its country. */
-            at: components["schemas"]["LatLng"];
+            /** @description False: only what is held is answered, and nothing is charged. */
+            buy: boolean;
+            /** @description Where they are searched. */
+            country: components["schemas"]["Country"];
+            /** @description Written in its language. */
             keywords: string[];
-            /** @description ISO 639-1, as they are written. */
-            language: string;
         };
         /**
          * @description What the caller is owed until they claim it: a charge kicked back (`service`, `key`,

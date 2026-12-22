@@ -6815,10 +6815,6 @@
     "en": "Add…",
     "t": "Добавить…"
   },
-  "rankScan.suggest.nowhere": {
-    "en": "It has no pin or no country: Google Ads is read where it stands.",
-    "t": "У него нет метки или нет страны: Google Ads отображается там, где он находится."
-  },
   "rankScan.suggest.rivals": {
     "en": "The category of {n} rivals in a top 3 of its latest scan",
     "t": "Категория {n} конкурентов в топ-3 его последнего сканирования"
