@@ -119,8 +119,8 @@ export function LocalFalconImport({ onClose }: { onClose: () => void }) {
                           />
                         )}
                         <label htmlFor={`${id}-${r.place_id}`} className="min-w-0 flex-1">
-                          <span className="block truncate text-ink">{nameOf(r) ?? r.place_id}</span>
-                          <span className="block truncate text-xs text-ink-soft">{[r.address, nameOf(r) === null ? null : r.place_id].filter(Boolean).join(" · ")}</span>
+                          <span className="block wrap-anywhere text-ink">{nameOf(r) ?? r.place_id}</span>
+                          <span className="block wrap-anywhere text-xs text-ink-soft">{[r.address, nameOf(r) === null ? null : r.place_id].filter(Boolean).join(" · ")}</span>
                           {outcome !== undefined && <span className={cn("block text-xs", outcome === null ? "text-positive" : "text-accent-error")}>{outcome ?? t(addKeys.localfalcon.added, "Added")}</span>}
                         </label>
                       </li>
