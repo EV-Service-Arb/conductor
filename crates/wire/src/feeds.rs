@@ -7,6 +7,7 @@
 //! GET  CHARGES?after&limit      tokens::ChargePage                               review_archive
 //! GET  USAGE?after&limit        usage::UsagePage                                 review_archive
 //! GET  REVIEWS?after&limit      ReviewPage                                       review_archive
+//! GET  PROFILES?after&limit     ProfilePage                                      review_archive
 //! PUT  GMBS                     gbp::Snapshot                                    review_archive
 //! GET  GONE                     Vec<GoneReview>, 404: it tracks no such GBP      review_archive
 //! GET  CAPTURES/<sha>.png       a note's photo                                   review_archive
@@ -26,6 +27,7 @@ pub const NOTIFICATIONS: &str = "/api/conductor/notifications";
 pub const CHARGES: &str = "/api/conductor/charges";
 pub const USAGE: &str = "/api/conductor/usage";
 pub const REVIEWS: &str = "/api/conductor/reviews";
+pub const PROFILES: &str = "/api/conductor/profiles";
 pub const GMBS: &str = "/api/conductor/gmbs";
 pub const GONE: &str = "/api/conductor/gmbs/{gmb}/gone";
 pub const CAPTURES: &str = "/api/conductor/captures";
@@ -143,6 +145,43 @@ pub struct Review {
 pub struct ReviewPage {
 	/// Ascending by `seq`; a review again each time it appears, goes or comes back.
 	pub reviews: Vec<Review>,
+	/// The last `seq` of the page; `after` for an empty one.
+	pub next: i64,
+}
+
+/// What a GBP's place page on Maps shows above its reviews, in the walk's language.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Header {
+	pub name: String,
+	/// The primary category as Google labels it.
+	pub category: Option<String>,
+	/// A service-area business shows none.
+	pub address: Option<String>,
+	pub phone: Option<String>,
+	pub website: Option<String>,
+	/// A line a day as the page prints it, sorted: the page starts the week at today.
+	pub hours: Vec<String>,
+}
+
+/// A walk of a GBP's place: its header, or Google showing no place for it.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Profile {
+	pub seq: i64,
+	pub gmb_id: i64,
+	pub seen_at: Timestamp,
+	/// The page's language: a header is compared with one read in the same.
+	pub lang: String,
+	/// `None`: Maps showed no place for its id.
+	pub header: Option<Header>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProfilePage {
+	/// Ascending by `seq`.
+	pub profiles: Vec<Profile>,
 	/// The last `seq` of the page; `after` for an empty one.
 	pub next: i64,
 }
