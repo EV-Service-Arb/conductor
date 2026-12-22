@@ -105,7 +105,7 @@ export function ScopePicker({ data, selection, onFlip, onChanged }: { data: Gmai
             {scope.categories === null ? t(gmbsKeys.scope.counts, "{gmails} · {gmbs} GMBs", { gmails: gmails.length, gmbs: data.gmbs.length }) : t(scopeKeys.gmails.holding, "{n} of {of} hold it", { n: holding.length, of: gmails.length })}
           </span>
         </SectionLabel>
-        <Item asChild size="sm" className={cn("text-left hover:bg-hover", scoped.length === 0 && PICKED)}>
+        <Item asChild size="sm" className={cn("w-full text-left hover:bg-hover", scoped.length === 0 && PICKED)}>
           <button type="button" onClick={() => chooseGmailScope(null)} aria-pressed={scoped.length === 0}>
             <ItemContent>
               <ItemTitle>{t(scopeKeys.gmails.all, "All gmails")}</ItemTitle>
@@ -404,7 +404,7 @@ function Brands({ data, onOpened }: { data: Gmails; onOpened: () => void }) {
         <span className={META}>{t(brandKeys.scope.what, "one gmail's, in one category")}</span>
       </SectionLabel>
       {shown.length > 0 && (
-        <Item asChild size="sm" className={cn("text-left hover:bg-hover", scope.brands === null && PICKED)}>
+        <Item asChild size="sm" className={cn("w-full text-left hover:bg-hover", scope.brands === null && PICKED)}>
           <button type="button" onClick={() => chooseBrandScope(null)} aria-pressed={scope.brands === null}>
             <ItemContent>
               <ItemTitle>{t(brandKeys.scope.all, "Any brand, or none")}</ItemTitle>
@@ -461,7 +461,7 @@ function Brands({ data, onOpened }: { data: Gmails; onOpened: () => void }) {
             />
           </div>
         ) : (
-          <Item asChild size="sm" className="text-left text-ink-soft hover:bg-hover hover:text-ink">
+          <Item asChild size="sm" className="w-full text-left text-ink-soft hover:bg-hover hover:text-ink">
             <button type="button" onClick={() => setAdding(true)}>
               <ItemMedia>
                 <Plus aria-hidden className="size-3.5" />
