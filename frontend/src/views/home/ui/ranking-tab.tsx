@@ -9,7 +9,7 @@ import type { RankScan } from "@/shared/api/schema";
 import { type Listed, categoryName, categoryOf, googleName, openWindow, useGmbTags, useTrade, windowKeys } from "@/entities/gmb";
 import { Suggested, Volume, VolumesAsk, useSearched } from "@/features/keyword-research";
 import { pressureAt, setMapView, usePlacement } from "@/features/placement-overlay";
-import { Launcher, RivalCategories, ScanView, Schedules, SCAN_STATE, scanKeys, setScanParams, useScanParams, useScans } from "@/features/rank-scan";
+import { ENGINE_NAME, Launcher, RivalCategories, ScanView, Schedules, SCAN_STATE, scanKeys, setScanParams, useScanParams, useScans } from "@/features/rank-scan";
 import { useLocale, useT } from "@/shared/i18n";
 import { useButtonSize } from "@/shared/ui/touch";
 
@@ -88,7 +88,7 @@ export function RankingTab({ listed }: { listed: Listed }) {
                   <ItemContent className="min-w-0">
                     <ItemTitle className="w-full truncate">{s.setup.terms.join(", ")}</ItemTitle>
                     <span className="text-xs tabular-nums text-ink-soft">
-                      {new Date(s.started_at).toLocaleDateString(locale, { dateStyle: "medium" })} · {s.setup.shape.kind === "square" ? `${s.setup.shape.side}×${s.setup.shape.side}` : `◎${s.setup.shape.rings}`} · {SCAN_STATE[s.state](t)}
+                      {new Date(s.started_at).toLocaleDateString(locale, { dateStyle: "medium" })} · {s.setup.source.kind === "answers" && `${ENGINE_NAME[s.setup.source.engine.kind]} · `}{s.setup.source.kind === "answers" && "country" in s.setup.source.engine ? s.setup.source.engine.country : s.setup.shape.kind === "square" ? `${s.setup.shape.side}×${s.setup.shape.side}` : `◎${s.setup.shape.rings}`} · {SCAN_STATE[s.state](t)}
                     </span>
                   </ItemContent>
                   <ItemActions className="text-xs tabular-nums text-ink">{headline(s)}</ItemActions>

@@ -74,7 +74,7 @@ crates/panel/            the engine: `Panel` (sources and their authentication, 
                          everyone's: the kit's links and studies' frames, a city's lattice or a point's),
                          `premises` (a person's units a GBP of any trade could sit at; an area's are those in its circle),
                          `scans` (a GBP's rank scans: queued, each cell kept as it answers, a run's buys counted),
-                         `bought` (a listing, a place, a Maps pack, keyword data: claimed, afforded, kept, charged),
+                         `bought` (a listing, a place, a Maps pack, an AI answer, keyword data: claimed, afforded, kept, charged),
                          `replica` (a profile replica: its link to upstream, the push; `store::replica` every table's class)
 crates/alerts/           no I/O: the alert rules, and the notes a service publishes to the
                          conductor and their check; how the hub routes a rule is sa_panel's (`alerts::Routed`)
@@ -488,13 +488,19 @@ serve's worker, a few at once ─ gmaps_scan says what it lacks since it began �
     Listing: of the scan's Via (Placement), Places on the person's own Maps keys first (the GBP's gmail's);
              a point's listing at listing.*, a rival a listing named without describing it at place.*, once
     Maps pack: whatever MAPS_PACK attached (gmaps_scan_pack), each pack charged at maps.pack
-  ─▶ each cell kept as it answers (rank_scan_cells), one refused kept with why
+    AI answers: DataForSEO's account (gmaps_scan_ai), each answer charged at answers.<engine>
+  ─▶ each cell kept as it answers (rank_scan_cells, an answer's citations with it), one refused kept with why
   ─▶ done | partial (refused cells, the balance spent; a resume asks only what it lacks) | cancelled | failed
 GET /scans/{id} ─ the setup, the cells kept, the places they name whose details are held (placement's work dir)
 ```
 
 A scan asks every answer again (gmaps_scan, Scans), each a new version in the queries cache, which
 the fit harvests like the probe's. Progress is the cells' table changing on the live bus.
+
+An AI answers scan is read for the GBP (its website, checked at the start as its place is) and the rivals the
+person ticks, offered off its scorecard (the 3 ranked above it). Its answer's text stays in the queries cache
+under its ask; the page shows the order, the figures and the sources cited. Actions are not read off it
+(skills/scan-actions reads Maps).
 
 A batch queues many at once, all or none, refused past the person's balance: their GBPs picked (each
 on its pin), a category's (its terms all, so they compare), or one grid over an area with no GBP of

@@ -14242,10 +14242,13 @@
             "$ref": "#/components/schemas/ScanSource"
           },
           "spacing_m": {
-            "description": "Between neighbouring points: along a row, or from one ring to the next; for one point, the area it stands for.\n0 for an engine asked of a country, which stands for none (a field of every setup, so no id moves).",
+            "description": "Between neighbouring points: along a row, or from one ring to the next; for one point, the area it stands for.\nNone for an engine asked of a country: it stands for no area.",
             "format": "uint32",
             "minimum": 0,
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "target": {
             "anyOf": [
@@ -14271,7 +14274,6 @@
           "terms",
           "language",
           "shape",
-          "spacing_m",
           "center",
           "off",
           "depth",
@@ -14319,10 +14321,13 @@
             "$ref": "#/components/schemas/ScanSource"
           },
           "spacing_m": {
-            "description": "Between neighbouring points: along a row, or from one ring to the next; for one point, the area it stands for.\n0 for an engine asked of a country, which stands for none (a field of every setup, so no id moves).",
+            "description": "Between neighbouring points: along a row, or from one ring to the next; for one point, the area it stands for.\nNone for an engine asked of a country: it stands for no area.",
             "format": "uint32",
             "minimum": 0,
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "target": {
             "anyOf": [
@@ -14347,7 +14352,6 @@
           "terms",
           "language",
           "shape",
-          "spacing_m",
           "center",
           "off",
           "depth",

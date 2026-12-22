@@ -7,4 +7,4 @@ export { ScanView, type Study } from "./ui/scan-view";
 export { Schedules } from "./ui/schedules";
 export { RivalCategories } from "./ui/keywords";
 export { ScansWindow, type Demand } from "./ui/batch";
-export { SCAN_STATE, scanKeys, setScanParams, useScanParams, useScans } from "./model/scan";
+export { ENGINE_NAME, SCAN_STATE, scanKeys, setScanParams, useScanParams, useScans } from "./model/scan";

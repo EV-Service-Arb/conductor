@@ -24,7 +24,7 @@ in
     SMTP_PASSWORD = "optional";
     # GoLogin's browsers; unset, its routes answer 503
     GOLOGIN_TOKEN = "optional";
-    # DataForSEO's account (a Maps pack's, when MAPS_PACK names it; keyword data's), with DATAFORSEO_LOGIN and DATAFORSEO_ORIGIN
+    # DataForSEO's account (a Maps pack's, when MAPS_PACK names it; keyword data's; AI answers'), with DATAFORSEO_LOGIN and DATAFORSEO_ORIGIN
     DATAFORSEO_PASSWORD = "optional";
     # where the browser that reads Maps leaves from (`direct`, or a proxy's URL), with MAPS_PACK_CHROMIUM and MAPS_PACK_PROFILE
     MAPS_PACK_PROXY = "optional";

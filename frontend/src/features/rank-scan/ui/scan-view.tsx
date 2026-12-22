@@ -8,7 +8,7 @@ import { usd, useSpendConfirm, useTokens } from "@/entities/tokens";
 import type { Gmb, LatLng, RankScan, RankScanRead, Place } from "@/shared/api/schema";
 import { useLocale, useT } from "@/shared/i18n";
 import { formatDistance } from "@/shared/lib/format";
-import type { Figures, Quadrant, ScanRead } from "@/shared/placement_overlay/placement_overlay";
+import type { Cited, Figures, Quadrant, ScanRead } from "@/shared/placement_overlay/placement_overlay";
 import { ErrorState } from "@/shared/ui/error-state";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize } from "@/shared/ui/touch";
@@ -16,7 +16,7 @@ import { useButtonSize } from "@/shared/ui/touch";
 import { type Pin, isPinned, togglePin, usePins } from "../model/pins";
 import { Actions } from "./actions";
 import { timelapse } from "./timelapse";
-import { type Mark, VIA_NAME, drawScan, kindLabel, metresBetween, pointsOf, readOf, resumeScan, SCAN_STATE, scanKeys, setScanParams, startScan, stopScan, useScanParams, useScanRead } from "../model/scan";
+import { ENGINE_NAME, type Mark, VIA_NAME, drawScan, kindLabel, metresBetween, pointsOf, readOf, resumeScan, SCAN_STATE, scanKeys, setScanParams, startScan, stopScan, useScanParams, useScanRead } from "../model/scan";
 
 type Loaded = { data: RankScanRead; code: ScanRead; points: LatLng[] };
 
@@ -59,7 +59,7 @@ export function ScanView({ id, gmb, list, study }: { id: number; gmb: Gmb; list:
   const [lifted, setLifted] = useState<Loaded | null>(null);
   const then = params.vs !== null && lifted?.data.scan.id === params.vs ? lifted : null;
   const self = list.find((x) => x.id === id) ?? null;
-  const twin = self === null ? null : (list.find((x) => x.setup.source.kind !== self.setup.source.kind && sameGrid(x.setup, self.setup) && x.cells > 0) ?? null);
+  const twin = self === null ? null : (list.find((x) => x.setup.source.kind !== self.setup.source.kind && ![x, self].some((y) => y.setup.source.kind === "answers") && sameGrid(x.setup, self.setup) && x.cells > 0) ?? null);
 
   const [numbers, setNumbers] = useState(true);
   const [heat, setHeat] = useState(false);
@@ -126,6 +126,8 @@ export function ScanView({ id, gmb, list, study }: { id: number; gmb: Gmb; list:
   const same = list.filter((x) => x.setup_id === scan.setup_id).toReversed();
   const earlier = list.filter((x) => x.id !== scan.id && x.started_at < scan.started_at);
   const byId = new Map(loaded.data.read.places.map((p) => [p.id, p]));
+  const label = (x: string) => loaded.code.label(x) ?? x;
+  const answers = s.source.kind === "answers" ? s.source : null;
   const rivals = (loaded.code.rivals(terms) as [string, Figures][]).toSorted(([, a], [, b]) =>
     sort === "solv" ? (b.solv ?? 0) - (a.solv ?? 0) : sort === "atrp" ? (a.atrp ?? 999) - (b.atrp ?? 999) : b.found - a.found,
   );
@@ -222,20 +224,26 @@ export function ScanView({ id, gmb, list, study }: { id: number; gmb: Gmb; list:
       )}
       {params.rival !== null && (
         <p className="flex items-center gap-2 rounded-md bg-accent-info/15 px-3 py-2 text-xs text-ink">
-          {t(scanKeys.rival.shown, "The map reads {name}'s ranks", { name: byId.get(params.rival)?.name ?? params.rival })}
+          {t(scanKeys.rival.shown, "The map reads {name}'s ranks", { name: label(params.rival) })}
           <Button variant="outline" size={button("xs")} onClick={() => setScanParams({ rival: null })}>
             {t(scanKeys.rival.back, "Back to yours")}
           </Button>
         </p>
       )}
-      {fig !== null && <Tiles fig={fig} was={was} depth={s.depth} />}
-      {params.pt !== null && <AtPoint loaded={loaded} pt={params.pt} term={term} byId={byId} target={target} />}
-      {fig !== null && fig.answered > 0 && fig.found === 0 && <Nowhere gmb={gmb} terms={s.terms} />}
-      {target !== null && <Quadrants quads={loaded.code.quadrants(target, terms, under) as Quadrant[]} />}
-      {target !== null && <Actions id={scan.id} gmb={gmb} />}
-      <Rivals rivals={rivals} was={then === null || incomparable !== null ? null : (id) => then.code.figures(id, terms, null) as Figures} byId={byId} sort={sort} setSort={setSort} shown={params.rival} total={rivals.length} best={rivals[0]?.[1].solv ?? null} ours={fig?.solv ?? null} />
+      {fig !== null && (answers === null ? <Tiles fig={fig} was={was} depth={s.depth} /> : <AnswerTiles fig={fig} cited={loaded.code.cited_in(target!, terms) ?? null} />)}
+      {params.pt !== null && <AtPoint loaded={loaded} pt={params.pt} term={term} byId={byId} target={target} label={label} />}
+      {fig !== null && answers === null && fig.answered > 0 && fig.found === 0 && <Nowhere gmb={gmb} terms={s.terms} />}
+      {target !== null && answers === null && <Quadrants quads={loaded.code.quadrants(target, terms, under) as Quadrant[]} />}
+      {target !== null && answers === null && <Actions id={scan.id} gmb={gmb} />}
+      {answers !== null && <Sources cited={loaded.code.sources(terms)} answered={fig?.answered ?? 0} />}
+      <Rivals rivals={rivals} was={then === null || incomparable !== null ? null : (id) => then.code.figures(id, terms, null) as Figures} byId={byId} label={label} sort={sort} setSort={setSort} shown={params.rival} total={rivals.length} best={rivals[0]?.[1].solv ?? null} ours={fig?.solv ?? null} />
       <p className="text-xs text-ink-soft">
-        {s.source.kind === "maps_pack"
+        {answers !== null
+          ? t(scanKeys.source.answersRead, "{engine}'s answer to each term as a searcher's prompt, {where}. The order is among the businesses it is read for and those the engine names itself; its text is held, not shown.", {
+              engine: ENGINE_NAME[answers.engine.kind],
+              where: "country" in answers.engine ? t(scanKeys.source.country, "asked of {country}", { country: answers.engine.country }) : t(scanKeys.source.point, "asked from each point"),
+            })
+          : s.source.kind === "maps_pack"
           ? t(scanKeys.source.mapsRead, "The Maps pack at zoom {zoom} on a {device}, as Maps shows it from each point; ads left out.", { zoom: s.source.zoom, device: s.source.device })
           : t(scanKeys.source.listingRead, "{via}'s listing from each point: it follows the Maps pack, and is not it.", { via: loaded.data.scan.via === null ? "" : VIA_NAME[loaded.data.scan.via] })}
         {twin !== null && target !== null && <Agreement code={loaded.code} twin={twin.id} target={target} term={s.terms[term]!} kind={s.source.kind} />}
@@ -336,6 +344,55 @@ function Delta({ now, was, higherBetter }: { now: number | null; was: number | n
   return <span className={cn("text-xs tabular-nums", better ? "text-positive" : "text-accent-error")}>{`${d > 0 ? "+" : "−"}${higherBetter ? Math.abs(d) : Math.abs(d).toFixed(1)}`}</span>;
 }
 
+/** An answers scan's figures: where it is named, its mean place when named, how often among the first three, and where its site is cited. */
+function AnswerTiles({ fig, cited }: { fig: Figures; cited: number | null }) {
+  const t = useT();
+  const tile = "flex flex-col gap-0.5 rounded-lg border border-border px-3 py-2";
+  const value = "text-xl tabular-nums text-ink";
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className={tile}>
+        <span className="text-xs text-ink-soft">{t(scanKeys.answers.named, "Named in")}</span>
+        <span className={value}>{`${fig.found}/${fig.answered}`}</span>
+      </div>
+      <div className={tile} title={t(scanKeys.answers.order.what, "Its mean place among those an answer names, over the answers naming it")}>
+        <span className="text-xs text-ink-soft">{t(scanKeys.answers.order, "Mean order")}</span>
+        <span className={value}>{one(fig.arp)}</span>
+      </div>
+      <div className={tile}>
+        <span className="text-xs text-ink-soft">{t(scanKeys.answers.first, "Among the first three")}</span>
+        <span className={value}>{fig.solv === null ? "–" : `${Math.round(fig.solv)}%`}</span>
+      </div>
+      <div className={tile} title={t(scanKeys.answers.cited.what, "Answers citing a page of its site, or its Maps listing")}>
+        <span className="text-xs text-ink-soft">{t(scanKeys.answers.cited, "Cited in")}</span>
+        <span className={value}>{cited === null ? "–" : `${cited}/${fig.answered}`}</span>
+      </div>
+    </div>
+  );
+}
+
+/** The hosts the answers cite, most first. */
+function Sources({ cited, answered }: { cited: readonly Cited[]; answered: number }) {
+  const t = useT();
+  return (
+    <section className="flex flex-col gap-1">
+      <h4 className="text-xs font-medium text-ink-soft">{t(scanKeys.answers.sources, "Sources the answers cite")}</h4>
+      {cited.length === 0 ? (
+        <p className="text-xs text-ink-soft">{t(scanKeys.answers.sources.none, "None cited.")}</p>
+      ) : (
+        <ul className="flex flex-col text-xs">
+          {cited.slice(0, 15).map((c) => (
+            <li key={c.host} className="flex gap-2 border-b border-border py-0.5 last:border-0">
+              <span className="min-w-0 flex-1 truncate text-ink">{c.host}</span>
+              <span className="tabular-nums text-ink-soft">{`${c.cells}/${answered}`}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 /** ATRP first: ARP alone hides the misses, so it never stands without where it was found. */
 export function Tiles({ fig, was, depth }: { fig: Figures; was: Figures | null; depth: number }) {
   const t = useT();
@@ -369,7 +426,7 @@ export function Tiles({ fig, was, depth }: { fig: Figures; was: Figures | null; 
 }
 
 /** The ordering at a point: ours highlighted, each place's rating, reviews, distance from the point and category. */
-function AtPoint({ loaded, pt, term, byId, target }: { loaded: Loaded; pt: number; term: number; byId: Map<string, Place>; target: string | null }) {
+function AtPoint({ loaded, pt, term, byId, target, label }: { loaded: Loaded; pt: number; term: number; byId: Map<string, Place>; target: string | null; label: (id: string) => string }) {
   const t = useT();
   const locale = useLocale();
   const answer = loaded.data.read.cells[term]?.[pt] ?? null;
@@ -399,7 +456,7 @@ function AtPoint({ loaded, pt, term, byId, target }: { loaded: Loaded; pt: numbe
                 <li key={id} className={cn("flex gap-2 px-1 py-0.5", id === target && "rounded bg-selected font-semibold")}>
                   <span className="w-5 text-right tabular-nums text-ink-soft">{i + 1}</span>
                   <span className="min-w-0 flex-1 truncate" title={p === undefined ? t(scanKeys.unknown, "Its details are not held") : undefined}>
-                    {p?.name ?? id}
+                    {label(id)}
                   </span>
                   <span className="text-ink-soft">{card(p)}</span>
                   <span className="max-w-32 truncate text-ink-soft">{p === undefined ? "" : (kindLabel(p) ?? "")}</span>
@@ -493,6 +550,7 @@ function Rivals({
   rivals,
   was,
   byId,
+  label,
   sort,
   setSort,
   shown,
@@ -503,6 +561,7 @@ function Rivals({
   rivals: readonly [string, Figures][];
   was: ((id: string) => Figures) | null;
   byId: Map<string, Place>;
+  label: (id: string) => string;
   sort: "solv" | "atrp" | "found";
   setSort: (s: "solv" | "atrp" | "found") => void;
   shown: string | null;
@@ -541,7 +600,7 @@ function Rivals({
             return (
               <tr key={id} className={cn("cursor-pointer border-b border-border last:border-0 hover:bg-hover", shown === id && "bg-accent-info/15")} onClick={() => setScanParams({ rival: shown === id ? null : id })}>
                 <td className="max-w-48 truncate py-1 text-ink">
-                  {p?.name ?? id}
+                  {label(id)}
                   {p?.rating !== null && p?.rating !== undefined && <span className="text-ink-soft">{` · ${p.rating.toFixed(1)}★ ${p.reviews}`}</span>}
                 </td>
                 <td className="tabular-nums">

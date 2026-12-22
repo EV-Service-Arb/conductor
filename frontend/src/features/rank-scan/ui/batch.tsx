@@ -601,7 +601,7 @@ function AreaRead({ scan, study }: { scan: RankScan; study: (area: string) => vo
             // the circle holding every point and its cell: placement studies circles, a grid is a square of points
             void pointsOf(scan.setup)
               .then(({ points }) => {
-                const radius_m = Math.ceil(Math.max(...points.map((p) => metresBetween(scan.setup.center, p))) + scan.setup.spacing_m / 2);
+                const radius_m = Math.ceil(Math.max(...points.map((p) => metresBetween(scan.setup.center, p))) + scan.setup.spacing_m! / 2); // a batch scans Maps, spaced
                 const km = Number((radius_m / 1000).toFixed(1));
                 return saveArea({ mode: "point", center: scan.setup.center, radius_m, city: null, area: { name: t(scanKeys.area.studyName, "Scan {id} × {km} km", { id: scan.id, km }), slug: `scan-${scan.id}`, saved: false } });
               })

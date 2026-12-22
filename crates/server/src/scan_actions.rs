@@ -266,7 +266,7 @@ what one competitor of its tier counts for in the category's studies against one
 	let scan = format!(
 		"<scan>\n{} points {} m apart about the GBP, each ordering read to {}; {source}\nall terms: {}\n</scan>",
 		asked.len(),
-		s.spacing_m,
+		s.spacing_m.expect("a scan of Maps is spaced"),
 		s.depth,
 		figures(read.figures(&target.place_id, &all, &asked)),
 	);

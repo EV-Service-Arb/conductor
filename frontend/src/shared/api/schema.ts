@@ -8568,9 +8568,9 @@ export interface components {
             /**
              * Format: uint32
              * @description Between neighbouring points: along a row, or from one ring to the next; for one point, the area it stands for.
-             *     0 for an engine asked of a country, which stands for none (a field of every setup, so no id moves).
+             *     None for an engine asked of a country: it stands for no area.
              */
-            spacing_m: number;
+            spacing_m?: number | null;
             /** @description None: "this area", where only rivals are ranked. */
             target: components["schemas"]["ScanTarget"] | null;
             /** @description Each asked as it is. */
@@ -8594,9 +8594,9 @@ export interface components {
             /**
              * Format: uint32
              * @description Between neighbouring points: along a row, or from one ring to the next; for one point, the area it stands for.
-             *     0 for an engine asked of a country, which stands for none (a field of every setup, so no id moves).
+             *     None for an engine asked of a country: it stands for no area.
              */
-            spacing_m: number;
+            spacing_m?: number | null;
             /** @description None: "this area", where only rivals are ranked. */
             target?: components["schemas"]["ScanTarget"] | null;
             /** @description Each asked as it is. */

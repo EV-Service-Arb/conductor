@@ -8,7 +8,7 @@ import { go, useAt, viewed } from "@/shared/lib/location";
 import type { useT } from "@/shared/i18n";
 
 import { api, ok } from "@/shared/api";
-import type { LatLng, Place, RankScanState, RankScan, RankScanBatch, RankScanBatchIn, RankScanQuote, RankScanSchedule, RankScanScheduleIn, Setup, Via } from "@/shared/api/schema";
+import type { AnswerEngine, LatLng, Place, RankScanState, RankScan, RankScanBatch, RankScanBatchIn, RankScanQuote, RankScanSchedule, RankScanScheduleIn, Setup, Via } from "@/shared/api/schema";
 import type { Rank, ScanRead, ScanSetup } from "@/shared/placement_overlay/placement_overlay";
 
 export const scanKeys = scope("rankScan");
@@ -30,10 +30,14 @@ export const kindLabel = (p: Place): string | null => (p.kind === null ? null : 
 /** As each Via names itself. */
 export const VIA_NAME: Record<Via, string> = { places: "Google Places", data_for_seo: "DataForSEO" };
 
+/** As each AI engine names itself. */
+export const ENGINE_NAME: Record<AnswerEngine["kind"], string> = { chat_gpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", ai_mode: "AI Mode", ai_overview: "AI Overview" };
+
 export const useScans = (gmb: number) => useResource(api, "/gmbs/{id}/scans", { params: { path: { id: gmb } }, keep: true });
 export const useScanRead = (id: number) => useResource(api, "/scans/{id}", { params: { path: { id } }, keep: true });
 export const useScansUnderWay = () => useResource(api, "/scans", { keep: true });
 export const useScanSources = () => useResource(api, "/scans/sources");
+export const useScorecard = (gmb: number) => useResource(api, "/gmbs/{id}/scorecard", { params: { path: { id: gmb } } });
 export const useBatch = (id: number) => useResource(api, "/scans/batches/{id}", { params: { path: { id } } });
 export const useBatches = () => useResource(api, "/scans/batches");
 export const startBatch = (body: RankScanBatchIn): Promise<RankScanBatch> => ok(api.POST("/scans/batches", { body }));

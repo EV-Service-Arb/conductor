@@ -54,6 +54,8 @@ const RIVAL_2: &str = "ChIJrivalLyonPlombier0002";
 const RIVAL_3: &str = "ChIJrivalLyonPlombier0003";
 const RIVAL_4: &str = "ChIJrivalLyonPlombier0004";
 
+type Archive = Arc<Mutex<Result<(Value, Value), StatusCode>>>;
+
 struct Scanning {
 	db: TestDb,
 	_dir: tempfile::TempDir,
@@ -73,9 +75,6 @@ struct Scanning {
 	/// The review archive's overview and the GBP's board; a status, it answers nothing else.
 	archive: Archive,
 }
-
-type Archive = Arc<Mutex<Result<(Value, Value), StatusCode>>>;
-
 impl Scanning {
 	/// Places ranks a rival, then the GBP, at every point; it fails every search of "refused". So does
 	/// DataForSEO's Maps SERP, an ad above both; a Maps pack is of it when the conductor attached it
@@ -150,7 +149,8 @@ impl Scanning {
 				.route(
 					"/v3/serp/google/ai_mode/live/advanced",
 					post(|Json(b): Json<Value>| async move {
-						assert!(b[0]["location_coordinate"].as_str().unwrap().ends_with(",17z") && b[0]["device"] == "mobile", "a searcher's point, on mobile: {b}");
+						assert!(b[0]["location_coordinate"].as_str().unwrap().ends_with(",17z"), "a searcher's point, on mobile: {b}");
+						assert!(b[0]["device"] == "mobile", "a searcher's point, on mobile: {b}");
 						Json(json!({"status_code": 20000, "tasks": [{"status_code": 20000, "result": [{"items": [
 							{"type": "ai_overview", "markdown": "Plusieurs plombiers à Lyon.", "references": [{"source": "Rival", "domain": "rival.fr", "url": "https://www.rival.fr/contact", "title": "t", "text": "x"}]},
 						]}]}]}))
@@ -347,7 +347,7 @@ fn setup(terms: &[&str]) -> Setup {
 		terms: terms.iter().map(|t| (*t).to_owned()).collect(),
 		language: "fr".into(),
 		shape: Shape::Square { side: 3 },
-		spacing_m: 500,
+		spacing_m: Some(500),
 		center: AT,
 		off: vec![8],
 		depth: 20,
@@ -526,7 +526,7 @@ async fn the_maps_pack_unconfigured_says_why() {
 
 fn answers(engine: Engine, shape: Shape) -> Setup {
 	Setup {
-		spacing_m: if engine.at_point() { 500 } else { 0 },
+		spacing_m: engine.at_point().then_some(500),
 		shape,
 		off: Vec::new(),
 		source: Source::Answers {
@@ -551,7 +551,8 @@ async fn an_answers_scan_buys_one_answer_per_cell_and_orders_whom_it_names() {
 	let mut s = Scanning::new(true).await;
 	let chat = Engine::ChatGpt { country: "FR".into() };
 	let (status, body) = s.call(Method::POST, "/api/v1/scans/quote", json!({"setup": answers(chat.clone(), Shape::Square { side: 3 }), "via": null})).await;
-	assert!(!status.is_success() && body["error"].as_str().unwrap().contains("asked of a country"), "{status} {body}");
+	assert!(!status.is_success(), "{status} {body}");
+	assert!(body["error"].as_str().unwrap().contains("asked of a country"), "{status} {body}");
 	let one = answers(chat, Shape::Rings { rings: 0 });
 	let (_, quote) = s.call(Method::POST, "/api/v1/scans/quote", json!({"setup": one, "via": null})).await;
 	assert_eq!((quote["searches"]["at_most"].as_u64(), quote["search"].as_i64()), (Some(1), Some(4000)), "{quote}");
@@ -833,7 +834,8 @@ async fn a_scorecard_holds_a_gbp_against_the_rivals_above_it_off_what_is_held() 
 	for row in &card["rows"].as_array().unwrap()[..2] {
 		assert_eq!(row["pace"]["state"], "held", "{card}");
 		let (per_month, days) = (row["pace"]["per_month"].as_f64().unwrap(), row["pace"]["days"].as_f64().unwrap());
-		assert!((days - 30.).abs() < 0.1 && (per_month - 15.).abs() < 0.1, "15 more over a month: {card}");
+		assert!((days - 30.).abs() < 0.1, "15 more over a month: {card}");
+		assert!((per_month - 15.).abs() < 0.1, "15 more over a month: {card}");
 		assert_eq!(row["readings"].as_array().unwrap().len(), 2, "{card}");
 	}
 	assert_eq!(s.balance().await, balance, "nothing bought");
