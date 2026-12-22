@@ -1,7 +1,7 @@
 "use client";
 
 import { useResource } from "@evinvest/api/react";
-import { Button, Count, Input, Planned, Skeleton, ToggleGroup, ToggleGroupItem, cn, toast } from "@evinvest/uikit";
+import { Button, Count, Input, Skeleton, ToggleGroup, ToggleGroupItem, cn, toast } from "@evinvest/uikit";
 import { ChevronRight, ExternalLink, RefreshCw, Search } from "lucide-react";
 import { useState } from "react";
 
@@ -10,7 +10,7 @@ import { over } from "@/entities/mail";
 import { usd, useSpendConfirm, useTokens } from "@/entities/tokens";
 import { DraftReplies, DraftReply, ReplyDraft, type Replies, useReplies } from "@/features/answer-review";
 import { ok, reviewArchive } from "@/shared/api";
-import type { Gmb, MailCase } from "@/shared/api/schema";
+import type { Gmb, MailCase, ReviewScorecardRow } from "@/shared/api/schema";
 import type { Board, BoardCard, LocationSummary, RunDto } from "@/shared/api/services/review_archive";
 import { useLocale, useT } from "@/shared/i18n";
 import { ViewLink } from "@/shared/lib/location";
@@ -18,6 +18,8 @@ import { ago } from "@/shared/lib/time";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { ErrorState } from "@/shared/ui/error-state";
 import { notifyFailure } from "@/shared/ui/notify";
+
+import { Scorecard, useScorecard } from "./scorecard";
 
 const SHOWN = 20;
 const DAY_MS = 24 * 3600 * 1000;
@@ -30,11 +32,20 @@ const FILTERS: readonly Filter[] = ["non_five", "unresponded", "new_7d"];
 export function ReviewsTab({ listed }: { listed: Listed }) {
   const cases = useMailCases();
   const open = cases.status === "ok" ? cases.data.cases.filter((c) => c.topic === "reviews" && gmbsOf(c).includes(listed.gmb.id) && !over(c)) : [];
-  return <Archived listed={listed} asked={open.length === 1 ? open[0] : undefined} />;
+  const card = useScorecard(listed.gmb.id);
+  const ours = card.status === "ok" ? card.data.rows[0] : undefined;
+  return (
+    <div className="flex flex-col">
+      <div className="px-5 pt-5">
+        <Scorecard card={card} />
+      </div>
+      <Archived listed={listed} asked={open.length === 1 ? open[0] : undefined} ours={ours} />
+    </div>
+  );
 }
 
-/** `asked`: the case its gone reviews are asked back in. */
-function Archived({ listed, asked }: { listed: Listed; asked: MailCase | undefined }) {
+/** `asked`: the case its gone reviews are asked back in; `ours`: its row of the scorecard. */
+function Archived({ listed, asked, ours }: { listed: Listed; asked: MailCase | undefined; ours: ReviewScorecardRow | undefined }) {
   const t = useT();
   const overview = useResource(reviewArchive, "/me/overview");
   if (overview.status === "loading") return <Skeleton className="m-4 h-96" />;
@@ -52,10 +63,10 @@ function Archived({ listed, asked }: { listed: Listed; asked: MailCase | undefin
         <EmptyState title={t(windowKeys.reviews.unknown, "The archive does not track this GBP")} description={t(windowKeys.reviews.unknownWhy, "Only a verified GBP on Maps has its reviews archived.")} />
       </div>
     );
-  return <Tracked gbp={listed.gmb} track={summary.track} reloadTrack={overview.reload} asked={asked} />;
+  return <Tracked gbp={listed.gmb} track={summary.track} reloadTrack={overview.reload} asked={asked} ours={ours} />;
 }
 
-function Tracked({ gbp, track, reloadTrack, asked }: { gbp: Gmb; track: LocationSummary; reloadTrack: () => void; asked: MailCase | undefined }) {
+function Tracked({ gbp, track, reloadTrack, asked, ours }: { gbp: Gmb; track: LocationSummary; reloadTrack: () => void; asked: MailCase | undefined; ours: ReviewScorecardRow | undefined }) {
   const t = useT();
   const locale = useLocale();
   const gmb = gbp.id;
@@ -171,7 +182,7 @@ function Tracked({ gbp, track, reloadTrack, asked }: { gbp: Gmb; track: Location
           <Group tone="bg-ink-faint" name={t(windowKeys.reviews.toRemove, "To remove")} n={b.removed.length} />
           <List cards={b.removed.filter(keep)} replies={null} all={all} onAll={() => setAll(true)} gmb={gmb} reload={board.reload} track={reloadTrack} />
         </section>
-        <Stats track={track} runs={runs.status === "ok" ? runs.data : null} gmb={gmb} board={b} now={now} />
+        <Stats track={track} runs={runs.status === "ok" ? runs.data : null} gmb={gmb} board={b} now={now} ours={ours} />
       </div>
     </div>
   );
@@ -352,7 +363,7 @@ function postedPerDay(board: Board, now: number): { day: string; n: number }[] {
   return days.map((day) => ({ day, n: posted.filter((p) => p === day).length }));
 }
 
-function Stats({ track, runs, gmb, board, now }: { track: LocationSummary; runs: RunDto[] | null; gmb: number; board: Board; now: number }) {
+function Stats({ track, runs, gmb, board, now, ours }: { track: LocationSummary; runs: RunDto[] | null; gmb: number; board: Board; now: number; ours: ReviewScorecardRow | undefined }) {
   const t = useT();
   const locale = useLocale();
   const { tags } = useGmbTags();
@@ -417,15 +428,31 @@ function Stats({ track, runs, gmb, board, now }: { track: LocationSummary; runs:
           </div>
         )}
       </div>
-      <Planned what={t(windowKeys.reviews.shown, "The rating Google shows, over time")}>
-        <p className="flex justify-between text-xs text-ink">
-          {t(windowKeys.reviews.shown, "The rating Google shows, over time")}
-          <span className="tabular-nums">4.9 → 4.9</span>
-        </p>
-        <svg aria-hidden viewBox="0 0 270 24" className="h-6 w-full text-accent-info">
-          <polyline fill="none" stroke="currentColor" strokeWidth="1.5" points="0,12 40,10 80,12 120,8 160,9 200,6 270,8" />
-        </svg>
-      </Planned>
+      {ours !== undefined && <Shown readings={ours.readings} />}
     </aside>
+  );
+}
+
+/** The rating and count Google showed at each read of the last 90 days, a line over their span. */
+function Shown({ readings }: { readings: ReviewScorecardRow["readings"] }) {
+  const t = useT();
+  const rated = readings.flatMap((r) => (r.rating === null ? [] : [{ at: Date.parse(r.at), rating: r.rating }]));
+  const [first, last] = [rated[0], rated[rated.length - 1]];
+  const span = first !== undefined && last !== undefined ? Math.max(1, last.at - first.at) : 1;
+  const [lo, hi] = [Math.min(...rated.map((r) => r.rating)), Math.max(...rated.map((r) => r.rating))];
+  const y = (v: number) => (hi === lo ? 12 : 22 - ((v - lo) / (hi - lo)) * 20);
+  return (
+    <figure className="flex flex-col gap-1.5 rounded-lg border border-border p-3">
+      <figcaption className="flex justify-between text-xs text-ink-soft">
+        {t(windowKeys.reviews.shown, "The rating Google shows, over time")}
+        {first !== undefined && last !== undefined && <span className="text-ink tabular-nums">{`${first.rating.toFixed(1)} → ${last.rating.toFixed(1)}`}</span>}
+      </figcaption>
+      {rated.length > 1 && (
+        <svg aria-hidden viewBox="0 0 270 24" preserveAspectRatio="none" className="h-6 w-full text-accent-info">
+          <polyline fill="none" stroke="currentColor" strokeWidth="1.5" points={rated.map((r) => `${(((first === undefined ? 0 : r.at - first.at) / span) * 270).toFixed(1)},${y(r.rating).toFixed(1)}`).join(" ")} />
+        </svg>
+      )}
+      <p className="text-xs text-ink-soft">{t(windowKeys.reviews.shownReads, "{n, plural, =0 {not read in 90 d} one {read once in 90 d} other {# reads in 90 d}}, by a rank scan or a place asked", { n: readings.length })}</p>
+    </figure>
   );
 }

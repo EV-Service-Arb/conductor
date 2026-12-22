@@ -50,10 +50,15 @@ impl Rivals {
 	}
 }
 
-/// The owner's GBP's rivals, off its latest ended scan; none before one ended.
+/// The owner's GBP's rivals, off its latest ended scan of Maps; none before one ended.
 pub(crate) async fn rivals(s: &ApiState, owner: Uuid, gmb: i64) -> ApiResult<Option<(Scan, Rivals)>> {
 	let panel = &s.sign_in.panel;
-	let ended = panel.scans_of(owner, gmb).await??.into_iter().filter(|s| matches!(s.state, ScanState::Done | ScanState::Partial)).max_by_key(|s| s.ended_at);
+	let ended = panel
+		.scans_of(owner, gmb)
+		.await??
+		.into_iter()
+		.filter(|s| matches!(s.state, ScanState::Done | ScanState::Partial) && !matches!(s.setup.source, gmaps_scan_core::scan::Source::Answers { .. })) // an answers scan reads who is named, not where places rank
+		.max_by_key(|s| s.ended_at);
 	let Some(scan) = ended else { return Ok(None) };
 	let (scan, cells) = panel.scan(owner, scan.id).await??;
 	let (read, _) = scans::read(s, &scan, cells).await?;
@@ -119,11 +124,16 @@ struct ReadingDto {
 #[serde(tag = "state", rename_all = "snake_case")]
 #[schemars(rename = "ReviewScorecardPace")]
 enum Pace {
-	Held { per_month: f64, days: f64 },
+	Held {
+		per_month: f64,
+		days: f64,
+	},
 	/// Read at one moment of the window.
 	ReadOnce,
 	/// Read over less than the least span.
-	Short { days: f64 },
+	Short {
+		days: f64,
+	},
 	/// Not read in the window.
 	Unread,
 }
@@ -212,7 +222,14 @@ pub(crate) async fn rows(s: &ApiState, caller: &Caller, gmb: i64, rivals: Option
 			reviews,
 			rating,
 			pace: pace(&held),
-			readings: held.iter().map(|r| ReadingDto { at: r.at.to_string(), rating: r.rating, reviews: r.reviews }).collect(),
+			readings: held
+				.iter()
+				.map(|r| ReadingDto {
+					at: r.at.to_string(),
+					rating: r.rating,
+					reviews: r.reviews,
+				})
+				.collect(),
 			archive,
 		}
 	};
