@@ -578,6 +578,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "celes"
+version = "3.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "49e99b37dd542d9482a52e11f552c0eb97b6686dcee727e26a7a8874afb0bb07"
+dependencies = [
+ "derive_more 2.1.1",
+ "phf",
+ "serde",
+]
+
+[[package]]
 name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2209,7 +2220,7 @@ dependencies = [
 [[package]]
 name = "gmaps_scan"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#c4375da155b3c22a3865aefa4ec9174ceb58009b"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#2b68ec043d14ae72c75f553f1e209378d7d1213e"
 dependencies = [
  "eyre",
  "gmaps_scan_core",
@@ -2224,7 +2235,7 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_core"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#c4375da155b3c22a3865aefa4ec9174ceb58009b"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#2b68ec043d14ae72c75f553f1e209378d7d1213e"
 dependencies = [
  "evalexpr",
  "eyre",
@@ -2242,9 +2253,10 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_keywords"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#c4375da155b3c22a3865aefa4ec9174ceb58009b"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#2b68ec043d14ae72c75f553f1e209378d7d1213e"
 dependencies = [
  "base64 0.23.1",
+ "celes",
  "eyre",
  "gmaps_scan_core",
  "reqwest",
@@ -2258,7 +2270,7 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_listing"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#c4375da155b3c22a3865aefa4ec9174ceb58009b"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#2b68ec043d14ae72c75f553f1e209378d7d1213e"
 dependencies = [
  "base64 0.23.1",
  "eyre",
@@ -2274,7 +2286,7 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_overlay"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#c4375da155b3c22a3865aefa4ec9174ceb58009b"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#2b68ec043d14ae72c75f553f1e209378d7d1213e"
 dependencies = [
  "gmaps_scan_core",
  "js-sys",
@@ -2287,7 +2299,7 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_pack"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#c4375da155b3c22a3865aefa4ec9174ceb58009b"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#2b68ec043d14ae72c75f553f1e209378d7d1213e"
 dependencies = [
  "base64 0.23.1",
  "browser_manipulation",
@@ -2306,7 +2318,7 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_rank"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#c4375da155b3c22a3865aefa4ec9174ceb58009b"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#2b68ec043d14ae72c75f553f1e209378d7d1213e"
 dependencies = [
  "eyre",
  "gmaps_scan_core",
@@ -2317,7 +2329,7 @@ dependencies = [
 [[package]]
 name = "gmaps_scan_sources"
 version = "0.1.0"
-source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#c4375da155b3c22a3865aefa4ec9174ceb58009b"
+source = "git+https://github.com/EV-Service-Arb/gmaps_scan?branch=main#2b68ec043d14ae72c75f553f1e209378d7d1213e"
 dependencies = [
  "csv",
  "eyre",
@@ -4035,10 +4047,52 @@ dependencies = [
 ]
 
 [[package]]
+name = "phf"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "010378780309880b08997fae13be7834dba947d36393bd372f2b1556deb2a2f6"
+dependencies = [
+ "phf_macros",
+ "phf_shared 0.14.0",
+]
+
+[[package]]
+name = "phf_generator"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aeb62e0959d5a1bebc965f4d15d9e2b7cea002b6b0f5ba8cde6cc26738467100"
+dependencies = [
+ "fastrand",
+ "phf_shared 0.14.0",
+]
+
+[[package]]
+name = "phf_macros"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5fa8d0ca26d424d27630da600c6624696e7dec8bf7b3b492b383c5dc49e5e085"
+dependencies = [
+ "phf_generator",
+ "phf_shared 0.14.0",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "phf_shared"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "67eabc2ef2a60eb7faa00097bd1ffdb5bd28e62bf39990626a582201b7a754e5"
+dependencies = [
+ "siphasher",
+]
+
+[[package]]
+name = "phf_shared"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c6fd9027e2d9319be6349febd1db4e8d02aa544921200c9b777720ac34a3aa89"
 dependencies = [
  "siphasher",
 ]
@@ -6164,7 +6218,7 @@ checksum = "bf776ba3fa74f83bf4b63c3dcbbf82173db2632ed8452cb2d891d33f459de70f"
 dependencies = [
  "new_debug_unreachable",
  "parking_lot",
- "phf_shared",
+ "phf_shared 0.11.3",
  "precomputed-hash",
 ]
 
