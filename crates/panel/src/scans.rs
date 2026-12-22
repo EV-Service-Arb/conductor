@@ -24,6 +24,7 @@ use gmaps_scan_core::{
 	Ask, Fields, Via, ai,
 	scan::{Answer, Read, Setup, Source},
 };
+use sa_core::queries_cache::Scheme;
 use gmaps_scan_listing::Listings;
 use jiff::{SignedDuration, Timestamp};
 use sa_core::gbp::State as GbpState;
@@ -182,6 +183,14 @@ pub struct Cell {
 	pub term: usize,
 	pub point: usize,
 	pub answer: Result<Answer, String>,
+}
+
+/// A place as Google showed it at one read: its star average and how many reviews it counts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Reading {
+	pub at: Timestamp,
+	pub rating: Option<f64>,
+	pub reviews: u32,
 }
 
 /// A scan being run: what it buys, and what it keeps.
@@ -394,6 +403,58 @@ impl Panel {
 		db::keep_actions(&mut tx, id, body, now).await?;
 		tx.commit().await.wrap_err("committing a rank scan's actions")?;
 		Ok(Ok(()))
+	}
+
+	/// The owner's GBP `gmb`, and its place and each of `rivals` as every answer held since `since` described it, by
+	/// place id, oldest first, one a moment: its own answer's versions (a place asked, a listing that described it) and
+	/// the Maps packs of the GBP's scans that named it, a cell a scan. Reads only what is held.
+	pub async fn readings(&self, owner: Uuid, gmb: i64, rivals: &[String], since: Timestamp) -> eyre::Result<Result<(Gmb, BTreeMap<String, Vec<Reading>>), Refused>> {
+		let mut conn = self.store.pool().acquire().await.wrap_err("a connection for readings")?;
+		let Some(g) = gmb_db::gmb_of(&mut conn, Some(owner), gmb).await? else {
+			return Ok(Err(Refused::NotFound));
+		};
+		let places: Vec<&String> = g.place_id.iter().chain(rivals).collect();
+		let ever = Timestamp::now() + SignedDuration::from_hours(1); // a version is never fetched in the future
+		let reading = |p: &gmaps_scan_core::Place, at: Timestamp| Reading { at, rating: p.rating, reviews: p.reviews };
+		let mut out: BTreeMap<String, Vec<Reading>> = BTreeMap::new();
+		for &id in &places {
+			let key = sa_core::queries_cache::Key::of(&gmaps_scan_core::Key::Place { id: id.clone() }.to_string());
+			for v in self.store.query_versions_of(Scheme::Gop, key, since..ever).await? {
+				let p: gmaps_scan_core::Place = serde_json::from_value(v.answer).wrap_err_with(|| format!("the place held as {id} is not one"))?;
+				out.entry(id.clone()).or_default().push(reading(&p, v.fetched_at));
+			}
+		}
+		for scan in db::of_gmb(&mut conn, gmb).await? {
+			if !matches!(scan.setup.source, Source::MapsPack { .. }) || scan.ended_at.is_some_and(|e| e < since) {
+				continue;
+			}
+			let points = scan.setup.points();
+			let depth = usize::from(scan.setup.depth);
+			let cells: Vec<(usize, usize, Answer)> = db::cells(&mut conn, scan.id)
+				.await?
+				.into_iter()
+				.filter_map(|c| c.answer.ok().map(|a| (c.term, c.point, a)))
+				.collect();
+			for &id in &places {
+				let Some((term, point, a)) = cells.iter().find(|(_, _, a)| a.ids.iter().take(depth).any(|x| x == id)) else { continue };
+				let at = Timestamp::from_second(i64::try_from(a.fetched_s)?)?;
+				if at < since {
+					continue;
+				}
+				let key = sa_core::queries_cache::Key::of(&scan.setup.ask(*term, points[*point].at).key().to_string());
+				// a cell keeps its answer's second; its version is the one fetched within it
+				let held = self.store.query_versions_of(Scheme::Gop, key, at..at + SignedDuration::from_secs(1)).await?;
+				let v = held.last().ok_or_else(|| eyre::eyre!("scan {}'s cell ({term}, {point}) names no version held", scan.id))?;
+				let pack: gmaps_scan_core::pack::Pack = serde_json::from_value(v.answer.clone()).wrap_err("a Maps pack held is not one")?;
+				let p = pack.places.iter().find(|p| &p.id == id).ok_or_else(|| eyre::eyre!("scan {}'s cell names {id}, its pack does not", scan.id))?;
+				out.entry(id.clone()).or_default().push(reading(p, v.fetched_at));
+			}
+		}
+		for r in out.values_mut() {
+			r.sort_by_key(|r| r.at);
+			r.dedup_by_key(|r| r.at);
+		}
+		Ok(Ok((g, out)))
 	}
 
 	/// The owner's scans queued or running, each with its GBP's name.

@@ -165,6 +165,7 @@ crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`;
                          lacks bought, charged
   src/scans.rs           /api/v1/gmbs/{id}/scans, /api/v1/scans: a GBP's rank scans; the worker `serve` runs them with
   src/scan_actions.rs    /api/v1/scans/{id}/actions: what to change, read off a scan by the model as skills/scan-actions says
+  src/scorecard.rs       /api/v1/gmbs/{id}/scorecard: a GBP's reviews against the rivals above it, off what is held
   src/premises.rs        /api/v1/premises
   src/replica.rs         /api/v1/replica{,/head,/push,/section,/queries}, a replica's own /replica{/state,/accepted,/conflicts};
                          `panel replica link`: a replica grant through the browser
@@ -528,6 +529,14 @@ the scan (one a scan, the latest): gmaps_scan says who ranks above the GBP where
 (`Read::above`), the conductor adds the GBP's row and its category's settings, and the model writes each action on
 that evidence as `skills/scan-actions` says. An action's apply is an operation that exists (an additional category or a
 keyword on the GBP's category, its review kit) or none; what is not held of a rival is said, never bought for it.
+
+**Scorecard**: a GBP against its rivals, the 3 above it at the most cells of its latest ended scan (`Read::above`
+over every term; the one definition of a GBP's rivals), as the answers held since read them — their places' versions
+and the packs its Maps pack scans hold — for Google's review count, rating and pace (the count's change a month over 90
+days, from 14 days of readings), and the GBP's own newest review and replies off the review archive as its person. A
+rival's own reviews are never walked: walks are priced, and walking 3 rivals beside the GBP is 4× its walks on our
+Google accounts.
+Actions are told it; what it does not hold is said so. Buys nothing.
 
 ## Browsers
 
@@ -951,6 +960,7 @@ GET    /scans/{id}                          slow
 POST   /scans/{id}/{stop,resume}
 GET    /scans/{id}/actions                  slow
 POST   /scans/{id}/actions                  slow
+GET    /gmbs/{id}/scorecard                 slow
 GET    /kit/cities
 GET    /kit/cities/{place_id}
 GET    /kit/locality

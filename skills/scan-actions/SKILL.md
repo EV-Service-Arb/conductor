@@ -22,7 +22,10 @@ recent). Nothing but moving the business changes the distance.
   trade's (1): from how much of what the terms ask it serves, set against the weights the category's other additional
   categories carry; weight_why says it in a sentence, off this scan.
 - A term ours loses on that the category's keywords lack: add_keyword, in the term's language.
-- Fewer reviews, or a lower rating, than the rivals above: review_kit.
+- Fewer reviews, a lower rating, or a slower pace (Google's count's change a month, in <reviews>) than the rivals
+  above: review_kit.
+- Few of its live reviews replied to: an action, apply none (its replies are written in the GBP's review replies).
+- What <reviews> says is not held is not known: it goes in lacking, and no action, figure or guess rests on it.
 - The name: only ever the business's real name. Words added to it to rank get a GBP suspended.
 - A website, hours or photos the rivals above have and ours lacks: an action, apply none.
 - effort: quick, done in a day (a category, a keyword, a setting); medium, weeks (reviews, a site, photos).

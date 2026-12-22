@@ -15,7 +15,8 @@ use sa_panel::{
 	review_replies::{Replies, ReviewReply},
 };
 use sa_wire::prices::{ModelTokens, Spends};
-use serde::{Deserialize, Serialize};
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::json;
 
 use crate::{
@@ -63,26 +64,40 @@ pub struct RepliesDto {
 	pub stuck: Option<String>,
 }
 
-/// A track's board, what of it a reply is written to.
+/// A track's board, what the conductor reads of it.
 #[derive(Deserialize)]
-struct Board {
+pub(crate) struct Board {
 	/// Live on Google.
-	snapshotted: Vec<BoardCard>,
+	pub(crate) snapshotted: Vec<BoardCard>,
 }
 
 #[derive(Deserialize)]
-struct BoardCard {
-	review: Review,
+pub(crate) struct BoardCard {
+	pub(crate) review: Review,
 }
 
 #[derive(Deserialize)]
-struct Review {
+pub(crate) struct Review {
 	/// Google's.
 	source_review_id: String,
 	author: String,
 	rating: Option<u8>,
 	text: Option<String>,
-	reply: Option<String>,
+	pub(crate) reply: Option<String>,
+	/// Estimated when first seen.
+	pub(crate) published_est: Option<Timestamp>,
+}
+
+/// What the review archive answers `path`, asked as `caller`; none on its 404; `Err`, why it did not answer.
+pub(crate) async fn archived<T: DeserializeOwned>(state: &ApiState, caller: Caller, path: &str) -> Result<Option<T>, String> {
+	let services = state.sites.as_ref().ok_or("it is not connected")?;
+	let as_caller = Principal::User(forward::user(caller, Service::ReviewArchive));
+	let (status, body) = services.fetch(Service::ReviewArchive, path, as_caller).await.map_err(|e| format!("{e:#}"))?;
+	match status {
+		StatusCode::OK => serde_json::from_slice(&body).map(Some).map_err(|e| format!("{path}: {e}")),
+		StatusCode::NOT_FOUND => Ok(None),
+		other => Err(format!("{other}: {}", String::from_utf8_lossy(&body))),
+	}
 }
 
 pub(crate) fn routes() -> Vec<ApiRoute> {
@@ -185,16 +200,10 @@ async fn draft_review_reply(
 	let profile = profile(&work).map_err(|why| Refusal::new(Code::Conflict, why))?;
 	let asker = caller.asker();
 	let model = state.model.as_ref().ok_or_else(|| Refusal::new(Code::Unavailable, UNCONNECTED))?;
-	let archive = |why: eyre::Report| Refusal::new(Code::Unavailable, format!("the review archive did not answer: {why:#}"));
-	let services = state.sites.as_ref().ok_or_else(|| Refusal::new(Code::Unavailable, "the review archive is not connected"))?;
-	let path = format!("/me/gmbs/{id}/tracks/{}/board", b.target);
-	let as_caller = Principal::User(forward::user(caller, Service::ReviewArchive));
-	let (status, body) = services.fetch(Service::ReviewArchive, &path, as_caller).await.map_err(archive)?;
-	let board: Board = match status {
-		StatusCode::OK => serde_json::from_slice(&body).map_err(|e| archive(e.into()))?,
-		StatusCode::NOT_FOUND => return Err(Refused::NotFound.into()),
-		other => return Err(archive(eyre::eyre!("{other}: {}", String::from_utf8_lossy(&body)))),
-	};
+	let board: Board = archived(&state, caller, &format!("/me/gmbs/{id}/tracks/{}/board", b.target))
+		.await
+		.map_err(|why| Refusal::new(Code::Unavailable, format!("the review archive did not answer: {why}")))?
+		.ok_or(Refused::NotFound)?;
 	let Some(on) = board.snapshotted.into_iter().map(|c| c.review).find(|r| r.source_review_id == review) else {
 		return Err(Refused::NotFound.into());
 	};

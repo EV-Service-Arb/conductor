@@ -311,6 +311,30 @@ impl Store {
 			.collect()
 	}
 
+	/// Every version of `key`'s answer fetched in `within`, the latest's and the history's, oldest first.
+	pub(crate) async fn query_versions_of(&self, scheme: Scheme, key: Key, within: std::ops::Range<Timestamp>) -> eyre::Result<Vec<Stored>> {
+		let (from, to) = (to_db(within.start), to_db(within.end));
+		let latest: Vec<(String, i64)> = sqlx::query_as("SELECT answer, fetched_at FROM queries_cache WHERE scheme = $1 AND key = $2 AND fetched_at >= $3 AND fetched_at < $4")
+			.bind(scheme.as_str())
+			.bind(&key.0[..])
+			.bind(from)
+			.bind(to)
+			.fetch_all(self.pool())
+			.await
+			.wrap_err("reading an answer")?;
+		let history: Vec<(String, i64)> = sqlx::query_as("SELECT answer, fetched_at FROM queries_history WHERE scheme = $1 AND key = $2 AND fetched_at >= $3 AND fetched_at < $4")
+			.bind(scheme.as_str())
+			.bind(&key.0[..])
+			.bind(from)
+			.bind(to)
+			.fetch_all(&self.history)
+			.await
+			.wrap_err("reading versions of an answer")?;
+		let mut out: Vec<Stored> = history.into_iter().chain(latest).map(stored).collect::<eyre::Result<_>>()?;
+		out.sort_by_key(|s| s.fetched_at);
+		Ok(out)
+	}
+
 	/// The version of `key`'s answer fetched at `fetched_at`, the latest's or the history's.
 	pub async fn query_version(&self, scheme: Scheme, key: Key, fetched_at: Timestamp) -> eyre::Result<Option<Version>> {
 		// The latest first, as in the index.

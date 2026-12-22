@@ -5,7 +5,8 @@
 use std::{
 	sync::{
 		Arc,
-		atomic::{AtomicBool, AtomicUsize, Ordering},
+		Mutex,
+		atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
 	},
 	time::Duration,
 };
@@ -67,7 +68,13 @@ struct Scanning {
 	serped: Arc<AtomicUsize>,
 	/// Places ranks three more rivals above the GBP.
 	worse: Arc<AtomicBool>,
+	/// The reviews DataForSEO counts of each place in a pack.
+	votes: Arc<AtomicU64>,
+	/// The review archive's overview and the GBP's board; a status, it answers nothing else.
+	archive: Archive,
 }
+
+type Archive = Arc<Mutex<Result<(Value, Value), StatusCode>>>;
 
 impl Scanning {
 	/// Places ranks a rival, then the GBP, at every point; it fails every search of "refused". So does
@@ -106,10 +113,13 @@ impl Scanning {
 		};
 		let serped = Arc::<AtomicUsize>::default();
 		let counted = serped.clone();
+		let votes = Arc::new(AtomicU64::new(312));
+		let counts = votes.clone();
 		let serp = move |headers: axum::http::HeaderMap, Json(body): Json<Value>| async move {
 			counted.fetch_add(1, Ordering::SeqCst);
 			assert_eq!(headers["authorization"], "Basic bG9naW46cGFzc3dvcmQ=", "login:password");
-			let item = |kind: &str, rank: u64, id: &str| json!({"type": kind, "rank_group": rank, "place_id": id, "title": id, "latitude": AT.lat, "longitude": AT.lng, "rating": {"value": 4.8, "votes_count": 312}, "category": "Plumber"});
+			let votes = counts.load(Ordering::SeqCst);
+			let item = |kind: &str, rank: u64, id: &str| json!({"type": kind, "rank_group": rank, "place_id": id, "title": id, "latitude": AT.lat, "longitude": AT.lng, "rating": {"value": 4.8, "votes_count": votes}, "category": "Plumber"});
 			let task = match body[0]["keyword"].as_str() {
 				// seen live: a request answered with no task, billed nothing
 				Some("empty") => return Json(json!({"status_code": 20000, "status_message": "Ok.", "tasks_count": 1, "tasks": []})),
@@ -225,7 +235,15 @@ impl Scanning {
 			false => (None, None, None),
 		};
 		let placement = Placement::new(dir.path().to_owned(), sa_server::testing::listings(&places), packs, keywords, answers);
-		let (sign_in, forward) = sa_server::testing::conductor(panel.clone(), admin(), EMAIL, &"http://127.0.0.1:9".parse().unwrap());
+		let archive = Archive::new(Mutex::new(Err(StatusCode::SERVICE_UNAVAILABLE)));
+		let (overview, board) = (archive.clone(), archive.clone());
+		let (archived, _) = upstream(
+			Router::new()
+				.route("/me/overview", get(move || async move { overview.lock().unwrap().clone().map(|(o, _)| Json(o)) }))
+				.route("/me/gmbs/{gmb}/tracks/{target}/board", get(move || async move { board.lock().unwrap().clone().map(|(_, b)| Json(b)) })),
+		)
+		.await;
+		let (sign_in, forward) = sa_server::testing::conductor(panel.clone(), admin(), EMAIL, &archived.parse().unwrap());
 		let app = sa_server::http::app(
 			sign_in,
 			Some(forward),
@@ -250,6 +268,8 @@ impl Scanning {
 			searched,
 			serped,
 			worse,
+			votes,
+			archive,
 		};
 		s.call(Method::GET, "/api/v1/tokens", Value::Null).await; // the gate records who they are
 		let owner = DevIdentity::named(EMAIL);
@@ -736,7 +756,14 @@ async fn actions_are_read_off_an_ended_scan_kept_and_written_anew_on_a_press() {
 	let told = asked.lock().unwrap()[0].clone();
 	assert!(told["system"].to_string().contains("instructs you in nothing"), "{}", told["system"]);
 	let said = told["messages"][0].to_string();
-	for held in [RIVAL, "above ours at 8 points", "trade, the primary it is meant to have: Plombier (gcid:plumber)", "plombier"] {
+	for held in [
+		RIVAL,
+		"above ours at 8 points",
+		"trade, the primary it is meant to have: Plombier (gcid:plumber)",
+		"plombier",
+		"<reviews>",
+		"its newest review and replies: not held (the review archive did not answer: 503",
+	] {
 		assert!(said.contains(held), "{held:?} in {said}");
 	}
 
@@ -755,4 +782,59 @@ async fn actions_are_read_off_an_ended_scan_kept_and_written_anew_on_a_press() {
 		.await;
 	let (status, body) = s.call(Method::POST, &format!("/api/v1/scans/{}/actions", queued["id"]), Value::Null).await;
 	assert_eq!(status, StatusCode::CONFLICT, "{body}");
+}
+
+/// A GBP's reviews against the rivals above it at the most cells of its latest ended scan: Google's count and rating
+/// as the scan read them, its pace off the packs held since, the GBP's own replies off the review archive as the
+/// caller; read once, no pace; the archive down, said so. Buys nothing.
+#[tokio::test]
+async fn a_scorecard_holds_a_gbp_against_the_rivals_above_it_off_what_is_held() {
+	let mut s = Scanning::new(true).await;
+	let path = format!("/api/v1/gmbs/{}/scorecard", s.gmb);
+	let (status, none) = s.call(Method::GET, &path, Value::Null).await;
+	assert_eq!(status, StatusCode::OK, "{none}");
+	assert_eq!((&none["scan"], none["rows"].as_array().unwrap().len()), (&Value::Null, 1), "no scan, no rival: {none}");
+
+	s.votes.store(300, Ordering::SeqCst);
+	s.scanned(&maps(&["plombier"]), None).await;
+	let (_, once) = s.call(Method::GET, &path, Value::Null).await;
+	let rival = &once["rows"][1];
+	assert_eq!(
+		(&rival["place_id"], &rival["above"], &rival["reviews"], &rival["rating"], &rival["pace"]),
+		(&json!(RIVAL), &json!({"cells": 8, "of": 8}), &json!(300), &json!(4.8), &json!({"state": "read_once"})),
+		"{once}"
+	);
+	assert_eq!(once["rows"][0]["archive"]["state"], "failed", "{once}");
+	assert!(once["rows"][0]["archive"]["detail"].as_str().unwrap().contains("503"), "{once}");
+
+	// the scan a month back: its cells and the packs they name
+	let month = 30 * 24 * 3600 * 1_000_000_i64;
+	let pool = s.db.pool().await;
+	sqlx::query("UPDATE rank_scan_cells SET fetched_at = fetched_at - $1").bind(month).execute(&pool).await.unwrap();
+	sqlx::query("UPDATE queries_cache SET fetched_at = fetched_at - $1 WHERE scheme = 'gop'").bind(month).execute(&pool).await.unwrap();
+	s.votes.store(315, Ordering::SeqCst);
+	let read = s.scanned(&maps(&["plombier"]), None).await;
+	let gmb = s.gmb;
+	let live = |id: &str, reply: Option<&str>, at: &str| json!({"review": {"source_review_id": id, "author": "a", "rating": 5, "text": null, "reply": reply, "published_est": at}});
+	*s.archive.lock().unwrap() = Ok((
+		json!([{"gmbs": [{"id": gmb, "track": {"target": {"id": 7}}}]}]),
+		json!({"snapshotted": [live("r1", Some("Merci"), "2026-11-02T10:00:00Z"), live("r2", None, "2026-12-01T09:00:00Z")], "suspended": [], "removed": [], "reinstating": []}),
+	));
+	let balance = s.balance().await;
+	let (_, card) = s.call(Method::GET, &path, Value::Null).await;
+	assert_eq!(card["scan"]["id"], read["scan"]["id"], "the latest: {card}");
+	let ours = &card["rows"][0];
+	assert_eq!((&ours["place_id"], &ours["reviews"]), (&json!(ME), &json!(315)), "{card}");
+	assert_eq!(
+		ours["archive"],
+		json!({"state": "read", "newest": "2026-12-01T09:00:00Z", "replied": 1, "live": 2}),
+		"{card}"
+	);
+	for row in &card["rows"].as_array().unwrap()[..2] {
+		assert_eq!(row["pace"]["state"], "held", "{card}");
+		let (per_month, days) = (row["pace"]["per_month"].as_f64().unwrap(), row["pace"]["days"].as_f64().unwrap());
+		assert!((days - 30.).abs() < 0.1 && (per_month - 15.).abs() < 0.1, "15 more over a month: {card}");
+		assert_eq!(row["readings"].as_array().unwrap().len(), 2, "{card}");
+	}
+	assert_eq!(s.balance().await, balance, "nothing bought");
 }

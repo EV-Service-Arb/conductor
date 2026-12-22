@@ -48,6 +48,7 @@ mod review_replies;
 pub mod reviewer;
 mod scan_actions;
 pub mod scans;
+mod scorecard;
 pub mod signin;
 pub mod telegram;
 #[cfg(feature = "testing")]
