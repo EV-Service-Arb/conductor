@@ -728,7 +728,14 @@ async fn a_category_a_live_gbp_holds_is_not_deleted() {
 	let db = TestDb::create().await;
 	let (app, mut b, _) = beside_another(&db).await;
 	let uri = "/api/v1/categories/gcid:plumber/FR";
-	let (status, set) = call(&mut b, &app, Method::PUT, &format!("{uri}?head=none"), settings(json!([{ "text": "plombier", "weight": 1.0 }]), json!([]))).await;
+	let (status, set) = call(
+		&mut b,
+		&app,
+		Method::PUT,
+		&format!("{uri}?head=none"),
+		settings(json!([{ "text": "plombier", "weight": 1.0 }]), json!([])),
+	)
+	.await;
 	assert_eq!(status, StatusCode::OK, "{set}");
 	let (_, gmail) = call(&mut b, &app, Method::POST, "/api/v1/gmails", Some(json!({ "gmail": "a@gmail.com" }))).await;
 	let new = json!({ "name": "Flore", "trade": PLUMBER, "state": "verifying", "gmail_id": gmail["id"], "country": "FR", "location": { "lat": 48.85, "lng": 2.33 } });
@@ -753,9 +760,23 @@ async fn keywords_are_one_spelling_each_none_twice_and_the_trades_name_among_the
 	let unweighed = |texts: &[&str]| json!(texts.iter().map(|t| json!({ "text": t, "weight": null })).collect::<Vec<_>>());
 	let own = json!({ "text": "Plombier", "weight": 1.0 });
 
-	let (status, body) = call(&mut b, &app, Method::PUT, &format!("{uri}?head=none"), settings(json!([own, { "text": " plombier  ", "weight": null }]), json!([]))).await;
+	let (status, body) = call(
+		&mut b,
+		&app,
+		Method::PUT,
+		&format!("{uri}?head=none"),
+		settings(json!([own, { "text": " plombier  ", "weight": null }]), json!([])),
+	)
+	.await;
 	assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-	let (status, body) = call(&mut b, &app, Method::PUT, &format!("{uri}?head=none"), settings(json!([{ "text": "  Fuite \t d'eau ", "weight": null }, own]), json!([]))).await;
+	let (status, body) = call(
+		&mut b,
+		&app,
+		Method::PUT,
+		&format!("{uri}?head=none"),
+		settings(json!([{ "text": "  Fuite \t d'eau ", "weight": null }, own]), json!([])),
+	)
+	.await;
 	assert_eq!(
 		(status, &body["head"]["keywords"]),
 		(StatusCode::OK, &json!([{ "text": "fuite d'eau", "weight": null }, { "text": "plombier", "weight": 1.0 }])),
@@ -780,7 +801,14 @@ async fn additional_google_categories_are_googles_in_the_country_in_order() {
 	let keywords = json!([{ "text": "plombier", "weight": 1.0 }]);
 	let google = |additional: &[Value]| settings(keywords.clone(), json!(additional.iter().map(|id| json!({ "id": id, "weight": 0.5 })).collect::<Vec<_>>()));
 
-	let (status, body) = call(&mut b, &app, Method::PUT, &format!("{uri}?head=none"), google(&[json!("gcid:heating_contractor"), json!("gcid:drainage_service")])).await;
+	let (status, body) = call(
+		&mut b,
+		&app,
+		Method::PUT,
+		&format!("{uri}?head=none"),
+		google(&[json!("gcid:heating_contractor"), json!("gcid:drainage_service")]),
+	)
+	.await;
 	assert_eq!(status, StatusCode::OK, "{body}");
 	assert_eq!(body["trade"]["id"], "gcid:plumber");
 	assert_eq!(body["trade"]["names"]["fr"], "Plombier");
@@ -1024,14 +1052,22 @@ async fn a_localfalcon_file_reads_into_where_each_place_lands_and_buys_nothing()
 		"a place once, the first row naming it"
 	);
 	let rows = read_localfalcon(&mut b, &app, &format!("{MERGED}\n\n{PROCOPE}\n")).await;
-	assert_eq!(rows.iter().map(|r| (r["place_id"].clone(), r["name"].clone(), r["landing"]["as"].clone())).collect::<Vec<_>>(), [(json!(MERGED), Value::Null, json!("new")), (json!(PROCOPE), Value::Null, json!("yours"))]);
+	assert_eq!(
+		rows.iter().map(|r| (r["place_id"].clone(), r["name"].clone(), r["landing"]["as"].clone())).collect::<Vec<_>>(),
+		[(json!(MERGED), Value::Null, json!("new")), (json!(PROCOPE), Value::Null, json!("yours"))]
+	);
 	assert_eq!(asked.lock().unwrap().len(), bought, "reading asks Places nothing");
 
 	let (uri, body) = add_on(FLORE);
 	let (status, refused) = call(&mut b, &app, Method::POST, &uri, Some(body)).await;
 	assert_eq!(status, StatusCode::CONFLICT, "{refused}");
 	let refused = refused["error"].as_str().unwrap();
-	assert!(refused.starts_with("another person manages a GBP that ") && !refused.contains(&flore.id.to_string()), "nobody named, not even by the GBP's id {}: {refused}", flore.id);
+	assert!(
+		refused.starts_with("another person manages a GBP that "),
+		"nobody named, not even by the GBP's id {}: {refused}",
+		flore.id
+	);
+	assert!(!refused.contains(&flore.id.to_string()), "nobody named, not even by the GBP's id {}: {refused}", flore.id);
 }
 
 #[tokio::test]
@@ -1049,20 +1085,40 @@ async fn a_localfalcon_export_is_the_place_ids_of_the_gbps_named_and_reads_back_
 	let (_, gmail) = call(&mut b, &app, Method::POST, "/api/v1/gmails", Some(json!({ "gmail": "a@gmail.com" }))).await;
 	let mut ids = Vec::new();
 	for place in [PROCOPE, ASSIST] {
-		let (_, gbp) = call(&mut b, &app, Method::POST, &format!("/api/v1/gmails/{}/gmbs", gmail["id"]), Some(json!({ "place_id": place, "state": "verified", "country": "FR" }))).await;
+		let (_, gbp) = call(
+			&mut b,
+			&app,
+			Method::POST,
+			&format!("/api/v1/gmails/{}/gmbs", gmail["id"]),
+			Some(json!({ "place_id": place, "state": "verified", "country": "FR" })),
+		)
+		.await;
 		ids.push(gbp["id"].as_i64().unwrap());
 	}
-	let (_, draft) = call(&mut b, &app, Method::POST, "/api/v1/gmbs", Some(json!({ "name": "Nowhere yet", "trade": PLUMBER, "state": "draft", "spots": [{ "lat": 45.76, "lng": 4.84 }] }))).await;
+	let (_, draft) = call(
+		&mut b,
+		&app,
+		Method::POST,
+		"/api/v1/gmbs",
+		Some(json!({ "name": "Nowhere yet", "trade": PLUMBER, "state": "draft", "spots": [{ "lat": 45.76, "lng": 4.84 }] })),
+	)
+	.await;
 	ids.push(draft["id"].as_i64().unwrap());
 
 	let export = |ids: &[i64]| format!("/api/v1/gmbs/localfalcon?gmbs={}", ids.iter().map(i64::to_string).collect::<Vec<_>>().join(","));
 	let (status, headers, file) = b.send_body(&app, Method::GET, &export(&ids), &[], true, Body::empty()).await;
-	assert_eq!((status, &headers["content-type"]), (StatusCode::OK, &"text/csv; charset=utf-8".parse::<axum::http::HeaderValue>().unwrap()));
+	assert_eq!(
+		(status, &headers["content-type"]),
+		(StatusCode::OK, &"text/csv; charset=utf-8".parse::<axum::http::HeaderValue>().unwrap())
+	);
 	let file = String::from_utf8(file.to_vec()).unwrap();
 	assert_eq!(file, format!("{PROCOPE}\n{ASSIST}\n"), "a place id a line, the draft without one left out");
 	let (status, _, _) = b.send_body(&app, Method::GET, &export(&[ids[0], flore.id]), &[], true, Body::empty()).await;
 	assert_eq!(status, StatusCode::NOT_FOUND, "another's GBP is no one's to export but theirs");
 
 	let rows = read_localfalcon(&mut b, &app, &file).await;
-	assert_eq!(rows.iter().map(|r| r["landing"].clone()).collect::<Vec<_>>(), [json!({ "as": "yours", "gmb": ids[0] }), json!({ "as": "yours", "gmb": ids[1] })]);
+	assert_eq!(
+		rows.iter().map(|r| r["landing"].clone()).collect::<Vec<_>>(),
+		[json!({ "as": "yours", "gmb": ids[0] }), json!({ "as": "yours", "gmb": ids[1] })]
+	);
 }

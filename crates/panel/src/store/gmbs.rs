@@ -588,7 +588,11 @@ pub async fn taken(conn: &mut SqliteConnection, owner: Uuid, u: Unique<'_>, exce
 			2 => format!("has {}", u.phone.expect("matched by it")),
 			_ => unreachable!("ranked 0 to 2"),
 		};
-		if of == owner { format!("GBP {id} {what} already") } else { format!("another person manages a GBP that {what}") }
+		if of == owner {
+			format!("GBP {id} {what} already")
+		} else {
+			format!("another person manages a GBP that {what}")
+		}
 	}))
 }
 

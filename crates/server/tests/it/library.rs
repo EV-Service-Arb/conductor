@@ -82,8 +82,16 @@ async fn an_apply_read_against_a_head_since_moved_is_refused() {
 	let (status, body) = s.call_as(ANN, Method::PUT, &format!("{PLUMBER}?head={read}"), settings(0.9)).await;
 	assert_eq!(status, StatusCode::CONFLICT, "{body}");
 	assert_eq!(s.plumber(ANN).await["head"]["id"], moved, "nothing applied over the move");
-	assert_eq!(s.call_as(ANN, Method::PUT, &format!("{PLUMBER}?head=none"), settings(0.9)).await.0, StatusCode::CONFLICT, "read as not set up, it is");
-	assert_eq!(s.call_as(ANN, Method::PUT, PLUMBER, settings(0.9)).await.0, StatusCode::BAD_REQUEST, "no head read, nothing applied");
+	assert_eq!(
+		s.call_as(ANN, Method::PUT, &format!("{PLUMBER}?head=none"), settings(0.9)).await.0,
+		StatusCode::CONFLICT,
+		"read as not set up, it is"
+	);
+	assert_eq!(
+		s.call_as(ANN, Method::PUT, PLUMBER, settings(0.9)).await.0,
+		StatusCode::BAD_REQUEST,
+		"no head read, nothing applied"
+	);
 
 	let (status, body) = s.call_as(ANN, Method::PUT, &format!("{PLUMBER}?head={moved}"), settings(0.9)).await;
 	assert_eq!(status, StatusCode::OK, "{body}");
@@ -216,7 +224,10 @@ async fn a_withdrawn_listing_hides_from_strangers_and_stays_with_its_adopters() 
 		json!({ "version": one, "listing_version": listing["latest"]["id"] }),
 	)
 	.await;
-	assert_eq!(s.call_as(ANN, Method::POST, &format!("/api/v1/library/{id}/withdraw"), Value::Null).await.0, StatusCode::NO_CONTENT);
+	assert_eq!(
+		s.call_as(ANN, Method::POST, &format!("/api/v1/library/{id}/withdraw"), Value::Null).await.0,
+		StatusCode::NO_CONTENT
+	);
 
 	let (_, browsed) = s.call_as(CAROL, Method::GET, "/api/v1/library?sort=recent", Value::Null).await;
 	assert_eq!(browsed["listings"], json!([]), "hidden from browsing");
@@ -258,7 +269,9 @@ async fn a_study_is_published_only_on_a_released_version_or_releasing_it() {
 	let (status, study) = s.call_as(ANN, Method::POST, "/api/v1/library/studies", publish(release)).await;
 	assert_eq!(status, StatusCode::CREATED, "{study}");
 	assert_eq!(study["release"]["version"], json!(one), "released in the same write");
-	let (_, listed) = s.call_as(BOB, Method::GET, "/api/v1/library/studies?trade=gcid:plumber&country=FR&area=clermont", Value::Null).await;
+	let (_, listed) = s
+		.call_as(BOB, Method::GET, "/api/v1/library/studies?trade=gcid:plumber&country=FR&area=clermont", Value::Null)
+		.await;
 	assert_eq!(listed["studies"][0]["sha"], study["sha"], "{listed}");
 }
 

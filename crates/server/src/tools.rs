@@ -609,7 +609,8 @@ impl Class {
 		match self {
 			Self::Read => "only reads, and buys nothing",
 			Self::Write => "changes the person's records, and neither deletes, sends nor buys",
-			Self::Spend => "buys something, paid in dollars from the person's credits and what they allocated to Service-Arb (Google Places requests, a model's answer, a browser's or a phone's minutes, a study's searches)",
+			Self::Spend =>
+				"buys something, paid in dollars from the person's credits and what they allocated to Service-Arb (Google Places requests, a model's answer, a browser's or a phone's minutes, a study's searches)",
 			Self::Delete => "removes something",
 			Self::Send => "sends something to someone outside the panel (mail to Google's support, a message to a chat or a webhook), which is not taken back",
 		}
@@ -647,7 +648,10 @@ pub(crate) fn hold(catalog: &Catalog, parts: &request::Parts, path: &str, caller
 		return Ok(());
 	}
 	let what = match catalog.operation(&parts.method, path, |template, op| {
-		let class: Class = op.extensions["x-class"].as_str().and_then(|c| c.parse().ok()).expect("x-class set on every operation as a Class when pulled");
+		let class: Class = op.extensions["x-class"]
+			.as_str()
+			.and_then(|c| c.parse().ok())
+			.expect("x-class set on every operation as a Class when pulled");
 		let id = op.operation_id.as_deref().expect("every operation has an id");
 		class.held_by(approval).then(|| format!("{} {template} ({id}) {}", parts.method, class.what()))
 	}) {

@@ -21,13 +21,12 @@ use crate::{
 	Panel, Refused,
 	gmbs::{Changed, Event, Field, Gmb},
 	seal::{gmail_business_grant_aad, gmail_business_secret_aad},
-	store::{connections as connections_db, gmbs as gmbs_db, watch as db},
+	store::{connections as connections_db, gmbs as gmbs_db, watch as db, watch::Seen},
 };
 pub use crate::{
 	business::BusinessProfile,
 	store::watch::{Standing, Via},
 };
-use crate::store::watch::Seen;
 
 /// How often a gmail's Business Profile is read.
 const BUSINESS_EVERY: SignedDuration = SignedDuration::from_hours(12);

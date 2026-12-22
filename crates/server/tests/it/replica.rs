@@ -213,7 +213,9 @@ async fn count(db: &Path, sql: &str) -> i64 {
 
 /// `b`'s plumber's head as read: its version.
 async fn read_head(b: &mut Browser, app: &Router) -> i64 {
-	b.call(app, Method::GET, "/api/v1/categories", None).await.1["categories"][0]["head"]["id"].as_i64().expect("set up")
+	b.call(app, Method::GET, "/api/v1/categories", None).await.1["categories"][0]["head"]["id"]
+		.as_i64()
+		.expect("set up")
 }
 
 #[tokio::test]

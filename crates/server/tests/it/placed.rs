@@ -261,7 +261,12 @@ impl Conductor {
 	/// `trade` in `country` applied as `settings` says, over its head as read: its head's version id.
 	pub(crate) async fn category(&mut self, trade: &str, country: &str, settings: Value) -> i64 {
 		let (_, mine) = self.call(Method::GET, "/api/v1/categories", Value::Null).await;
-		let head = mine["categories"].as_array().unwrap().iter().find(|c| c["trade"]["id"] == trade && c["country"] == country).map_or("none".to_owned(), |c| c["head"]["id"].to_string());
+		let head = mine["categories"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.find(|c| c["trade"]["id"] == trade && c["country"] == country)
+			.map_or("none".to_owned(), |c| c["head"]["id"].to_string());
 		let (status, body) = self.call(Method::PUT, &format!("/api/v1/categories/{trade}/{country}?head={head}"), settings).await;
 		assert_eq!(status, StatusCode::OK, "{body}");
 		body["head"]["id"].as_i64().unwrap()

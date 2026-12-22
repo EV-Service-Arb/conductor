@@ -217,7 +217,11 @@ async fn a_walk_showing_it_closed_moves_its_standing() {
 	s.walked(&[("fr", Some(open.clone())), ("fr", closed(Closed::Temporarily)), ("fr", closed(Closed::Temporarily))])
 		.await;
 	s.walked(&[("fr", closed(Closed::Permanently)), ("fr", Some(open.clone()))]).await;
-	let moved = |from, to| Event::Standing { via: Via::Walk, from: Some(from), to };
+	let moved = |from, to| Event::Standing {
+		via: Via::Walk,
+		from: Some(from),
+		to,
+	};
 	assert_eq!(
 		s.logged().await,
 		vec![
@@ -237,7 +241,14 @@ async fn a_walk_of_a_gbp_switched_off_is_neither_logged_nor_told() {
 	let open = header("Plomberie Dupont", "+33 1 23 45 67 89");
 	s.walked(&[("fr", Some(open.clone()))]).await;
 	s.panel.switch_gmbs(s.owner, &[s.gmb], false).await.unwrap().unwrap();
-	s.walked(&[("fr", Some(Header { closed: Some(Closed::Permanently), ..open }))]).await;
+	s.walked(&[(
+		"fr",
+		Some(Header {
+			closed: Some(Closed::Permanently),
+			..open
+		}),
+	)])
+	.await;
 	assert_eq!((s.logged().await, s.told().await.len()), (vec![], 0));
 }
 
@@ -245,7 +256,14 @@ async fn a_walk_of_a_gbp_switched_off_is_neither_logged_nor_told() {
 async fn walks_that_never_showed_its_place_tell_it_off_maps_as_its_first_read() {
 	let s = Setup::new().await;
 	s.walked(&[("fr", None), ("fr", None)]).await;
-	assert_eq!(s.logged().await, vec![Event::Standing { via: Via::Walk, from: None, to: Standing::OffMaps }]);
+	assert_eq!(
+		s.logged().await,
+		vec![Event::Standing {
+			via: Via::Walk,
+			from: None,
+			to: Standing::OffMaps
+		}]
+	);
 	assert_eq!(s.panel.watch_of(s.owner, s.gmb).await.unwrap().unwrap().walk.map(|r| r.standing), Some(Standing::OffMaps));
 }
 

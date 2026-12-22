@@ -282,7 +282,10 @@ impl<'de> Deserialize<'de> for Head {
 		let s = String::deserialize(d)?;
 		match s.as_str() {
 			"none" => Ok(Self(None)),
-			v => v.parse().map(|v| Self(Some(v))).map_err(|_| serde::de::Error::custom(format!("head: {v:?} is a version or none"))),
+			v => v
+				.parse()
+				.map(|v| Self(Some(v)))
+				.map_err(|_| serde::de::Error::custom(format!("head: {v:?} is a version or none"))),
 		}
 	}
 }
@@ -312,7 +315,13 @@ async fn categories(State(panel): State<Panel>, Extension(caller): Extension<Cal
 /// without the trade's name at weight 1, a weight not positive, a gcid twice, too many additional
 /// ones, an excluded word twice or a type that is none, a demand with an empty expression or a
 /// column twice; 409 `head` is not its head.
-async fn apply_category(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(at): Ids<CategoryIn>, Params(read): Params<ApplyIn>, Body(b): Body<SettingsIn>) -> ApiResult<Json<CategoryDto>> {
+async fn apply_category(
+	State(panel): State<Panel>,
+	Extension(caller): Extension<Caller>,
+	Ids(at): Ids<CategoryIn>,
+	Params(read): Params<ApplyIn>,
+	Body(b): Body<SettingsIn>,
+) -> ApiResult<Json<CategoryDto>> {
 	let key = at.key(&caller)?;
 	let set = panel.apply(key, b.into(), read.head.0, Timestamp::now()).await??;
 	tracing::info!(user_id = %caller.user_id, trade = key.trade.id, country = %key.country, head = set.head.id, "category applied");

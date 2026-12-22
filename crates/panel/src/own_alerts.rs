@@ -281,7 +281,15 @@ impl Panel {
 	//@codestyle::skip(swappable-args)
 	/// `gmb` moved `from` (none: its first read) → `to` with Google, read by `via` at `at`; its own state is its
 	/// owner's to move.
-	pub(crate) async fn tell_gbp_standing(&self, tx: &mut SqliteConnection, gmb: &Gmb, via: Via, (from, to): (Option<Standing>, Standing), at: Timestamp, now: Timestamp) -> eyre::Result<()> {
+	pub(crate) async fn tell_gbp_standing(
+		&self,
+		tx: &mut SqliteConnection,
+		gmb: &Gmb,
+		via: Via,
+		(from, to): (Option<Standing>, Standing),
+		at: Timestamp,
+		now: Timestamp,
+	) -> eyre::Result<()> {
 		let state = serde_json::to_value(gmb.state).expect("a state serializes");
 		let was = match from {
 			Some(f) => format!("It was {}", f.as_ref().replace('_', " ")),

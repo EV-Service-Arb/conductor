@@ -58,6 +58,26 @@ pub async fn set_approval(conn: &mut SqliteConnection, user_id: Uuid, id: Uuid, 
 		== 1)
 }
 
+/// A live key by its hash: its id, user, approval and when it was last used.
+pub async fn bearer(conn: &mut SqliteConnection, hash: &[u8]) -> eyre::Result<Option<(Uuid, Uuid, Approval, Option<Timestamp>)>> {
+	let row: Option<(Uuid, Uuid, String, Option<i64>)> = sqlx::query_as("SELECT id, user_id, approval, used_at FROM api_keys WHERE hash = $1 AND revoked_at IS NULL")
+		.bind(hash)
+		.fetch_optional(&mut *conn)
+		.await
+		.wrap_err("reading an API key")?;
+	row.map(|(id, user_id, a, used)| Ok((id, user_id, approval(&a)?, used.map(from_db).transpose()?))).transpose()
+}
+
+pub async fn used(conn: &mut SqliteConnection, id: Uuid, now: Timestamp) -> eyre::Result<()> {
+	sqlx::query("UPDATE api_keys SET used_at = $2 WHERE id = $1")
+		.bind(id)
+		.bind(to_db(now))
+		.execute(&mut *conn)
+		.await
+		.wrap_err("marking an API key used")?;
+	Ok(())
+}
+
 pub(crate) async fn revoke(conn: &mut SqliteConnection, user_id: Uuid, id: Uuid, why: Revoked, now: Timestamp) -> eyre::Result<bool> {
 	Ok(
 		sqlx::query("UPDATE api_keys SET revoked_at = $3, revoked_why = $4 WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL")
@@ -82,26 +102,6 @@ pub(crate) async fn revoke_before(conn: &mut SqliteConnection, user_id: Uuid, be
 		.fetch_all(&mut *conn)
 		.await
 		.wrap_err("revoking a user's API keys")
-}
-
-/// A live key by its hash: its id, user, approval and when it was last used.
-pub async fn bearer(conn: &mut SqliteConnection, hash: &[u8]) -> eyre::Result<Option<(Uuid, Uuid, Approval, Option<Timestamp>)>> {
-	let row: Option<(Uuid, Uuid, String, Option<i64>)> = sqlx::query_as("SELECT id, user_id, approval, used_at FROM api_keys WHERE hash = $1 AND revoked_at IS NULL")
-		.bind(hash)
-		.fetch_optional(&mut *conn)
-		.await
-		.wrap_err("reading an API key")?;
-	row.map(|(id, user_id, a, used)| Ok((id, user_id, approval(&a)?, used.map(from_db).transpose()?))).transpose()
-}
-
-pub async fn used(conn: &mut SqliteConnection, id: Uuid, now: Timestamp) -> eyre::Result<()> {
-	sqlx::query("UPDATE api_keys SET used_at = $2 WHERE id = $1")
-		.bind(id)
-		.bind(to_db(now))
-		.execute(&mut *conn)
-		.await
-		.wrap_err("marking an API key used")?;
-	Ok(())
 }
 
 fn approval(s: &str) -> eyre::Result<Approval> {

@@ -34,8 +34,7 @@ use crate::{
 	api::{ApiResult, Code, Id},
 	http::{ApiRoute, ApiState, SLOW},
 	model::{Asked, Unanswered, answered, data},
-	scorecard,
-	scans,
+	scans, scorecard,
 	signin::Caller,
 };
 
@@ -306,7 +305,12 @@ what one competitor of its tier counts for in the category's studies against one
 			)
 		})
 		.collect();
-	Ok(format!("<ours>\n{}\n</ours>\n\n{scan}\n\n{}\n\n{}", ours.join("\n"), terms.join("\n\n"), scorecard::evidence(reviews)))
+	Ok(format!(
+		"<ours>\n{}\n</ours>\n\n{scan}\n\n{}\n\n{}",
+		ours.join("\n"),
+		terms.join("\n\n"),
+		scorecard::evidence(reviews)
+	))
 }
 
 /// `said` as kept; `Err`, why it does not serve.
@@ -467,8 +471,7 @@ async fn read_rank_scan_actions(State(s): State<ApiState>, Spends(caller, by): S
 		Unanswered::Unread(why) => Refusal::new(Code::BadGateway, why),
 		Unanswered::Internal(e) => e.into(),
 	})?;
-	let actions =
-		checked(answer, category.as_ref(), now).map_err(|why| Refusal::new(Code::BadGateway, format!("what the model wrote does not serve: {why}")))?;
+	let actions = checked(answer, category.as_ref(), now).map_err(|why| Refusal::new(Code::BadGateway, format!("what the model wrote does not serve: {why}")))?;
 	let body = serde_json::to_string(&actions).expect("actions serialise");
 	panel.keep_scan_actions(caller.user_id, id, &body, now).await??;
 	Ok(Json(actions))

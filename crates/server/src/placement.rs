@@ -107,13 +107,7 @@ pub struct Placement {
 }
 impl Placement {
 	/// Over the work dir at `dir` (`PANEL_PLACEMENT_DIR`).
-	pub fn new(
-		dir: PathBuf,
-		listings: Listings,
-		packs: Option<gmaps_scan_pack::Packs>,
-		keywords: Option<gmaps_scan_keywords::Keywords>,
-		answers: Option<gmaps_scan_ai::Answers>,
-	) -> Self {
+	pub fn new(dir: PathBuf, listings: Listings, packs: Option<gmaps_scan_pack::Packs>, keywords: Option<gmaps_scan_keywords::Keywords>, answers: Option<gmaps_scan_ai::Answers>) -> Self {
 		Self {
 			dir,
 			listings: Arc::new(listings),
@@ -148,9 +142,15 @@ impl Placement {
 	fn slot(&self, sha: &str) -> Slot {
 		self.built.lock().expect("no holder panics").entry(sha.to_owned()).or_default().clone()
 	}
+
 	/// Study `sha`'s pull under way, when `caller` pulls it.
 	fn progress(&self, sha: &str, caller: &Caller) -> Option<Progress> {
-		self.pulling.lock().expect("no holder panics").get(sha).filter(|(by, _)| *by == caller.user_id).map(|(_, p)| p.clone())
+		self.pulling
+			.lock()
+			.expect("no holder panics")
+			.get(sha)
+			.filter(|(by, _)| *by == caller.user_id)
+			.map(|(_, p)| p.clone())
 	}
 }
 
@@ -472,7 +472,13 @@ async fn catalog(State(s): State<ApiState>) -> ApiResult<Json<Catalog>> {
 		vias: p.listings.vias(),
 		depths: (DEPTH_STEP..=MAX_DEPTH).step_by(DEPTH_STEP.into()).collect(),
 		precisions: (-MAX_PRECISION..=MAX_PRECISION).rev().collect(),
-		older: OLDER.iter().map(|(label, secs)| OlderStop { label: (*label).to_owned(), secs: *secs }).collect(),
+		older: OLDER
+			.iter()
+			.map(|(label, secs)| OlderStop {
+				label: (*label).to_owned(),
+				secs: *secs,
+			})
+			.collect(),
 	}))
 }
 
@@ -770,7 +776,16 @@ async fn pulled(s: &ApiState, caller: &Caller, p: &Placement, def: Definition, r
 	let (dir, store, rt) = (p.dir.clone(), s.sign_in.panel.store().clone(), shop.rt.clone());
 	let pulling = def.clone();
 	let (shop, pulled) = tokio::task::spawn_blocking(move || {
-		let work = || Ok(Work::at(dir.clone(), Box::new(Cached { store: store.clone(), rt: rt.clone() })).since(since.map(SystemTime::from)));
+		let work = || {
+			Ok(Work::at(
+				dir.clone(),
+				Box::new(Cached {
+					store: store.clone(),
+					rt: rt.clone(),
+				}),
+			)
+			.since(since.map(SystemTime::from)))
+		};
 		let pulled = gmaps_scan::load(&pulling).map_err(BuyError::from).and_then(|study| study.pull(work, reach, &mut shop));
 		(shop, pulled)
 	})
@@ -779,7 +794,9 @@ async fn pulled(s: &ApiState, caller: &Caller, p: &Placement, def: Definition, r
 	let Shop { held, told, .. } = shop;
 	drop(told);
 	let pulled = match pulled {
-		Ok(end) => built(s, p, def).await.map(|b| (b, if let gmaps_scan::pull::Pulled::Short(left) = end { Some(left) } else { None })),
+		Ok(end) => built(s, p, def)
+			.await
+			.map(|b| (b, if let gmaps_scan::pull::Pulled::Short(left) = end { Some(left) } else { None })),
 		Err(e) => Err(match e {
 			BuyError::Unpaid(why) => Refusal::new(Code::Unaffordable, why),
 			BuyError::Refused(why) | BuyError::Run(why) => Refusal::new(Code::BadGateway, why),
@@ -851,7 +868,10 @@ impl Shopper for Shop {
 
 	fn buy(&mut self, ask: &Ask) -> Result<f64, Out<BuyError>> {
 		let round = self.round.expect("a round begins before its asks are bought");
-		match self.rt.block_on(self.panel.listed(&self.listings, ask, self.held.via, round, None, Purse::Pull(&self.held), "a study's listing")) {
+		match self
+			.rt
+			.block_on(self.panel.listed(&self.listings, ask, self.held.via, round, None, Purse::Pull(&self.held), "a study's listing"))
+		{
 			Ok(charged) => Ok(charged.map_or(0., |micros| micros as f64 / 1e6)), // none: bought by another since this round began
 			Err(e @ BuyError::Unpaid(_)) => Err(Out::Broke(e)),
 			Err(e) => Err(Out::Stop(e)),
@@ -861,7 +881,9 @@ impl Shopper for Shop {
 	fn told(&mut self, told: Told<'_>) {
 		let listing_usd = self.listing_usd.expect("told once the first round is afforded");
 		let mut pulling = self.told.pulling.lock().expect("no holder panics");
-		let (_, progress) = pulling.entry(self.told.sha.clone()).or_insert_with(|| (self.told.user, Progress::new(self.expected, listing_usd)));
+		let (_, progress) = pulling
+			.entry(self.told.sha.clone())
+			.or_insert_with(|| (self.told.user, Progress::new(self.expected, listing_usd)));
 		progress.hear(told, self.told.began.elapsed().as_secs_f64());
 	}
 }

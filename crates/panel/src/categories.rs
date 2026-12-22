@@ -219,7 +219,11 @@ impl Panel {
 		let head = db::head(&mut tx, key).await?;
 		if head != read {
 			let said = |h: Option<i64>| h.map_or("none".to_owned(), |h| format!("version {h}"));
-			return Ok(Err(Refused::Conflict(format!("the category moved since it was read: its head is {}, not {}", said(head), said(read)))));
+			return Ok(Err(Refused::Conflict(format!(
+				"the category moved since it was read: its head is {}, not {}",
+				said(head),
+				said(read)
+			))));
 		}
 		let same = match head {
 			Some(h) => db::version(&mut tx, h).await?.expect("a head is a version").body == body,

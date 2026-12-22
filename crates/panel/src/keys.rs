@@ -34,15 +34,6 @@ pub struct Key {
 	pub used_at: Option<Timestamp>,
 }
 
-/// Why a key ended.
-#[derive(Clone, Copy, Debug, strum::IntoStaticStr)]
-#[strum(serialize_all = "snake_case")]
-pub(crate) enum Revoked {
-	Person,
-	/// concierge ended every session of the user (`SESSIONS_REVOKED`).
-	SessionsRevoked,
-}
-
 /// A key its person makes from their own session.
 pub struct NewKey<'a> {
 	pub user_id: Uuid,
@@ -51,6 +42,15 @@ pub struct NewKey<'a> {
 	/// The making session's own permissions and address, until concierge's scope events tell them.
 	pub permissions: &'a PermissionSet,
 	pub email_verified: bool,
+}
+
+/// Why a key ended.
+#[derive(Clone, Copy, Debug, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+pub(crate) enum Revoked {
+	Person,
+	/// concierge ended every session of the user (`SESSIONS_REVOKED`).
+	SessionsRevoked,
 }
 
 fn key_hash(key: &str) -> [u8; 32] {
