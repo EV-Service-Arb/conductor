@@ -17,7 +17,7 @@ use sa_panel::{
 	watch::{Credentials, Held, Location, Profiles, Standing, Via},
 };
 use sa_wire::{
-	feeds::{Header, Profile, ProfilePage},
+	feeds::{Closed, Header, Profile, ProfilePage},
 	gbp::Country,
 };
 use serde_json::json;
@@ -37,6 +37,7 @@ fn header(name: &str, phone: &str) -> Header {
 		phone: Some(phone.into()),
 		website: Some("https://dupont.example/".into()),
 		hours: vec!["Monday, Open 24 hours".into()],
+		closed: None,
 	}
 }
 
@@ -206,6 +207,28 @@ async fn two_walks_running_without_a_place_tell_it_off_maps() {
 		"back on Maps is news, not an emergency"
 	);
 	assert_eq!(s.logged().await.len(), 2, "its header unchanged: no change but its standing");
+}
+
+#[tokio::test]
+async fn a_walk_showing_it_closed_moves_its_standing() {
+	let s = Setup::new().await;
+	let open = header("Plomberie Dupont", "+33 1 23 45 67 89");
+	let closed = |c| Some(Header { closed: Some(c), ..open.clone() });
+	s.walked(&[("fr", Some(open.clone())), ("fr", closed(Closed::Temporarily)), ("fr", closed(Closed::Temporarily))])
+		.await;
+	s.walked(&[("fr", closed(Closed::Permanently)), ("fr", Some(open.clone()))]).await;
+	let moved = |from, to| Event::Standing { via: Via::Walk, from, to };
+	assert_eq!(
+		s.logged().await,
+		vec![
+			moved(Standing::Live, Standing::ClosedTemporarily),
+			moved(Standing::ClosedTemporarily, Standing::ClosedPermanently),
+			moved(Standing::ClosedPermanently, Standing::Live),
+		],
+		"a standing, not a field: nothing logged as changed"
+	);
+	let summary: Vec<(Rule, Tier)> = s.told().await.iter().map(|a| (a.rule, a.tier)).collect();
+	assert_eq!(summary, [(Rule::GbpStanding, Tier::Urgent), (Rule::GbpStanding, Tier::Urgent), (Rule::GbpStanding, Tier::Info)]);
 }
 
 /// The gmail's locations as Google would answer them, or its refusal.

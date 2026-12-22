@@ -103,7 +103,7 @@ export const RULE_HINT: Partial<Named<Rule>> = {
   calendar_lost: (t) => t(alerts.hint.calendar_lost, "a brand's bookings not read"),
   connection_lost: (t) => t(alerts.hint.connection_lost, "inbox, Business Profile, Maps key, proxy"),
   gbp_changed: (t) => t(alerts.hint.gbp_changed, "read by its walks on Maps and its Business Profile"),
-  gbp_standing: (t) => t(alerts.hint.gbp_standing, "suspended, disabled, off Maps; its state here stays yours to move"),
+  gbp_standing: (t) => t(alerts.hint.gbp_standing, "suspended, disabled, closed, off Maps; its state here stays yours to move"),
 };
 
 export const CADENCE_NAME: Named<Cadence> = {

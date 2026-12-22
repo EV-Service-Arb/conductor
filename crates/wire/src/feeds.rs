@@ -162,6 +162,16 @@ pub struct Header {
 	pub website: Option<String>,
 	/// A line a day as the page prints it, sorted: the page starts the week at today.
 	pub hours: Vec<String>,
+	/// None: not marked closed.
+	pub closed: Option<Closed>,
+}
+
+/// A place Google marks closed.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Closed {
+	Temporarily,
+	Permanently,
 }
 
 /// A walk of a GBP's place: its header, or Google showing no place for it.

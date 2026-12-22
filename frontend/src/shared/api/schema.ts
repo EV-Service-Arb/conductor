@@ -5271,7 +5271,7 @@ export interface components {
          *     - `off_maps`: Maps shows no place for its id.
          * @enum {string}
          */
-        GoogleStanding: "live" | "unverified" | "suspended" | "disabled" | "pending" | "conflict" | "unlisted" | "off_maps";
+        GoogleStanding: "live" | "unverified" | "suspended" | "disabled" | "closed_temporarily" | "closed_permanently" | "pending" | "conflict" | "unlisted" | "off_maps";
         /** @description Where a head moves. */
         HeadIn: {
             /**
@@ -43191,7 +43191,7 @@ export const fieldValues: ReadonlyArray<FlattenedDeepRequired<components>["schem
 export const flowKindDtoValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FlowKindDto"]> = ["renewal", "purchase", "set", "spend", "grant_claimed", "refund", "granted"];
 export const gbpRoleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GbpRole"]> = ["owner", "manager"];
 export const generalAccessValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GeneralAccess"]> = ["none", "view"];
-export const googleStandingValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GoogleStanding"]> = ["live", "unverified", "suspended", "disabled", "pending", "conflict", "unlisted", "off_maps"];
+export const googleStandingValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GoogleStanding"]> = ["live", "unverified", "suspended", "disabled", "closed_temporarily", "closed_permanently", "pending", "conflict", "unlisted", "off_maps"];
 export const howValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["How"]> = ["reach", "whole", "up_to", "back"];
 export const keyedSourceKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KeyedSourceKind"]> = ["site", "review_archive", "gbp", "posthog", "sheet", "telephony", "bot"];
 export const kitBlockValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KitBlock"]> = ["suspended", "draft", "verifying", "off", "no_page"];

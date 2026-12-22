@@ -29,8 +29,11 @@ const ACCOUNTS: &str = "https://mybusinessaccountmanagement.googleapis.com/v1/ac
 const INFORMATION: &str = "https://mybusinessbusinessinformation.googleapis.com/v1";
 const VERIFICATIONS: &str = "https://mybusinessverifications.googleapis.com/v1";
 /// What a location is read for: each field the watch compares, and its place.
-const READ_MASK: &str = "name,title,storefrontAddress,phoneNumbers,websiteUri,regularHours,categories,profile,metadata";
+const READ_MASK: &str = "name,title,storefrontAddress,phoneNumbers,websiteUri,regularHours,categories,profile,metadata,openInfo";
 const SCOPE: &str = "openid email https://www.googleapis.com/auth/business.manage";
+
+/// Google's Business Profile APIs, read with a gmail's grant.
+pub struct BusinessProfile;
 
 pub(crate) struct Client<'a> {
 	pub id: &'a str,
@@ -179,9 +182,6 @@ async fn refused(res: reqwest::Response) -> eyre::Result<String> {
 	Ok(format!("{status}: {}", r.error.message))
 }
 
-/// Google's Business Profile APIs, read with a gmail's grant.
-pub struct BusinessProfile;
-
 impl Profiles for BusinessProfile {
 	async fn locations(&self, grant: Credentials<'_>) -> eyre::Result<Result<Vec<Location>, String>> {
 		let client = Client {
@@ -242,6 +242,7 @@ impl Profiles for BusinessProfile {
 				};
 				let name = ours["name"].as_str().ok_or_else(|| eyre::eyre!("a location without a name: {ours}"))?;
 				let mut google = BTreeMap::new();
+				let mut open = ours["openInfo"]["status"].clone();
 				if ours["metadata"]["hasGoogleUpdated"].as_bool() == Some(true) {
 					let updated = match get(format!("{INFORMATION}/{name}:getGoogleUpdated?readMask={READ_MASK}")).await? {
 						Ok(u) => u,
@@ -249,6 +250,10 @@ impl Profiles for BusinessProfile {
 					};
 					let mask = updated["diffMask"].as_str().ok_or_else(|| eyre::eyre!("{name}'s Google update without a diffMask: {updated}"))?;
 					for path in mask.split(',').filter(|p| !p.is_empty()) {
+						if path.starts_with("openInfo") {
+							open = updated["location"]["openInfo"]["status"].clone(); // a standing, told as one
+							continue;
+						}
 						let field = field_of(path).ok_or_else(|| eyre::eyre!("{name}'s Google update names {path}, a field not read"))?;
 						google.insert(
 							field,
@@ -266,7 +271,11 @@ impl Profiles for BusinessProfile {
 				out.push(Location {
 					place_id: place_id.to_owned(),
 					google,
-					standing: standing_of(&voice),
+					standing: match (standing_of(&voice), open.as_str()) {
+						(Standing::Live, Some("CLOSED_TEMPORARILY")) => Standing::ClosedTemporarily,
+						(Standing::Live, Some("CLOSED_PERMANENTLY")) => Standing::ClosedPermanently,
+						(s, _) => s,
+					},
 				});
 			}
 		}

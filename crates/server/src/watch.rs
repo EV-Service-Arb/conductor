@@ -51,20 +51,6 @@ pub struct WatchDto {
 	pub business_error: Option<String>,
 }
 
-pub(crate) fn routes() -> Vec<ApiRoute> {
-	vec![ApiRoute::new(Method::GET, "/gmbs/{id}/watch", USER, gmb_watch)]
-}
-
-/// What Google showed of the GBP when each source last read it.
-async fn gmb_watch(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(Id { id: gmb }): Ids<Id<i64>>) -> ApiResult<Json<WatchDto>> {
-	let w = panel.watch_of(caller.user_id, gmb).await??;
-	Ok(Json(WatchDto {
-		walk: w.walk.map(Into::into),
-		business: w.business.map(Into::into),
-		business_error: w.business_error,
-	}))
-}
-
 /// Reads each gmail due its Business Profile until `shutdown` turns true; a replica's are upstream's. Nothing here
 /// ends `serve`.
 pub async fn run(panel: Panel, shutdown: watch::Receiver<bool>) {
@@ -81,4 +67,18 @@ pub async fn run(panel: Panel, shutdown: watch::Receiver<bool>) {
 		Ok(())
 	})
 	.await;
+}
+
+pub(crate) fn routes() -> Vec<ApiRoute> {
+	vec![ApiRoute::new(Method::GET, "/gmbs/{id}/watch", USER, gmb_watch)]
+}
+
+/// What Google showed of the GBP when each source last read it.
+async fn gmb_watch(State(panel): State<Panel>, Extension(caller): Extension<Caller>, Ids(Id { id: gmb }): Ids<Id<i64>>) -> ApiResult<Json<WatchDto>> {
+	let w = panel.watch_of(caller.user_id, gmb).await??;
+	Ok(Json(WatchDto {
+		walk: w.walk.map(Into::into),
+		business: w.business.map(Into::into),
+		business_error: w.business_error,
+	}))
 }

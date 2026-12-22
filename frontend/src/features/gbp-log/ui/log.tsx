@@ -318,6 +318,8 @@ const STANDING = {
   disabled: (t) => t(windowKeys.log.standing.disabled, "disabled"),
   unlisted: (t) => t(windowKeys.log.standing.unlisted, "not among its gmail's locations"),
   off_maps: (t) => t(windowKeys.log.standing.offMaps, "off Maps"),
+  closed_temporarily: (t) => t(windowKeys.log.standing.closedTemporarily, "temporarily closed"),
+  closed_permanently: (t) => t(windowKeys.log.standing.closedPermanently, "permanently closed"),
 } satisfies Record<Standing, (t: T) => string>;
 
 const VIA = {
@@ -343,7 +345,7 @@ function Ours({ e }: { e: LoggedDto }) {
     case "state":
       return <Row mark={<Mark tone={e.to === "suspended" ? "error" : e.to === "verified" ? "positive" : "info"} icon={e.to === "suspended" ? <ShieldAlert /> : <ShieldCheck />} />} title={`${STATE_NAME[e.from](t)} → ${STATE_NAME[e.to](t)}`} detail={by} />;
     case "standing": {
-      const bad = e.to === "suspended" || e.to === "disabled" || e.to === "off_maps" || e.to === "unlisted" || e.to === "conflict";
+      const bad = e.to === "suspended" || e.to === "disabled" || e.to === "off_maps" || e.to === "unlisted" || e.to === "conflict" || e.to === "closed_temporarily" || e.to === "closed_permanently";
       return (
         <Row
           mark={<Mark tone={bad ? "error" : e.to === "live" ? "positive" : "warn"} icon={bad ? <ShieldAlert /> : <ShieldCheck />} />}

@@ -8,11 +8,11 @@
 //!           gmail's project (#119); every BUSINESS_EVERY, a gmail whose grant answered its last check
 //! ```
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use eyre::WrapErr;
 use jiff::{SignedDuration, Timestamp};
-use sa_wire::feeds::{Header, ProfilePage};
+use sa_wire::feeds::{Closed, Header, ProfilePage};
 use serde_json::{Value, json};
 use sqlx::SqliteConnection;
 use uuid::Uuid;
@@ -28,11 +28,17 @@ pub use crate::{
 	store::watch::{Seen, Standing, Via},
 };
 
+/// How often a gmail's Business Profile is read.
+pub const BUSINESS_EVERY: SignedDuration = SignedDuration::from_hours(12);
+
 /// A walk that shows no place this many times running is off Maps: one alone is also a page that did not load.
 const MISSES: i64 = 2;
 
-/// How often a gmail's Business Profile is read.
-pub const BUSINESS_EVERY: SignedDuration = SignedDuration::from_hours(12);
+/// Google's Business Profile APIs, as a gmail's grant reads them.
+pub trait Profiles: Sync {
+	/// The gmail's locations as Google shows them, or what Google refused.
+	fn locations(&self, grant: Credentials<'_>) -> impl Future<Output = eyre::Result<Result<Vec<Location>, String>>> + Send;
+}
 
 /// A gmail's Business Profile client and its grant, unsealed.
 #[derive(Clone, Copy)]
@@ -56,12 +62,6 @@ pub struct Location {
 	/// Those of its fields Google holds against ours.
 	pub google: BTreeMap<Field, Held>,
 	pub standing: Standing,
-}
-
-/// Google's Business Profile APIs, as a gmail's grant reads them.
-pub trait Profiles: Sync {
-	/// The gmail's locations as Google shows them, or what Google refused.
-	fn locations(&self, grant: Credentials<'_>) -> impl Future<Output = eyre::Result<Result<Vec<Location>, String>>> + Send;
 }
 
 /// What a source last read of a GBP.
@@ -126,12 +126,17 @@ impl Panel {
 						_ => vec![], // a baseline: the first read, or a page in another language
 					};
 					self.told_changes(&mut tx, &gmb, Via::Walk, changes, p.seen_at, now).await?;
-					let standing = was.map_or(Standing::Live, |w| w.standing);
-					self.told_standing(&mut tx, &gmb, Via::Walk, standing, Standing::Live, p.seen_at, now).await?;
+					let standing = match h.closed {
+						None => Standing::Live,
+						Some(Closed::Temporarily) => Standing::ClosedTemporarily,
+						Some(Closed::Permanently) => Standing::ClosedPermanently,
+					};
+					let was_standing = was.map_or(Standing::Live, |w| w.standing);
+					self.told_standing(&mut tx, &gmb, Via::Walk, was_standing, standing, p.seen_at, now).await?;
 					db::Watched {
 						seen,
 						lang: p.lang.clone(),
-						standing: Standing::Live,
+						standing,
 						misses: 0,
 						read_at: p.seen_at,
 					}
@@ -280,7 +285,7 @@ impl Panel {
 
 /// Each field `before` → `after` changed.
 fn diff(before: &Seen, after: &Seen) -> Vec<Changed> {
-	let fields: std::collections::BTreeSet<Field> = before.keys().chain(after.keys()).copied().collect();
+	let fields: BTreeSet<Field> = before.keys().chain(after.keys()).copied().collect();
 	fields
 		.into_iter()
 		.filter_map(|field| {

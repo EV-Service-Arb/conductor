@@ -13,7 +13,7 @@ use super::{from_db, gmbs::Field, to_db};
 pub type Seen = BTreeMap<Field, serde_json::Value>;
 
 /// What reads a GBP on Google.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, schemars::JsonSchema, serde::Serialize, strum::AsRefStr, strum::EnumString)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, strum::AsRefStr, serde::Deserialize, strum::EnumString, schemars::JsonSchema, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 #[schemars(rename = "WatchVia")]
 #[strum(serialize_all = "snake_case")]
@@ -25,7 +25,7 @@ pub enum Via {
 }
 
 /// Where a GBP stands with Google.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize, schemars::JsonSchema, serde::Serialize, strum::AsRefStr, strum::Display, strum::EnumString)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, strum::AsRefStr, serde::Deserialize, strum::Display, strum::EnumString, schemars::JsonSchema, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 #[schemars(rename = "GoogleStanding")]
 #[strum(serialize_all = "snake_case")]
@@ -42,6 +42,8 @@ pub enum Standing {
 	Unlisted,
 	/// Maps shows no place for its id.
 	OffMaps,
+	ClosedTemporarily,
+	ClosedPermanently,
 }
 
 /// What a source last read of a GBP.

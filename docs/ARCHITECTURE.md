@@ -1523,8 +1523,8 @@ push (a change, a page, 60 s)
   browser (`POST /gmails/{id}/browser/thread`); the conductor never reads Gmail on the web. review_archive's events of the GBP (reviews appeared, gone,
   back, appeals, failed scans) are its own (`/me/gmbs/{gmb}/events`): the page merges both by time.
 - **A GBP's watch** (`gmb_watch`): what Google shows of it, as each source last read it, the baseline its next read
-  is compared with. review_archive's walks (PROFILES feed): the header in the page's language, off Maps after two walks
-  running show no place. Its gmail's Business Profile, every 12 h once the grant's check answers (#119): the fields
+  is compared with. review_archive's walks (PROFILES feed): the header in the page's language, a closure Google marks a
+  standing, off Maps after two walks running show no place. Its gmail's Business Profile, every 12 h once the grant's check answers (#119): the fields
   Google holds against ours, and its Voice of Merchant standing. Read only: a change is logged and told
   (gbp_changed, gbp_standing); the GBP's row and state stay its owner's.
 - **A note on a GBP** is a person's own (`gmb_notes`, one a person and GBP, plain text, at most 4000
