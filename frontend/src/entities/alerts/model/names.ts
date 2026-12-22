@@ -76,6 +76,7 @@ export const RULE_NAME: Named<Rule> = {
   kickback: (t) => t(alerts.rule.kickback, "Kickbacks"),
   spilled: (t) => t(alerts.rule.spilled, "Drawn from your balance"),
   assistant_waiting: (t) => t(alerts.rule.assistant_waiting, "Assistant waiting for you"),
+  call_held: (t) => t(alerts.rule.call_held, "A key's or app's call waiting for you"),
   access_granted: (t) => t(alerts.rule.access_granted, "Access granted"),
   release_out: (t) => t(alerts.rule.release_out, "New releases"),
   trash_purge: (t) => t(alerts.rule.trash_purge, "Trash purges"),

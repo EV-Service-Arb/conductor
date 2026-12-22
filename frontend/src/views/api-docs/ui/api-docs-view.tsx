@@ -86,7 +86,7 @@ export function ApiDocsView() {
           <p>
             {t(
               links.api.auth.level,
-              "A key's level holds what spends, deletes or sends: such a call answers 403 with code held and what it would do, and runs once it is sent again with the header x-sa-confirmed: true after a person agreed, or at once under a level that lets it. What a key spends comes from your credits and what you allocated to Service-Arb, never the rest of your wallet.",
+              "A key's level holds what spends, deletes or sends: such a call answers 403 with code held and the header x-sa-confirmation, an id. You are asked to run or refuse it in your alerts (the bell, Telegram); once you ran it, the same request sent again with that header runs, once. A level that lets it runs it at once. What a key spends comes from your credits and what you allocated to Service-Arb, never the rest of your wallet.",
             )}
           </p>
           <p>{t(links.api.auth.errors, "Every refusal is JSON: {\"code\", \"error\"}, code one a client acts on, error for a person.")}</p>

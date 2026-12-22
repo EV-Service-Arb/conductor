@@ -20,6 +20,7 @@ pub(crate) mod categories;
 pub mod connections;
 pub mod documents;
 pub mod gmbs;
+pub mod held;
 pub(crate) mod inbox;
 pub mod keys;
 pub mod kit;

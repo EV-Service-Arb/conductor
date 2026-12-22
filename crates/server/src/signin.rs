@@ -166,9 +166,10 @@ pub struct Caller {
 	/// Who acts in this account, lending their permissions; `None`: its own user.
 	#[serde(rename = "acting")]
 	pub actor: Option<sa_auth::Actor>,
-	/// What an MCP client's grant lets it do without asking; `None`: a browser's, whose assistant is told with each question.
+	/// The MCP client's grant or the API key it calls with, and what it lets it do without asking; `None`: a browser's, whose
+	/// assistant is told with each question.
 	#[serde(skip)]
-	pub granted: Option<sa_wire::agent::Approval>,
+	pub granted: Option<sa_panel::oauth::Bearer>,
 	/// Whether the person themselves started this request (docs/spec/wallet.md).
 	#[serde(skip)]
 	pub start: Start,
@@ -649,9 +650,9 @@ impl Vouch<Flags> for ApiState {
 				Caller { start: Start::Automation, ..viewer } // a dashboard's query, not the person's action
 			}
 			None => {
-				let caller = caller_of(&self.sign_in, parts, gate.flags.freshness).await?;
-				let path = parts.extensions.get::<OriginalUri>().expect("axum's Router sets it on every request").0.path(); // nested under /api/v1
-				crate::tools::hold(&self.catalog, parts, path, &caller)?;
+				let mut caller = caller_of(&self.sign_in, parts, gate.flags.freshness).await?;
+				let uri = parts.extensions.get::<OriginalUri>().expect("axum's Router sets it on every request").0.clone(); // nested under /api/v1
+				crate::tools::hold(&self.sign_in.panel, &self.catalog, parts, &uri, &mut caller).await?;
 				caller
 			}
 		};
@@ -743,7 +744,7 @@ pub(crate) async fn bearer(s: &SignIn, headers: &HeaderMap) -> Result<Caller, Re
 			permissions: standing.permissions,
 			dev_sign_in: s.concierge.is_dev(),
 			actor: None,
-			granted: Some(granted.approval),
+			granted: Some(granted),
 			// r[impl wallet.automated]
 			start: Start::Automation,
 		});
@@ -763,7 +764,7 @@ pub(crate) async fn bearer(s: &SignIn, headers: &HeaderMap) -> Result<Caller, Re
 			sub: user.user_id.to_string(),
 			email: user.email,
 		}),
-		granted: Some(granted.approval),
+		granted: Some(granted),
 		start: Start::Automation,
 	})
 }

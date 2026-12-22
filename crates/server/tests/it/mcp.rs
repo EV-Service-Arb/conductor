@@ -51,18 +51,34 @@ async fn a_client_signs_in_and_acts_as_its_user() {
 
 	let (added, error) = client.tool(&app, "write", json!({ "operation": "apply_category", "path": { "trade": "gcid:plumber", "country": "FR" }, "query": { "head": "none" }, "body": { "keywords": [{ "text": "plombier", "weight": 1.0 }], "additional": [], "excluded": { "words": [], "types": [] }, "demand": null } })).await;
 	assert!(!error, "a write with a bearer needs no CSRF: {added}");
-	let (proposal, error) = client
-		.tool(&app, "delete", json!({ "operation": "delete_category", "path": { "trade": "gcid:plumber", "country": "FR" } }))
-		.await;
-	assert!(!error);
-	assert_eq!(proposal["proposed"]["method"], "DELETE", "{proposal}");
+	let delete = json!({ "operation": "delete_category", "path": { "trade": "gcid:plumber", "country": "FR" } });
+	let (held, error) = client.tool(&app, "delete", delete.clone()).await;
+	assert!(error, "{held}");
+	assert_eq!(held["body"]["code"], "held", "{held}");
+	let id = held["body"]["confirmation"].as_str().expect("the id it is held under").to_owned();
 	let (categories, _) = client.tool(&app, "read", json!({ "operation": "categories" })).await;
 	assert_eq!(categories["body"]["categories"].as_array().unwrap().len(), 1, "nothing ran: {categories}");
+	let (still, error) = client
+		.tool(
+			&app,
+			"delete",
+			json!({ "operation": "delete_category", "path": { "trade": "gcid:plumber", "country": "FR" }, "confirmation": id }),
+		)
+		.await;
+	assert!(error, "its person has not run it: {still}");
+	assert!(still["body"]["code"] == "held", "its person has not run it: {still}");
+	let person: uuid::Uuid = me["body"]["user_id"].as_str().unwrap().parse().unwrap();
+	let run = sa_alerts::Call {
+		operation: "run_held_call".to_owned(),
+		path: [("id".to_owned(), json!(id))].into_iter().collect(),
+		body: Value::Null,
+	};
+	assert_eq!(panel.decide_call(person, person, &run, jiff::Timestamp::now()).await.unwrap(), 201, "run from their alerts");
 	let (deleted, error) = client
 		.tool(
 			&app,
 			"delete",
-			json!({ "operation": "delete_category", "path": { "trade": "gcid:plumber", "country": "FR" }, "confirmed": true }),
+			json!({ "operation": "delete_category", "path": { "trade": "gcid:plumber", "country": "FR" }, "confirmation": id }),
 		)
 		.await;
 	assert!(!error, "{deleted}");
@@ -165,8 +181,8 @@ async fn a_services_own_tool_is_listed_and_answers_as_it_came() {
 	assert!(matches!(asked.assertion(Service::Playbook, None).principal, Principal::User(u) if u.email == "dev@localhost"));
 }
 
-/// A grant's level is its scope: granted `spend`, a spending call runs without `confirmed`, and one
-/// that removes is still proposed.
+/// A grant's level is its scope: granted `spend`, a spending call runs on its own, and one that removes is
+/// still held for its person.
 #[tokio::test]
 async fn a_grant_with_the_spend_scope_spends_on_its_own() {
 	let db = TestDb::create().await;
@@ -184,14 +200,14 @@ async fn a_grant_with_the_spend_scope_spends_on_its_own() {
 	let (_, listed) = client.rpc(&app, "tools/list", json!({})).await;
 	let spend = listed["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "spend").cloned().unwrap();
 	assert!(spend["description"].as_str().unwrap().contains("lets you spend without asking"), "{spend}");
-	assert!(spend["inputSchema"]["properties"].get("confirmed").is_none(), "{spend}");
+	assert!(spend["inputSchema"]["properties"].get("confirmation").is_none(), "{spend}");
 	let (spent, _) = client.tool(&app, "spend", json!({ "operation": "buy_map", "body": { "account": "nope" } })).await;
 	assert!(spent.get("proposed").is_none(), "ran: {spent}");
 	assert!(spent.get("status").is_some(), "ran: {spent}");
 	let (removed, _) = client
 		.tool(&app, "delete", json!({ "operation": "delete_category", "path": { "trade": "gcid:plumber", "country": "FR" } }))
 		.await;
-	assert_eq!(removed["proposed"]["method"], "DELETE", "{removed}");
+	assert_eq!(removed["body"]["code"], "held", "{removed}");
 }
 
 /// `initialize` opens a session every later request names; one it does not know is 404, so the client
@@ -228,7 +244,7 @@ async fn a_client_works_in_the_session_it_opened() {
 }
 
 /// A client that declared `elicitation` asks its user what the grant holds: the call waits on the
-/// answer's stream for them, runs when they accept, and not when they decline; `confirmed` is
+/// answer's stream for them, runs when they accept, and not when they decline; a `confirmation` is
 /// nobody's word there.
 #[tokio::test]
 async fn a_client_that_elicits_asks_its_user_before_what_the_grant_holds() {
@@ -251,9 +267,13 @@ async fn a_client_that_elicits_asks_its_user_before_what_the_grant_holds() {
 	let (_, client) = Mcp::initialize(&app, &bearer, json!({ "elicitation": {} })).await;
 	let (_, listed) = client.rpc(&app, "tools/list", json!({})).await;
 	let delete = listed["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "delete").cloned().unwrap();
-	assert!(delete["inputSchema"]["properties"].get("confirmed").is_none(), "{delete}");
+	assert!(delete["inputSchema"]["properties"].get("confirmation").is_none(), "{delete}");
 	let (_, refused) = client
-		.rpc(&app, "tools/call", json!({ "name": "read", "arguments": { "operation": "categories", "confirmed": true } }))
+		.rpc(
+			&app,
+			"tools/call",
+			json!({ "name": "read", "arguments": { "operation": "categories", "confirmation": uuid::Uuid::nil() } }),
+		)
 		.await;
 	assert!(refused["error"]["message"].as_str().unwrap().contains("asks its user itself"), "{refused}");
 

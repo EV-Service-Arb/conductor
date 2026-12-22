@@ -12,6 +12,7 @@
 //! browser_stopped    a phone's minutes charged down to less than one more
 //! kickback           the first of those waiting to be claimed; each grant
 //! assistant_waiting  an answer that took a minute or more and proposes something
+//! call_held          a bearer's call its level holds ([`crate::held`])
 //! access_granted     a need asked for, now held
 //! release_out        a next version of a listing one's category was taken from
 //! trash_purge        3 days before what was kept a week or more goes

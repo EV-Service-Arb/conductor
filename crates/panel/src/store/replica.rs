@@ -321,6 +321,11 @@ pub const TABLES: &[Table] = &[
 		class: Class::Prod,
 	},
 	Table {
+		name: "held_calls",
+		section: "Connections",
+		class: Class::Prod,
+	},
+	Table {
 		name: "kit_draft_places",
 		section: "Review kit",
 		class: Class::Owned {

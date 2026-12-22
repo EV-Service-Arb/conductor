@@ -32,9 +32,8 @@ use crate::{
 	gmbs,
 	grafana::Grafana,
 	ingest, keywords, kit, layouts, library,
-	localfalcon,
 	live::{self, Live, LiveLimits},
-	mail, mcp, meters,
+	localfalcon, mail, mcp, meters,
 	model::Model,
 	oauth, openai, placement, premises, replica, review_replies, scan_actions, scans, scorecard,
 	signin::{self, Freshness, SignIn},
@@ -167,6 +166,7 @@ pub fn app(
 		grafana.own(bounded(own.with_state(state.clone()), limits.api_concurrent, limits.api_timeout));
 	}
 	let session = sign_in.clone();
+	let bind = middleware::from_fn_with_state(state.catalog.clone(), crate::tools::bind);
 	let v1 = bounded(mount(false, false), limits.api_concurrent, limits.api_timeout)
 		.merge(bounded(mount(false, true), 8, Duration::from_secs(600)))
 		.merge(bounded(mount(true, false), limits.live.upgrade_concurrent, limits.live.upgrade_timeout))
@@ -178,7 +178,8 @@ pub fn app(
 				// only `unauthenticated` is a 401: the session is over
 				if res.status() == StatusCode::UNAUTHORIZED { signin::signed_out(&session, res) } else { res }
 			}
-		}));
+		}))
+		.layer(bind.clone());
 	let app = Router::new()
 		.route("/health", get(|| async { "ok" }))
 		.merge(auth)
@@ -191,7 +192,7 @@ pub fn app(
 			assert!(!replica, "a replica's services are upstream's: serve refuses the forward beside PANEL_UPSTREAM");
 			app.merge(ingest::routes(forward.clone(), &limits))
 				.merge(kit::landing_routes(sign_in.panel.clone(), pages.expect("made with the forward"), &limits))
-				.merge(forward.routes())
+				.merge(forward.routes().layer(bind))
 		}
 		None if replica => app.merge(crate::forward::upstream_routes(sign_in.clone())),
 		None => app,

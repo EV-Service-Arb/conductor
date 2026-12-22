@@ -24,7 +24,7 @@ use tokio::{
 };
 use uuid::Uuid;
 
-use crate::tools::{Gate, Tools};
+use crate::tools::{Gate, Tools, Via};
 
 /// How long a held call waits for the person before it is refused in the code.
 pub const PAUSE: Duration = Duration::from_secs(10 * 60);
@@ -531,20 +531,15 @@ async fn relay(s: &Session, tools: &Tools, call: Call) -> Option<Answer> {
 		(credentials, c.approval, c.pause)
 	};
 	// r[impl wallet.automated]
-	let start = match tools.gate(&call, approval) {
+	let via = match tools.gate(&call, approval) {
 		Err(e) => return refused(e),
-		Ok(Gate::Runs) => Start::Automation,
+		Ok(Gate::Runs) => Via::Agent(Start::Automation),
 		Ok(Gate::OnItsOwn) => {
 			s.state.lock().expect("never held across a panic").cell.as_mut().expect("still running").done.push(call.clone());
-			Start::Automation
+			Via::Agent(Start::Automation)
 		}
+		Ok(Gate::Held) if !pause => Via::Gate(None), // its person runs it from their alerts; the agent calls it again with the id it is held under
 		Ok(Gate::Held) => {
-			if !pause {
-				let proposal = tools.proposal(&call).map_or_else(|| call.operation.clone(), |p| p.to_string());
-				return refused(format!(
-					"not run: the person agrees to it first, and this client cannot ask them from within the code. `call` it with \"confirmed\": true once they agree: {proposal}"
-				));
-			}
 			let (decide, decided) = oneshot::channel();
 			s.state.lock().expect("never held across a panic").cell.as_mut().expect("still running").held = Some(Held {
 				call: call.clone(),
@@ -560,11 +555,11 @@ async fn relay(s: &Session, tools: &Tools, call: Call) -> Option<Answer> {
 				Ok(Err(_)) => unreachable!("the held call is taken only to be decided"),
 				Err(_) => return refused(format!("no one agreed to {} within {} s: it did not run", call.operation, PAUSE.as_secs())),
 			}
-			Start::Person // they agreed to it
+			Via::Agent(Start::Person) // they agreed to it
 		}
 	};
 	let operation = call.operation.clone();
-	match tools.call(&credentials, call, start).await {
+	match tools.call(&credentials, call, via).await {
 		Ok(a) if a.status == 401 => None,
 		Ok(a) => Some(a),
 		Err(e) => refused(format!("{operation}: {e}")),

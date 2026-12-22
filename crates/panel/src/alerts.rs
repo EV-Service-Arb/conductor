@@ -178,7 +178,7 @@ impl Routed for Rule {
 			Self::ReviewNew | Self::ReviewChanged | Self::ReviewGone | Self::ReviewReappeared | Self::ScanFailed => Family::Reviews,
 			Self::GoogleMail | Self::ConnectionLost | Self::RankDrop | Self::RankScanFailed | Self::GbpChanged | Self::GbpStanding => Family::Profiles,
 			Self::TokensLow | Self::BrowserStopped | Self::Kickback | Self::Spilled => Family::Money,
-			Self::AssistantWaiting | Self::AccessGranted | Self::ReleaseOut | Self::TrashPurge => Family::Panel,
+			Self::AssistantWaiting | Self::CallHeld | Self::AccessGranted | Self::ReleaseOut | Self::TrashPurge => Family::Panel,
 			Self::AccessRequested | Self::SourceSilent | Self::FeedStalled | Self::MeterHeld => Family::Team,
 		}
 	}
@@ -439,7 +439,10 @@ impl<O, C: Refresher + Directory, F: Feeds> Hub<O, C, F> {
 			Some(service) => self.feeds.press(who, actor, service, &pressed.call, &key).await,
 			None => {
 				let by = actor.map_or(Ok(who.user_id), |a| a.sub.parse().wrap_err("an actor's id"))?;
-				self.panel.press_own(who.user_id, by, &pressed.call).await
+				match received.note.rule {
+					Rule::CallHeld => self.panel.decide_call(who.user_id, by, &pressed.call, now).await,
+					_ => self.panel.press_own(who.user_id, by, &pressed.call).await,
+				}
 			}
 		};
 		let status = match status {

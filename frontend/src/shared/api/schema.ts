@@ -8142,6 +8142,7 @@ export interface components {
          *     - `connection_lost`: A gmail's inbox no longer answers.
          *     - `spilled`: Their own action drew on their wallet past what is allocated to SA.
          *     - `assistant_waiting`: The assistant holds a call until the person agrees to it.
+         *     - `call_held`: A key's or an MCP client's call its level holds, for the person to run or refuse.
          *     - `release_out`: A newer version of a listing a category was taken from.
          *     - `trash_purge`: What was removed is about to be deleted for good.
          *     - `feed_stalled`: A service's feed keeps failing.
@@ -8152,7 +8153,7 @@ export interface components {
          *     - `gbp_standing`: Where a GBP stands with Google moved.
          * @enum {string}
          */
-        Rule: "new_lead" | "contact_overdue" | "booked" | "payment_received" | "invoice_paid" | "review_new" | "review_changed" | "review_gone" | "review_reappeared" | "scan_failed" | "tokens_low" | "browser_stopped" | "kickback" | "access_granted" | "access_requested" | "source_silent" | "invoice_lost" | "calendar_lost" | "lead_taken" | "job" | "job_late" | "no_show" | "google_mail" | "connection_lost" | "spilled" | "assistant_waiting" | "release_out" | "trash_purge" | "feed_stalled" | "meter_held" | "rank_drop" | "rank_scan_failed" | "gbp_changed" | "gbp_standing";
+        Rule: "new_lead" | "contact_overdue" | "booked" | "payment_received" | "invoice_paid" | "review_new" | "review_changed" | "review_gone" | "review_reappeared" | "scan_failed" | "tokens_low" | "browser_stopped" | "kickback" | "access_granted" | "access_requested" | "source_silent" | "invoice_lost" | "calendar_lost" | "lead_taken" | "job" | "job_late" | "no_show" | "google_mail" | "connection_lost" | "spilled" | "assistant_waiting" | "call_held" | "release_out" | "trash_purge" | "feed_stalled" | "meter_held" | "rank_drop" | "rank_scan_failed" | "gbp_changed" | "gbp_standing";
         Running: {
             /** Format: int64 */
             gmb: number | null;
@@ -44270,7 +44271,7 @@ export const rankScanBatchKindValues: ReadonlyArray<FlattenedDeepRequired<compon
 export const rankScanStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RankScanState"]> = ["queued", "running", "cancelled", "failed", "done", "partial"];
 export const replicaValueOneOf0Values: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ReplicaValue"]> = ["null"];
 export const roleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Role"]> = ["owner", "member", "viewer"];
-export const ruleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Rule"]> = ["new_lead", "contact_overdue", "booked", "payment_received", "invoice_paid", "review_new", "review_changed", "review_gone", "review_reappeared", "scan_failed", "tokens_low", "browser_stopped", "kickback", "access_granted", "access_requested", "source_silent", "invoice_lost", "calendar_lost", "lead_taken", "job", "job_late", "no_show", "google_mail", "connection_lost", "spilled", "assistant_waiting", "release_out", "trash_purge", "feed_stalled", "meter_held", "rank_drop", "rank_scan_failed", "gbp_changed", "gbp_standing"];
+export const ruleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Rule"]> = ["new_lead", "contact_overdue", "booked", "payment_received", "invoice_paid", "review_new", "review_changed", "review_gone", "review_reappeared", "scan_failed", "tokens_low", "browser_stopped", "kickback", "access_granted", "access_requested", "source_silent", "invoice_lost", "calendar_lost", "lead_taken", "job", "job_late", "no_show", "google_mail", "connection_lost", "spilled", "assistant_waiting", "call_held", "release_out", "trash_purge", "feed_stalled", "meter_held", "rank_drop", "rank_scan_failed", "gbp_changed", "gbp_standing"];
 export const scaleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Scale"]> = ["linear", "percentile"];
 export const scanActionEffortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ScanActionEffort"]> = ["quick", "medium"];
 export const scanDeviceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ScanDevice"]> = ["desktop", "mobile"];

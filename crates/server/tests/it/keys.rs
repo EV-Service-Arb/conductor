@@ -83,11 +83,9 @@ async fn a_key_acts_as_its_person_held_by_its_level() {
 	let (status, held) = keyed(&app, &key, Method::DELETE, PLUMBER, None, &[]).await;
 	assert_eq!(status, StatusCode::FORBIDDEN, "{held}");
 	assert_eq!(held["code"], "held", "{held}");
-	assert!(held["error"].as_str().unwrap().contains("x-sa-confirmed"), "it says how to confirm: {held}");
+	assert!(held["error"].as_str().unwrap().contains("x-sa-confirmation: "), "it says how to confirm: {held}");
 	let (_, categories) = keyed(&app, &key, Method::GET, "/api/v1/categories", None, &[]).await;
 	assert_eq!(categories["categories"].as_array().unwrap().len(), 1, "nothing ran: {categories}");
-	let (status, body) = keyed(&app, &key, Method::DELETE, PLUMBER, None, &[("x-sa-confirmed", "true")]).await;
-	assert!(status.is_success(), "confirmed, it runs: {status} {body}");
 
 	let (status, _) = keyed(&app, &key, Method::GET, "/api/v1/me/keys", None, &[]).await;
 	assert_eq!(status, StatusCode::FORBIDDEN, "a key never manages keys");
@@ -162,7 +160,7 @@ async fn the_gate_classes_a_request_by_its_operation_literal_first() {
 	assert_eq!(status, StatusCode::FORBIDDEN, "sends outside, held below act: {body}");
 	assert_eq!(body["code"], "held");
 	let (status, _) = keyed(&app, &key, Method::POST, "/api/playbook/things/42", None, &[("x-sa-confirmed", "true")]).await;
-	assert_eq!(status, StatusCode::OK);
+	assert_eq!(status, StatusCode::FORBIDDEN, "held still: its person runs it from their alerts");
 	let (status, _) = keyed(&app, &key, Method::GET, "/api/playbook/unlisted", None, &[]).await;
 	assert_ne!(status, StatusCode::FORBIDDEN, "an unlisted GET passes the gate as a read; the service answers it");
 	let (status, body) = keyed(&app, &key, Method::POST, "/api/playbook/unlisted", None, &[]).await;

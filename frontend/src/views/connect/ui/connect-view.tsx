@@ -16,7 +16,7 @@ const TOOLS: [string, string][] = [
 ];
 
 const LEVELS: [string, string][] = [
-  ["Ask me first (default)", "Whatever deletes, sends or spends is proposed and waits for you. A client that cannot ask you itself is answered what the call would do, and runs it once it calls again confirmed; over the API, a held call answers 403 held, and runs when sent again with x-sa-confirmed: true."],
+  ["Ask me first (default)", "Whatever deletes, sends or spends waits for you. A client that asks you itself does so; any other call waits in your alerts, as below."],
   ["Spend on its own", "It may spend without asking; it still asks before deleting or sending."],
   ["Act on its own", "It acts without asking."],
 ];
@@ -117,7 +117,7 @@ bearer_token_env_var = "SA_API_KEY"`}</CodeBlock>
               An AI Agent’s MCP Client Tool: endpoint <Code>{MCP_URL}</Code>, server transport HTTP Streamable, authentication Bearer Auth with {KEY}.
             </>,
             <>
-              Or no agent: an HTTP Request node with Bearer Auth (the same key) on any operation of <a className="underline" href="/docs/api">the API</a>.
+              Or no agent: an HTTP Request node with Bearer Auth (the same key) on any operation of <a className="underline" href="/docs/api">the API</a>. What its level holds answers 403: send it again <a className="underline" href="#held">once you ran it</a>, with the same body and its <Code>x-sa-confirmation</Code> header (a Wait node, then the same request).
             </>,
           ]}
         />
@@ -132,6 +132,15 @@ bearer_token_env_var = "SA_API_KEY"`}</CodeBlock>
 
       <DocSection title="How far it acts on its own">
         <Rows rows={LEVELS} />
+        <p id="held">
+          A call its level holds waits for you, whatever sent it, until you run or refuse it from your alerts: the bell here, or Telegram&apos;s buttons. Each says what would run, what it costs at most, which key or connection asks, and until when (an hour). Only you can run it; someone acting in your account cannot.
+        </p>
+        <CodeBlock>{`→ DELETE /api/v1/categories/gcid:plumber/FR
+← 403 {"code": "held", …}   x-sa-confirmation: <id>
+   (you press Run in your alerts)
+→ the same request, with x-sa-confirmation: <id>
+← 204   runs once; again, it is held anew`}</CodeBlock>
+        <p>Over MCP, a client that cannot ask you itself gets the id as <Code>confirmation</Code> and makes the same call again with it.</p>
         <p>Any account can sign in. It sees only the operations its permissions open; site operations need a grant, asked for at /access.</p>
       </DocSection>
 

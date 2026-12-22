@@ -73,8 +73,8 @@ pub enum Code {
 	/// A cookie's write without the page's CSRF header, or a socket from another origin.
 	Csrf,
 	Forbidden,
-	/// A bearer's call its level holds: the message says what it would do; sent again with `x-sa-confirmed: true`
-	/// once a person agreed, it runs.
+	/// A bearer's call its level holds for its person, who runs or refuses it from their alerts; the same request sent
+	/// again with the id it was held under (`x-sa-confirmation`) runs once they ran it.
 	Held,
 	NotFound,
 	Conflict,

@@ -73,6 +73,7 @@ pub struct Pair {
 }
 
 /// Whom an access token or a key stands for.
+#[derive(Clone, Copy, Debug)]
 pub struct Bearer {
 	/// The grant's id, or the key's.
 	pub grant: Uuid,

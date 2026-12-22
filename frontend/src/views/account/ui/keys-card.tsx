@@ -57,7 +57,7 @@ export function KeysCard() {
       </CardHeader>
       <CardContent className="flex flex-col gap-3 px-4">
         <p className="text-sm text-ink-soft">
-          {t(account.keys.hint, "A key lets a script, n8n, Zapier or a CRM act as you: on the API as Authorization: Bearer, and on the MCP server. What it spends or removes waits for its level.")}{" "}
+          {t(account.keys.hint, "A key lets a script, n8n, Zapier or a CRM act as you: on the API as Authorization: Bearer, and on the MCP server. What its level holds waits in your alerts until you run it.")}{" "}
           <ViewLink className="underline" to={{ view: "api_docs", params: {} }}>
             {t(account.keys.docs, "API docs")}
           </ViewLink>

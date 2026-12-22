@@ -379,7 +379,7 @@ async fn a_paused_cell_goes_on_once_the_person_agrees() {
 }
 
 /// An MCP client that elicits is asked through its stream, and the cell goes on with its user's yes;
-/// one that cannot sees the held call refused at once, its proposal in the error.
+/// one that cannot sees the held call held for its person, with the id to call it again with.
 #[tokio::test]
 async fn an_mcp_cell_waits_for_the_users_word() {
 	let s = Stack::new(vec![]).await;
@@ -393,8 +393,8 @@ async fn an_mcp_cell_waits_for_the_users_word() {
 
 	let cannot = s.mcp("ask", json!({})).await;
 	let (refused, _) = cannot.tool(&s.app, "execute", json!({ "code": REMOVES })).await;
-	assert_eq!(refused["stdout"], "removed refused\n", "{refused}");
-	assert!(refused["stderr"].as_str().unwrap().contains("\"confirmed\": true"), "{refused}");
+	assert_eq!(refused["stdout"], "removed held\n", "{refused}");
+	assert!(refused["stderr"].as_str().unwrap().contains("x-sa-confirmation: "), "{refused}");
 }
 
 /// Past [`MAX`] sessions, a new one takes the idlest's place, which is then told it is gone; when every

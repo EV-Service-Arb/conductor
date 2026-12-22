@@ -33,7 +33,7 @@ use crate::{
 	http::ApiState,
 	model::{Chain, billed, counts, tried},
 	signin::Caller,
-	tools::{self, Class, Gate, Search},
+	tools::{self, Class, Gate, Search, Via},
 };
 
 /// An answer that took this long may end with its asker elsewhere.
@@ -167,7 +167,11 @@ pub(crate) async fn act(
 	let resumed = state.tools.sandbox().decide(&key, Some(&a.action), true);
 	if resumed.is_none() {
 		// r[impl wallet.automated]
-		let answer = state.tools.call(&headers, call.clone(), Start::Person).await.map_err(|m| Refusal::new(Code::BadRequest, m))?; // they confirmed it
+		let answer = state
+			.tools
+			.call(&headers, call.clone(), Via::Agent(Start::Person))
+			.await
+			.map_err(|m| Refusal::new(Code::BadRequest, m))?; // they confirmed it
 		let status = StatusCode::from_u16(answer.status).map_err(|e| eyre::eyre!("the app answered {}: {e}", answer.status))?;
 		if !status.is_success() {
 			let error = answer.body["error"].as_str().map_or_else(|| answer.body.to_string(), str::to_owned);
@@ -484,7 +488,7 @@ impl Asking<'_> {
 		}
 		let step = format!("Called {}", c.operation);
 		// r[impl wallet.automated]
-		match self.state.tools.call(self.headers, c, Start::Automation).await {
+		match self.state.tools.call(self.headers, c, Via::Agent(Start::Automation)).await {
 			Ok(a) if StatusCode::from_u16(a.status).is_ok_and(|s| s.is_success()) => (a.body, step),
 			Ok(a) => (json!({ "status": a.status, "error": a.body }), step),
 			Err(e) => (json!({ "error": e }), step),

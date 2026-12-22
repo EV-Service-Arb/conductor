@@ -32,6 +32,7 @@ pub mod deliver;
 pub mod documents;
 pub mod gmbs;
 mod google_categories;
+pub mod held;
 mod imap;
 pub mod import;
 pub mod inbox;

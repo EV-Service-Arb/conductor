@@ -7,12 +7,20 @@ use std::sync::{Arc, OnceLock};
 use axum::{
 	Router,
 	body::{Body, to_bytes},
-	http::{HeaderMap, HeaderValue, Method, Request, header, request},
-	response::Response,
+	extract::{OriginalUri, State},
+	http::{HeaderMap, HeaderValue, Method, Request, Uri, header, request, uri::PathAndQuery},
+	middleware::Next,
+	response::{IntoResponse, Response},
 };
 use ev_lib::api::{
 	JsonSchema, Refusal,
 	openapi::{Operation, ReferenceOr},
+};
+use jiff::Timestamp;
+use sa_core::notify::one_line;
+use sa_panel::{
+	Panel,
+	held::{Confirmed, Hold},
 };
 use sa_sandbox::{Answer, Call};
 use sa_wire::{
@@ -21,8 +29,10 @@ use sa_wire::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
 use strum::VariantArray as _;
 use tower::ServiceExt;
+use uuid::Uuid;
 
 use crate::{
 	api::Code,
@@ -38,8 +48,14 @@ pub(crate) const ANSWER: usize = 1 << 20;
 /// The tools every agent has, whatever the catalog holds: an operation's own tool may not take their names.
 pub(crate) const BUILT_IN: [&str; 10] = ["search", "read", "write", "spend", "delete", "send", "open", "run", "execute", "poll"];
 
-/// What a bearer's request says once a person agreed to what its level holds.
-pub(crate) const CONFIRMED: &str = "x-sa-confirmed";
+/// The id a bearer's call was held under, answered with it and sent again with the same request once its person ran it.
+pub(crate) const CONFIRMATION: &str = "x-sa-confirmation";
+
+/// The most a call a level may hold sends.
+const HELD_BODY: usize = 2 << 20;
+
+/// The most of a held call's body its person is shown.
+const BODY_SHOWN: usize = 600;
 
 #[derive(Clone)]
 pub struct Tools {
@@ -179,7 +195,7 @@ impl Tools {
 	/// Runs `call` with `credentials` (the caller's session cookie and CSRF header, or their bearer)
 	/// through the app, as `start`ed. Refused before the app sees it: an unknown operation, a path
 	/// parameter missing.
-	pub async fn call(&self, credentials: &HeaderMap, call: Call, start: Start) -> Result<Answer, String> {
+	pub async fn call(&self, credentials: &HeaderMap, call: Call, via: Via) -> Result<Answer, String> {
 		let (method, mut uri) = self.catalog.resolve(&call.operation, &call.path.unwrap_or_default())?;
 		if let Some(query) = call.query.filter(|q| !q.is_empty()) {
 			let mut q = url::form_urlencoded::Serializer::new(String::new());
@@ -189,7 +205,12 @@ impl Tools {
 			uri.push('?');
 			uri.push_str(&q.finish());
 		}
-		let mut req = Request::builder().method(method).uri(uri).extension(Agent(start));
+		let mut req = Request::builder().method(method).uri(uri);
+		match via {
+			Via::Agent(start) => req = req.extension(Agent(start)),
+			Via::Gate(Some(id)) => req = req.header(CONFIRMATION, id.to_string()),
+			Via::Gate(None) => {}
+		}
 		let body = match call.body {
 			Some(b) => {
 				req = req.header(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
@@ -199,6 +220,7 @@ impl Tools {
 		};
 		let res = self.send(credentials, req, body).await;
 		let status = res.status().as_u16();
+		let held = res.headers().get(CONFIRMATION).map(|id| id.to_str().expect("bind answers a UUID").to_owned());
 		let kind = res.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default().to_owned(); // none: an empty answer, below
 		let bytes = to_bytes(res.into_body(), ANSWER)
 			.await
@@ -208,6 +230,13 @@ impl Tools {
 			"application/json" => serde_json::from_slice(&bytes).map_err(|e| format!("{} answered JSON that does not parse: {e}", call.operation))?,
 			text if text.starts_with("text/") => Value::String(String::from_utf8(bytes.to_vec()).map_err(|_| format!("{} answered text that is not UTF-8", call.operation))?),
 			other => return Err(format!("{} answered {other:?}, which an agent does not read", call.operation)),
+		};
+		let body = match (held, body) {
+			(Some(id), Value::Object(mut refused)) => {
+				refused.insert("confirmation".to_owned(), Value::String(id));
+				Value::Object(refused)
+			}
+			(_, body) => body,
 		};
 		Ok(Answer { status, body })
 	}
@@ -635,42 +664,147 @@ impl Class {
 	}
 }
 
+/// How [`Tools::call`] goes through the gate.
+pub enum Via {
+	/// An agent's, which its relay held as the level holds it, and who started it.
+	Agent(Start),
+	/// Its bearer's own, which the gate holds, run once it comes with the id it was held under and its person ran it.
+	Gate(Option<Uuid>),
+}
+
 /// An agent's call through the app, and who started it: the gate's to read, never a request's own.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Agent(pub(crate) Start);
 
-/// A bearer's own request (an agent's relayed call was held by its relay), held as its level holds its operation's
-/// class at `path`: refused, saying what it would do, unless it comes [`CONFIRMED`]. A service's operation the catalog
-/// does not hold yet is a read as a GET (a service buys only on a write), else held.
-pub(crate) fn hold(catalog: &Catalog, parts: &request::Parts, path: &str, caller: &crate::signin::Caller) -> Result<(), Refusal<Code>> {
-	let Some(approval) = caller.granted else { return Ok(()) };
-	if approval == Approval::Act || parts.extensions.get::<Agent>().is_some() {
-		return Ok(());
+/// A bearer's write whose operation a level may hold: its body read whole and hashed (as canonical JSON, its keys sorted)
+/// for [`hold`] to bind a held call to, and the id [`hold`] holds it under answered in [`CONFIRMATION`].
+pub(crate) async fn bind(State(catalog): State<Catalog>, req: Request<Body>, next: Next) -> Response {
+	let path = req.extensions().get::<OriginalUri>().expect("axum's Router sets it on every request").0.path();
+	if !req.headers().contains_key(header::AUTHORIZATION) || held_as(&catalog, req.method(), path, Approval::Ask).is_none() {
+		return next.run(req).await;
 	}
-	let what = match catalog.operation(&parts.method, path, |template, op| {
+	let (mut parts, body) = req.into_parts();
+	let bytes = match to_bytes(body, HELD_BODY).await {
+		Ok(b) => b,
+		Err(e) => return Refusal::new(Code::TooLarge, format!("a call a level may hold sends at most {HELD_BODY} bytes: {e}")).into_response(),
+	};
+	let canonical = match serde_json::from_slice::<Value>(&bytes) {
+		Ok(mut v) => {
+			v.sort_all_objects();
+			v.to_string()
+		}
+		Err(_) => String::from_utf8_lossy(&bytes).into_owned(), // no JSON: bound as sent
+	};
+	parts.extensions.insert(Bound(Arc::from(canonical)));
+	let minted = Minted::default();
+	parts.extensions.insert(minted.clone());
+	let mut res = next.run(Request::from_parts(parts, Body::from(bytes))).await;
+	if let Some(id) = minted.0.get() {
+		res.headers_mut()
+			.insert(CONFIRMATION, HeaderValue::from_str(&id.to_string()).expect("a UUID is a header's value"));
+	}
+	res
+}
+
+/// A body [`bind`] read, as a held call is bound to it.
+#[derive(Clone)]
+struct Bound(Arc<str>);
+
+/// Where [`hold`] leaves the id it held a call under, for [`bind`] to answer.
+#[derive(Clone, Default)]
+struct Minted(Arc<OnceLock<Uuid>>);
+
+/// What the operation `method path` does, when `approval` holds it. A service's operation the catalog does not hold yet is a
+/// read as a GET (a service buys only on a write), else held.
+fn held_as(catalog: &Catalog, method: &Method, path: &str, approval: Approval) -> Option<String> {
+	match catalog.operation(method, path, |template, op| {
 		let class: Class = op.extensions["x-class"]
 			.as_str()
 			.and_then(|c| c.parse().ok())
 			.expect("x-class set on every operation as a Class when pulled");
 		let id = op.operation_id.as_deref().expect("every operation has an id");
-		class.held_by(approval).then(|| format!("{} {template} ({id}) {}", parts.method, class.what()))
+		let summary = op.summary.as_deref().map_or_else(String::new, |s| format!(": {s}"));
+		class.held_by(approval).then(|| format!("{method} {template} ({id}{summary}) {}", class.what()))
 	}) {
-		Some(None) => return Ok(()),
-		Some(Some(what)) => what,
-		None if matches!(parts.method, Method::GET | Method::HEAD) => return Ok(()),
-		None => format!("{} {path} is no operation the catalog holds, so what it does is not known", parts.method),
-	};
-	match parts.headers.get(CONFIRMED).map(HeaderValue::as_bytes) {
-		Some(b"true") => Ok(()),
-		Some(_) => Err(Refusal::new(Code::BadRequest, format!("{CONFIRMED} is `true` or absent"))),
-		None => Err(Refusal::new(
-			Code::Held,
-			format!(
-				"not run: {what}, which this caller's level ({}) holds for its person. Send it again with `{CONFIRMED}: true` once they agreed to it, or raise the level on the account page.",
-				<&str>::from(approval)
-			),
-		)),
+		Some(what) => what,
+		None if matches!(*method, Method::GET | Method::HEAD) => None,
+		None => Some(format!("{method} {path} is no operation the catalog holds, so what it does is not known")),
 	}
+}
+
+/// A bearer's own request (an agent's relayed call was held by its relay), held as its level holds its operation's
+/// class at `uri` (docs/ARCHITECTURE.md, Held calls): its person is told what it would do, to run or refuse it, and it is
+/// refused with the id it is held under. The same request sent again by the same bearer with that id in
+/// [`CONFIRMATION`] runs once its person ran it, once, as theirs.
+pub(crate) async fn hold(panel: &Panel, catalog: &Catalog, parts: &request::Parts, uri: &Uri, caller: &mut crate::signin::Caller) -> Result<(), Refusal<Code>> {
+	let Some(granted) = caller.granted else { return Ok(()) };
+	if granted.approval == Approval::Act || parts.extensions.get::<Agent>().is_some() {
+		return Ok(());
+	}
+	let Some(what) = held_as(catalog, &parts.method, uri.path(), granted.approval) else {
+		return Ok(());
+	};
+	let Bound(body) = parts.extensions.get::<Bound>().expect("bind reads the body of what any level may hold");
+	let target = uri.path_and_query().map_or(uri.path(), PathAndQuery::as_str);
+	let binding = Sha256::new()
+		.chain_update(parts.method.as_str())
+		.chain_update([0])
+		.chain_update(target)
+		.chain_update([0])
+		.chain_update(body.as_bytes())
+		.finalize()
+		.into();
+	let what = match body.is_empty() {
+		true => format!("{what}\n{} {target}", parts.method),
+		false => format!("{}\n{} {target}\n{}", what, parts.method, one_line(body, BODY_SHOWN)),
+	};
+	let quote = catalog
+		.quote(&parts.method, uri.path())
+		.map_err(|why| Refusal::new(Code::BadRequest, why))?
+		.map(|(units, _)| units);
+	let h = Hold {
+		user: caller.user_id,
+		bearer: granted.grant,
+		binding,
+		what: &what,
+		quote: quote.as_ref(),
+	};
+	let minted = parts.extensions.get::<Minted>().expect("bind leaves where the id goes");
+	let level = <&str>::from(granted.approval);
+	let now = Timestamp::now();
+	let taken = match parts.headers.get(CONFIRMATION) {
+		None => String::new(),
+		Some(v) => {
+			let id: Uuid = v
+				.to_str()
+				.ok()
+				.and_then(|v| v.parse().ok())
+				.ok_or_else(|| Refusal::new(Code::BadRequest, format!("{CONFIRMATION} is the id a call was held under")))?;
+			match panel.confirm_call(id, &h, now).await? {
+				Confirmed::Runs => {
+					caller.start = Start::Person; // its person ran it
+					return Ok(());
+				}
+				Confirmed::Waiting(until) => {
+					minted.0.set(id).expect("one hold a request");
+					return Err(Refusal::new(
+						Code::Held,
+						format!("not run yet: its person has not run it from their alerts. Send it again with `{CONFIRMATION}: {id}` once they have, before {until}."),
+					));
+				}
+				Confirmed::Refused => return Err(Refusal::new(Code::Forbidden, "not run: its person refused it")),
+				Confirmed::Unusable(why) => format!(" ({CONFIRMATION} {id} was not taken: {why})"),
+			}
+		}
+	};
+	let (id, until) = panel.hold_call(&h, now).await?;
+	minted.0.set(id).expect("one hold a request");
+	Err(Refusal::new(
+		Code::Held,
+		format!(
+			"not run: {what}\nThis caller's level ({level}) holds it for its person{taken}, who is asked to run or refuse it in the panel's alerts and on Telegram. Once they ran it, send this same request again with `{CONFIRMATION}: {id}`, before {until}; it runs once. Or raise the level on the account page."
+		),
+	))
 }
 
 /// How the approval level takes a call.

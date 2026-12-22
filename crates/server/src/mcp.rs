@@ -6,8 +6,8 @@
 //! `initialize` opens an MCP session (`Mcp-Session-Id`), which every later request names: it keys the
 //! sandbox session `execute` runs in, and holds what the client can do. What the grant's level holds
 //! is asked of the user through the client (`elicitation/create`, on the answer's SSE stream) when it
-//! declared `elicitation`; else it is not run until the call comes with `confirmed: true`, and a cell's
-//! held call fails at once, its proposal in the error.
+//! declared `elicitation`; else the gate holds it for its person to run from their alerts (docs/ARCHITECTURE.md, Held
+//! calls), a cell's held call too, and the client calls it again with the `confirmation` it was held under.
 
 use std::{
 	collections::HashMap,
@@ -36,7 +36,7 @@ use crate::{
 	execute::{CellState, Key, PAUSE, Told},
 	oauth,
 	signin::{self, Caller, SignIn},
-	tools::{self, Class, Def, Gate, Tools},
+	tools::{self, Class, Def, Gate, Tools, Via},
 };
 
 /// Newest first; the first is answered to a client asking for one not here.
@@ -241,11 +241,12 @@ async fn endpoint(State(m): State<Mcp>, headers: HeaderMap, body: Result<Json<Va
 	.into_response()
 }
 
-/// What a held call needs before it runs when the client cannot ask: the user agreed.
-fn confirmed_property() -> Value {
+/// What a held call runs with when the client cannot ask: the id it was held under, once its person ran it.
+fn confirmation_property() -> Value {
 	json!({
-		"type": "boolean",
-		"description": "The user agreed to this call. Needed when it would be proposed, as the tool's description says; ask them first, saying what it does.",
+		"type": "string",
+		"format": "uuid",
+		"description": "The `confirmation` a call held for the person answered: they are asked to run or refuse it in the panel's alerts and on Telegram. Tell them so; once they ran it, make the same call again with this id. It runs once.",
 	})
 }
 
@@ -255,7 +256,7 @@ fn list(defs: Vec<Def>, elicit: bool) -> Value {
 		.map(|t| {
 			let mut input = t.input;
 			if !elicit && t.held {
-				input["properties"]["confirmed"] = confirmed_property();
+				input["properties"]["confirmation"] = confirmation_property();
 			}
 			let a = t.annotations;
 			json!({
@@ -317,11 +318,11 @@ async fn call(m: &Mcp, caller: &Caller, s: &Session, headers: &HeaderMap, params
 		}
 		_ => {}
 	}
-	let confirmed = match args.remove("confirmed") {
-		None | Some(Value::Bool(false)) => false,
-		Some(Value::Bool(true)) if !s.elicit => true,
-		Some(Value::Bool(true)) => return Err((-32602, "confirmed: this client asks its user itself".to_owned())),
-		Some(_) => return Err((-32602, "confirmed is a boolean".to_owned())),
+	let confirmation = match args.remove("confirmation") {
+		None => None,
+		Some(_) if s.elicit => return Err((-32602, "confirmation: this client asks its user itself".to_owned())),
+		Some(Value::String(id)) => Some(id.parse::<Uuid>().map_err(|e| (-32602, format!("confirmation: {e}")))?),
+		Some(_) => return Err((-32602, "confirmation is the id a call was held under".to_owned())),
 	};
 	let (c, own) = match name.parse::<Class>() {
 		Ok(class) => {
@@ -340,26 +341,24 @@ async fn call(m: &Mcp, caller: &Caller, s: &Session, headers: &HeaderMap, params
 		Ok(g) => g,
 		Err(e) => return Ok(Reply::Now(text(&json!({ "error": e }), true))),
 	};
-	if matches!(gate, Gate::Held) && !confirmed {
+	if matches!(gate, Gate::Held) {
 		if asks {
 			return Ok(Reply::Asking(Box::new(Work::Call { call: c, own })));
+		}
+		if !s.elicit {
+			return Ok(Reply::Now(run(m, headers, c, own, Via::Gate(confirmation)).await));
 		}
 		let Some(p) = m.tools.proposal(&c) else {
 			return Ok(Reply::Now(text(&json!({ "error": format!("no operation {:?}: search for one", c.operation) }), true)));
 		};
-		let not_run = if s.elicit {
-			"Not run: this client asks its user only on a request that accepts an event stream."
-		} else {
-			"Tell the user what this does and ask them; once they agree, call it again with \"confirmed\": true."
-		};
+		let not_run = "Not run: this client asks its user only on a request that accepts an event stream.";
 		return Ok(Reply::Now(text(&json!({ "proposed": p, "not_run": not_run }), false)));
 	}
-	Ok(Reply::Now(run(m, headers, c, own).await))
+	Ok(Reply::Now(run(m, headers, c, own, Via::Agent(Start::Automation)).await))
 }
 
-async fn run(m: &Mcp, headers: &HeaderMap, c: Call, own: bool) -> Value {
-	// r[impl wallet.automated]
-	match m.tools.call(&bearer(headers), c, Start::Automation).await {
+async fn run(m: &Mcp, headers: &HeaderMap, c: Call, own: bool, via: Via) -> Value {
+	match m.tools.call(&bearer(headers), c, via).await {
 		Ok(a) => {
 			let ok = StatusCode::from_u16(a.status).is_ok_and(|s| s.is_success());
 			match a.body {
@@ -401,7 +400,7 @@ async fn converse(m: &Mcp, s: &Session, headers: &HeaderMap, work: Work, mut out
 	match work {
 		Work::Call { call, own } =>
 			if ask(m, s, &call, &mut out).await {
-				run(m, headers, call, own).await
+				run(m, headers, call, own, Via::Agent(Start::Automation)).await // r[impl wallet.automated]
 			} else {
 				text(&json!({ "declined": format!("the user did not agree to {}: it did not run", call.operation) }), false)
 			},
@@ -466,7 +465,7 @@ fn bearer(headers: &HeaderMap) -> HeaderMap {
 
 /// What the grant lets the client do without asking.
 fn approval(caller: &Caller) -> Approval {
-	caller.granted.expect("a bearer's caller is a grant's")
+	caller.granted.expect("a bearer's caller is a grant's").approval
 }
 
 /// Whether `caller` holds `permission`, an operation's; none is everyone's.

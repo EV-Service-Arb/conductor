@@ -191,7 +191,7 @@ pub(crate) const DROPPED_UP: [&str; 14] = [
 	"cookie",
 	sa_auth::HEADER,
 	cookies::CSRF_HEADER,
-	crate::tools::CONFIRMED,
+	crate::tools::CONFIRMATION,
 	crate::grafana::VIEWER_HEADER,
 	"if-modified-since",
 	"if-unmodified-since",
@@ -574,8 +574,8 @@ async fn forward(State(f): State<Forward>, req: Request) -> Response {
 			// an MCP client's bearer is ours: it never goes up
 			parts.headers.remove(header::AUTHORIZATION);
 			match caller {
-				Ok(caller) => {
-					if let Err(r) = crate::tools::hold(f.catalog(), &parts, parts.uri.path(), &caller) {
+				Ok(mut caller) => {
+					if let Err(r) = crate::tools::hold(&f.sign_in.panel, f.catalog(), &parts, &parts.uri, &mut caller).await {
 						return signin::refused(&f.sign_in, r);
 					}
 					let start = caller.start;

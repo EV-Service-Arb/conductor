@@ -42,9 +42,11 @@ a 402 means the balance does not cover it.
 
 ## Proposals
 
-What deletes, sends or spends can come back as a proposal instead of being done: the person chose how far Claude
-acts on its own. Say in a line what it does, to what, at what cost, and wait. It runs once they agree; running it
-another way goes around their choice.
+What deletes, sends or spends can wait for the person instead of being done: they chose how far Claude acts on its
+own. When asked through the client, say in a line what it does, to what, at what cost, and wait. When it answers
+`held` with a `confirmation`, it waits in their alerts (the panel's bell, Telegram): tell them so, and once they say
+they ran it, make the same call again with that `confirmation`; it runs once. Running it another way goes around
+their choice.
 
 ## Answers
 

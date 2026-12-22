@@ -13123,7 +13123,7 @@
         "type": "string"
       },
       "Rule": {
-        "description": "- `invoice_lost`: An invoice cancelled or expired, unpaid.\n- `calendar_lost`: A brand's Google Calendar no longer answers: its bookings are not read.\n- `lead_taken`: A lead that waited for its first contact was taken: what was told of it is settled.\n- `job`: A job given to its worker, moved, or taken from them: told to that worker.\n- `job_late`: A booked job's worker not on site past its start, or the later time they said.\n- `no_show`: A worker at the door found nobody: what becomes of a deposit is an operator's call.\n- `google_mail`: A case of Google's mail turned to a person.\n- `connection_lost`: A gmail's inbox no longer answers.\n- `spilled`: Their own action drew on their wallet past what is allocated to SA.\n- `assistant_waiting`: The assistant holds a call until the person agrees to it.\n- `release_out`: A newer version of a listing a category was taken from.\n- `trash_purge`: What was removed is about to be deleted for good.\n- `feed_stalled`: A service's feed keeps failing.\n- `meter_held`: A Google account's meter reached its stop, or its guard unlinked its billing.\n- `rank_drop`: A scheduled rank scan read its GBP's ATRP worse than the run before, by its schedule's threshold or more.\n- `rank_scan_failed`: A scheduled rank scan failed, or its schedule stopped.\n- `gbp_changed`: What Google shows of a GBP changed since it was read before.\n- `gbp_standing`: Where a GBP stands with Google moved.",
+        "description": "- `invoice_lost`: An invoice cancelled or expired, unpaid.\n- `calendar_lost`: A brand's Google Calendar no longer answers: its bookings are not read.\n- `lead_taken`: A lead that waited for its first contact was taken: what was told of it is settled.\n- `job`: A job given to its worker, moved, or taken from them: told to that worker.\n- `job_late`: A booked job's worker not on site past its start, or the later time they said.\n- `no_show`: A worker at the door found nobody: what becomes of a deposit is an operator's call.\n- `google_mail`: A case of Google's mail turned to a person.\n- `connection_lost`: A gmail's inbox no longer answers.\n- `spilled`: Their own action drew on their wallet past what is allocated to SA.\n- `assistant_waiting`: The assistant holds a call until the person agrees to it.\n- `call_held`: A key's or an MCP client's call its level holds, for the person to run or refuse.\n- `release_out`: A newer version of a listing a category was taken from.\n- `trash_purge`: What was removed is about to be deleted for good.\n- `feed_stalled`: A service's feed keeps failing.\n- `meter_held`: A Google account's meter reached its stop, or its guard unlinked its billing.\n- `rank_drop`: A scheduled rank scan read its GBP's ATRP worse than the run before, by its schedule's threshold or more.\n- `rank_scan_failed`: A scheduled rank scan failed, or its schedule stopped.\n- `gbp_changed`: What Google shows of a GBP changed since it was read before.\n- `gbp_standing`: Where a GBP stands with Google moved.",
         "enum": [
           "new_lead",
           "contact_overdue",
@@ -13151,6 +13151,7 @@
           "connection_lost",
           "spilled",
           "assistant_waiting",
+          "call_held",
           "release_out",
           "trash_purge",
           "feed_stalled",

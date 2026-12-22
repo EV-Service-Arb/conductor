@@ -28,6 +28,7 @@ use sa_panel::{
 	access::Asker,
 	alerts::{Access, Address, Alert, Destination, Directory, DirectoryError, Hours, Hub, Identity, Pressed, Settings, Sought},
 	gmbs::Existing,
+	held::Confirmed,
 	import::Export,
 	seal::DataKey,
 	session::{RefreshError, Refresher, Tokens},
@@ -55,6 +56,8 @@ const PNG: &[u8] = b"\x89PNG\r\n\x1a\nnot really";
 const ROYAT: &str = "ChIJLU7jZClu5kcR4PcOOO6p3I0";
 
 const CHAMALIERES: &str = "ChIJD7fiBh9u5kcRYJSMaMOCCwQ";
+const PLUMBER: &str = "/api/v1/categories/gcid:plumber/FR";
+
 fn t0() -> Timestamp {
 	"2026-09-30T18:00:00Z".parse().unwrap()
 }
@@ -2216,4 +2219,185 @@ async fn an_access_request_is_told_again_after_a_day_and_dropped_once_held() {
 	assert_eq!(s.panel.pending_access(bob, &nothing).await.unwrap().len(), 1);
 	assert_eq!(s.panel.pending_access(bob, &operator).await.unwrap(), [], "held: dropped");
 	assert_eq!(s.panel.pending_access(bob, &nothing).await.unwrap(), [], "for good");
+}
+
+// ── a held call ───────────────────────────────────────────────────────────────────────────
+
+/// `method uri` with key `key`: its status, the id it was held under, if, and its answer.
+async fn keyed(app: &axum::Router, key: &str, method: axum::http::Method, uri: &str, body: Option<Value>, confirmation: Option<&str>) -> (StatusCode, Option<String>, Value) {
+	use tower::ServiceExt;
+	let mut req = axum::http::Request::builder().method(method).uri(uri).header(header::AUTHORIZATION, format!("Bearer {key}"));
+	if body.is_some() {
+		req = req.header(header::CONTENT_TYPE, "application/json");
+	}
+	if let Some(id) = confirmation {
+		req = req.header("x-sa-confirmation", id);
+	}
+	let res = app
+		.clone()
+		.oneshot(req.body(body.map_or(axum::body::Body::empty(), |b| axum::body::Body::from(b.to_string()))).unwrap())
+		.await
+		.unwrap();
+	let status = res.status();
+	let held = res.headers().get("x-sa-confirmation").map(|v| v.to_str().unwrap().to_owned());
+	let bytes = axum::body::to_bytes(res.into_body(), 1 << 20).await.unwrap();
+	(status, held, serde_json::from_slice(&bytes).unwrap_or(Value::Null)) // a 204 carries no JSON
+}
+
+/// A held call's note still to decide, of the key named `key`.
+async fn held_note(s: &Setup, user: Uuid, key: &str) -> Alert {
+	s.inbox(user, &aliases::admin())
+		.await
+		.into_iter()
+		.find(|a| a.rule == Rule::CallHeld && !a.buttons.is_empty() && a.text.text.starts_with(key))
+		.expect("a held call's note")
+}
+
+/// A key's call its level holds is told its person: what runs, which key asks, until when. They run it from their alerts,
+/// never an actor for them; the key sends the same request again with the id it was held under, and it runs once, for that
+/// key's same request only. A bare `x-sa-confirmed` is nobody's word.
+#[tokio::test]
+async fn a_held_call_runs_once_its_person_ran_it_from_their_alerts() {
+	use axum::http::Method;
+	let s = setup().await;
+	let app = sa_server::testing::app_with(s.panel.clone(), aliases::admin(), "olga@example.com", &"http://127.0.0.1:9".parse().unwrap(), Default::default());
+	let mut b = Browser::default();
+	b.sign_in(&app).await;
+	let (_, me) = b.call(&app, Method::GET, "/api/v1/me", None).await;
+	let user: Uuid = me["user_id"].as_str().unwrap().parse().unwrap();
+	let who = Identity {
+		user_id: user,
+		email: "olga@example.com".to_owned(),
+		email_verified: true,
+		preferred_name: "Olga".to_owned(),
+		permissions: aliases::admin(),
+	};
+	let (_, made) = b.call(&app, Method::POST, "/api/v1/me/keys", Some(json!({ "name": "n8n", "approval": "ask" }))).await;
+	let n8n = made["key"].as_str().unwrap().to_owned();
+	let (_, made) = b.call(&app, Method::POST, "/api/v1/me/keys", Some(json!({ "name": "crm", "approval": "ask" }))).await;
+	let crm = made["key"].as_str().unwrap().to_owned();
+	let category = json!({ "keywords": [{ "text": "plombier", "weight": 1.0 }], "additional": [], "excluded": { "words": [], "types": [] }, "demand": null });
+	let set_up = format!("{PLUMBER}?head=none");
+	assert!(keyed(&app, &n8n, Method::PUT, &set_up, Some(category.clone()), None).await.0.is_success(), "a write runs");
+
+	let (status, held, refused) = keyed(&app, &n8n, Method::DELETE, PLUMBER, None, None).await;
+	assert_eq!((status, &refused["code"]), (StatusCode::FORBIDDEN, &json!("held")), "{refused}");
+	let id = held.expect("the id it is held under");
+	assert!(refused["error"].as_str().unwrap().contains(&format!("x-sa-confirmation: {id}")), "{refused}");
+	let note = held_note(&s, user, "n8n").await;
+	let said = &note.text.text;
+	assert!(said.contains(&format!("n8n ·{}", &n8n[n8n.len() - 4..])), "which key asks: {said}");
+	assert!(said.contains("DELETE /api/v1/categories/gcid:plumber/FR"),
+		"what runs, until when: {said}"
+	);
+	assert!(said.contains("until"),
+		"what runs, until when: {said}"
+	);
+	assert_eq!(note.buttons.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["run", "refuse"]);
+	let (status, again, _) = keyed(&app, &n8n, Method::DELETE, PLUMBER, None, None).await;
+	assert_eq!((status, again.as_deref()), (StatusCode::FORBIDDEN, Some(id.as_str())), "the same request waits under the same id");
+	assert_eq!(s.inbox(user, &aliases::admin()).await.len(), 1, "told once");
+
+	let (status, waiting, _) = keyed(&app, &n8n, Method::DELETE, PLUMBER, None, Some(&id)).await;
+	assert_eq!((status, waiting.as_deref()), (StatusCode::FORBIDDEN, Some(id.as_str())), "not run before its person ran it");
+	assert_eq!(keyed(&app, &n8n, Method::DELETE, PLUMBER, None, Some("true")).await.0, StatusCode::BAD_REQUEST);
+	let bare = [("authorization", format!("Bearer {n8n}")), ("x-sa-confirmed", "true".to_owned())];
+	let bare: Vec<(&str, &str)> = bare.iter().map(|(k, v)| (*k, v.as_str())).collect();
+	assert_eq!(
+		Browser::default().send(&app, Method::DELETE, PLUMBER, &bare, false).await.0,
+		StatusCode::FORBIDDEN,
+		"x-sa-confirmed is nobody's word"
+	);
+
+	let actor = sa_auth::Actor {
+		sub: Uuid::now_v7().to_string(),
+		email: "helper@example.com".to_owned(),
+	};
+	assert!(
+		matches!(s.n.press(&who, Some(&actor), note.id, "run", Timestamp::now()).await.unwrap(), Pressed::NoAccess),
+		"an actor's press is not its person's word"
+	);
+	assert!(matches!(s.n.press(&who, None, note.id, "run", Timestamp::now()).await.unwrap(), Pressed::Done { left, .. } if left.is_empty()));
+
+	let (status, _, _) = keyed(&app, &crm, Method::DELETE, PLUMBER, None, Some(&id)).await;
+	assert_eq!(status, StatusCode::FORBIDDEN, "another key's");
+	let (status, _, _) = keyed(&app, &n8n, Method::DELETE, &format!("{PLUMBER}?also=1"), None, Some(&id)).await;
+	assert_eq!(status, StatusCode::FORBIDDEN, "another request's");
+	let (status, _, ran) = keyed(&app, &n8n, Method::DELETE, PLUMBER, None, Some(&id)).await;
+	assert!(status.is_success(), "its person ran it: {status} {ran}");
+	let (status, anew, _) = keyed(&app, &n8n, Method::DELETE, PLUMBER, None, Some(&id)).await;
+	assert_eq!(status, StatusCode::FORBIDDEN, "once");
+	assert_ne!(anew.as_deref(), Some(id.as_str()), "held anew");
+
+	assert!(keyed(&app, &n8n, Method::PUT, &set_up, Some(category), None).await.0.is_success());
+	let (_, held, _) = keyed(&app, &crm, Method::DELETE, PLUMBER, None, None).await;
+	let refused_id = held.unwrap();
+	let note = held_note(&s, user, "crm").await;
+	assert!(matches!(s.n.press(&who, None, note.id, "refuse", Timestamp::now()).await.unwrap(), Pressed::Done { .. }));
+	let (status, _, refused) = keyed(&app, &crm, Method::DELETE, PLUMBER, None, Some(&refused_id)).await;
+	assert_eq!((status, &refused["code"]), (StatusCode::FORBIDDEN, &json!("forbidden")), "refused: {refused}");
+	let (_, categories) = b.call(&app, Method::GET, "/api/v1/categories", None).await;
+	assert_eq!(categories["categories"].as_array().unwrap().len(), 1, "it did not run");
+}
+
+/// A held call's Run pressed on Telegram, its update delivered twice, decides it once; it runs once; one that waited past its
+/// hour neither runs nor is pressed.
+#[tokio::test]
+async fn a_held_calls_press_redelivered_decides_it_once() {
+	let s = setup().await;
+	let user = s.reached(1, utc(None, None)).await;
+	s.session(user, aliases::admin(), "Olga").await;
+	let olga = User {
+		user_id: user,
+		email: "olga@example.com".into(),
+		name: "Olga".into(),
+	};
+	s.panel.user_seen(&olga, t0()).await.unwrap();
+	let (k, _) = s
+		.panel
+		.make_key(
+			sa_panel::keys::NewKey {
+				user_id: user,
+				name: "n8n",
+				approval: sa_wire::agent::Approval::Ask,
+				permissions: &aliases::admin(),
+				email_verified: true,
+			},
+			t0(),
+		)
+		.await
+		.unwrap();
+	let hold = |binding: u8| sa_panel::held::Hold {
+		user,
+		bearer: k.id,
+		binding: [binding; 32],
+		what: "DELETE /api/v1/categories/gcid:plumber/FR",
+		quote: None,
+	};
+	let (id, _) = s.panel.hold_call(&hold(1), t0()).await.unwrap();
+	let (mid, data, message) = delivered(&s, t0()).await;
+	assert!(message.text.contains("n8n ·"),
+		"{}",
+		message.text
+	);
+	assert!(message.text.contains("DELETE /api/v1/categories/gcid:plumber/FR"),
+		"{}",
+		message.text
+	);
+	let run = &data[0];
+	s.n.handle(press("cb-1", 1, mid, run, &message), at(1_000)).await.unwrap();
+	s.n.handle(press("cb-1", 1, mid, run, &message), at(1_000)).await.unwrap();
+	assert_eq!(answers(&s), ["Записано.", "Уже записано."]);
+	assert_eq!(s.mock.calls("editMessageText").len(), 1, "edited once");
+	assert_eq!(s.panel.confirm_call(id, &hold(1), at(2_000)).await.unwrap(), Confirmed::Runs);
+	assert_eq!(s.panel.confirm_call(id, &hold(1), at(3_000)).await.unwrap(), Confirmed::Unusable("it ran once already"));
+
+	let (late, _) = s.panel.hold_call(&hold(2), t0()).await.unwrap();
+	let note = held_note(&s, user, "n8n").await;
+	let past = t0() + SignedDuration::from_hours(2);
+	let Access::Granted(who) = s.n.confirm_access(user, t0()).await.unwrap() else {
+		panic!("a live session")
+	};
+	assert!(matches!(s.n.press(&who, None, note.id, "run", past).await.unwrap(), Pressed::Gone));
+	assert_eq!(s.panel.confirm_call(late, &hold(2), past).await.unwrap(), Confirmed::Unusable("it expired"));
 }

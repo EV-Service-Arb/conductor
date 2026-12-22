@@ -340,7 +340,7 @@ second block below to it.
   `key_id`, kind, brands, and the SHA-256 of the body its MAC covered), or the **Conductor**
   itself (its hubs). The services verify it with the public half (`PANEL_ASSERTION_KEYS`,
   several while a key rotates) and trust nothing else.
-- **Hygiene:** the browser's `Cookie`, any inbound `x-sa-assertion`, `x-sa-csrf`, `x-sa-confirmed` and
+- **Hygiene:** the browser's `Cookie`, any inbound `x-sa-assertion`, `x-sa-csrf`, `x-sa-confirmation` and
   `x-sa-places-key`, an MCP client's bearer, and hop-by-hop headers (`Upgrade` included: nothing is
   upgraded through the forward) never go up; `Set-Cookie` and `x-sa-spent` never come down.
   Everything else passes (`Idempotency-Key`).
@@ -1072,8 +1072,9 @@ operation a service marks its own tool (`x-tool`, `sa_wire::agent::Tool`) as `<s
 came. Its instructions are the documents' descriptions, the conductor's then each service's. A
 call runs as their own request would, through the gate or the forward, unless the approval level
 holds it (below): then a client that declared `elicitation` asks its user (`elicitation/create`, a
-form of one boolean, on the answer's stream) and runs it on their yes; any other answers what it
-would do until it comes with `confirmed: true`, which the client sets once its user agreed.
+form of one boolean, on the answer's stream) and runs it on their yes; any other has it held at the gate
+as a bearer's own request is (a held call, below), and makes the call again with the `confirmation` it
+was held under once its person ran it.
 
 ```text
 class    an operation that          annotations              held below
@@ -1112,7 +1113,17 @@ DELETE /mcp           its session ends, the sandbox's with it
   deletes, sends or spends and ran on its own is an action already done in the answer. A bearer's own
   request is held at the `/api/v1` gate and the forward alike (`tools::hold`): its operation's class from
   the catalog, a literal segment before a template's (a service's the catalog lacks: a GET a read, else
-  held); held, it answers `403 held` with what it would do until it comes with `x-sa-confirmed: true`.
+  held); held, it is a held call.
+- **A held call is its person's to run** (`held_calls`, `sa_panel::held`). It is told its person in the
+  write that holds it (`call_held`: the operation, method, path and body; what it buys at most; the key
+  or grant asking, by name and last four; until when, an hour on), with Run and Refuse pressed in the
+  panel's alerts or on Telegram by that person alone: an actor in their account is refused, the
+  consent being theirs. It answers `403 held` with its id in `x-sa-confirmation` (and the message;
+  an MCP tool's answer `confirmation`). The same bearer's same request (method, path and query, the body
+  as canonical JSON, SHA-256) sent again with that header runs once their Run is in: admitted and spent
+  in one write, as the person's own (`Start::Person`). Waiting, it answers the same id; refused, `403
+  forbidden`; an id of another bearer or request, spent or expired, is held anew. The same request
+  waiting is told once. Nothing a caller sends confirms a held call by itself.
 - **A key is a grant without a client** (`api_keys`): made from its person's own session on the account
   page, `sa_key_` and random hex answered once, stored hashed with its last four; their bearer on
   `/api/v1`, the forward and `/mcp`, at its level, standing as a grant's caller does, revoked by its
@@ -1175,8 +1186,9 @@ conductor (holds the secrets)
 - **A held call waits in the relay, and the cell with it.** In-page, it is an action in the answer;
   `act` lets it run there and resumes the answer: a new turn, the model told what the code did next.
   A new question in the chat declines it. On MCP, a client that declared `elicitation` is asked on
-  the answer's stream; one that did not sees it refused at once, its proposal in the error. Past
-  `PAUSE` (10 min) unanswered, it is refused.
+  the answer's stream; past `PAUSE` (10 min) unanswered, it is refused. One that did not has it held at
+  the gate at once (a held call), the cell answered its `confirmation`, for the agent to make the call
+  again with once its person ran it.
 
 ## Live updates, `/api/v1/live`
 
@@ -1773,7 +1785,7 @@ invoice_paid                                                  sites           sa
 review_gone                                                   review_archive  the owners of the GMBs it names       important
 review_new, review_changed, review_reappeared, scan_failed    review_archive  (the same)                            info
 google_mail, connection_lost                                  conductor       the gmail's owner                     important
-tokens_low, browser_stopped, assistant_waiting                conductor       the person                            important
+tokens_low, browser_stopped, assistant_waiting, call_held     conductor       the person                            important
 rank_drop, rank_scan_failed                                   conductor       the person                            important
 gbp_changed                                                   conductor       the GBP's owner                       important
 gbp_standing                                                  conductor       the GBP's owner                       urgent; back to live info

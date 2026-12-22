@@ -329,6 +329,7 @@
   "alerts.rule.access_granted": "Access granted",
   "alerts.rule.access_requested": "Access requests",
   "alerts.rule.assistant_waiting": "Assistant waiting for you",
+  "alerts.rule.call_held": "A key's or app's call waiting for you",
   "alerts.rule.booked": "Bookings",
   "alerts.rule.browser_stopped": "Stopped browsers",
   "alerts.rule.calendar_lost": "Lost calendars",
@@ -2665,3 +2666,4 @@
   "window.verification.waits": "Waits for Verified",
   "window.verification.waits.what": "The fields prepared on the draft that the profile applies the hour Google verifies it"
 }
+

@@ -110,6 +110,8 @@ pub enum Rule {
 	Spilled,
 	/// The assistant holds a call until the person agrees to it.
 	AssistantWaiting,
+	/// A key's or an MCP client's call its level holds, for the person to run or refuse.
+	CallHeld,
 	AccessGranted,
 	/// A newer version of a listing a category was taken from.
 	ReleaseOut,
@@ -154,6 +156,7 @@ impl Rule {
 			| Self::Kickback
 			| Self::Spilled
 			| Self::AssistantWaiting
+			| Self::CallHeld
 			| Self::AccessGranted
 			| Self::ReleaseOut
 			| Self::TrashPurge
@@ -184,6 +187,7 @@ impl Rule {
 			| Self::TokensLow => Tier::Important,
 			Self::BrowserStopped
 			| Self::AssistantWaiting
+			| Self::CallHeld
 			| Self::AccessRequested
 			| Self::SourceSilent
 			| Self::FeedStalled
