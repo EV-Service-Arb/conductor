@@ -1098,7 +1098,7 @@ POST /mcp/authorize   the form's CSRF, the session's own user → a grant (mcp_g
 POST /mcp/token       authorization_code: code (60 s, once) + verifier; refresh_token: rotated →
                       {access_token (1 h), refresh_token, expires_in}
 POST /mcp             Bearer, else 401 with WWW-Authenticate's resource_metadata; an Origin neither
-                      ours nor Claude's 403; initialize → Mcp-Session-Id, named by every later
+                      ours, Claude's nor ChatGPT's 403; initialize → Mcp-Session-Id, named by every later
                       request (none 400, unknown or ended 404); a client's answer to what it was asked → 202
 DELETE /mcp           its session ends, the sandbox's with it
 /.well-known/oauth-{protected-resource,authorization-server}/mcp   RFC 9728, 8414

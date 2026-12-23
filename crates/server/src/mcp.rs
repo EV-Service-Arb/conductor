@@ -1,7 +1,7 @@
 //! `/mcp`: the operations to an MCP client (Streamable HTTP), as tools over [`Tools`]: `search`,
 //! a tool per [`Class`], `execute`, `poll`, and each operation that is its own (`x-tool`). The bearer
 //! is a grant's access token ([`crate::oauth`]); a call runs through the `/api/v1` gate with it, as a
-//! click would. A request whose `Origin` is a browser page of anyone but ours or Claude's is refused.
+//! click would. A request whose `Origin` is a browser page of anyone but ours, Claude's or ChatGPT's is refused.
 //!
 //! `initialize` opens an MCP session (`Mcp-Session-Id`), which every later request names: it keys the
 //! sandbox session `execute` runs in, and holds what the client can do. What the grant's level holds
@@ -43,9 +43,9 @@ use crate::{
 const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const SESSION: &str = "mcp-session-id";
 
-/// The pages of Claude's own that may send `Origin` (MCP's transport: an `Origin` present and not
+/// The clients' own pages that may send `Origin` (MCP's transport: an `Origin` present and not
 /// one of the server's is refused, against DNS rebinding). Native clients send none.
-const CLAUDE: [&str; 2] = ["https://claude.ai", "https://claude.com"];
+const CLIENT_PAGES: [&str; 3] = ["https://claude.ai", "https://claude.com", "https://chatgpt.com"];
 
 #[derive(Clone)]
 pub(crate) struct Mcp {
@@ -130,7 +130,7 @@ pub(crate) fn routes(mcp: Mcp) -> Router {
 			let origin = origin.clone();
 			async move {
 				match req.headers().get(header::ORIGIN) {
-					Some(o) if o.as_bytes() != origin.as_bytes() && !CLAUDE.iter().any(|c| o.as_bytes() == c.as_bytes()) => {
+					Some(o) if o.as_bytes() != origin.as_bytes() && !CLIENT_PAGES.iter().any(|c| o.as_bytes() == c.as_bytes()) => {
 						tracing::warn!(origin = ?o, "an MCP request from a page of another origin refused");
 						(StatusCode::FORBIDDEN, "an MCP request from a page of another origin").into_response()
 					}

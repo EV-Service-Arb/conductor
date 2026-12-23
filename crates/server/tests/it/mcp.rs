@@ -350,8 +350,8 @@ async fn every_tool_is_titled_and_runs_only_its_class() {
 	assert!(error, "{refused}");
 }
 
-/// MCP's transport: a request a page of another origin sends is refused; Claude's own pages and
-/// clients that send no `Origin` are not.
+/// MCP's transport: a request a page of another origin sends is refused; Claude's and ChatGPT's own
+/// pages and clients that send no `Origin` are not.
 #[tokio::test]
 async fn a_page_of_another_origin_is_refused() {
 	let db = TestDb::create().await;
@@ -372,6 +372,7 @@ async fn a_page_of_another_origin_is_refused() {
 	};
 	assert_eq!(from(Some("https://evil.example")).await, StatusCode::FORBIDDEN);
 	assert_eq!(from(Some("https://claude.ai")).await, StatusCode::OK);
+	assert_eq!(from(Some("https://chatgpt.com")).await, StatusCode::OK);
 	assert_eq!(from(Some(ORIGIN)).await, StatusCode::OK);
 	assert_eq!(from(None).await, StatusCode::OK);
 }
