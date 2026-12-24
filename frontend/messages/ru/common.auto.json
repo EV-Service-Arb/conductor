@@ -315,6 +315,62 @@
     "en": "Integrations",
     "t": "Интеграции"
   },
+  "account.keys": {
+    "en": "API keys",
+    "t": "API-ключи"
+  },
+  "account.keys.connect": {
+    "en": "Connect an AI",
+    "t": "Подключить ИИ"
+  },
+  "account.keys.docs": {
+    "en": "API docs",
+    "t": "Документация API"
+  },
+  "account.keys.hint": {
+    "en": "A key lets a script, n8n, Zapier or a CRM act as you: on the API as Authorization: Bearer, and on the MCP server. What its level holds waits in your alerts until you run it.",
+    "t": "Ключ позволяет скрипту, n8n, Zapier или CRM действовать от вашего имени: в API через Authorization: Bearer и на сервере MCP. То, что требует его уровень, ждёт в ваших оповещениях, пока вы не запустите это."
+  },
+  "account.keys.level": {
+    "en": "Before it acts",
+    "t": "Перед действием"
+  },
+  "account.keys.made": {
+    "en": "Made {at}, never used",
+    "t": "Создан {at}, не использовался"
+  },
+  "account.keys.make": {
+    "en": "Make a key",
+    "t": "Создать ключ"
+  },
+  "account.keys.name": {
+    "en": "What uses it: n8n",
+    "t": "Что его использует: n8n"
+  },
+  "account.keys.shown.body": {
+    "en": "Shown once. Put it where the app keeps secrets now; it cannot be shown again.",
+    "t": "Показывается один раз. Положите его туда, где приложение хранит секреты; показать его снова нельзя."
+  },
+  "account.keys.shown.copied": {
+    "en": "Copied",
+    "t": "Скопировано"
+  },
+  "account.keys.shown.copy": {
+    "en": "Copy",
+    "t": "Копировать"
+  },
+  "account.keys.shown.done": {
+    "en": "I saved it",
+    "t": "Я сохранил"
+  },
+  "account.keys.shown.title": {
+    "en": "Key for {name}",
+    "t": "Ключ для {name}"
+  },
+  "account.keys.used": {
+    "en": "Made {at}, last used {used}",
+    "t": "Создан {at}, последнее использование {used}"
+  },
   "account.mapsKey.add": {
     "en": "Check and keep",
     "t": "Проверить и сохранить"
@@ -494,6 +550,74 @@
   "add.gmail.pick": {
     "en": "Pick a gmail",
     "t": "Выберите gmail"
+  },
+  "add.localfalcon": {
+    "en": "Import from LocalFalcon",
+    "t": "Импорт из LocalFalcon"
+  },
+  "add.localfalcon.add": {
+    "en": "Add {n} · at most {cost}",
+    "t": "Добавить {n} · не более {cost}"
+  },
+  "add.localfalcon.addNone": {
+    "en": "Add",
+    "t": "Добавить"
+  },
+  "add.localfalcon.added": {
+    "en": "Added",
+    "t": "Добавлено"
+  },
+  "add.localfalcon.all": {
+    "en": "All new",
+    "t": "Все новые"
+  },
+  "add.localfalcon.done": {
+    "en": "Done",
+    "t": "Готово"
+  },
+  "add.localfalcon.empty": {
+    "en": "No place in this file.",
+    "t": "В этом файле нет мест."
+  },
+  "add.localfalcon.gmail": {
+    "en": "The gmail that manages them",
+    "t": "Gmail, который ими управляет"
+  },
+  "add.localfalcon.hint": {
+    "en": "A CSV out of LocalFalcon with a Place ID column, or a place id a line. Nothing is added until you add it.",
+    "t": "CSV из LocalFalcon со столбцом Place ID или по одному place id в строке. Ничего не добавляется, пока вы не добавите."
+  },
+  "add.localfalcon.new": {
+    "en": "New: added as verified GBPs",
+    "t": "Новые: добавляются как подтверждённые GBP"
+  },
+  "add.localfalcon.noGmail": {
+    "en": "Pick the gmail that manages them",
+    "t": "Выберите gmail, который ими управляет"
+  },
+  "add.localfalcon.notAPlace": {
+    "en": "Not a Google place id",
+    "t": "Не place id Google"
+  },
+  "add.localfalcon.others": {
+    "en": "Another person manages these",
+    "t": "Ими управляет другой человек"
+  },
+  "add.localfalcon.pick": {
+    "en": "Choose a file",
+    "t": "Выберите файл"
+  },
+  "add.localfalcon.trashed": {
+    "en": "In your trash: restore them there",
+    "t": "В вашей корзине: восстановите их там"
+  },
+  "add.localfalcon.untick": {
+    "en": "Tick the new places to add",
+    "t": "Отметьте новые места, которые нужно добавить"
+  },
+  "add.localfalcon.yours": {
+    "en": "Yours already",
+    "t": "Уже ваши"
   },
   "add.name.unnamed": {
     "en": "Google gives this place no name.",
@@ -935,6 +1059,14 @@
     "en": "told again at each step until someone calls; from your step on, it is yours to take",
     "t": "повторяется на каждом шаге, пока кто-то не позвонит; с этого момента, это ваша задача"
   },
+  "alerts.hint.gbp_changed": {
+    "en": "read by its walks on Maps and its Business Profile",
+    "t": "читается его обходами на Картах и в Профиле компании"
+  },
+  "alerts.hint.gbp_standing": {
+    "en": "suspended, disabled, closed, off Maps; its state here stays yours to move",
+    "t": "заблокирован, отключён, закрыт, пропал с Карт; его состояние здесь остаётся за вами"
+  },
   "alerts.hint.invoice_lost": {
     "en": "cancelled or expired unpaid",
     "t": "отменены или просрочены без оплаты"
@@ -1191,6 +1323,10 @@
     "en": "Lost calendars",
     "t": "Потерянные календари"
   },
+  "alerts.rule.call_held": {
+    "en": "A key's or app's call waiting for you",
+    "t": "Вызов ключа или приложения ждёт вас"
+  },
   "alerts.rule.connection_lost": {
     "en": "Lost connections",
     "t": "Потерянные подключения"
@@ -1202,6 +1338,14 @@
   "alerts.rule.feed_stalled": {
     "en": "Stalled feeds",
     "t": "Зависшие ленты"
+  },
+  "alerts.rule.gbp_changed": {
+    "en": "Changes Google made",
+    "t": "Изменения со стороны Google"
+  },
+  "alerts.rule.gbp_standing": {
+    "en": "Standing with Google",
+    "t": "Статус в Google"
   },
   "alerts.rule.google_mail": {
     "en": "Mail from Google",
@@ -1498,6 +1642,10 @@
   "alerts.unreadOnly": {
     "en": "Unread only",
     "t": "Только непрочитанные"
+  },
+  "alerts.varies.gbp_standing": {
+    "en": "live Info, pending or unverified Important, else Urgent",
+    "t": "активен — Инфо, на проверке или не подтверждён — Важное, иначе Срочное"
   },
   "alerts.varies.google_mail": {
     "en": "a suspension Urgent, else Important",
@@ -3083,6 +3231,22 @@
     "en": "7d",
     "t": "7 дн"
   },
+  "gmbs.localfalcon": {
+    "en": "LocalFalcon",
+    "t": "LocalFalcon"
+  },
+  "gmbs.localfalcon.export": {
+    "en": "Export the {n} shown",
+    "t": "Экспорт показанных ({n})"
+  },
+  "gmbs.localfalcon.import": {
+    "en": "Import…",
+    "t": "Импорт…"
+  },
+  "gmbs.localfalcon.unplaced": {
+    "en": "{n} with no place yet left out",
+    "t": "Пропущено без места: {n}"
+  },
   "gmbs.none": {
     "en": "No GMBs yet.",
     "t": "GMB пока нет."
@@ -4066,6 +4230,82 @@
   "launch.why.title": {
     "en": "Why here",
     "t": "Почему здесь"
+  },
+  "links.api.answer": {
+    "en": "Answer, {status}",
+    "t": "Ответ, {status}"
+  },
+  "links.api.auth": {
+    "en": "Authentication",
+    "t": "Аутентификация"
+  },
+  "links.api.auth.account": {
+    "en": "account page",
+    "t": "странице учётной записи"
+  },
+  "links.api.auth.connect": {
+    "en": "Connecting an AI",
+    "t": "Подключение ИИ"
+  },
+  "links.api.auth.errors": {
+    "en": "Every refusal is JSON: {\"code\", \"error\"}, code one a client acts on, error for a person.",
+    "t": "Каждый отказ приходит в JSON: {\"code\", \"error\"}, где code — для клиента, который по нему действует, а error — для человека."
+  },
+  "links.api.auth.key": {
+    "en": "Make a key under API keys on your",
+    "t": "Создайте ключ в разделе «API-ключи» на"
+  },
+  "links.api.auth.level": {
+    "en": "A key's level holds what spends, deletes or sends: such a call answers 403 with code held and the header x-sa-confirmation, an id. You are asked to run or refuse it in your alerts (the bell, Telegram); once you ran it, the same request sent again with that header runs, once. A level that lets it runs it at once. What a key spends comes from your credits and what you allocated to Service-Arb, never the rest of your wallet.",
+    "t": "Уровень ключа удерживает то, что тратит, удаляет или отправляет: такой вызов отвечает 403 с кодом held и заголовком x-sa-confirmation, то есть id. В оповещениях (колокольчик, Telegram) вас просят выполнить или отклонить его; после того как вы его выполнили, тот же запрос, отправленный снова с этим заголовком, выполнится один раз. Если уровень это разрешает, вызов выполняется сразу. Ключ тратит ваши кредиты и то, что вы выделили на Service-Arb, но никогда не остальной кошелёк."
+  },
+  "links.api.auth.mcp": {
+    "en": "The same key works on the MCP server, {mcp}.",
+    "t": "Тот же ключ работает на сервере MCP, {mcp}."
+  },
+  "links.api.auth.send": {
+    "en": ". Send it on every request as a bearer: it acts as you, with your permissions, until you revoke it. Requests need no cookie and no CSRF header.",
+    "t": ". Отправляйте его в каждом запросе как bearer: он действует от вашего имени, с вашими правами, пока вы его не отзовёте. Запросам не нужны ни cookie, ни заголовок CSRF."
+  },
+  "links.api.body": {
+    "en": "Body ({method})",
+    "t": "Тело ({method})"
+  },
+  "links.api.delete": {
+    "en": "deletes",
+    "t": "удаляет"
+  },
+  "links.api.description": {
+    "en": "Every operation your account opens, as scripts and other apps call it.",
+    "t": "Все операции, доступные вашей учётной записи, в том виде, в каком их вызывают скрипты и другие приложения."
+  },
+  "links.api.document": {
+    "en": "The OpenAPI document",
+    "t": "Документ OpenAPI"
+  },
+  "links.api.filter": {
+    "en": "Filter: a path, an id, a word",
+    "t": "Фильтр: путь, id, слово"
+  },
+  "links.api.read": {
+    "en": "read",
+    "t": "читает"
+  },
+  "links.api.send": {
+    "en": "sends outside",
+    "t": "отправляет вовне"
+  },
+  "links.api.spend": {
+    "en": "spends",
+    "t": "тратит"
+  },
+  "links.api.title": {
+    "en": "API",
+    "t": "API"
+  },
+  "links.api.write": {
+    "en": "write",
+    "t": "записывает"
   },
   "links.discord": {
     "en": "Ask the other operators",
@@ -5503,6 +5743,10 @@
     "en": "What to change, optional",
     "t": "Что изменить, необязательно"
   },
+  "mail.write.cost": {
+    "en": "at most {n}",
+    "t": "не более {n}"
+  },
   "mail.write.instruction": {
     "en": "What it should say",
     "t": "Что он должен сказать"
@@ -5851,6 +6095,30 @@
     "en": "Google categories",
     "t": "Категории Google"
   },
+  "placement.grid": {
+    "en": "Sampling grid",
+    "t": "Сетка выборки"
+  },
+  "placement.grid.depth": {
+    "en": "pick a depth under Data",
+    "t": "выберите глубину в разделе «Данные»"
+  },
+  "placement.grid.none": {
+    "en": "not held",
+    "t": "не хранится"
+  },
+  "placement.grid.part": {
+    "en": "held in part",
+    "t": "хранится частично"
+  },
+  "placement.grid.tiles": {
+    "en": "{n} tiles, {m} m apart",
+    "t": "{n} плиток, шаг {m} м"
+  },
+  "placement.grid.whole": {
+    "en": "held whole",
+    "t": "хранится целиком"
+  },
   "placement.gridOnly": {
     "en": "none · the grid alone",
     "t": "нет · только сетка"
@@ -5963,6 +6231,10 @@
     "en": "{area} under {category} v{version}: anyone may load it, each load paid by whoever pulls it.",
     "t": "{area} в категории {category} v{version}: любой может его загрузить, каждую загрузку оплачивает тот, кто её выполняет."
   },
+  "placement.pull.again": {
+    "en": ", and again those held older than picked",
+    "t": ", и снова те, что хранятся дольше выбранного срока"
+  },
   "placement.pull.depth": {
     "en": "Depth",
     "t": "Глубина"
@@ -5970,6 +6242,22 @@
   "placement.pull.depth.what": {
     "en": "places each listing is read to; a Via bills what it reads, whatever it holds",
     "t": "до скольких мест читается каждая выдача; источник берёт плату за прочитанное, сколько бы в ней ни было"
+  },
+  "placement.pull.fresh": {
+    "en": "Nothing held is that old",
+    "t": "Ничего из хранимого не настолько старое"
+  },
+  "placement.pull.lacking": {
+    "en": "Pull what is lacking",
+    "t": "Подтянуть недостающее"
+  },
+  "placement.pull.older": {
+    "en": "Refresh older than",
+    "t": "Обновить старше"
+  },
+  "placement.pull.older.what": {
+    "en": "what is held older than this is asked again, with what is lacking",
+    "t": "то, что хранится дольше этого срока, запрашивается заново вместе с недостающим"
   },
   "placement.pull.pick": {
     "en": "Pull · pick who answers and how deep",
@@ -5983,6 +6271,22 @@
     "en": "the grid's step halved or doubled; finer is asked only where a listing was cut short",
     "t": "шаг сетки уменьшен или увеличен вдвое; мельче запрашивается только там, где выдача оборвалась"
   },
+  "placement.pull.priced": {
+    "en": "{verb} · ≈ {expected} · up to {most}",
+    "t": "{verb} · ≈ {expected} · до {most}"
+  },
+  "placement.pull.pricing": {
+    "en": "pricing …",
+    "t": "считаем цену …"
+  },
+  "placement.pull.progress": {
+    "en": "{answered}/{asked} listings · {spent} spent · ≈ {left} to go",
+    "t": "{answered}/{asked} объявлений · потрачено {spent} · осталось ≈ {left}"
+  },
+  "placement.pull.refresh": {
+    "en": "Refresh",
+    "t": "Обновить"
+  },
   "placement.pull.short": {
     "en": "May stop short of the finest step — lower the depth or the step, or pull anyway.",
     "t": "Может остановиться, не дойдя до самого мелкого шага, — уменьшите глубину или шаг, или обновите всё равно."
@@ -5991,6 +6295,10 @@
     "en": "The pull stopped short of its reach at what you can spend: {n} listings of its last round were not bought.",
     "t": "Вытягивание остановилось раньше, чем достигло вашей цели: {n} объявлений из его последнего раунда не были куплены."
   },
+  "placement.pull.unheld": {
+    "en": "{verb} · {first}, up to {most}",
+    "t": "{verb} · {first}, до {most}"
+  },
   "placement.pull.via": {
     "en": "From",
     "t": "Источник"
@@ -5998,6 +6306,14 @@
   "placement.pull.via.what": {
     "en": "who answers this pull's listings",
     "t": "кто отвечает на выдачи этого обновления"
+  },
+  "placement.pull.what": {
+    "en": "asks {via} the listings this map lacks at the depth and step picked{again}: up to {units} {unit}",
+    "t": "запрашивает {via} объявления, которых этой карте не хватает на выбранной глубине и шаге{again}: до {units} {unit}"
+  },
+  "placement.pull.whole": {
+    "en": "Nothing is lacking at this reach",
+    "t": "При этом охвате ничего не недостаёт"
   },
   "placement.queries": {
     "en": "Search queries",
@@ -6010,6 +6326,14 @@
   "placement.refused.unstudied": {
     "en": "Placement does not study this category here",
     "t": "Placement не изучает эту категорию здесь"
+  },
+  "placement.sites": {
+    "en": "Top 10 sites",
+    "t": "10 лучших сайтов"
+  },
+  "placement.sites.clear": {
+    "en": "Clear the sites",
+    "t": "Очистить сайты"
   },
   "placement.studies.category": {
     "en": "Other categories",
@@ -6163,6 +6487,14 @@
     "en": "Cost: what it costs us, in dollars. ×: what a person is charged over it, 1 at cost, 0 for free. Cached answers and a person's own Maps keys cost nothing.",
     "t": "Стоимость: сколько это стоит нам, в долларах. ×: сколько человек платит за это, 1 по стоимости, 0 бесплатно. Кэшированные ответы и собственные ключи карт человека не стоят ничего."
   },
+  "rankScan.action.answerCount": {
+    "en": "{n, plural, one {# answer} other {# answers}}",
+    "t": "{n, plural, one {# ответ} few {# ответа} many {# ответов} other {# ответа}}"
+  },
+  "rankScan.action.answers": {
+    "en": "Scan {what} · {engine} · {grid} · {answers} · {cost}",
+    "t": "Сканировать {what} · {engine} · {grid} · {answers} · {cost}"
+  },
   "rankScan.action.many": {
     "en": "Scan {n} terms · {grid} · {searches} listings · {cost}",
     "t": "Сканировать {n} терминов · {grid} · {searches} записей · {cost}"
@@ -6174,6 +6506,130 @@
   "rankScan.action.serps": {
     "en": "Scan {n} terms · {grid} · {searches} Maps packs · {cost}",
     "t": "Сканировать {n} терминов · {grid} · {searches} пакетов карт · {cost}"
+  },
+  "rankScan.action.terms": {
+    "en": "{n} terms",
+    "t": "запросов: {n}"
+  },
+  "rankScan.actions": {
+    "en": "Actions",
+    "t": "Действия"
+  },
+  "rankScan.actions.add": {
+    "en": "Add",
+    "t": "Добавить"
+  },
+  "rankScan.actions.again": {
+    "en": "Read again",
+    "t": "Прочитать снова"
+  },
+  "rankScan.actions.analyse": {
+    "en": "Analyse",
+    "t": "Анализировать"
+  },
+  "rankScan.actions.apply": {
+    "en": "Apply · add to {category}",
+    "t": "Применить · добавить в {category}"
+  },
+  "rankScan.actions.broke": {
+    "en": "Nothing left to spend",
+    "t": "Тратить больше нечего"
+  },
+  "rankScan.actions.browser": {
+    "en": "Open in its browser",
+    "t": "Открыть в его браузере"
+  },
+  "rankScan.actions.busy": {
+    "en": "Reading",
+    "t": "Читаем"
+  },
+  "rankScan.actions.cancel": {
+    "en": "Cancel",
+    "t": "Отмена"
+  },
+  "rankScan.actions.confirm": {
+    "en": "Add {what} to {category}?",
+    "t": "Добавить {what} в {category}?"
+  },
+  "rankScan.actions.confirm.body": {
+    "en": "Adds {what} to {category}: {n, plural, one {its # GBP} other {all # GBPs}} and its studies, not this GBP alone.",
+    "t": "Добавляет {what} в {category}: {n, plural, one {его # GBP} few {все # GBP} many {все # GBP} other {все # GBP}} и его исследования, а не только этот GBP."
+  },
+  "rankScan.actions.confirm.unscored": {
+    "en": "Scanned, not scored, until it is weighed in the category.",
+    "t": "Просканировано, но не оценено, пока не будет взвешено в категории."
+  },
+  "rankScan.actions.cost": {
+    "en": "at most {n}",
+    "t": "не более {n}"
+  },
+  "rankScan.actions.effect": {
+    "en": "Moves: {effect}",
+    "t": "Меняет: {effect}"
+  },
+  "rankScan.actions.google": {
+    "en": "Then add it in the GBP's Google profile too: nothing of ours writes there.",
+    "t": "Затем добавьте это и в профиль GBP в Google: наши инструменты туда ничего не пишут."
+  },
+  "rankScan.actions.lacking": {
+    "en": "Not known: {what}",
+    "t": "Неизвестно: {what}"
+  },
+  "rankScan.actions.medium": {
+    "en": "medium",
+    "t": "средне"
+  },
+  "rankScan.actions.moved": {
+    "en": "{category} changed since it was read: nothing was added.",
+    "t": "{category} изменилась после чтения: ничего не добавлено."
+  },
+  "rankScan.actions.own": {
+    "en": "on your own model",
+    "t": "на вашей собственной модели"
+  },
+  "rankScan.actions.quick": {
+    "en": "quick",
+    "t": "быстро"
+  },
+  "rankScan.actions.read": {
+    "en": "read {at}",
+    "t": "прочитано {at}"
+  },
+  "rankScan.actions.reread": {
+    "en": "Reload",
+    "t": "Перезагрузить"
+  },
+  "rankScan.actions.there": {
+    "en": "In {category}",
+    "t": "В {category}"
+  },
+  "rankScan.actions.unset": {
+    "en": "Its category is not set up: set it up to apply this",
+    "t": "Его категория не настроена: настройте её, чтобы применить это"
+  },
+  "rankScan.actions.weigh": {
+    "en": "Weight of one {tier}",
+    "t": "Вес одного {tier}"
+  },
+  "rankScan.actions.weigh.missing": {
+    "en": "Give it a weight above 0: a weight is a person's to give",
+    "t": "Задайте вес больше 0: вес назначает человек"
+  },
+  "rankScan.actions.weigh.now": {
+    "en": "Its tiers now: {tiers}",
+    "t": "Его уровни сейчас: {tiers}"
+  },
+  "rankScan.actions.weigh.suggested": {
+    "en": "The model suggests {weight}: {why}",
+    "t": "Модель предлагает {weight}: {why}"
+  },
+  "rankScan.actions.weigh.what": {
+    "en": "A weight is what one competitor found under {tier} counts for in this category's studies, against one found under {trade}.",
+    "t": "Вес — это то, сколько в исследованиях этой категории стоит один конкурент, найденный под {tier}, по сравнению с найденным под {trade}."
+  },
+  "rankScan.actions.what": {
+    "en": "What to change, read off this scan by the model: who ranks above yours where, against its profile and its category. Each action says what of the scan it rests on.",
+    "t": "Что менять, прочитано моделью по этому скану: кто и где ранжируется выше вашего, с учётом его профиля и категории. Каждое действие указывает, на какую часть скана оно опирается."
   },
   "rankScan.agreement": {
     "en": "{pair}: ρ {rho} over {n} pts.",
@@ -6206,6 +6662,38 @@
   "rankScan.alerts.places": {
     "en": "places",
     "t": "мест"
+  },
+  "rankScan.answers.cited": {
+    "en": "Cited in",
+    "t": "Цитируется в"
+  },
+  "rankScan.answers.cited.what": {
+    "en": "Answers citing a page of its site, or its Maps listing",
+    "t": "Ответы, цитирующие страницу его сайта или его карточку на Картах"
+  },
+  "rankScan.answers.first": {
+    "en": "Among the first three",
+    "t": "Среди первых трёх"
+  },
+  "rankScan.answers.named": {
+    "en": "Named in",
+    "t": "Упомянут в"
+  },
+  "rankScan.answers.order": {
+    "en": "Mean order",
+    "t": "Средний порядок"
+  },
+  "rankScan.answers.order.what": {
+    "en": "Its mean place among those an answer names, over the answers naming it",
+    "t": "Его среднее место среди названных в ответе, по ответам, которые его называют"
+  },
+  "rankScan.answers.sources": {
+    "en": "Sources the answers cite",
+    "t": "Источники, которые цитируют ответы"
+  },
+  "rankScan.answers.sources.none": {
+    "en": "None cited.",
+    "t": "Ничего не цитируется."
   },
   "rankScan.area.add": {
     "en": "Add a GBP here",
@@ -6367,6 +6855,10 @@
     "en": "South-west",
     "t": "Юго-запад"
   },
+  "rankScan.cost.answer": {
+    "en": "One answer per point and term.",
+    "t": "Один ответ на точку и запрос."
+  },
   "rankScan.cost.fits": {
     "en": "{side}×{side} fits your {n}.",
     "t": "{side}×{side} укладывается в ваши {n}."
@@ -6378,6 +6870,10 @@
   "rankScan.cost.none": {
     "en": "You can spend {n}: no grid of these terms fits.",
     "t": "Вы можете потратить {n}: ни одна из этих записей не подходит. "
+  },
+  "rankScan.cost.perplexity": {
+    "en": "One answer per point and term, each at most {n}: Perplexity bills its answer's tokens, fewer than that.",
+    "t": "Один ответ на точку и запрос, каждый не более {n}: Perplexity выставляет счёт за токены ответа, их меньше."
   },
   "rankScan.cost.rival": {
     "en": "Each rival no listing described: {n}, once. Your gmails' own Maps keys cost nothing.",
@@ -6422,6 +6918,10 @@
   "rankScan.grid": {
     "en": "Grid",
     "t": "Сетка"
+  },
+  "rankScan.grid.country": {
+    "en": "{engine} takes no searcher's point: each term is asked once, of {country}.",
+    "t": "{engine} не принимает точку поискового запроса: каждый запрос задаётся один раз, для страны {country}."
   },
   "rankScan.heat": {
     "en": "Heat",
@@ -6631,6 +7131,14 @@
     "en": "Place",
     "t": "Место"
   },
+  "rankScan.rivals.offered": {
+    "en": "Read for, beside it: the rivals its scorecard ranks above it",
+    "t": "Читать также рядом с ним: конкурентов, которых его карточка оценки ранжирует выше него"
+  },
+  "rankScan.rivals.offered.none": {
+    "en": "No rank scan of it ended: no rivals to read for.",
+    "t": "Ни один скан ранга не завершён: читать конкурентов не для чего."
+  },
   "rankScan.schedule": {
     "en": "Schedule it: first run now",
     "t": "Запланировать: первая попытка сейчас"
@@ -6647,9 +7155,33 @@
     "en": "Where the orderings come from",
     "t": "Откуда берутся сортировки"
   },
+  "rankScan.source.answers": {
+    "en": "Whom the answer names, in order: the GBP and the rivals ticked, by name or site, and those the engine names itself.",
+    "t": "Кого называет ответ, по порядку: GBP и отмеченные конкуренты, по названию или сайту, и те, кого движок называет сам."
+  },
+  "rankScan.source.answersName": {
+    "en": "AI answers",
+    "t": "ИИ-ответы"
+  },
+  "rankScan.source.answersRead": {
+    "en": "{engine}'s answer to each term as a searcher's prompt, {where}. The order is among the businesses it is read for and those the engine names itself; its text is held, not shown.",
+    "t": "Ответ {engine} на каждый запрос как на запрос пользователя, {where}. Порядок учитывает компании, для которых читается ответ, и тех, кого движок называет сам; его текст хранится, но не показывается."
+  },
+  "rankScan.source.answersUnavailable": {
+    "en": "AI answers unavailable: {why}",
+    "t": "ИИ-ответы недоступны: {why}"
+  },
+  "rankScan.source.country": {
+    "en": "asked of {country}",
+    "t": "запрос для страны {country}"
+  },
   "rankScan.source.desktop": {
     "en": "Desktop",
     "t": "Десктоп"
+  },
+  "rankScan.source.engine": {
+    "en": "Engine",
+    "t": "Движок"
   },
   "rankScan.source.listing": {
     "en": "{via}'s listing from each point: it follows the Maps pack, and is not it.",
@@ -6686,6 +7218,10 @@
   "rankScan.source.noCountry": {
     "en": "It has no country, so the language its terms are asked in is unknown.",
     "t": "У него нет страны, поэтому язык, на котором запрашиваются его термины, неизвестен."
+  },
+  "rankScan.source.point": {
+    "en": "asked from each point",
+    "t": "запрос из каждой точки"
   },
   "rankScan.source.via": {
     "en": "Answered by",
@@ -7975,6 +8511,26 @@
     "en": "Add a keyword in {lang} — no city: the grid point is the place",
     "t": "Добавьте ключевое слово на языке {lang} — без города: местом служит точка сетки"
   },
+  "trades.keywords.byVolume": {
+    "en": "Weigh by searches",
+    "t": "Взвешивать по запросам"
+  },
+  "trades.keywords.byVolume.none": {
+    "en": "needs the searches of {reference}, the reference",
+    "t": "нужны запросы {reference}, эталона"
+  },
+  "trades.keywords.byVolume.what": {
+    "en": "each scored keyword: its searches over {reference}'s",
+    "t": "каждое оценённое ключевое слово: его запросы относительно запросов {reference}"
+  },
+  "trades.keywords.competition": {
+    "en": "competition {n}",
+    "t": "конкуренция {n}"
+  },
+  "trades.keywords.nowhere": {
+    "en": "No country: Google Ads is read per country.",
+    "t": "Нет страны: Google Ads читается по странам."
+  },
   "trades.keywords.reference": {
     "en": "the primary's name · the reference",
     "t": "название основной · эталон"
@@ -7991,6 +8547,14 @@
     "en": "Suggested keywords",
     "t": "Предлагаемые ключевые слова"
   },
+  "trades.keywords.suggested.none": {
+    "en": "Every suggestion is among its keywords.",
+    "t": "Все подсказки уже среди его ключевых слов."
+  },
+  "trades.keywords.take": {
+    "en": "Add {keyword}",
+    "t": "Добавить {keyword}"
+  },
   "trades.keywords.unscored": {
     "en": "scanned, not scored",
     "t": "сканируется, не оценивается"
@@ -7998,6 +8562,14 @@
   "trades.keywords.volume": {
     "en": "{n}/mo",
     "t": "{n}/мес"
+  },
+  "trades.keywords.volumes": {
+    "en": "Monthly searches of {count} · {n}",
+    "t": "Запросов в месяц у {count} · {n}"
+  },
+  "trades.keywords.volumes.held": {
+    "en": "every keyword's monthly searches held",
+    "t": "хранятся ежемесячные запросы каждого ключевого слова"
   },
   "trades.keywords.weigh": {
     "en": "Weight of {keyword}",
@@ -9071,6 +9643,14 @@
     "en": "service areas",
     "t": "зоны обслуживания"
   },
+  "window.log.field.categories": {
+    "en": "other categories",
+    "t": "другие категории"
+  },
+  "window.log.field.category": {
+    "en": "category",
+    "t": "категория"
+  },
   "window.log.field.country": {
     "en": "country",
     "t": "страна"
@@ -9078,6 +9658,10 @@
   "window.log.field.customersVisit": {
     "en": "customers visit",
     "t": "клиенты приходят"
+  },
+  "window.log.field.description": {
+    "en": "description",
+    "t": "описание"
   },
   "window.log.field.googlePrimary": {
     "en": "Google category",
@@ -9138,6 +9722,14 @@
   "window.log.gmail": {
     "en": "Moved to another gmail",
     "t": "Перенесён на другой gmail"
+  },
+  "window.log.google": {
+    "en": "Google",
+    "t": "Google"
+  },
+  "window.log.googleChanged": {
+    "en": "Google changed: {fields}",
+    "t": "Google изменил: {fields}"
   },
   "window.log.launched": {
     "en": "Browser launched",
@@ -9207,6 +9799,54 @@
     "en": "A scan of its reviews failed",
     "t": "Не удалось просканировать его отзывы"
   },
+  "window.log.standing.closedPermanently": {
+    "en": "permanently closed",
+    "t": "закрыт навсегда"
+  },
+  "window.log.standing.closedTemporarily": {
+    "en": "temporarily closed",
+    "t": "временно закрыт"
+  },
+  "window.log.standing.conflict": {
+    "en": "claimed by another account",
+    "t": "заявлен другой учётной записью"
+  },
+  "window.log.standing.disabled": {
+    "en": "disabled",
+    "t": "отключён"
+  },
+  "window.log.standing.live": {
+    "en": "live",
+    "t": "активен"
+  },
+  "window.log.standing.offMaps": {
+    "en": "off Maps",
+    "t": "нет на Картах"
+  },
+  "window.log.standing.pending": {
+    "en": "verification pending",
+    "t": "проверка ожидается"
+  },
+  "window.log.standing.suspended": {
+    "en": "suspended",
+    "t": "заблокирован"
+  },
+  "window.log.standing.unlisted": {
+    "en": "not among its gmail's locations",
+    "t": "нет среди локаций его gmail"
+  },
+  "window.log.standing.unverified": {
+    "en": "unverified",
+    "t": "не подтверждён"
+  },
+  "window.log.standingFirst": {
+    "en": "On Google, first read: {to}",
+    "t": "В Google, первое чтение: {to}"
+  },
+  "window.log.standingMoved": {
+    "en": "On Google: {from} → {to}",
+    "t": "В Google: {from} → {to}"
+  },
   "window.log.stopped": {
     "en": "Browser stopped",
     "t": "Браузер остановлен"
@@ -9238,6 +9878,34 @@
   "window.log.verification": {
     "en": "Verification",
     "t": "Верификация"
+  },
+  "window.log.via.business": {
+    "en": "read on its Business Profile",
+    "t": "прочитано в его Профиле компании"
+  },
+  "window.log.via.walk": {
+    "en": "read on Maps",
+    "t": "прочитано на Картах"
+  },
+  "window.log.watch.business": {
+    "en": "Business Profile: {said}",
+    "t": "Профиль компании: {said}"
+  },
+  "window.log.watch.notGranted": {
+    "en": "not read, its gmail's grant has not answered (Connections)",
+    "t": "не прочитано, доступ его gmail не отвечает (Подключения)"
+  },
+  "window.log.watch.notWalked": {
+    "en": "not read yet: its Maps listing is read once it is verified",
+    "t": "пока не прочитано: его карточка на Картах читается после подтверждения"
+  },
+  "window.log.watch.read": {
+    "en": "{standing}, read {at}",
+    "t": "{standing}, прочитано {at}"
+  },
+  "window.log.watch.walk": {
+    "en": "Maps: {said}",
+    "t": "Карты: {said}"
   },
   "window.mail": {
     "en": "With Google",
@@ -9575,6 +10243,10 @@
     "en": "Copy",
     "t": "Копировать"
   },
+  "window.reviews.replyCost": {
+    "en": "at most {n}",
+    "t": "не более {n}"
+  },
   "window.reviews.replyMoved": {
     "en": "The reply changed since",
     "t": "Ответ с тех пор изменился"
@@ -9623,6 +10295,62 @@
     "en": "Scan queued",
     "t": "Сканирование поставлено в очередь"
   },
+  "window.reviews.scorecard": {
+    "en": "Against the rivals above it",
+    "t": "Против конкурентов выше него"
+  },
+  "window.reviews.scorecard.above": {
+    "en": "Above it",
+    "t": "Выше него"
+  },
+  "window.reviews.scorecard.failed": {
+    "en": "archive down",
+    "t": "архив недоступен"
+  },
+  "window.reviews.scorecard.newest": {
+    "en": "Newest",
+    "t": "Новейший"
+  },
+  "window.reviews.scorecard.noScan": {
+    "en": "no rank scan ended yet: its rivals are those a scan ranks above it",
+    "t": "ни один скан ранга ещё не завершён: его конкуренты — те, кого скан ранжирует выше него"
+  },
+  "window.reviews.scorecard.pace": {
+    "en": "Pace / mo",
+    "t": "Темп / мес"
+  },
+  "window.reviews.scorecard.paceWhy": {
+    "en": "Google's count's change a month, over the last 90 days' reads",
+    "t": "изменение счётчика Google за месяц, по чтениям за последние 90 дней"
+  },
+  "window.reviews.scorecard.rating": {
+    "en": "Rating",
+    "t": "Рейтинг"
+  },
+  "window.reviews.scorecard.readOnce": {
+    "en": "read once",
+    "t": "прочитано один раз"
+  },
+  "window.reviews.scorecard.replied": {
+    "en": "Replied",
+    "t": "Ответили"
+  },
+  "window.reviews.scorecard.reviews": {
+    "en": "Reviews",
+    "t": "Отзывы"
+  },
+  "window.reviews.scorecard.scan": {
+    "en": "top {n} at the most points of the scan {ago} · {terms}",
+    "t": "топ-{n} в наибольшем числе точек скана {ago} · {terms}"
+  },
+  "window.reviews.scorecard.short": {
+    "en": "{days} d of reads",
+    "t": "{days} дн. чтений"
+  },
+  "window.reviews.scorecard.untracked": {
+    "en": "not tracked",
+    "t": "не отслеживается"
+  },
   "window.reviews.search": {
     "en": "Text or author",
     "t": "Текст или автор"
@@ -9634,6 +10362,10 @@
   "window.reviews.shown": {
     "en": "The rating Google shows, over time",
     "t": "Рейтинг, который показывает Google, во времени"
+  },
+  "window.reviews.shownReads": {
+    "en": "{n, plural, =0 {not read in 90 d} one {read once in 90 d} other {# reads in 90 d}}, by a rank scan or a place asked",
+    "t": "{n, plural, =0 {не читался за 90 дн.} one {прочитан один раз за 90 дн.} few {# чтения за 90 дн.} many {# чтений за 90 дн.} other {# чтения за 90 дн.}}, по скану ранга или запрошенному месту"
   },
   "window.reviews.snapshot": {
     "en": "Snapshot",
