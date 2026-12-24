@@ -4,16 +4,16 @@ import { holds, safeContinue } from "@/features/request-access/model/access";
 
 /** What Claude Code's MCP client sends playbook, its scope padded to the longest seen (375 bytes). */
 const BARE =
-  "/playbook_mcp/authorize?response_type=code&client_id=c1a2b3c4-d5e6-47f8-9a0b-1c2d3e4f5a6b&code_challenge=" +
+  "/mcp/authorize?response_type=code&client_id=c1a2b3c4-d5e6-47f8-9a0b-1c2d3e4f5a6b&code_challenge=" +
   "A".repeat(43) +
   "&code_challenge_method=S256&redirect_uri=http%3A%2F%2Flocalhost%3A54321%2Fcallback&state=" +
   "B".repeat(43) +
-  "&resource=https%3A%2F%2Fsa.evinvest.ltd%2Fplaybook_mcp&scope=";
+  "&resource=https%3A%2F%2Fsa.evinvest.ltd%2Fmcp&scope=";
 const AUTHORIZE = BARE + "s".repeat(375 - BARE.length);
 
 describe("continue", () => {
   it.each([
-    ["/playbook_mcp/authorize?x=1", "/playbook_mcp/authorize?x=1"],
+    ["/mcp/authorize?x=1", "/mcp/authorize?x=1"],
     ["//evil.example/x", null],
     ["/\\evil.example", null],
     ["https://evil.example/", null],
