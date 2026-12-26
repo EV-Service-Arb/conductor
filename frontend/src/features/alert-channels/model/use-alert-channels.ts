@@ -10,9 +10,10 @@ import { notifyFailure } from "@/shared/ui/notify";
 
 import { switched } from "./channels";
 
-/** A press's answer (the expected one while `busy`), over the read it was made on. */
+/** A press's answer (the expected one while `busy`), and the reads it stands over. */
 interface Write {
-  over: AlertChannels;
+  /** Those seen up to its answer: any of them may predate it. The `reload` after it drops the ones still in flight. */
+  over: Set<AlertChannels>;
   answer: AlertChannels;
   busy: boolean;
 }
@@ -25,18 +26,19 @@ export function useAlertChannels() {
   const read = useResource(api, "/alerts/channels");
   const [write, setWrite] = useState<Write | null>(null);
   const data = read.status === "ok" ? read.data : null;
-  // a re-read that lands mid-write may predate the press
-  const shown = write !== null && (write.busy || write.over === data) ? write.answer : data;
+  if (write?.busy && data !== null) write.over.add(data);
+  const shown = write !== null && (write.busy || (data !== null && write.over.has(data))) ? write.answer : data;
 
   async function set(method: Method, enabled: boolean) {
     if (data === null || shown === null || write?.busy) return;
-    setWrite({ over: data, answer: switched(shown, method, enabled), busy: true });
+    const over = new Set([data]);
+    setWrite({ over, answer: switched(shown, method, enabled), busy: true });
     try {
       const answer = await ok(api.PUT("/alerts/channels/{method}", { params: { path: { method } }, body: { enabled } }));
-      setWrite({ over: data, answer, busy: false });
+      setWrite({ over, answer, busy: false });
     } catch (e) {
       // back to what was accepted before this press: the read may not have caught up with it
-      setWrite({ over: data, answer: shown, busy: false });
+      setWrite({ over: new Set([data]), answer: shown, busy: false });
       notifyFailure(e, t);
     } finally {
       read.reload();
