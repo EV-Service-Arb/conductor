@@ -9,6 +9,7 @@ use std::{
 
 use eyre::WrapErr;
 use jiff::Timestamp;
+use sa_core::prices::Unpaid;
 use sa_wire::prices::Item;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
@@ -23,6 +24,8 @@ use crate::{
 	wallet::{Asked, Taken},
 };
 
+/// How upstream's `ErrorCode` says the SA account is what lacks.
+pub const SA_BALANCE_SHORT: &str = "sa_balance_short";
 /// Rows in one push.
 const BATCH: i64 = 200;
 
@@ -170,7 +173,7 @@ impl Upstream {
 	}
 
 	/// `asked` taken from the subject's money upstream, priced there; its refusal as upstream said it.
-	pub(crate) async fn spend(&self, asked: &Asked) -> eyre::Result<Result<Taken, String>> {
+	pub(crate) async fn spend(&self, asked: &Asked) -> eyre::Result<Result<Taken, Unpaid>> {
 		let res = self.post("/replica/spend", asked).await?;
 		let status = res.status();
 		if status.is_success() {
@@ -181,7 +184,10 @@ impl Upstream {
 			.as_str()
 			.ok_or_else(|| eyre::eyre!("upstream refused a spend {status} without saying why: {body}"))?;
 		match status {
-			reqwest::StatusCode::PAYMENT_REQUIRED | reqwest::StatusCode::SERVICE_UNAVAILABLE => Ok(Err(why.to_owned())),
+			reqwest::StatusCode::PAYMENT_REQUIRED | reqwest::StatusCode::SERVICE_UNAVAILABLE => Ok(Err(Unpaid {
+				why: why.to_owned(),
+				sa_balance: body["code"] == SA_BALANCE_SHORT,
+			})),
 			_ => eyre::bail!("upstream refused a spend {status}: {why}"),
 		}
 	}

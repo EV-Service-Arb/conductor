@@ -154,7 +154,7 @@ bearer_token_env_var = "SA_API_KEY"`}</CodeBlock>
 
       <DocSection title="Cost">
         <p>
-          Prices are in US dollars, and what something costs is quoted before it is bought. It is paid from your daily credits first, then from what you allocated to Service-Arb in your wallet. A connected app or a key never draws on the rest of your wallet, and nothing is bought past what you can pay.
+          Prices are in US dollars, and what something costs is quoted before it is bought. It is paid from your daily credits first, then from your SA account in your wallet. Nothing is ever taken from the rest of your wallet, and nothing is bought past what you can pay.
         </p>
       </DocSection>
 

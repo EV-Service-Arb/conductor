@@ -18,7 +18,7 @@ use sa_panel::{
 	Panel,
 	import::Export,
 	seal::DataKey,
-	testing::{TestDb, admin, operator, panel_on},
+	testing::{FakeBank, TestDb, admin, operator, panel_on},
 };
 use sa_places::{Google, Keys};
 use sa_server::{
@@ -73,6 +73,7 @@ async fn details(State(s): State<Stub>, headers: HeaderMap, Path(id): Path<Strin
 struct World {
 	stub: Stub,
 	panel: Panel,
+	bank: Arc<FakeBank>,
 	app: Router,
 	b: Browser,
 	db: TestDb,
@@ -111,6 +112,8 @@ impl World {
 			google,
 			sa_places::Accounts::new(vec![sa_panel::testing::account("house", Some(SHARED), Some("browser-key"))], sa_panel::testing::slices()),
 		);
+		let bank = Arc::new(FakeBank::default());
+		let panel = panel.with_bank(bank.clone());
 		let empty = Export {
 			people: vec![],
 			gmails: vec![],
@@ -135,7 +138,15 @@ impl World {
 		let app = http::app(sign_in, Some(forward), None, Default::default(), None, None, None, sa_server::testing::sandbox(), None);
 		let mut b = Browser::default();
 		b.sign_in(&app).await;
-		Self { stub, panel, app, b, db, seen }
+		Self {
+			stub,
+			panel,
+			bank,
+			app,
+			b,
+			db,
+			seen,
+		}
 	}
 
 	async fn call(&mut self, method: Method, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
@@ -235,7 +246,7 @@ async fn below_the_price_nothing_is_bought() {
 	let balance = w.balance().await;
 	w.price(balance.div_euclid(1000) + 1).await;
 	let (status, refused) = w.add_gbp(gmail, PROCOPE).await;
-	assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+	assert_eq!((status, &refused["code"]), (StatusCode::PAYMENT_REQUIRED, &json!("unaffordable")), "{refused}");
 	assert!(refused["error"].as_str().unwrap().contains("Maps key"), "the remedy named: {refused}");
 	assert_eq!(w.billed(), Vec::<String>::new(), "Google never asked");
 	assert_eq!(w.balance().await, balance);
@@ -244,6 +255,62 @@ async fn below_the_price_nothing_is_bought() {
 	let (status, gbp) = w.add_gbp(gmail, PROCOPE).await;
 	assert_eq!(status, StatusCode::CREATED, "the whole balance is enough: {gbp}");
 	assert_eq!(w.balance().await, 0);
+}
+
+// r[verify wallet.short]
+#[tokio::test]
+async fn a_buy_past_the_sa_account_is_refused_as_its_balance_short_and_one_past_the_mandate_is_not() {
+	let mut w = World::new().await;
+	let gmail = w.gmail("a@gmail.com").await; // their first request: the conductor knows them from it
+	let who = DevIdentity::named("dev@localhost");
+	let subject = sa_panel::scope::Told::Subject {
+		user_id: who,
+		auth_subject: "dev".to_owned(),
+	};
+	w.panel.apply_scope(&[subject], 1).await.unwrap();
+	w.panel
+		.change_balance(who, sa_panel::tokens::Change::Set { n: 0, note: None }, "admin@localhost", jiff::Timestamp::now())
+		.await
+		.unwrap()
+		.unwrap();
+	w.bank.fund("dev", 10_000);
+	w.price_map(11).await;
+	w.price(11).await;
+
+	let short = (
+		StatusCode::PAYMENT_REQUIRED,
+		json!({ "code": "sa_balance_short", "error": "The map: it costs $0.011, past your $0.00 of credits and $0.01 on your SA account: move money to it" }),
+	);
+	assert_eq!(w.load_map().await, short);
+	assert_eq!(short.1["code"], sa_panel::replica::SA_BALANCE_SHORT, "as a replica reads it");
+	let (status, refused) = w.add_gbp(gmail, PROCOPE).await;
+	assert_eq!(
+		(status, &refused["code"]),
+		(StatusCode::PAYMENT_REQUIRED, &json!("sa_balance_short")),
+		"a Places buy too: {refused}"
+	);
+	assert_eq!(w.billed(), Vec::<String>::new(), "Google never asked");
+	let (_, tokens) = w.call(Method::GET, "/api/v1/tokens", None).await;
+	assert_eq!(
+		(&tokens["wallet"], &tokens["reach"]),
+		(&json!({ "state": "linked", "allocated": 10_000, "main": null }), &json!(10_000)),
+		"{tokens}"
+	);
+
+	w.bank.fund_capped("dev", 1_000_000, 10_000);
+	let (status, refused) = w.load_map().await;
+	assert_eq!(
+		(status, &refused["code"]),
+		(StatusCode::PAYMENT_REQUIRED, &json!("unaffordable")),
+		"no money moved helps: {refused}"
+	);
+
+	w.price_map(10).await;
+	let (status, bought) = w.load_map().await;
+	assert_eq!(status, StatusCode::OK, "{bought}");
+	w.panel.send_debits(jiff::Timestamp::now()).await.unwrap();
+	let charged: Vec<_> = w.bank.charged().into_iter().map(|d| d.usd_micros).collect();
+	assert_eq!(charged, [10_000], "the one bought");
 }
 
 #[tokio::test]

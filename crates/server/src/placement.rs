@@ -704,8 +704,8 @@ async fn quoted(s: &ApiState, p: &Placement, def: Definition, reach: Reach, sinc
 /// named, at the caller's money.
 ///
 /// As the study is refused, and: 400 a reach past depth 20 to 100 by 20 or precision -2 to 2; 402
-/// `unaffordable` when the first round may cost more than the balance, nothing bought; 502 what the Via
-/// refused, its sentence; 503 a Via not configured here. Past the first round, a listing past the balance
+/// `sa_balance_short` or `unaffordable` when the first round may cost more than the balance, nothing bought;
+/// 502 what the Via refused, its sentence; 503 a Via not configured here. Past the first round, a listing past the balance
 /// ends the pull short of the reach: built of what it bought, and `x-pull-short` the listings of that
 /// round it did not. What it bought is charged, and owed back when the pull failed.
 async fn pull(
@@ -797,7 +797,7 @@ async fn pulled(s: &ApiState, caller: &Caller, p: &Placement, def: Definition, r
 			.await
 			.map(|b| (b, if let gmaps_scan::pull::Pulled::Short(left) = end { Some(left) } else { None })),
 		Err(e) => Err(match e {
-			BuyError::Unpaid(why) => Refusal::new(Code::Unaffordable, why),
+			BuyError::Unpaid(unpaid) => unpaid.into(),
 			BuyError::Refused(why) | BuyError::Run(why) => Refusal::new(Code::BadGateway, why),
 			BuyError::Failed(e) => e.wrap_err("buying a study's listing").into(),
 		}),

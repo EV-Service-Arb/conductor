@@ -4,11 +4,12 @@ import { ConfirmDialog } from "@evinvest/uikit";
 import { type ReactNode, useState } from "react";
 
 import { useT } from "@/shared/i18n";
+import { FundOffer } from "@/shared/ui/fund";
 import { MandateOffer } from "@/shared/ui/mandate";
 
 import { tokens as keys } from "./i18n";
 import { useTokens } from "./use-tokens";
-import { usd } from "./usd";
+import { held as balance, usd } from "./usd";
 
 type Act = () => Promise<void>;
 
@@ -39,6 +40,8 @@ export function useSpendConfirm(): { ask: (cost: number | undefined, act: Act) =
         <>
           {t(keys.confirm.body, "This costs ≈ {cost} of the {reach} you can spend.", { cost: usd(asked.cost), reach: usd(held.data.reach) })}
           {asked.cost > held.data.reach && <MandateOffer />}
+          {/* past what they hold, not merely past the mandate's caps */}
+          {held.data.wallet.state === "linked" && asked.cost > balance(held.data) && <FundOffer onGo={() => answer(false)} />}
         </>
       }
       confirmLabel={t(keys.confirm.spend, "Spend")}

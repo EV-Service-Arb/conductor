@@ -366,8 +366,7 @@ impl<A: Tool, B: Tool> Tool for (A, B) {
 	}
 }
 
-// r[impl wallet.automated]
-/// Who started what spends (docs/spec/wallet.md): only a person's own action reaches past what they allocated.
+/// Who started what spends, kept beside the charge: the same money pays either way (docs/spec/wallet.md).
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Start {
@@ -375,7 +374,7 @@ pub enum Start {
 	Automation,
 }
 
-/// Whose money a spend draws on, and how far it may reach.
+/// Whose money a spend draws on, and who started it.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 pub struct Wallet {
 	pub user: Uuid,

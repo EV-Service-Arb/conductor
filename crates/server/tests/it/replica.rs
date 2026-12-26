@@ -446,7 +446,7 @@ async fn a_replicas_spend_is_priced_and_taken_upstream_as_whoever_started_it_the
 		)
 		.await
 		.unwrap();
-	prod.bank.fund("ann", 0);
+	prod.bank.fund("ann", 2_000);
 	prod.panel
 		.change_balance(ann, sa_panel::tokens::Change::Set { n: 1_000, note: None }, "admin@localhost", jiff::Timestamp::now())
 		.await
@@ -462,18 +462,23 @@ async fn a_replicas_spend_is_priced_and_taken_upstream_as_whoever_started_it_the
 	let by = |start| Spender::new(Wallet { user: ann, start });
 	let used = std::array::from_fn(|i| (Item::Claude(ClaudeTokens::VARIANTS[i]), if i == 0 { 1_000_000 } else { 0 }));
 
-	let mut tab = dev.model_tab(by(Start::Person), "answer-1", "An answer", jiff::Timestamp::now()).await.unwrap().unwrap();
+	let mut tab = dev.model_tab(by(Start::Person), "answer-1", "An answer", &[used], jiff::Timestamp::now()).await.unwrap().unwrap();
 	dev.model_used(by(Start::Person), "claude", used, Some(&mut tab), jiff::Timestamp::now()).await.unwrap();
 	assert_eq!(tab.charged, 3_000, "upstream's price, the replica holding none of its own");
 	let money = prod.panel.tokens(ann, jiff::Timestamp::now()).await.unwrap().unwrap();
 	assert_eq!(money.credits, 0, "upstream's credits first");
-	prod.panel.send_debits().await.unwrap();
-	let [(debit, spilled)] = prod.bank.charged().try_into().unwrap();
-	assert_eq!((debit.usd_micros, debit.by_person, spilled), (2_000, true, 2_000), "a person's click there draws on their main");
+	prod.panel.send_debits(jiff::Timestamp::now()).await.unwrap();
+	let [debit] = prod.bank.charged().try_into().unwrap();
+	assert_eq!((debit.usd_micros, debit.by_person), (2_000, true), "then their SA account, a person's click there");
 	assert_eq!(count(&profile.db(), "SELECT count(*) FROM debits").await, 0, "nothing spent on the replica's own books");
 
-	let refused = dev.model_tab(by(Start::Automation), "answer-2", "An answer", jiff::Timestamp::now()).await.unwrap();
-	assert!(refused.is_err(), "what runs without them reaches the allocation alone, and nothing is allocated: {refused:?}");
+	for start in [Start::Person, Start::Automation] {
+		let refused = dev.model_tab(by(start), "answer-2", "An answer", &[used], jiff::Timestamp::now()).await.unwrap().unwrap_err();
+		assert!(
+			matches!(&refused, sa_panel::Refused::Unaffordable(unpaid) if unpaid.sa_balance),
+			"whoever starts it, an SA account with nothing on it is what lacks: {refused:?}"
+		);
+	}
 
 	let mcp = testing::mcp_grant(&prod.app, "ask").await;
 	let reach = json!({ "start": "person", "how": "reach", "of": [], "unshared": false, "key": "", "label": null }).to_string();

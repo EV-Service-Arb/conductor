@@ -17,11 +17,31 @@ r[wallet.pinned]
 
 # What SA spends
 
-A person's money is their shared balance and what of it they allocated to SA; the split exists so
-that what runs without them has a limit.
+A person's money on banking is their main balance and what of it they moved to their SA account. They
+move it either way themselves, on banking; SA moves none.
 
-r[wallet.automated]
+r[wallet.own_account]
 
-Only an action a person starts may draw on their shared balance, only past what is allocated to
-SA, and it tells them it did. Anything else (a worker, a schedule, a service's walk, an MCP
-client, the assistant unconfirmed) spends only what is allocated.
+SA spends a person's credits, then what is on their SA account, and never their main balance, whoever
+starts the action: the person, a worker, a schedule, a service's walk, an MCP client, the assistant.
+The mandate it asks for lets it charge the SA account alone, and it uses no wider right that a mandate
+granted earlier gives.
+
+r[wallet.short]
+
+An action that costs more than the credits and the SA account hold is refused before anything is
+bought, as `sa_balance_short`: money moved to the SA account is what helps. One refused for another
+reason (no mandate, the mandate's caps, banking down) is `unaffordable`. What is charged after the
+fact is charged up to what they hold, the rest is SA's loss.
+
+r[wallet.owed]
+
+A charge that banking refuses for now (`insufficient_funds`, `mandate_required`, `mandate_cap`,
+`user_frozen`, `scope_frozen`) stays owed. It is taken off what the person can spend, a refusal names it,
+and it is sent again under its key, 30 s to 10 min later, until banking charges it. One owed back anyway
+(what failed to deliver) and one refused for any other reason is let go.
+
+r[wallet.answers]
+
+An answer on SA's models begins only when the person holds the price of its prompt and its longest answer,
+beside what their other answers under way may still cost. What it does not use is free again once it ends.

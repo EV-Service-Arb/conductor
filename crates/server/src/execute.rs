@@ -530,7 +530,6 @@ async fn relay(s: &Session, tools: &Tools, call: Call) -> Option<Answer> {
 		}
 		(credentials, c.approval, c.pause)
 	};
-	// r[impl wallet.automated]
 	let via = match tools.gate(&call, approval) {
 		Err(e) => return refused(e),
 		Ok(Gate::Runs) => Via::Agent(Start::Automation),

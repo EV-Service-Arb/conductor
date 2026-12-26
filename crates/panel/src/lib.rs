@@ -135,7 +135,7 @@ pub enum Refused {
 	Closed,
 	/// Past what the person's credits and wallet reach (see [`wallet`]).
 	#[error("{0}")]
-	Unaffordable(String),
+	Unaffordable(sa_core::prices::Unpaid),
 }
 
 /// A new source's credentials; the secret is shown once and never again.
@@ -173,6 +173,10 @@ pub struct Panel {
 	bank: Option<Arc<dyn wallet::Bank>>,
 	/// Told of every debit written.
 	debits_due: Arc<tokio::sync::Notify>,
+	debits_refused: Arc<wallet::Refusals>,
+	refunds_refused: Arc<wallet::Refusals>,
+	/// What each person's answers under way on our models may still cost.
+	promised: usage::Promised,
 	/// What a person's own models open through; `None`: development without one, where none opens.
 	custody: Option<Arc<custody::Custody>>,
 	scans: Arc<scans::Scans>,
@@ -206,6 +210,9 @@ impl Panel {
 			snapshot_due: Arc::default(),
 			bank: None,
 			debits_due: Arc::default(),
+			debits_refused: Arc::default(),
+			refunds_refused: Arc::default(),
+			promised: Arc::default(),
 			custody: custody.map(Arc::new),
 			scans: Arc::default(),
 			upstream: None,

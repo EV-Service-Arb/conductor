@@ -5,10 +5,11 @@ import { useId, useState } from "react";
 
 import { AttachFiles, useGmails } from "@/entities/gmb";
 import { usd, useSpendConfirm, useTokens } from "@/entities/tokens";
-import { Refused, api, ok } from "@/shared/api";
+import { Refused, SA_BALANCE_SHORT, api, ok } from "@/shared/api";
 import type { LocalFalconRow } from "@/shared/api/schema";
 import { type T, useT } from "@/shared/i18n";
 import { failureText } from "@/shared/ui/failure-text";
+import { FundOffer } from "@/shared/ui/fund";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize } from "@/shared/ui/touch";
 
@@ -42,6 +43,7 @@ export function LocalFalconImport({ onClose }: { onClose: () => void }) {
   // a place added: null, else why it was refused
   const [landed, setLanded] = useState<ReadonlyMap<string, string | null>>(new Map());
   const [busy, setBusy] = useState(false);
+  const [short, setShort] = useState(false);
 
   const read = async ([picked]: File[]) => {
     setBusy(true);
@@ -49,6 +51,7 @@ export function LocalFalconImport({ onClose }: { onClose: () => void }) {
       setRows((await ok(api.POST("/gmbs/localfalcon/read", { body: { file: await picked!.text() } }))).rows);
       setTicked(new Set());
       setLanded(new Map());
+      setShort(false);
     } catch (e) {
       notifyFailure(e, t);
     } finally {
@@ -66,6 +69,7 @@ export function LocalFalconImport({ onClose }: { onClose: () => void }) {
     void spend.ask(cost, async () => {
       if (gmail === null) throw new Error("added before a gmail is picked");
       setBusy(true);
+      setShort(false);
       for (const place of chosen) {
         try {
           await ok(api.POST("/gmails/{id}/gmbs", { params: { path: { id: gmail } }, body: { place_id: place, state: "verified" } }));
@@ -76,7 +80,9 @@ export function LocalFalconImport({ onClose }: { onClose: () => void }) {
             break;
           }
           setLanded((l) => new Map(l).set(place, failureText(e.failure, t)));
-          if (e.failure.code === "unaffordable") break;
+          // no later place can be paid for either
+          if (e.failure.code === SA_BALANCE_SHORT) setShort(true);
+          if (e.failure.code === "unaffordable" || e.failure.code === SA_BALANCE_SHORT) break;
         }
       }
       setBusy(false);
@@ -137,6 +143,7 @@ export function LocalFalconImport({ onClose }: { onClose: () => void }) {
             <GmailSelect value={gmail} onPick={setGmail} />
           </Field>
         )}
+        {short && <FundOffer onGo={onClose} />}
         <DialogFooter>
           {fresh.length > 0 ? (
             <Button size={button()} disabled={busy || cost === undefined || why !== null} {...(why !== null && { disabledReason: why })} onClick={land}>

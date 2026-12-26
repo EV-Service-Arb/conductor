@@ -166,7 +166,6 @@ pub(crate) async fn act(
 	let key = key(&caller, chat);
 	let resumed = state.tools.sandbox().decide(&key, Some(&a.action), true);
 	if resumed.is_none() {
-		// r[impl wallet.automated]
 		let answer = state
 			.tools
 			.call(&headers, call.clone(), Via::Agent(Start::Person))
@@ -290,14 +289,24 @@ impl Asking<'_> {
 			return written.write(&turns, &answer, AnswerState::Stopped, Some(started)).await;
 		}
 		let mut tab = match chain.bill {
-			Bill::Ours => match state.sign_in.panel.model_tab(by, &answer.id, "The assistant's answer", started).await? {
-				Ok(tab) => Some(tab),
-				Err(why) => {
-					answer.text = format!("I can't answer on the panel's models: {why}.");
-					answer.connect = true;
-					return written.write(&turns, &answer, AnswerState::Stopped, Some(started)).await;
+			Bill::Ours => {
+				// one round's: the rounds past it are charged as they go, and stop once nothing is left
+				let said: usize = turns
+					.iter()
+					.map(|t| match t {
+						Turn::User { text, .. } | Turn::Assistant { text, .. } => text.len(),
+					})
+					.sum();
+				let most = chain.at_most(system(self.approval).len() + said);
+				match state.sign_in.panel.model_tab(by, &answer.id, "The assistant's answer", &most, started).await? {
+					Ok(tab) => Some(tab),
+					Err(why) => {
+						answer.text = format!("I can't answer on the panel's models: {why}.");
+						answer.connect = true;
+						return written.write(&turns, &answer, AnswerState::Stopped, Some(started)).await;
+					}
 				}
-			},
+			}
 			Bill::Theirs => None,
 		};
 		written.write(&turns, &answer, AnswerState::Working, None).await?;
@@ -487,7 +496,6 @@ impl Asking<'_> {
 			answer.actions.push(action(&label, Target::Call(Box::new(c.clone())), ActionState::Done));
 		}
 		let step = format!("Called {}", c.operation);
-		// r[impl wallet.automated]
 		match self.state.tools.call(self.headers, c, Via::Agent(Start::Automation)).await {
 			Ok(a) if StatusCode::from_u16(a.status).is_ok_and(|s| s.is_success()) => (a.body, step),
 			Ok(a) => (json!({ "status": a.status, "error": a.body }), step),
