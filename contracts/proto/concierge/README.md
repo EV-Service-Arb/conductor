@@ -13,9 +13,6 @@ Copied rather than taken as the `evconcierge_contracts` git dependency banking u
 crate's build runs `protoc`, which neither the CI runners nor the nix sandbox have; here protox
 parses the protos in Rust, as it does for `sa/v1`.
 
-`REV` is a commit of concierge's PR 224 (`fen/product-notifications`), not yet on its `main`: sync again to the
-merged commit before the conductor is released.
-
 Do not edit them here. To move to another concierge commit (after a concierge merge, pin to
 its `main`):
 
