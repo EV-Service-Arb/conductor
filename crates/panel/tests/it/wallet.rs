@@ -8,15 +8,15 @@ use sa_alerts::Rule;
 use sa_auth::{PermissionSet, SA_ADMIN};
 use sa_core::prices::Usd;
 use sa_panel::{
-	Panel,
+	Panel, Refused,
 	alerts::Sought,
 	import::Export,
 	scope::Told,
-	testing::{FakeBank, TestDb, panel, priced},
+	testing::{FakeBank, TestDb, own, panel, priced},
 	tokens::{Change, User},
 };
 use sa_wire::{
-	prices::{Item, PhoneTime, Start, WalkStep},
+	prices::{ClaudeTokens, Item, PhoneTime, Start, WalkStep},
 	tokens::{Charge, ChargePage},
 	usage::{UsagePage, Used},
 };
@@ -198,6 +198,7 @@ async fn a_debit_refused_for_money_moved_away_stays_owed_and_is_charged_once_it_
 	let db = TestDb::create().await;
 	let bank = Arc::new(FakeBank::default());
 	let p = opened(&db, bank.clone()).await;
+	priced(&p, &[(ClaudeTokens::Output.into(), 1_000)]).await; // a token, 1 µ$
 	let (away, revoked, beside) = (person(&p, &bank, MINUTE, 1).await, person(&p, &bank, MINUTE, 2).await, person(&p, &bank, MINUTE, 3).await);
 	for (id, who) in [(1, away), (2, revoked), (3, beside)] {
 		runs_a_minute(&p, who, id).await;
@@ -215,6 +216,9 @@ async fn a_debit_refused_for_money_moved_away_stays_owed_and_is_charged_once_it_
 	bank.fund(&subject(away), MINUTE + 5_000);
 	bank.fund(&subject(revoked), MINUTE);
 	assert_eq!((reach(&p, away).await, reach(&p, revoked).await), (5_000, 0), "what is owed is taken off first");
+	let refused = p.model_tab(own(away), "answer", "An answer", &[tokens(10_000)], Timestamp::now()).await.unwrap().unwrap_err();
+	let Refused::Unaffordable(unpaid) = refused else { panic!("{refused}") };
+	assert!(unpaid.sa_balance && unpaid.why.contains("still unpaid"), "{unpaid:?}");
 
 	p.send_debits(now + SignedDuration::from_mins(1)).await.unwrap();
 	p.send_debits(now + SignedDuration::from_hours(1)).await.unwrap();
@@ -254,4 +258,49 @@ async fn what_failed_to_deliver_is_never_owed_and_a_refund_refused_holds_back_no
 	bank.revoke(&format!("subject-{gone}"));
 	p.send_refunds(Timestamp::now()).await.unwrap();
 	assert_eq!(bank.refunded().into_iter().map(|d| d.user).collect::<Vec<_>>(), [beside]);
+}
+
+/// `output` tokens written by Claude.
+fn tokens(output: i64) -> [(Item, i64); 4] {
+	[
+		(ClaudeTokens::Input, 0),
+		(ClaudeTokens::CacheWrite, 0),
+		(ClaudeTokens::CacheRead, 0),
+		(ClaudeTokens::Output, output),
+	]
+	.map(|(t, n)| (t.into(), n))
+}
+
+// r[verify wallet.answers]
+#[tokio::test]
+async fn answers_at_once_are_begun_only_as_far_as_they_can_all_be_paid() {
+	let db = TestDb::create().await;
+	let p = opened(&db, Arc::new(FakeBank::default())).await;
+	priced(&p, &[(ClaudeTokens::Output.into(), 1_000)]).await; // a token, 1 µ$
+	let who = Uuid::now_v7();
+	let user = User {
+		user_id: who,
+		email: "one@localhost".to_owned(),
+		name: "Someone".to_owned(),
+	};
+	p.user_seen(&user, Timestamp::now()).await.unwrap();
+	p.change_balance(who, Change::Set { n: 20_000, note: None }, "admin@localhost", Timestamp::now())
+		.await
+		.unwrap()
+		.unwrap();
+	let ask = |n: i64| {
+		let p = p.clone();
+		async move { p.model_tab(own(who), "answer", "An answer", &[tokens(n)], Timestamp::now()).await.unwrap() }
+	};
+	assert!(ask(20_001).await.is_err(), "past what they hold");
+	let (a, b, c) = tokio::join!(ask(8_000), ask(8_000), ask(8_000));
+	let mut begun: Vec<_> = [a, b, c].into_iter().filter_map(Result::ok).collect();
+	assert_eq!(begun.len(), 2, "the third is not covered beside them");
+
+	let mut done = begun.pop().unwrap();
+	let stop = p.model_used(own(who), "claude", tokens(3_000), Some(&mut done), Timestamp::now()).await.unwrap();
+	assert_eq!((done.charged, stop), (3_000, None), "it goes on, on what is kept for it");
+	assert!(ask(8_000).await.is_err());
+	drop(done);
+	assert!(ask(8_000).await.is_ok(), "17 000 left, 8 000 of it kept: what it did not use is given back");
 }

@@ -17,11 +17,11 @@ use sa_core::{
 	usage::Bill,
 };
 use sa_panel::{
-	Panel,
+	Panel, Refused,
 	own_models::{Own, Owned, Purpose},
 	usage::Tab,
 };
-use sa_wire::prices::{ModelTokens, Spender, Wallet};
+use sa_wire::prices::{Item, ModelTokens, Spender, Wallet};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -157,10 +157,8 @@ impl Model {
 			Err(why) => return Ok(Err(why)),
 		};
 		let (prices, _) = panel.spending(user).await?;
-		let read = prompt.iter().map(|p| p.len()).sum::<usize>(); // a token spans a byte at least
-		let [read, answer] = [read, ANSWER_TOKENS].map(|n| i64::try_from(n).expect("a prompt fits an address space"));
 		// summed over the chain: an answer empty or unusable is billed (`billed`) and the next model asked
-		let used: Vec<_> = awake.asked.iter().flat_map(|a| a.provider.used([read, 0, 0, answer])).collect();
+		let used = awake.at_most(prompt.iter().map(|p| p.len()).sum()).concat();
 		let per = used[0].0.per();
 		assert!(used.iter().all(|(item, _)| item.per() == per), "a model's items are priced per the same units");
 		let owed: i64 = used.iter().map(|(item, units)| prices[item] * units).sum();
@@ -247,6 +245,13 @@ impl Chain<'_> {
 			true => Err(self.told(why, true)),
 			false => Ok(self),
 		}
+	}
+
+	/// What each it asks uses at most of a prompt of `bytes` and an answer of [`ANSWER_TOKENS`].
+	pub(crate) fn at_most(&self, bytes: usize) -> Vec<[(Item, i64); 4]> {
+		// a token spans a byte at least
+		let [read, answer] = [bytes, ANSWER_TOKENS].map(|n| i64::try_from(n).expect("a prompt fits an address space"));
+		self.asked.iter().map(|a| a.provider.used([read, 0, 0, answer])).collect()
 	}
 
 	pub(crate) fn client(&self) -> Client {
@@ -428,9 +433,9 @@ pub(crate) fn counts(usage: Usage) -> [i64; 4] {
 
 /// Why the model did not answer.
 pub(crate) enum Unanswered {
-	/// Not now: none to ask, no balance, none reached. Nothing of what was asked is at fault.
+	/// Not now: none to ask, tokens closed, none reached. Nothing of what was asked is at fault.
 	Stuck(String),
-	/// Their SA account holds nothing for it.
+	/// What they hold does not cover it, or SA may not charge it.
 	Unpaid(Unpaid),
 	/// It answered nothing that reads.
 	Unread(String),
@@ -464,10 +469,13 @@ pub(crate) async fn answered<T: serde::de::DeserializeOwned>(panel: &Panel, mode
 	let chain = model.chain(panel, by.user().user, a.on).await?.map_err(Unanswered::Stuck)?.awake().map_err(Unanswered::Stuck)?;
 	let mut tab = match chain.bill {
 		Bill::Theirs => None,
-		Bill::Ours => Some(panel.model_tab(by, &a.key, a.label, Timestamp::now()).await?.map_err(|unpaid| match unpaid.sa_balance {
-			true => Unanswered::Unpaid(unpaid),
-			false => Unanswered::Stuck(unpaid.why),
-		})?),
+		Bill::Ours => {
+			let most = chain.at_most(a.system.len() + a.said.len());
+			Some(panel.model_tab(by, &a.key, a.label, &most, Timestamp::now()).await?.map_err(|refused| match refused {
+				Refused::Unaffordable(unpaid) => Unanswered::Unpaid(unpaid),
+				other => Unanswered::Stuck(other.to_string()),
+			})?)
+		}
 	};
 	let mut asked = Conversation::new_with_system(a.system);
 	asked.add(Role::User, a.said);

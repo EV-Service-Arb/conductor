@@ -289,14 +289,24 @@ impl Asking<'_> {
 			return written.write(&turns, &answer, AnswerState::Stopped, Some(started)).await;
 		}
 		let mut tab = match chain.bill {
-			Bill::Ours => match state.sign_in.panel.model_tab(by, &answer.id, "The assistant's answer", started).await? {
-				Ok(tab) => Some(tab),
-				Err(why) => {
-					answer.text = format!("I can't answer on the panel's models: {why}.");
-					answer.connect = true;
-					return written.write(&turns, &answer, AnswerState::Stopped, Some(started)).await;
+			Bill::Ours => {
+				// one round's: the rounds past it are charged as they go, and stop once nothing is left
+				let said: usize = turns
+					.iter()
+					.map(|t| match t {
+						Turn::User { text, .. } | Turn::Assistant { text, .. } => text.len(),
+					})
+					.sum();
+				let most = chain.at_most(system(self.approval).len() + said);
+				match state.sign_in.panel.model_tab(by, &answer.id, "The assistant's answer", &most, started).await? {
+					Ok(tab) => Some(tab),
+					Err(why) => {
+						answer.text = format!("I can't answer on the panel's models: {why}.");
+						answer.connect = true;
+						return written.write(&turns, &answer, AnswerState::Stopped, Some(started)).await;
+					}
 				}
-			},
+			}
 			Bill::Theirs => None,
 		};
 		written.write(&turns, &answer, AnswerState::Working, None).await?;

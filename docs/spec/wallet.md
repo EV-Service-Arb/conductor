@@ -40,3 +40,8 @@ A charge that banking refuses for now (`insufficient_funds`, `mandate_required`,
 `user_frozen`, `scope_frozen`) stays owed. It is taken off what the person can spend, a refusal names it,
 and it is sent again under its key, 30 s to 10 min later, until banking charges it. One owed back anyway
 (what failed to deliver) and one refused for any other reason is let go.
+
+r[wallet.answers]
+
+An answer on SA's models begins only when the person holds the price of its prompt and its longest answer,
+beside what their other answers under way may still cost. What it does not use is free again once it ends.

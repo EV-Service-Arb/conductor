@@ -11,18 +11,22 @@
 //! **A use is counted and charged before the cursor passes it**, and a page is taken only from
 //! where its service's cursor stands.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+	collections::{BTreeMap, BTreeSet, HashMap},
+	sync::{Arc, Mutex},
+};
 
 use eyre::WrapErr;
 use jiff::Timestamp;
 use sa_core::{
-	prices::{Rate, Unpaid, Usd},
+	prices::{Rate, Usd},
 	usage::Bill,
 };
 use sa_wire::{
 	prices::{Item, MapLoad, ModelTokens, Scope, Spender, Tool, Wallet},
 	usage::UsagePage,
 };
+use uuid::Uuid;
 
 pub use crate::store::usage::{Cost, Day};
 use crate::{
@@ -32,8 +36,41 @@ use crate::{
 		usage::{self as db, CONDUCTOR, Use},
 	},
 	tokens::is_open,
-	wallet::Spend,
+	wallet::{Spend, owing},
 };
+
+/// What each person's answers under way on our models may still cost, by person. In memory: an answer ends with its
+/// process.
+pub(crate) type Promised = Arc<Mutex<HashMap<Uuid, i64>>>;
+
+/// One answer's part of [`Promised`], given back however the answer ends.
+#[derive(Debug)]
+struct Promise {
+	all: Promised,
+	user: Uuid,
+	usd_micros: i64,
+}
+
+impl Promise {
+	/// `charged` of it came to be: that much less may still. What their answers under way may still cost.
+	fn charged(&mut self, charged: i64) -> i64 {
+		let kept = charged.min(self.usd_micros);
+		self.usd_micros -= kept;
+		let mut all = self.all.lock().expect("never poisoned: no panic while held");
+		let left = all.get(&self.user).copied().unwrap_or(0) - kept;
+		match left {
+			0 => all.remove(&self.user),
+			_ => all.insert(self.user, left),
+		};
+		left
+	}
+}
+
+impl Drop for Promise {
+	fn drop(&mut self) {
+		self.charged(self.usd_micros);
+	}
+}
 
 /// What an answer on our models has run up for its asker.
 #[derive(Debug)]
@@ -51,12 +88,20 @@ pub struct Tab {
 	billed: i64,
 	/// Millionths of a dollar.
 	pub charged: i64,
+	/// What it may still cost, kept from the answers beside it until it ends.
+	promise: Promise,
 }
 
-fn spent(left: i64) -> String {
+/// Why no answer of up to `need` runs on ours, the answers beside it included, for one who owes `owed`.
+fn spent(left: i64, need: i64, owed: i64) -> String {
+	let short = match left {
+		..=0 => String::new(),
+		_ => format!(", and what is asked may cost up to {}", Usd(need)),
+	};
 	format!(
-		"{} left for SA: connect your own Claude or OpenAI and answers cost nothing here, or move money to your SA account",
-		Usd(left)
+		"{} left for SA{short}: connect your own Claude or OpenAI and answers cost nothing here, or move money to your SA account{}",
+		Usd(left),
+		owing(owed)
 	)
 }
 
@@ -112,25 +157,49 @@ impl Panel {
 
 	//@codestyle::skip(swappable-args)
 	/// The tab `by`'s answer `answer`, a `label`, runs up on our models, at the prices in effect now; refused
-	/// while one of its items is unpriced or nothing reaches.
-	pub async fn model_tab(&self, by: Spender<ModelTokens, Wallet>, answer: &str, label: &'static str, now: Timestamp) -> eyre::Result<Result<Tab, Unpaid>> {
+	/// unless what reaches covers `most`, what each model that may answer uses at most, beside what their answers
+	/// under way may cost.
+	// a promise, not the purses' turn: an answer takes minutes, and an assistant's own tools buy on that turn
+	// r[impl wallet.answers]
+	pub async fn model_tab(&self, by: Spender<ModelTokens, Wallet>, answer: &str, label: &'static str, most: &[[(Item, i64); 4]], now: Timestamp) -> eyre::Result<Result<Tab, Refused>> {
 		let room = self.room(by.user()).await?;
 		let mut tx = self.store.begin_write().await?;
 		if !is_open(&mut tx).await? {
-			return Ok(Err(Unpaid {
-				why: Refused::Closed.to_string(),
-				sa_balance: false,
-			}));
+			return Ok(Err(Refused::Closed));
 		}
 		let mut rates = BTreeMap::new();
 		for item in ModelTokens::items() {
 			rates.insert(item, ledger::rate(&mut tx, item).await?);
 		}
+		let price = |used: &[(Item, i64); 4]| {
+			let owed: i64 = used.iter().map(|(item, units)| rates[item].price() * units).sum();
+			let per = used[0].0.per();
+			(owed + per - 1).div_euclid(per)
+		};
+		// free answers too stop at nothing left
+		let need = most.iter().map(price).max().unwrap_or(0).max(1);
+		let user = by.user().user;
 		let reach = room.reach(&mut tx, &self.renewal, now).await?;
+		// under the write: an answer ending now gives its promise back only once its charge is committed
+		let promise = {
+			let mut all = self.promised.lock().expect("never poisoned: no panic while held");
+			let need_all = all.get(&user).copied().unwrap_or(0) + need;
+			if reach.total() < need_all {
+				Err(room.short(&reach, need_all).told(|_| spent(reach.total(), need_all, room.owed)))
+			} else {
+				all.insert(user, need_all);
+				Ok(Promise {
+					all: self.promised.clone(),
+					user,
+					usd_micros: need,
+				})
+			}
+		};
 		tx.commit().await.wrap_err("committing a renewal")?;
-		if reach.total() <= 0 {
-			return Ok(Err(room.short(&reach, 1).told(|_| spent(reach.total()))));
-		}
+		let promise = match promise {
+			Ok(p) => p,
+			Err(unpaid) => return Ok(Err(Refused::Unaffordable(unpaid))),
+		};
 		Ok(Ok(Tab {
 			answer: answer.to_owned(),
 			label,
@@ -139,11 +208,13 @@ impl Panel {
 			cost: 0,
 			billed: 0,
 			charged: 0,
+			promise,
 		}))
 	}
 
 	/// `model` answered `by`, reading and writing `used`: on our credentials (`tab`),
-	/// charged in the same write. Why no further round runs on ours, once nothing reaches.
+	/// charged in the same write. Why no further round runs on ours, once nothing reaches past what their
+	/// answers under way may still cost.
 	pub async fn model_used(&self, by: Spender<ModelTokens, Wallet>, model: &str, used: [(Item, i64); 4], tab: Option<&mut Tab>, now: Timestamp) -> eyre::Result<Option<String>> {
 		let room = match tab {
 			Some(_) => Some(self.room(by.user()).await?),
@@ -196,7 +267,8 @@ impl Panel {
 			tracing::info!(user_id = %by.user().user, usd_micros = charge, "a model's answer charged");
 			self.spent();
 		}
-		Ok((left <= 0).then(|| spent(left)))
+		let promised = tab.promise.charged(due); // after the commit: never both given back and uncharged
+		Ok((left <= 0 || left < promised).then(|| spent(left, promised, room.owed)))
 	}
 
 	/// Where `service`'s usage feed is read up to.

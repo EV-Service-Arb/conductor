@@ -462,7 +462,7 @@ async fn a_replicas_spend_is_priced_and_taken_upstream_as_whoever_started_it_the
 	let by = |start| Spender::new(Wallet { user: ann, start });
 	let used = std::array::from_fn(|i| (Item::Claude(ClaudeTokens::VARIANTS[i]), if i == 0 { 1_000_000 } else { 0 }));
 
-	let mut tab = dev.model_tab(by(Start::Person), "answer-1", "An answer", jiff::Timestamp::now()).await.unwrap().unwrap();
+	let mut tab = dev.model_tab(by(Start::Person), "answer-1", "An answer", &[used], jiff::Timestamp::now()).await.unwrap().unwrap();
 	dev.model_used(by(Start::Person), "claude", used, Some(&mut tab), jiff::Timestamp::now()).await.unwrap();
 	assert_eq!(tab.charged, 3_000, "upstream's price, the replica holding none of its own");
 	let money = prod.panel.tokens(ann, jiff::Timestamp::now()).await.unwrap().unwrap();
@@ -473,8 +473,11 @@ async fn a_replicas_spend_is_priced_and_taken_upstream_as_whoever_started_it_the
 	assert_eq!(count(&profile.db(), "SELECT count(*) FROM debits").await, 0, "nothing spent on the replica's own books");
 
 	for start in [Start::Person, Start::Automation] {
-		let refused = dev.model_tab(by(start), "answer-2", "An answer", jiff::Timestamp::now()).await.unwrap().unwrap_err();
-		assert!(refused.sa_balance, "whoever starts it, an SA account with nothing on it is what lacks: {refused:?}");
+		let refused = dev.model_tab(by(start), "answer-2", "An answer", &[used], jiff::Timestamp::now()).await.unwrap().unwrap_err();
+		assert!(
+			matches!(&refused, sa_panel::Refused::Unaffordable(unpaid) if unpaid.sa_balance),
+			"whoever starts it, an SA account with nothing on it is what lacks: {refused:?}"
+		);
 	}
 
 	let mcp = testing::mcp_grant(&prod.app, "ask").await;
