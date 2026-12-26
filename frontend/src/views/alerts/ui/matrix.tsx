@@ -4,11 +4,11 @@ import { Button, Checkbox, ConfirmDialog, IconButton, Input, Popover, PopoverCon
 import { Bell, ChevronDown, ChevronRight, Plus, Send, Trash2, X } from "lucide-react";
 import { type ComponentType, type ReactNode, useId, useState } from "react";
 
-import { CADENCES, CADENCE_NAME, METHOD_ICON, METHOD_NAME, RULE_NAME, type Set as Change, TIERS, TIER_LOOK, TIER_MEANS, TIER_NAME, alerts as keys, clock, keptPush, setDestination, unsubscribePush } from "@/entities/alerts";
+import { CADENCES, CADENCE_NAME, METHOD_ICON, METHOD_NAME, RULE_NAME, offBy, type Set as Change, TIERS, TIER_LOOK, TIER_MEANS, TIER_NAME, alerts as keys, clock, keptPush, setDestination, unsubscribePush } from "@/entities/alerts";
 import { googleName, useBrands, useGmails, useTrades } from "@/entities/gmb";
 import { AddDestination } from "@/features/add-destination";
 import { api, ok } from "@/shared/api";
-import { type Alerts, type Cadence, type Destination, type Filter, type Gmails, type Rule, type Tier, ruleValues } from "@/shared/api/schema";
+import { type AlertChannels, type Alerts, type Cadence, type Destination, type Filter, type Gmails, type Rule, type Tier, ruleValues } from "@/shared/api/schema";
 import { type T, useLocale, useT } from "@/shared/i18n";
 import { useButtonSize, useControlSize } from "@/shared/ui/touch";
 
@@ -19,7 +19,7 @@ const ROW = "grid grid-cols-(--grid-alert-place) items-center gap-x-3 gap-y-3 px
 const CELLS = "col-span-3 grid grid-cols-3 gap-2 @3xl:contents";
 
 /** Rows are places, columns tiers, a cell how soon that place is told of that tier. */
-export function Matrix({ alerts, busy, act }: { alerts: Alerts; busy: boolean; act: Act }) {
+export function Matrix({ alerts, channels, busy, act }: { alerts: Alerts; channels: AlertChannels | null; busy: boolean; act: Act }) {
   const t = useT();
   const daily = clock(alerts.hours?.daily ?? 9 * 60); // unset, it goes out at 9:00
   return (
@@ -49,7 +49,7 @@ export function Matrix({ alerts, busy, act }: { alerts: Alerts; busy: boolean; a
         </div>
       </div>
       {alerts.destinations.map((d) => (
-        <Place key={d.id} destination={d} alerts={alerts} daily={daily} busy={busy} act={act} />
+        <Place key={d.id} destination={d} off={channels === null ? null : offBy(channels, d.method)} alerts={alerts} daily={daily} busy={busy} act={act} />
       ))}
       <div className="px-3 py-2">
         <AddDestination />
@@ -58,19 +58,19 @@ export function Matrix({ alerts, busy, act }: { alerts: Alerts; busy: boolean; a
   );
 }
 
-function Icon({ of: Of, dead = false }: { of: ComponentType<{ className?: string }>; dead?: boolean }) {
+function Icon({ of: Of, dead = false, off = false }: { of: ComponentType<{ className?: string }>; dead?: boolean; off?: boolean }) {
   return (
-    <span className={cn("flex size-9 items-center justify-center rounded-control bg-muted", dead ? "text-accent-error" : "text-ink")}>
+    <span className={cn("flex size-9 items-center justify-center rounded-control bg-muted", dead ? "text-accent-error" : off ? "text-ink-faint" : "text-ink")}>
       <Of className="size-4" />
     </span>
   );
 }
 
-function Name({ title, what, dead, className }: { title: string; what: string; dead?: string | undefined; className?: string }) {
+function Name({ title, what, dead, off, className }: { title: string; what: string; dead?: string | undefined; off?: string | undefined; className?: string }) {
   return (
     <div className={cn("min-w-0", className)}>
       <p className="truncate text-sm font-medium text-ink">{title}</p>
-      {dead !== undefined ? <p className="text-xs text-accent-error">{dead}</p> : <p className="truncate text-xs text-ink-soft">{what}</p>}
+      {dead !== undefined ? <p className="text-xs text-accent-error">{dead}</p> : off !== undefined ? <p className="text-xs text-accent-warn">{off}</p> : <p className="truncate text-xs text-ink-soft">{what}</p>}
     </div>
   );
 }
@@ -89,11 +89,13 @@ function summary(d: Destination, t: T): string {
   return [reads(d, t), filtered ? t(keys.filtered, "some GBPs only") : null, rules > 0 ? t(keys.differs, "{n} set apart", { n: rules }) : null].filter((s) => s !== null).join(" · ");
 }
 
-function Place({ destination: d, alerts, daily, busy, act }: { destination: Destination; alerts: Alerts; daily: string; busy: boolean; act: Act }) {
+function Place({ destination: d, off, alerts, daily, busy, act }: { destination: Destination; off: ReturnType<typeof offBy>; alerts: Alerts; daily: string; busy: boolean; act: Act }) {
   const t = useT();
   const body = useId();
   const [open, setOpen] = useState(false);
   const name = [METHOD_NAME[d.method](t), d.title, d.topic_id === null ? null : t(keys.topic, "topic {topic}", { topic: d.topic_id })].filter((s) => s !== null).join(" · ");
+  const silenced =
+    off === null ? undefined : off === "account" ? t(keys.channels.mutedAccount, "Receives nothing: this channel is off for your whole account.") : t(keys.channels.muted, "Receives nothing: this channel is switched off for SA.");
   const change = (c: Change) => void act(() => setDestination(d, c));
   const test = () =>
     void act(async () => {
@@ -112,9 +114,9 @@ function Place({ destination: d, alerts, daily, busy, act }: { destination: Dest
         >
           <ChevronRight aria-hidden className={cn("transition-transform", open && "rotate-90")} />
         </IconButton>
-        <Icon of={METHOD_ICON[d.method]} dead={d.dead !== null} />
+        <Icon of={METHOD_ICON[d.method]} dead={d.dead !== null} off={off !== null} />
         <div className="flex min-w-0 items-center gap-2">
-          <Name title={name} what={summary(d, t)} dead={d.dead === null ? undefined : t(keys.dead, "Nothing reaches it: {why}. Fix it, then Test.", { why: d.dead })} className="flex-1" />
+          <Name title={name} what={summary(d, t)} dead={d.dead === null ? undefined : t(keys.dead, "Nothing reaches it: {why}. Fix it, then Test.", { why: d.dead })} off={silenced} className="flex-1" />
           {d.dead !== null && (
             <Button type="button" variant="outline" size="sm" disabled={busy} onClick={test}>
               {t(keys.test, "Test")}

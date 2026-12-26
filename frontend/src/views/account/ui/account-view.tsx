@@ -4,9 +4,11 @@ import { PageFrame, Skeleton } from "@evinvest/uikit";
 import { ACCOUNT_SECTIONS } from "@evinvest/concierge";
 import { AccountPage } from "@evinvest/concierge/react";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { may, useMe } from "@/entities/session";
 import { panelRouteFor } from "@/features/account-chip";
+import { SaNotifications } from "@/features/alert-channels";
 import { MultiloginCard } from "@/features/set-browser";
 import { useSignOut } from "@/features/sign-out";
 import { api, platformMfe } from "@/shared/api";
@@ -18,6 +20,7 @@ import { ConnectionsCard } from "./connections-card";
 import { KeysCard } from "./keys-card";
 import { RepliesCard } from "./replies-card";
 import { SpendingCard } from "./spending-card";
+import { useProductSlot } from "./use-product-slot";
 
 const TIMEOUT_MS = 8000;
 
@@ -45,6 +48,9 @@ export function AccountView() {
     };
   }, []);
 
+  // acting as a member, the element is still one's own account: their switches have no place in it
+  const { attach, slot } = useProductSlot(me.acting === null ? "sa" : null);
+
   const loading = <Skeleton className="h-64 w-full" />;
   const onNavigate = (href: string): boolean => {
     const route = panelRouteFor(href);
@@ -59,19 +65,22 @@ export function AccountView() {
       ) : scriptUrl === null ? (
         <EmptyState title={t(account.unavailable, "Your account could not be loaded.")} />
       ) : (
-        <AccountPage
-          // The element reads `<html lang>` only when it renders.
-          key={locale}
-          scriptUrl={scriptUrl}
-          {...(section === undefined ? {} : { section })}
-          onSection={(s) => go({ view: "account", params: { section: s } }, "replace")}
-          onNavigate={onNavigate}
-          onSignOut={signOut}
-          // useSignOut ends the platform session itself, after the panel's.
-          platformSignOut={false}
-          fallback={loading}
-        />
+        <div ref={attach}>
+          <AccountPage
+            // The element reads `<html lang>` only when it renders.
+            key={locale}
+            scriptUrl={scriptUrl}
+            {...(section === undefined ? {} : { section })}
+            onSection={(s) => go({ view: "account", params: { section: s } }, "replace")}
+            onNavigate={onNavigate}
+            onSignOut={signOut}
+            // useSignOut ends the platform session itself, after the panel's.
+            platformSignOut={false}
+            fallback={loading}
+          />
+        </div>
       )}
+      {slot !== null && createPortal(<SaNotifications />, slot)}
       {api.mayCall("put", "/tokens/settings", me.permissions) && <SpendingCard />}
       <RepliesCard />
       {may(me, "sa:own:credentials") && <ConnectionsCard />}
