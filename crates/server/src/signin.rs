@@ -646,7 +646,6 @@ impl Vouch<Flags> for ApiState {
 		let caller = match parts.extensions.get::<Loopback>() {
 			Some(loopback) => {
 				let viewer = loopback.viewer(parts).ok_or_else(|| Refusal::new(Code::Unauthenticated, "a viewer's token, on a GET"))?;
-				// r[impl wallet.automated]
 				Caller { start: Start::Automation, ..viewer } // a dashboard's query, not the person's action
 			}
 			None => {
@@ -682,7 +681,6 @@ pub(crate) async fn caller_of(s: &SignIn, parts: &Parts, freshness: Freshness) -
 		}
 		check(s, headers, freshness).await?
 	};
-	// r[impl wallet.automated]
 	if let Some(Agent(Start::Automation)) = parts.extensions.get::<Agent>() {
 		caller.start = Start::Automation;
 	}
@@ -745,7 +743,6 @@ pub(crate) async fn bearer(s: &SignIn, headers: &HeaderMap) -> Result<Caller, Re
 			dev_sign_in: s.concierge.is_dev(),
 			actor: None,
 			granted: Some(granted),
-			// r[impl wallet.automated]
 			start: Start::Automation,
 		});
 	};
@@ -839,7 +836,6 @@ async fn caller(s: &SignIn, id: &str, freshness: Freshness) -> Result<Caller, Re
 		dev_sign_in: s.concierge.is_dev(),
 		actor: None,
 		granted: None,
-		// r[impl wallet.automated]
 		start: Start::Person,
 	};
 	let Some(subject) = session.acting_as else { return Ok(own) };
@@ -861,7 +857,6 @@ async fn caller(s: &SignIn, id: &str, freshness: Freshness) -> Result<Caller, Re
 			email: own.email,
 		}),
 		granted: None,
-		// r[impl wallet.automated]
 		start: Start::Automation, // the subject did not start it
 	})
 }

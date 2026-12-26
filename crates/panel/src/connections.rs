@@ -13,7 +13,10 @@ use std::sync::{Arc, Mutex};
 
 use eyre::WrapErr;
 use jiff::Timestamp;
-use sa_core::{prices::Rate, usage::Bill};
+use sa_core::{
+	prices::{Rate, Unpaid},
+	usage::Bill,
+};
 use sa_places::{Bought, Hold, Payer, Pending, Purse};
 use sa_wire::prices::{Item, PlacesRequest, Spender, Units, Wallet};
 use uuid::Uuid;
@@ -69,7 +72,7 @@ pub enum Unhanded {
 	#[error("tokens and GMBs open after the import from review_archive")]
 	Closed,
 	#[error("{0}")]
-	Unaffordable(String),
+	Unaffordable(Unpaid),
 	/// Every key, theirs and the rotation's, sits out.
 	#[error("{0}")]
 	Spent(String),
@@ -447,10 +450,10 @@ impl Panel {
 				let reach = room.reach(&mut tx, &self.renewal, Timestamp::now()).await?;
 				tx.commit().await.wrap_err("committing a quote's renewal")?;
 				if reach.total() < price {
-					return Ok(Err(Unhanded::Unaffordable(format!(
-						"the shared Places keys: {}, or add a Maps key to one of your gmails",
+					return Ok(Err(Unhanded::Unaffordable(
 						room.short(&reach, price)
-					))));
+							.told(|short| format!("the shared Places keys: {short}, or add a Maps key to one of your gmails")),
+					)));
 				}
 				Some((account, room))
 			}
@@ -582,18 +585,19 @@ impl Purse for Tokens {
 			let room = self.panel.room(self.wallet).await.map_err(unpaid)?;
 			let mut tx = self.panel.store.begin_write().await.map_err(unpaid)?;
 			if !is_open(&mut tx).await.map_err(unpaid)? {
-				return Err(sa_places::Error::Unpaid(Refused::Closed.to_string()));
+				return Err(sa_places::Error::Unpaid(Unpaid {
+					why: Refused::Closed.to_string(),
+					sa_balance: false,
+				}));
 			}
 			let rate = ledger::rate(&mut tx, sku.into()).await.map_err(unpaid)?;
 			let reach = room.reach(&mut tx, &self.panel.renewal, Timestamp::now()).await.map_err(unpaid)?;
 			tx.commit().await.map_err(|e| unpaid(eyre::eyre!(e)))?;
 			let price = rate.price();
 			if reach.total() < price {
-				return Err(sa_places::Error::Unpaid(format!(
-					"Places {} on the shared keys: {}, or add a Maps key to one of your gmails",
-					Item::from(sku).title(),
-					room.short(&reach, price)
-				)));
+				return Err(sa_places::Error::Unpaid(room.short(&reach, price).told(|short| {
+					format!("Places {} on the shared keys: {short}, or add a Maps key to one of your gmails", Item::from(sku).title())
+				})));
 			}
 			Ok(Box::new(Held {
 				panel: self.panel.clone(),

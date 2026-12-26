@@ -664,7 +664,7 @@ enum Short {
 impl From<BuyError> for Short {
 	fn from(e: BuyError) -> Self {
 		match e {
-			BuyError::Unpaid(why) => Self::Unpaid(why),
+			BuyError::Unpaid(unpaid) => Self::Unpaid(unpaid.why),
 			BuyError::Refused(why) => Self::Refused(why),
 			BuyError::Run(why) => Self::Failed(why),
 			BuyError::Failed(e) => Self::Failed(format!("{e:#}")),

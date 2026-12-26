@@ -517,9 +517,9 @@ impl Forward {
 }
 
 fn unhanded(why: Unhanded) -> Response {
-	let code = match why {
+	let code = match &why {
 		Unhanded::Closed | Unhanded::Spent(_) => Code::Unavailable,
-		Unhanded::Unaffordable(_) => Code::Unaffordable,
+		Unhanded::Unaffordable(unpaid) => unpaid.into(),
 		Unhanded::OwnKey(_) => Code::BadRequest,
 		Unhanded::Places(_) => Code::BadGateway,
 	};

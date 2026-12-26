@@ -1,13 +1,12 @@
 //! A person's money for what SA sells (docs/spec/wallet.md): their house credits here, spent first, then
-//! what they allocated to SA in their wallet on banking, and — only past it, only for an action they
-//! started themselves — their wallet's main balance.
+//! what they moved to their SA account on banking. Their main balance is never SA's to draw on.
 //!
 //! ```text
-//! room(wallet): banking read (allocation, main, the mandate's caps), before any write
+//! room(wallet): banking read (the SA account, the mandate's caps), before any write
 //!   ─ the spend's write: credits renewed, the debits banking may not count yet taken off its read
 //!     ─ at a buy: refused past reach, nothing written; after the fact: cut at reach, the rest the house's
 //!     ─ credits first into the ledger, the rest a debit beside its row
-//!   ─ committed: each debit sent as banking's Charge under its id until answered; a spill told to its person
+//!   ─ committed: each debit sent as banking's Charge under its id until answered
 //! ```
 
 use std::{
@@ -18,7 +17,10 @@ use std::{
 
 use eyre::WrapErr;
 use jiff::Timestamp;
-use sa_core::{prices::Usd, tokens::Renewal};
+use sa_core::{
+	prices::{Unpaid, Usd},
+	tokens::Renewal,
+};
 use sa_wire::prices::{Item, Start, Wallet};
 use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
@@ -64,8 +66,6 @@ pub enum BankError {
 pub struct Balance {
 	/// Allocated to SA, less what is held and recorded unposted.
 	pub available: i64,
-	/// What a spill could take from their main; `None`: their mandate does not let one.
-	pub main: Option<i64>,
 	pub cap_per_op: i64,
 	/// The mandate's 24 h cap less what it counted in the last 24 h.
 	pub left_24h: i64,
@@ -79,7 +79,7 @@ pub struct Debit {
 	pub user: Uuid,
 	pub subject: String,
 	pub usd_micros: i64,
-	// r[impl wallet.automated]
+	/// Its person started it: kept for the record, the same money pays either way.
 	pub by_person: bool,
 	pub memo: String,
 }
@@ -88,7 +88,7 @@ pub struct Debit {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Charged {
 	pub charge_id: String,
-	/// Taken from their main past the allocation.
+	/// Taken from their main: 0 but for a debit charged before SA stopped drawing on it.
 	pub spilled: i64,
 }
 
@@ -110,8 +110,8 @@ pub struct Reach {
 	pub(crate) credits: i64,
 	/// What banking would charge.
 	bank: i64,
-	/// Their main, past what an action they did not start reaches.
-	unreached: i64,
+	/// The most the mandate's caps let one charge take now, whatever the SA account holds.
+	cap: i64,
 }
 impl Reach {
 	pub(crate) fn total(&self) -> i64 {
@@ -171,17 +171,13 @@ impl Room {
 		let credits = ledger::renewed(tx, self.wallet.user, now, renewal).await?;
 		assert!(credits >= 0, "credits are never spent past 0: {} holds {credits}", self.wallet.user);
 		let Banked::Linked(b) = &self.bank else {
-			return Ok(Reach { credits, bank: 0, unreached: 0 });
+			return Ok(Reach { credits, bank: 0, cap: 0 });
 		};
 		let uncounted = db::uncounted(tx, self.wallet.user, self.read_at).await?;
-		let main = b.main.map_or(0, |m| m.max(0)); // none: the mandate lets no spill
-		// r[impl wallet.automated]
-		let (reached, unreached) = match self.wallet.start {
-			Start::Person => (main, 0),
-			Start::Automation => (0, main),
-		};
-		let bank = ((b.available + reached).min(b.left_24h) - uncounted).min(b.cap_per_op).max(0);
-		Ok(Reach { credits, bank, unreached })
+		// r[impl wallet.own_account]
+		let cap = (b.left_24h - uncounted).min(b.cap_per_op).max(0);
+		let bank = (b.available - uncounted).min(cap).max(0);
+		Ok(Reach { credits, bank, cap })
 	}
 
 	/// `spend` taken upstream `how`, upstream's price: what the way returns; `None` on no replica.
@@ -201,10 +197,10 @@ impl Room {
 				*reach.lock().expect("never poisoned: no panic while held") = taken.reach;
 				Ok(taken.value)
 			}
-			Err(why) => Err(Short {
+			Err(unpaid) => Err(Short {
 				need: 0,
 				credits: 0,
-				why: Lack::Upstream(why),
+				why: Lack::Upstream(unpaid),
 			}),
 		}))
 	}
@@ -249,10 +245,8 @@ impl Room {
 		let why = match &self.bank {
 			Banked::None | Banked::Unlinked => Lack::Unlinked,
 			Banked::Down(e) => Lack::Down(e.clone()),
-			Banked::Linked(_) => Lack::Under {
-				bank: reach.bank,
-				unreached: reach.unreached,
-			},
+			Banked::Linked(_) if need - reach.credits > reach.cap => Lack::Capped(reach.cap),
+			Banked::Linked(_) => Lack::SaBalance(reach.bank),
 		};
 		Short { need, credits: reach.credits, why }
 	}
@@ -283,7 +277,6 @@ impl Room {
 				user: self.wallet.user,
 				ledger_id,
 				usd_micros: price - credits,
-				// r[impl wallet.automated]
 				by_person: self.wallet.start == Start::Person,
 				memo: &memo,
 				at: spend.at,
@@ -307,13 +300,26 @@ pub(crate) struct Short {
 enum Lack {
 	Unlinked,
 	Down(String),
-	/// Banking reaches this much.
-	Under {
-		bank: i64,
-		unreached: i64,
-	},
+	/// Past what the mandate's caps let a charge take now, this much: no money moved helps.
+	Capped(i64),
+	/// Their SA account holds this much.
+	SaBalance(i64),
 	/// Upstream's refusal, as it said it.
-	Upstream(String),
+	Upstream(Unpaid),
+}
+
+impl Short {
+	/// The refusal, `say` its words.
+	pub(crate) fn told(&self, say: impl FnOnce(&Self) -> String) -> Unpaid {
+		Unpaid {
+			why: say(self),
+			sa_balance: match &self.why {
+				Lack::SaBalance(_) => true,
+				Lack::Upstream(unpaid) => unpaid.sa_balance,
+				Lack::Unlinked | Lack::Down(_) | Lack::Capped(_) => false,
+			},
+		}
+	}
 }
 
 impl std::fmt::Display for Short {
@@ -323,13 +329,9 @@ impl std::fmt::Display for Short {
 		match why {
 			Lack::Unlinked => write!(f, "it costs {need}, past your {credits} of credits: let SA charge your wallet"),
 			Lack::Down(e) => write!(f, "it costs {need}, past your {credits} of credits, and your wallet does not answer now: {e}"),
-			Lack::Under { bank, unreached: 0 } => write!(f, "it costs {need}: {credits} of credits and {} allocated to SA reach, so allocate more", Usd(*bank)),
-			Lack::Upstream(why) => write!(f, "{why}"),
-			Lack::Under { bank, .. } => write!(
-				f,
-				"it costs {need}: {credits} of credits and {} allocated to SA reach, and what runs without you spends no more than is allocated",
-				Usd(*bank)
-			),
+			Lack::Capped(cap) => write!(f, "it costs {need}, past your {credits} of credits and the {} you let SA charge now", Usd(*cap)),
+			Lack::SaBalance(held) => write!(f, "it costs {need}, past your {credits} of credits and {} on your SA account: move money to it", Usd(*held)),
+			Lack::Upstream(unpaid) => write!(f, "{unpaid}"),
 		}
 	}
 }
@@ -468,7 +470,7 @@ impl Panel {
 			How::Reach => 0,
 			How::Whole => match room.spend(&mut tx, &self.renewal, price, spend).await? {
 				Ok(left) => left,
-				Err(short) => return Ok(Err(crate::Refused::Unaffordable(short.to_string()))),
+				Err(short) => return Ok(Err(crate::Refused::Unaffordable(short.told(ToString::to_string)))),
 			},
 			How::UpTo => room.spend_up_to(&mut tx, &self.renewal, price, spend).await?,
 			How::Back => room.kick_back(&mut tx, &self.renewal, price, spend).await?,
@@ -492,8 +494,7 @@ impl Panel {
 		self.debits_due.notified().await;
 	}
 
-	/// Every debit banking has not answered, sent; an answered one's spill told to its person. One
-	/// banking does not answer waits for the next call.
+	/// Every debit banking has not answered, sent. One banking does not answer waits for the next call.
 	pub async fn send_debits(&self) -> eyre::Result<()> {
 		let unanswered = {
 			let mut conn = self.store.pool().acquire().await.wrap_err("a connection for debits to send")?;
@@ -518,6 +519,7 @@ impl Panel {
 			let now = Timestamp::now();
 			let mut tx = self.store.begin_write().await?;
 			db::answered(&mut tx, d.id, answer.as_ref().map_err(String::as_str), now).await?;
+			// a debit charged before SA stopped drawing on main, its answer lost then
 			if let Ok(c) = &answer
 				&& c.spilled > 0
 			{

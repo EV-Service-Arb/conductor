@@ -14,7 +14,7 @@ use std::{collections::BTreeMap, sync::Mutex};
 use eyre::WrapErr;
 use gmaps_scan_core::{Area, Ask, Fields, Via};
 use jiff::Timestamp;
-use sa_core::prices::UNSHARED_PREMIUM;
+use sa_core::prices::{UNSHARED_PREMIUM, Unpaid};
 use sa_wire::prices::{Item, ListingAsk, Wallet};
 use strum::VariantArray;
 use uuid::Uuid;
@@ -67,8 +67,8 @@ impl Pull {
 	}
 
 	/// What a person is told when the pull needs more than reaches.
-	fn unaffordable(&self, need: i64) -> String {
-		format!("this pull of {}: {}", self.via, self.room.short(&self.reach, need))
+	fn unaffordable(&self, need: i64) -> Unpaid {
+		self.room.short(&self.reach, need).told(|short| format!("this pull of {}: {short}", self.via))
 	}
 
 	/// Room for `most` units of `item`, refused past reach.

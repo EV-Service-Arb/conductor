@@ -85,7 +85,7 @@ pub struct TokensDto {
 	pub daily: i64,
 	pub cap: i64,
 	pub wallet: WalletDto,
-	/// What an action they start reaches now: credits, their allocation, then their main, less what banking has not counted yet.
+	/// What an action reaches now: credits, then what is on their SA account, less what banking has not counted yet.
 	pub reach: i64,
 	/// What a token is worth.
 	pub token_usd_micros: i64,
@@ -111,9 +111,9 @@ pub enum WalletDto {
 		why: String,
 	},
 	Linked {
-		/// Allocated to SA, less what is held.
+		/// On their SA account, less what is held.
 		allocated: i64,
-		/// Their main balance a spill could take; `null`: their mandate lets none.
+		/// Always `null`: SA never draws on their main balance. Goes once the front end stops reading it.
 		main: Option<i64>,
 	},
 }
@@ -487,10 +487,7 @@ async fn tokens_dto(panel: &Panel, user: Uuid, m: Money) -> ApiResult<TokensDto>
 			Banked::None => WalletDto::Off,
 			Banked::Unlinked => WalletDto::Unlinked,
 			Banked::Down(why) => WalletDto::Down { why },
-			Banked::Linked(b) => WalletDto::Linked {
-				allocated: b.available,
-				main: b.main,
-			},
+			Banked::Linked(b) => WalletDto::Linked { allocated: b.available, main: None },
 		},
 		reach: m.reach,
 		token_usd_micros: m.rate,

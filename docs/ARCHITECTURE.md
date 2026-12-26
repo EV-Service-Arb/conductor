@@ -63,7 +63,7 @@ crates/panel/            the engine: `Panel` (sources and their authentication, 
                          `browsers` (a gmail's browser: its proxy checked and sealed, Multilogin and
                          GoLogin, a launch),
                          `tokens` (the ledger, review_archive's charges, the snapshot), `wallet` (a spend:
-                         credits, then banking under the person's mandate, who started it), `street_view`
+                         credits, then the person's SA account on banking), `street_view`
                          (a panorama bought), `meters` (the vendors' readings, synced; a meter's
                          use on an account, an account's standing; Google's billing export read), `import`
                          (review_archive's, once), `assistant` (the assistant's chats), `trash`
@@ -1245,25 +1245,26 @@ work: off, review_archive walks none of its tracks.
 ```text
 credits     the house's, never withdrawn: renewal (CREDITS_DAILY up to CREDITS_CAP, a first CREDITS_START_CAP_MULTIPLE
             caps), grants, kick-backs; the ledger (`token_ledger`), its rows' sum renewed a day's worth when read
-allocation  what the person moved to SA's compartment on banking, charged under their mandate (`Charge`, banking's
+SA account  what the person moved to SA's compartment on banking, charged under their mandate (`Charge`, banking's
             ScopeLedger, client `conductor`)
-main        their banking balance past the allocation: only for an action they started (`Start::Person`),
-            and they are told (`spilled`)
 ```
 
 `Panel::room(Wallet)` reads banking (`GetUserBalance`) before the write; the write spends credits into the
 ledger and the rest as a `debits` row beside its ledger row, both or neither; once committed each debit
 is sent as `Charge` under its id (`debit:<id>`) until banking answers it, its refusal the house's loss.
 What banking has not counted yet (unanswered, or answered after the read) is taken off the read, so two
-writes never spend one read twice. Who started a spend is set where it enters (`sa_wire::prices::Wallet`):
-the session's own request is the person's; a bearer, an agent unconfirmed, a schedule, a feed's row
+writes never spend one read twice. SA draws on no one's main balance: its mandate asks for `Charge` alone, and no
+charge is marked `started_by_person`, so a mandate granted when SA still asked for `Spill` gives it no more (a debit
+charged marked before is read back marked, under its key). A spend past the SA account is `402 sa_balance_short`,
+one refused for another reason `402 unaffordable`. Who started a spend is kept beside it
+(`sa_wire::prices::Wallet`): the session's own request is the person's; a bearer, an agent unconfirmed, a schedule, a feed's row
 (`Used.start`), a walk's charge are not. A person with no mandate is asked once, at the spend that needs
 it (`GET /wallet/mandate`: banking's grant page; its caps `MANDATE_CAP_PER_OP`, `MANDATE_CAP_24H`).
-review_archive's walks charge after the fact, cut at what credits and the allocation reach; the
+review_archive's walks charge after the fact, cut at what credits and the SA account hold; the
 conductor's buys charge at the buy, refused past what the person reaches. What fails to deliver (a failed
 walk, a failed pull) is charged the same way and owed back where it was taken from: its credits as a
 kick-back, its debit, once charged, by banking's `Payout` (`PAYOUT_REASON_REFUND` of its charge, from
-`conductor:spent`: what the charge spilled back to main, the rest to their compartment).
+`conductor:spent`, to their SA account; what an old charge took from main goes back there).
 
 **Who pays a Places request** about a GBP or a gmail: its gmail's own Maps key, then its owner's
 other gmails' keys, free; then the Google accounts' Places keys (below) at the admin's price per

@@ -12,7 +12,10 @@ use ask_llm::{
 };
 use ev_lib::api::Refusal;
 use jiff::{SignedDuration, Timestamp};
-use sa_core::{prices::Provider, usage::Bill};
+use sa_core::{
+	prices::{Provider, Unpaid},
+	usage::Bill,
+};
 use sa_panel::{
 	Panel,
 	own_models::{Own, Owned, Purpose},
@@ -427,6 +430,8 @@ pub(crate) fn counts(usage: Usage) -> [i64; 4] {
 pub(crate) enum Unanswered {
 	/// Not now: none to ask, no balance, none reached. Nothing of what was asked is at fault.
 	Stuck(String),
+	/// Their SA account holds nothing for it.
+	Unpaid(Unpaid),
 	/// It answered nothing that reads.
 	Unread(String),
 	Internal(eyre::Report),
@@ -459,7 +464,10 @@ pub(crate) async fn answered<T: serde::de::DeserializeOwned>(panel: &Panel, mode
 	let chain = model.chain(panel, by.user().user, a.on).await?.map_err(Unanswered::Stuck)?.awake().map_err(Unanswered::Stuck)?;
 	let mut tab = match chain.bill {
 		Bill::Theirs => None,
-		Bill::Ours => Some(panel.model_tab(by, &a.key, a.label, Timestamp::now()).await?.map_err(Unanswered::Stuck)?),
+		Bill::Ours => Some(panel.model_tab(by, &a.key, a.label, Timestamp::now()).await?.map_err(|unpaid| match unpaid.sa_balance {
+			true => Unanswered::Unpaid(unpaid),
+			false => Unanswered::Stuck(unpaid.why),
+		})?),
 	};
 	let mut asked = Conversation::new_with_system(a.system);
 	asked.add(Role::User, a.said);

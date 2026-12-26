@@ -797,7 +797,7 @@ async fn pulled(s: &ApiState, caller: &Caller, p: &Placement, def: Definition, r
 			.await
 			.map(|b| (b, if let gmaps_scan::pull::Pulled::Short(left) = end { Some(left) } else { None })),
 		Err(e) => Err(match e {
-			BuyError::Unpaid(why) => Refusal::new(Code::Unaffordable, why),
+			BuyError::Unpaid(unpaid) => unpaid.into(),
 			BuyError::Refused(why) | BuyError::Run(why) => Refusal::new(Code::BadGateway, why),
 			BuyError::Failed(e) => e.wrap_err("buying a study's listing").into(),
 		}),

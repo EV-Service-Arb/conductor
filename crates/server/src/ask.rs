@@ -166,7 +166,6 @@ pub(crate) async fn act(
 	let key = key(&caller, chat);
 	let resumed = state.tools.sandbox().decide(&key, Some(&a.action), true);
 	if resumed.is_none() {
-		// r[impl wallet.automated]
 		let answer = state
 			.tools
 			.call(&headers, call.clone(), Via::Agent(Start::Person))
@@ -487,7 +486,6 @@ impl Asking<'_> {
 			answer.actions.push(action(&label, Target::Call(Box::new(c.clone())), ActionState::Done));
 		}
 		let step = format!("Called {}", c.operation);
-		// r[impl wallet.automated]
 		match self.state.tools.call(self.headers, c, Via::Agent(Start::Automation)).await {
 			Ok(a) if StatusCode::from_u16(a.status).is_ok_and(|s| s.is_success()) => (a.body, step),
 			Ok(a) => (json!({ "status": a.status, "error": a.body }), step),

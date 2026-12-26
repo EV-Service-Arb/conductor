@@ -226,6 +226,7 @@ async fn draft_review_reply(
 	};
 	let written: Answer = answered(panel, model, by, asked).await.map_err(|e| match e {
 		Unanswered::Stuck(why) => Refusal::new(Code::Unavailable, why),
+		Unanswered::Unpaid(unpaid) => unpaid.into(),
 		Unanswered::Unread(why) => Refusal::new(Code::BadGateway, why),
 		Unanswered::Internal(e) => e.into(),
 	})?;

@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use eyre::WrapErr;
 use jiff::Timestamp;
 use sa_core::{
-	prices::{Rate, Usd},
+	prices::{Rate, Unpaid, Usd},
 	usage::Bill,
 };
 use sa_wire::{
@@ -55,7 +55,7 @@ pub struct Tab {
 
 fn spent(left: i64) -> String {
 	format!(
-		"{} left for SA: connect your own Claude or OpenAI and answers cost nothing here, or allocate more to SA",
+		"{} left for SA: connect your own Claude or OpenAI and answers cost nothing here, or move money to your SA account",
 		Usd(left)
 	)
 }
@@ -89,7 +89,7 @@ impl Panel {
 		};
 		let left = match room.spend(&mut tx, &self.renewal, price, spend).await? {
 			Ok(left) => left,
-			Err(short) => return Ok(Err(Refused::Unaffordable(format!("The map: {short}")))),
+			Err(short) => return Ok(Err(Refused::Unaffordable(short.told(|short| format!("The map: {short}"))))),
 		};
 		let used = Use {
 			at: now,
@@ -113,11 +113,14 @@ impl Panel {
 	//@codestyle::skip(swappable-args)
 	/// The tab `by`'s answer `answer`, a `label`, runs up on our models, at the prices in effect now; refused
 	/// while one of its items is unpriced or nothing reaches.
-	pub async fn model_tab(&self, by: Spender<ModelTokens, Wallet>, answer: &str, label: &'static str, now: Timestamp) -> eyre::Result<Result<Tab, String>> {
+	pub async fn model_tab(&self, by: Spender<ModelTokens, Wallet>, answer: &str, label: &'static str, now: Timestamp) -> eyre::Result<Result<Tab, Unpaid>> {
 		let room = self.room(by.user()).await?;
 		let mut tx = self.store.begin_write().await?;
 		if !is_open(&mut tx).await? {
-			return Ok(Err(Refused::Closed.to_string()));
+			return Ok(Err(Unpaid {
+				why: Refused::Closed.to_string(),
+				sa_balance: false,
+			}));
 		}
 		let mut rates = BTreeMap::new();
 		for item in ModelTokens::items() {
@@ -126,7 +129,7 @@ impl Panel {
 		let reach = room.reach(&mut tx, &self.renewal, now).await?;
 		tx.commit().await.wrap_err("committing a renewal")?;
 		if reach.total() <= 0 {
-			return Ok(Err(spent(reach.total())));
+			return Ok(Err(room.short(&reach, 1).told(|_| spent(reach.total()))));
 		}
 		Ok(Ok(Tab {
 			answer: answer.to_owned(),

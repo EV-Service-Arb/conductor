@@ -5213,6 +5213,7 @@ dependencies = [
  "base64 0.23.1",
  "clap",
  "color-eyre",
+ "csv",
  "ev_lib 0.34.2",
  "evbanking_contracts",
  "eyre",

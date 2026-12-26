@@ -167,7 +167,7 @@ pub enum Error {
 	OwnKey { tail: String, said: String },
 	/// The purse refused a buy on the rotation: why, as the payer reads it.
 	#[error("{0}")]
-	Unpaid(String),
+	Unpaid(sa_core::prices::Unpaid),
 	/// This process buys no Google answer: it was started without `--spend-real-quota-i-am-certain`.
 	#[error("this server buys no Google answer: it was started without --spend-real-quota-i-am-certain")]
 	Unbought,

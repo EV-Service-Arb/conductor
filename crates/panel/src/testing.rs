@@ -33,22 +33,26 @@ pub async fn priced(panel: &Panel, items: &[(sa_wire::prices::Item, i64)]) {
 	panel.set_prices(&multipliers, &costs, "admin@localhost", Timestamp::now()).await.unwrap().unwrap();
 }
 
-/// Banking's wallets in memory: a charge takes the allocation, then — the person having started it — the
-/// shortfall from main, as banking's SPILL does; anything else past the allocation is refused.
+/// Banking's wallets in memory: a charge takes what is on the SA account; one past it is refused.
 #[derive(Debug, Default)]
 pub struct FakeBank {
 	wallets: std::sync::Mutex<std::collections::BTreeMap<String, crate::wallet::Balance>>,
-	charged: std::sync::Mutex<Vec<(crate::wallet::Debit, i64)>>,
+	charged: std::sync::Mutex<Vec<crate::wallet::Debit>>,
+	spilled: std::sync::Mutex<i64>,
 	refunded: std::sync::Mutex<Vec<crate::wallet::Debit>>,
 }
 
 impl FakeBank {
-	/// `subject`'s wallet: `allocated` to SA and $1 on main, under a mandate that spills, with room to spare.
+	/// `subject`'s wallet: `allocated` on their SA account, under a mandate with room to spare.
 	pub fn fund(&self, subject: &str, allocated: i64) {
+		self.fund_capped(subject, allocated, 100_000_000);
+	}
+
+	/// [`Self::fund`], under a mandate that lets one charge take `cap_per_op`.
+	pub fn fund_capped(&self, subject: &str, allocated: i64, cap_per_op: i64) {
 		let b = crate::wallet::Balance {
 			available: allocated,
-			main: Some(1_000_000),
-			cap_per_op: 100_000_000,
+			cap_per_op,
 			left_24h: 300_000_000,
 		};
 		self.wallets.lock().expect("never poisoned").insert(subject.to_owned(), b);
@@ -59,9 +63,14 @@ impl FakeBank {
 		self.refunded.lock().expect("never poisoned").clone()
 	}
 
-	/// Every debit charged, with what it spilled, in order.
-	pub fn charged(&self) -> Vec<(crate::wallet::Debit, i64)> {
+	/// Every debit charged, in order.
+	pub fn charged(&self) -> Vec<crate::wallet::Debit> {
 		self.charged.lock().expect("never poisoned").clone()
+	}
+
+	/// The next charge is answered as one made before SA stopped drawing on main: `spilled` of it came from there.
+	pub fn charged_before(&self, spilled: i64) {
+		*self.spilled.lock().expect("never poisoned") = spilled;
 	}
 }
 
@@ -74,15 +83,13 @@ impl crate::wallet::Bank for FakeBank {
 		Box::pin(async move {
 			let mut wallets = self.wallets.lock().expect("never poisoned");
 			let b = wallets.get_mut(&d.subject).ok_or_else(|| crate::wallet::BankError::Refused("mandate_required".to_owned()))?;
-			let spilled = (d.usd_micros - b.available).max(0);
-			match (spilled, b.main) {
-				(0, _) => {}
-				(s, Some(main)) if d.by_person && s <= main => b.main = Some(main - s),
-				_ => return Err(crate::wallet::BankError::Refused("insufficient_funds".to_owned())),
+			let spilled = std::mem::take(&mut *self.spilled.lock().expect("never poisoned"));
+			if d.usd_micros - spilled > b.available {
+				return Err(crate::wallet::BankError::Refused("insufficient_funds".to_owned()));
 			}
 			b.available -= d.usd_micros - spilled;
 			b.left_24h -= d.usd_micros;
-			self.charged.lock().expect("never poisoned").push((d.clone(), spilled));
+			self.charged.lock().expect("never poisoned").push(d.clone());
 			Ok(crate::wallet::Charged {
 				charge_id: format!("charge:{}", d.id),
 				spilled,

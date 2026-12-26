@@ -108,19 +108,8 @@ impl Banking {
 			tracing::debug!(until, "mandate request handed out again");
 			return Ok(url.clone());
 		}
-		let (per_op, day) = self.caps;
-		let message = pb::CreateMandateRequestRequest {
-			scope: SCOPE.to_owned(),
-			operations: vec![MandateOperation::Charge.into(), MandateOperation::Spill.into()],
-			cap_per_op: usdt(per_op),
-			cap_24h: usdt(day),
-			cap_outstanding: String::new(),
-			cap_book_fill_24h: String::new(),
-			mandate_expires_at: 0,
-			idempotency_key: format!("mandate:{per_op}:{day}:{now}"),
-		};
 		let request = self
-			.send(&self.mandates, message, |mut c, r| async move { c.create_mandate_request(r).await })
+			.send(&self.mandates, mandate_request(self.caps, now), |mut c, r| async move { c.create_mandate_request(r).await })
 			.await
 			.map_err(|s| from_status("CreateMandateRequest", &s))?;
 		*asked = Some((request.grant_url.clone(), request.expires_at));
@@ -233,13 +222,8 @@ impl Bank for Banking {
 			};
 			let protocol = |e: eyre::Report| BankError::Unavailable(e.wrap_err("GetUserBalance"));
 			let m = b.mandate.ok_or_else(|| protocol(eyre::eyre!("a balance with no mandate")))?;
-			let spills = m.operations.contains(&MandateOperation::Spill.into());
-			if spills == b.main_available.is_empty() {
-				return Err(protocol(eyre::eyre!("main_available {:?} beside operations {:?}", b.main_available, m.operations)));
-			}
 			Ok(Some(Balance {
 				available: micros(&b.available).map_err(protocol)?,
-				main: spills.then(|| micros(&b.main_available)).transpose().map_err(protocol)?,
 				cap_per_op: micros(&m.cap_per_op).map_err(protocol)?,
 				left_24h: micros(&m.cap_24h).map_err(protocol)? - micros(&m.used_24h).map_err(protocol)?,
 			}))
@@ -261,20 +245,18 @@ impl Bank for Banking {
 					Ok::<_, BankError>(())
 				})
 				.await?;
-			let message = pb::ChargeRequest {
-				scope: SCOPE.to_owned(),
-				auth_subject: d.subject.clone(),
-				amount: usdt(d.usd_micros),
-				to_label: SPENT.to_owned(),
-				idempotency_key: format!("debit:{}", d.id),
-				subject_ref: format!("sa_debit:{}", d.id),
-				memo: d.memo.clone(),
-				started_by_person: d.by_person,
-			};
-			let c = self
-				.send(&self.ledger, message, |mut c, r| async move { c.charge(r).await })
-				.await
-				.map_err(|s| from_status("Charge", &s))?;
+			let send = |message| self.send(&self.ledger, message, |mut c, r| async move { c.charge(r).await });
+			let c = match send(charge_request(d)).await {
+				// banking holds a charge under this key already, so the mark reads it back and draws nothing
+				Err(s) if charged_marked(d, &s) =>
+					send(pb::ChargeRequest {
+						started_by_person: true,
+						..charge_request(d)
+					})
+					.await,
+				answer => answer,
+			}
+			.map_err(|s| from_status("Charge", &s))?;
 			Ok(Charged {
 				spilled: micros(&c.spilled).map_err(|e| BankError::Unavailable(e.wrap_err(format!("Charge {}", c.charge_id))))?,
 				charge_id: c.charge_id,
@@ -325,6 +307,40 @@ impl Bank for Banking {
 	}
 }
 
+/// What SA asks a person to grant: charges to their SA account alone.
+fn mandate_request((per_op, day): (i64, i64), now: i64) -> pb::CreateMandateRequestRequest {
+	pb::CreateMandateRequestRequest {
+		scope: SCOPE.to_owned(),
+		// r[impl wallet.own_account]
+		operations: vec![MandateOperation::Charge.into()],
+		cap_per_op: usdt(per_op),
+		cap_24h: usdt(day),
+		cap_outstanding: String::new(),
+		cap_book_fill_24h: String::new(),
+		mandate_expires_at: 0,
+		idempotency_key: format!("mandate:{per_op}:{day}:{now}"),
+	}
+}
+
+fn charge_request(d: &Debit) -> pb::ChargeRequest {
+	pb::ChargeRequest {
+		scope: SCOPE.to_owned(),
+		auth_subject: d.subject.clone(),
+		amount: usdt(d.usd_micros),
+		to_label: SPENT.to_owned(),
+		idempotency_key: format!("debit:{}", d.id),
+		subject_ref: format!("sa_debit:{}", d.id),
+		memo: d.memo.clone(),
+		// r[impl wallet.own_account]
+		started_by_person: false, // whoever did: marked, banking takes a shortfall from main under a mandate granted with SPILL
+	}
+}
+
+/// Whether banking charged `d` when SA still marked a person's own: the mark is among the terms its key stands for.
+fn charged_marked(d: &Debit, refused: &Status) -> bool {
+	d.by_person && refused.code() == Code::AlreadyExists && refused.message() == "idempotency_conflict"
+}
+
 /// banking's reason passes on only when it looks like one.
 fn from_status(rpc: &str, status: &Status) -> BankError {
 	let message = status.message();
@@ -371,6 +387,31 @@ fn micros(s: &str) -> eyre::Result<i64> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	// r[verify wallet.own_account]
+	#[test]
+	fn nothing_asked_of_banking_lets_a_charge_reach_main() {
+		let asked = mandate_request((100_000_000, 300_000_000), 1);
+		assert_eq!(asked.operations, [i32::from(MandateOperation::Charge)]);
+		let mut debit = Debit {
+			id: uuid::Uuid::nil(),
+			user: uuid::Uuid::nil(),
+			subject: "someone".to_owned(),
+			usd_micros: 1,
+			by_person: true,
+			memo: "The map".to_owned(),
+		};
+		assert!(!charge_request(&debit).started_by_person, "a person's own is not marked either");
+
+		let conflict = Status::already_exists("idempotency_conflict");
+		assert!(charged_marked(&debit, &conflict), "charged when it was: read back under the mark");
+		assert!(
+			!charged_marked(&debit, &Status::failed_precondition("insufficient_funds")),
+			"a shortfall is never asked again marked"
+		);
+		debit.by_person = false;
+		assert!(!charged_marked(&debit, &conflict));
+	}
 
 	#[test]
 	fn amounts_go_both_ways_exactly() {

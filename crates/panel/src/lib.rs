@@ -135,7 +135,7 @@ pub enum Refused {
 	Closed,
 	/// Past what the person's credits and wallet reach (see [`wallet`]).
 	#[error("{0}")]
-	Unaffordable(String),
+	Unaffordable(sa_core::prices::Unpaid),
 }
 
 /// A new source's credentials; the secret is shown once and never again.

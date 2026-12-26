@@ -1,6 +1,5 @@
-//! Only an action a person starts draws on their wallet past what is allocated to SA, and they are told
-//! it did; anything else spends only what is allocated (docs/spec/wallet.md). What fails to deliver comes back
-//! where it was taken from.
+//! Whoever starts it, a spend draws on credits and the person's SA account, never on their main balance
+//! (docs/spec/wallet.md). What fails to deliver comes back where it was taken from.
 
 use std::sync::Arc;
 
@@ -40,7 +39,7 @@ async fn opened(db: &TestDb, bank: Arc<FakeBank>) -> Panel {
 	p
 }
 
-/// Someone whose wallet holds `allocated` for SA and $1 besides.
+/// Someone whose SA account holds `allocated`.
 async fn person(p: &Panel, bank: &FakeBank, allocated: i64, n: i64) -> Uuid {
 	let user_id = Uuid::now_v7();
 	let user = User {
@@ -76,9 +75,9 @@ fn minute(id: i64, user: Uuid, start: Start) -> Used {
 	}
 }
 
-// r[verify wallet.automated]
+// r[verify wallet.own_account]
 #[tokio::test]
-async fn a_persons_own_action_draws_past_the_allocation_and_says_so_and_an_automated_one_stops_at_it() {
+async fn whoever_starts_it_a_spend_stops_at_the_sa_account() {
 	let db = TestDb::create().await;
 	let bank = Arc::new(FakeBank::default());
 	let p = opened(&db, bank.clone()).await;
@@ -98,27 +97,40 @@ async fn a_persons_own_action_draws_past_the_allocation_and_says_so_and_an_autom
 	p.take_usage("browsers", &[Item::Phone(PhoneTime::Running)].into(), page, 0).await.unwrap();
 	p.send_debits().await.unwrap();
 
-	let charged = bank.charged();
-	let of = |u: Uuid| charged.iter().find(|(d, _)| d.user == u).unwrap_or_else(|| panic!("{u} charged: {charged:?}"));
-	let (d, spilled) = of(own);
-	assert_eq!(
-		(d.usd_micros, d.by_person, *spilled),
-		(MINUTE - credits, true, MINUTE - credits - 10_000),
-		"credits first, the allocation, then main"
-	);
-	let (d, spilled) = of(run);
-	assert_eq!(
-		(d.usd_micros, d.by_person, *spilled),
-		(10_000, false, 0),
-		"credits, then the allocation alone: the rest is let go"
-	);
+	let mut charged: Vec<_> = bank.charged().into_iter().map(|d| (d.user, d.usd_micros, d.by_person)).collect();
+	let mut expected = [(own, 10_000, true), (run, 10_000, false)];
+	charged.sort();
+	expected.sort();
+	assert_eq!(charged, expected, "credits, then the SA account alone: the rest is let go");
+	assert_eq!(spills_told(&p, own).await, Vec::<String>::new());
+}
 
+#[tokio::test]
+async fn a_debit_charged_when_sa_still_drew_on_main_says_so_once_answered() {
+	let db = TestDb::create().await;
+	let bank = Arc::new(FakeBank::default());
+	let p = opened(&db, bank.clone()).await;
+	let who = person(&p, &bank, MINUTE, 1).await;
+	p.change_balance(who, Change::Set { n: 0, note: None }, "admin@localhost", Timestamp::now())
+		.await
+		.unwrap()
+		.unwrap();
+	let page = UsagePage {
+		used: vec![minute(1, who, Start::Person)],
+		next: 1,
+	};
+	p.take_usage("browsers", &[Item::Phone(PhoneTime::Running)].into(), page, 0).await.unwrap();
+
+	bank.charged_before(5_000);
+	p.send_debits().await.unwrap();
+	assert_eq!(spills_told(&p, who).await, [format!("Nothing left allocated to SA: drew {} from your balance", Usd(5_000))]);
+}
+
+/// What `who` was told of draws on their main balance.
+async fn spills_told(p: &Panel, who: Uuid) -> Vec<String> {
 	let admin: PermissionSet = SA_ADMIN.members.iter().copied().collect();
-	let sought = Sought::default();
-	let told = |u| p.alerts_inbox(u, &admin, &sought, sa_alerts::Locale::En);
-	let said: Vec<_> = told(own).await.unwrap().into_iter().filter(|a| a.rule == Rule::Spilled).map(|a| a.text.text).collect();
-	assert_eq!(said, [format!("Nothing left allocated to SA: drew {} from your balance", Usd(MINUTE - credits - 10_000))]);
-	assert!(told(run).await.unwrap().iter().all(|a| a.rule != Rule::Spilled));
+	let told = p.alerts_inbox(who, &admin, &Sought::default(), sa_alerts::Locale::En).await.unwrap();
+	told.into_iter().filter(|a| a.rule == Rule::Spilled).map(|a| a.text.text).collect()
 }
 
 #[tokio::test]

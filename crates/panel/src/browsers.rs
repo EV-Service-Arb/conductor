@@ -423,7 +423,9 @@ impl Panel {
 			(price, reach)
 		};
 		if reach.total() < price {
-			return Ok(Err(Refused::Unaffordable(format!("{} a {}: {}", item.title(), item.unit(), room.short(&reach, price)))));
+			return Ok(Err(Refused::Unaffordable(
+				room.short(&reach, price).told(|short| format!("{} a {}: {short}", item.title(), item.unit())),
+			)));
 		}
 		let place = match &gmb {
 			Some(g) => {
