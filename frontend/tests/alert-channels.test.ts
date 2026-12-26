@@ -1,11 +1,8 @@
 import { toast } from "@evinvest/uikit";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { late, unreached } from "@/entities/alerts/model/alerts";
-import { live, offBy } from "@/entities/alerts/model/channels";
-import { switched } from "@/features/alert-channels/model/channels";
 // the hooks run outside React here, over the fake store: not under a `use` name, which the lint reads as a render
-import { useAlertChannels as alertChannels } from "@/features/alert-channels/model/use-alert-channels";
+import { late, live, offBy, switched, unreached, useChannelsState as alertChannels } from "@/entities/alerts";
 import type { AlertChannels, Alerts, Cadence, Method } from "@/shared/api/schema";
 
 // The suite has no DOM: the hook is called as a function over a state store, with the read it gets in the test's hands.
@@ -16,7 +13,7 @@ const hooks = vi.hoisted(() => {
       super(typeof input === "string" ? new URL(input, "http://panel.test") : input, init);
     }
   };
-  return { state: null as unknown, read: {} as Record<string, unknown> };
+  return { state: null as unknown, read: {} as Record<string, unknown>, api: null as unknown };
 });
 
 vi.mock("react", async (actual) => ({
@@ -27,7 +24,12 @@ vi.mock("react", async (actual) => ({
     return [hooks.state, (value: unknown) => (hooks.state = value)];
   },
 }));
-vi.mock("@evinvest/api/react", () => ({ useResource: () => hooks.read }));
+vi.mock("@evinvest/api/react", () => ({
+  useResource: (api: unknown) => {
+    hooks.api = api;
+    return hooks.read;
+  },
+}));
 vi.mock("@evinvest/uikit", async (actual) => ({ ...(await actual<object>()), toast: { error: vi.fn() } }));
 vi.mock("@/shared/i18n", async (actual) => ({ ...(await actual<object>()), useT: () => (_key: unknown, text: string) => text }));
 
@@ -137,6 +139,33 @@ describe("a press on a channel switch", () => {
     expect(alertChannels().shown).toEqual(channels(false));
     read(channels(false, true, false));
     expect(alertChannels().shown).toEqual(channels(false, true, false));
+  });
+
+  // no render sees these reads before the answer is in: what tells them apart is when each began
+  it("ignores a read begun before the accepted press, and follows one begun after it", async () => {
+    alertChannels();
+    const wrapped = hooks.api as { GET: (path: string, init: object) => Promise<{ data?: AlertChannels }> };
+    const fetched = async (values: AlertChannels) => {
+      const sent = requests.length;
+      const got = wrapped.GET("/alerts/channels", {});
+      await vi.waitFor(() => expect(requests).toHaveLength(sent + 1));
+      const release = respond;
+      return async () => {
+        release(answer(200, values));
+        return (await got).data!;
+      };
+    };
+    const releaseStale = await fetched(channels(true));
+    const done = alertChannels().set("telegram", false);
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    respond(answer(200, channels(false)));
+    await done;
+    read(await releaseStale());
+    expect(alertChannels().shown).toEqual(channels(false));
+
+    const releaseFresh = await fetched(channels(true, true, false));
+    read(await releaseFresh());
+    expect(alertChannels().shown).toEqual(channels(true, true, false));
   });
 
   it.each([
