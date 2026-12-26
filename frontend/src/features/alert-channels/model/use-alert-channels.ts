@@ -27,13 +27,14 @@ export function useAlertChannels() {
   const shown = write !== null && (write.busy || write.over === data) ? write.answer : data;
 
   async function set(method: Method, enabled: boolean) {
-    if (data === null || shown === null) return;
+    if (data === null || shown === null || write?.busy) return;
     setWrite({ over: data, answer: switched(shown, method, enabled), busy: true });
     try {
       const answer = await ok(api.PUT("/alerts/channels/{method}", { params: { path: { method } }, body: { enabled } }));
       setWrite({ over: data, answer, busy: false });
     } catch (e) {
-      setWrite(null);
+      // back to what was accepted before this press: the read may not have caught up with it
+      setWrite({ over: data, answer: shown, busy: false });
       notifyFailure(e, t);
     } finally {
       read.reload();
