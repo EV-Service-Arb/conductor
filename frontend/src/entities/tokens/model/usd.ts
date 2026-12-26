@@ -16,8 +16,7 @@ export function micros(dollars: string): number | undefined {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 1e6) : undefined;
 }
 
-/** What the caller holds: credits, and on a linked wallet what is allocated to SA and their main. */
+/** What the caller can spend from: credits, and on a linked wallet their SA account. Their main balance is never SA's. */
 export function held({ credits, wallet }: Tokens): number {
-  // `main` null: their mandate lets a spill take none of it
-  return credits + (wallet.state === "linked" ? wallet.allocated + (wallet.main ?? 0) : 0);
+  return credits + (wallet.state === "linked" ? wallet.allocated : 0);
 }

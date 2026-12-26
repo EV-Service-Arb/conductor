@@ -12,6 +12,7 @@ import { useMe } from "@/entities/session";
 import { Refused, api, ok } from "@/shared/api";
 import { formatDateTime } from "@/shared/lib/format";
 import { notifyFailure } from "@/shared/ui/notify";
+import { FundOffer } from "@/shared/ui/fund";
 import { usd, useSpendConfirm, useTokens } from "@/entities/tokens";
 import { type T, useLocale, useT, placement as placementKeys, state, hotbar } from "@/shared/i18n";
 import { type Base, setBase, showPlaces, useBase, usePlacesShown } from "@/shared/map";
@@ -692,7 +693,7 @@ function DataSection({ view, data, ages, placement, drawn, picked }: { view: Map
   const t = useT();
   const me = useMe();
   const trade = data.trade;
-  const { notice, pullFailed, pullShort } = placement;
+  const { notice, pullFailed, pullUnfunded, pullShort } = placement;
   const shown = tiersShown(view, data);
   return (
     <Section title={t(placementKeys.data, "Data")}>
@@ -705,6 +706,7 @@ function DataSection({ view, data, ages, placement, drawn, picked }: { view: Map
       {/* a sweep never bought has no trade yet: what it lacks is the notice's */}
       {drawn !== null && (trade !== null || notice?.missing != null) && api.mayCall("post", "sha" in drawn ? "/placement/studies/{sha}/pull" : "/placement/study/pull", me.permissions) && <Pull placement={placement} drawn={drawn} />}
       {pullFailed !== null && <Note tone="error">{pullFailed}</Note>}
+      {pullUnfunded && <FundOffer />}
       {pullShort !== null && <Note tone="warn">{t(placementKeys.pull.stopped, "The pull stopped short of its reach at what you can spend: {n} listings of its last round were not bought.", { n: pullShort })}</Note>}
       {trade !== null && data.layers.some((l) => l.id === "demand") && <Sites sweep={placement.sweep} />}
       {trade !== null && trade.categories.length > 0 && (

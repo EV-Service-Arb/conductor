@@ -27,6 +27,9 @@ const theirs = () => {};
 export const reviewArchive = createApi<ReviewArchivePaths>({ document: reviewArchiveDocument, validators: reviewArchiveValidators, baseUrl: "/api/review_archive", headers: csrf, onUnauthenticated: theirs });
 export const sites = createApi<SitesPaths>({ document: sitesDocument, validators: sitesValidators, baseUrl: "/api/sites", headers: csrf, onUnauthenticated: theirs });
 
+/** The refusal of a spend past the credits and the SA account: moving money there is what helps (docs/spec/wallet.md). */
+export const SA_BALANCE_SHORT = "sa_balance_short";
+
 /** A refusal or no answer, as every service words one: `code` from the operation's `x-errors`, or `network`. */
 export type Failure = { code: string; error: string } | Network;
 

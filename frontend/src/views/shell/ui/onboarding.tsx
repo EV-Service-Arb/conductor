@@ -67,8 +67,8 @@ const STEPS: { id: string; title: (t: T) => string; description: (t: T) => strin
     ? [
         {
           id: "allocate",
-          title: (t: T) => t(keys.allocate, "Allocate to SA"),
-          description: (t: T) => t(keys.allocate.about, "What SA may spend from your wallet."),
+          title: (t: T) => t(keys.allocate, "Move money to your SA account"),
+          description: (t: T) => t(keys.allocate.about, "SA spends your credits, then this account."),
           done: (s: State) => s.tokens.wallet.state === "linked" && s.tokens.wallet.allocated > 0,
           go: () => go({ view: "wallet", params: {} }),
         },

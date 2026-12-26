@@ -191,8 +191,24 @@
     "en": "{n} need you",
     "t": "требуют вас: {n}"
   },
+  "onboarding.allocate": {
+    "en": "Move money to your SA account",
+    "t": "Переведите деньги на счёт SA"
+  },
+  "onboarding.allocate.about": {
+    "en": "SA spends your credits, then this account.",
+    "t": "SA тратит ваши кредиты, затем этот счёт."
+  },
+  "state.fund": {
+    "en": "Move money to your SA account",
+    "t": "Перевести деньги на счёт SA"
+  },
   "state.noView": {
     "en": "Nothing is at this address",
     "t": "По этому адресу ничего нет"
+  },
+  "tokens.wallet.allocated": {
+    "en": "{n} on your SA account",
+    "t": "{n} на вашем счёте SA"
   }
 }

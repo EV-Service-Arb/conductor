@@ -7,11 +7,12 @@ import { useState } from "react";
 
 import { windowKeys } from "@/entities/gmb";
 import { usd, useSpendConfirm, useTokens } from "@/entities/tokens";
-import { Refused, api, ok } from "@/shared/api";
+import { Refused, SA_BALANCE_SHORT, api, ok } from "@/shared/api";
 import type { ReviewReplies, ReviewReply } from "@/shared/api/schema";
 import type { ReviewDto } from "@/shared/api/services/review_archive";
 import { type T, useT } from "@/shared/i18n";
 import { failureText } from "@/shared/ui/failure-text";
+import { FundOffer } from "@/shared/ui/fund";
 import { notifyFailure } from "@/shared/ui/notify";
 
 /** The most one press writes. */
@@ -156,7 +157,19 @@ export function DraftReplies({ replies, reviews }: { replies: Replies; reviews: 
     setAt(null);
     replies.reload();
     if (why === null) toast(t(windowKeys.reviews.repliesWritten, "{n, plural, one {# reply} other {# replies}} drafted", { n }));
-    else toast.error(t(windowKeys.reviews.repliesPartly, "{n} of {of} replies drafted", { n, of: now.length }), { description: why instanceof Refused ? failureText(why.failure, t) : String(why) });
+    else {
+      const text = why instanceof Refused ? failureText(why.failure, t) : String(why);
+      const unfunded = why instanceof Refused && why.failure.code === SA_BALANCE_SHORT;
+      toast.error(t(windowKeys.reviews.repliesPartly, "{n} of {of} replies drafted", { n, of: now.length }), {
+        description: unfunded ? (
+          <>
+            {text} <FundOffer />
+          </>
+        ) : (
+          text
+        ),
+      });
+    }
   };
   if (undrafted.length === 0) return null;
   return (
