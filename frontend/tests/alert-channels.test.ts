@@ -1,10 +1,12 @@
 import { toast } from "@evinvest/uikit";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { live, offBy, switched } from "@/features/alert-channels/model/channels";
+import { late, unreached } from "@/entities/alerts/model/alerts";
+import { live, offBy } from "@/entities/alerts/model/channels";
+import { switched } from "@/features/alert-channels/model/channels";
 // the hooks run outside React here, over the fake store: not under a `use` name, which the lint reads as a render
 import { useAlertChannels as alertChannels } from "@/features/alert-channels/model/use-alert-channels";
-import type { AlertChannels } from "@/shared/api/schema";
+import type { AlertChannels, Alerts, Cadence, Method } from "@/shared/api/schema";
 
 // The suite has no DOM: the hook is called as a function over a state store, with the read it gets in the test's hands.
 const hooks = vi.hoisted(() => {
@@ -126,6 +128,30 @@ describe("a press on a channel switch", () => {
     await done;
   });
 
+  it("keeps the answer over a read with the old values that landed during the write, until a newer read", async () => {
+    const { done } = await press();
+    read(channels(true));
+    alertChannels(); // the render that read brings, while the write is out
+    respond(answer(200, channels(false)));
+    await done;
+    expect(alertChannels().shown).toEqual(channels(false));
+    read(channels(false, true, false));
+    expect(alertChannels().shown).toEqual(channels(false, true, false));
+  });
+
+  it.each([
+    ["an accepted", 200, channels(false)],
+    ["a refused", 503, { code: "unavailable", error: "the platform does not answer" }],
+  ])("calls onWritten once after %s press", async (_what, status, body) => {
+    const onWritten = vi.fn();
+    const done = alertChannels(onWritten).set("telegram", false);
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    expect(onWritten).not.toHaveBeenCalled();
+    respond(answer(status, body));
+    await done;
+    expect(onWritten).toHaveBeenCalledOnce();
+  });
+
   it("when refused after an accepted one, undoes only itself", async () => {
     const { done } = await press();
     respond(answer(200, channels(false)));
@@ -161,5 +187,41 @@ describe("a press on a channel switch", () => {
     await done;
     read(channels(true, false));
     expect(alertChannels().shown).toEqual(channels(true, false));
+  });
+});
+
+describe("whether an urgent alert reaches the person", () => {
+  const to = (method: Method, urgent: Cadence) => ({ id: 1, method, private: true, kind: null, topic_id: null, title: null, cadences: { urgent, important: "off", info: "off" } as const, rules: {}, filter: { gmails: [], trades: [], brands: [], gmbs: [] }, dead: null });
+  const alerts = (...destinations: ReturnType<typeof to>[]) => ({ methods: ["telegram", "email", "push", "discord"], destinations }) as unknown as Alerts;
+  const switches = (off: Method[], by: "enabled" | "account_enabled" = "enabled"): AlertChannels => ({
+    offered: true,
+    channels: (["telegram", "email", "push"] as const).map((method) => ({ method, enabled: true, account_enabled: true, ...(off.includes(method) && { [by]: false }) })),
+  });
+  const both = alerts(to("telegram", "now"), to("push", "hourly"), to("email", "off"));
+
+  it.each(["enabled", "account_enabled"] as const)("is nowhere when every urgent destination is on a channel switched off by %s", (by) => {
+    expect(unreached(both, switches(["telegram", "push"], by))).toBe(true);
+    expect(late(both, switches(["telegram", "push"], by))).toBe(false);
+  });
+
+  it("is somewhere while one of those channels is on", () => {
+    expect(unreached(both, switches(["telegram"]))).toBe(false);
+  });
+
+  it("is somewhere over a method with no switch", () => {
+    expect(unreached(alerts(to("telegram", "now"), to("discord", "now")), switches(["telegram", "email", "push"]))).toBe(false);
+  });
+
+  it.each([
+    ["not known", null],
+    ["not offered", { ...switches(["telegram", "push"]), offered: false }],
+  ])("mutes nothing while the switches are %s", (_what, channels) => {
+    expect([unreached(both, channels), late(both, channels)]).toEqual([false, false]);
+    expect([unreached(alerts(to("push", "hourly")), channels), late(alerts(to("push", "hourly")), channels)]).toEqual([false, true]);
+    expect(unreached(alerts(to("telegram", "off")), channels)).toBe(true);
+  });
+
+  it("is late when the only Now destination is muted and a live one is Hourly", () => {
+    expect(late(both, switches(["telegram"]))).toBe(true);
   });
 });
