@@ -246,7 +246,7 @@ async fn below_the_price_nothing_is_bought() {
 	let balance = w.balance().await;
 	w.price(balance.div_euclid(1000) + 1).await;
 	let (status, refused) = w.add_gbp(gmail, PROCOPE).await;
-	assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+	assert_eq!((status, &refused["code"]), (StatusCode::PAYMENT_REQUIRED, &json!("unaffordable")), "{refused}");
 	assert!(refused["error"].as_str().unwrap().contains("Maps key"), "the remedy named: {refused}");
 	assert_eq!(w.billed(), Vec::<String>::new(), "Google never asked");
 	assert_eq!(w.balance().await, balance);

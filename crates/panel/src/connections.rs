@@ -585,10 +585,7 @@ impl Purse for Tokens {
 			let room = self.panel.room(self.wallet).await.map_err(unpaid)?;
 			let mut tx = self.panel.store.begin_write().await.map_err(unpaid)?;
 			if !is_open(&mut tx).await.map_err(unpaid)? {
-				return Err(sa_places::Error::Unpaid(Unpaid {
-					why: Refused::Closed.to_string(),
-					sa_balance: false,
-				}));
+				return Err(sa_places::Error::Closed(Refused::Closed.to_string()));
 			}
 			let rate = ledger::rate(&mut tx, sku.into()).await.map_err(unpaid)?;
 			let reach = room.reach(&mut tx, &self.panel.renewal, Timestamp::now()).await.map_err(unpaid)?;
