@@ -34,14 +34,14 @@ export function ChannelSwitches({ heading: Title }: { heading: "h2" | "h3" }) {
       </div>
       <ul className="divide-y divide-border rounded-lg border border-border bg-card">
         {shown.channels.map((c) => (
-          <Channel key={c.method} channel={c} disabled={!may || busy} onChange={(on) => void set(c.method, on)} />
+          <Channel key={c.method} channel={c} disabled={!may} busy={busy} onChange={(on) => void set(c.method, on)} />
         ))}
       </ul>
     </section>
   );
 }
 
-function Channel({ channel, disabled, onChange }: { channel: AlertChannel; disabled: boolean; onChange: (on: boolean) => void }) {
+function Channel({ channel, disabled, busy, onChange }: { channel: AlertChannel; disabled: boolean; busy: boolean; onChange: (on: boolean) => void }) {
   const t = useT();
   const id = useId();
   const note = useId();
@@ -67,7 +67,8 @@ function Channel({ channel, disabled, onChange }: { channel: AlertChannel; disab
           )}
         </div>
       </div>
-      <Switch id={id} aria-describedby={note} checked={live(channel)} disabled={disabled || !channel.account_enabled} onCheckedChange={onChange} />
+      {/* a press being written is not `disabled`: that would drop the keyboard's focus; the write itself ignores a second one */}
+      <Switch id={id} aria-describedby={note} aria-busy={busy} aria-disabled={busy || undefined} className="aria-disabled:opacity-50" checked={live(channel)} disabled={disabled || !channel.account_enabled} onCheckedChange={onChange} />
     </li>
   );
 }
