@@ -261,6 +261,7 @@ async fn below_the_price_nothing_is_bought() {
 #[tokio::test]
 async fn a_buy_past_the_sa_account_is_refused_as_its_balance_short_and_one_past_the_mandate_is_not() {
 	let mut w = World::new().await;
+	let gmail = w.gmail("a@gmail.com").await; // their first request: the conductor knows them from it
 	let who = DevIdentity::named("dev@localhost");
 	let subject = sa_panel::scope::Told::Subject {
 		user_id: who,
@@ -272,7 +273,6 @@ async fn a_buy_past_the_sa_account_is_refused_as_its_balance_short_and_one_past_
 		.await
 		.unwrap()
 		.unwrap();
-	let gmail = w.gmail("a@gmail.com").await;
 	w.bank.fund("dev", 10_000);
 	w.price_map(11).await;
 	w.price(11).await;
