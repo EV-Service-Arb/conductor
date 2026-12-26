@@ -50,7 +50,7 @@ use jiff::Timestamp;
 use sa_auth::{Members, PermissionSet, Principal, Vouch};
 use sa_panel::{
 	Panel,
-	session::{PRELOGIN_TTL, Returned, SessionError, SessionKey},
+	session::{PRELOGIN_TTL, Returned, Session, SessionError, SessionKey},
 };
 use sa_wire::prices::{Start, Wallet};
 use serde::{Deserialize, Serialize};
@@ -769,13 +769,23 @@ pub(crate) async fn bearer(s: &SignIn, headers: &HeaderMap) -> Result<Caller, Re
 	})
 }
 
+/// The live session behind the request's cookie, its tokens rotated when due.
+pub(crate) async fn session(s: &SignIn, headers: &HeaderMap) -> Result<Session, Refusal<Code>> {
+	let cookie = s.cookies.get(headers, cookies::SESSION).ok_or_else(|| Refusal::new(Code::Unauthenticated, "sign in"))?;
+	session_of(s, cookie).await
+}
+
+async fn session_of(s: &SignIn, id: &str) -> Result<Session, Refusal<Code>> {
+	match s.panel.session(id, Timestamp::now(), &s.concierge).await {
+		Ok(session) => Ok(session),
+		Err(SessionError::Missing | SessionError::Rejected) => Err(Refusal::new(Code::Unauthenticated, "sign in")),
+		Err(SessionError::Unavailable) => Err(Refusal::new(Code::Unavailable, "sign-in is unavailable, try again")),
+		Err(SessionError::Internal(e)) => Err(e.wrap_err("reading a session").into()),
+	}
+}
+
 async fn caller(s: &SignIn, id: &str, freshness: Freshness) -> Result<Caller, Refusal<Code>> {
-	let session = match s.panel.session(id, Timestamp::now(), &s.concierge).await {
-		Ok(session) => session,
-		Err(SessionError::Missing | SessionError::Rejected) => return Err(Refusal::new(Code::Unauthenticated, "sign in")),
-		Err(SessionError::Unavailable) => return Err(Refusal::new(Code::Unavailable, "sign-in is unavailable, try again")),
-		Err(SessionError::Internal(e)) => return Err(e.wrap_err("reading a session").into()),
-	};
+	let session = session_of(s, id).await?;
 	// The user is here: the bot may ask concierge with this session for another week.
 	if let Err(e) = s.panel.touch_session(&session.key, Timestamp::now()).await {
 		crate::report(&e, "marking a session used");

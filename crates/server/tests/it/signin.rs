@@ -17,18 +17,20 @@ use sa_auth::{PermissionSet, SA_ADMIN, SA_OPERATOR};
 use sa_contracts::concierge::v1::{
 	self as pb,
 	auth_service_server::{AuthService, AuthServiceServer},
+	scope_catalog_service_server::{ScopeCatalogService, ScopeCatalogServiceServer},
+	scope_channel_service_server::{ScopeChannelService, ScopeChannelServiceServer},
 	scope_events_server::{ScopeEvents, ScopeEventsServer},
 	user_directory_server::{UserDirectory, UserDirectoryServer},
 	user_events_server::{UserEvents, UserEventsServer},
 };
 use sa_panel::{
-	alerts::Hub,
+	alerts::{Directory, Hub, Switches},
 	session::pkce_challenge,
 	testing::{TestDb, admin, operator, panel, settled, told, topics},
 };
 use sa_server::{
 	alerts::Alerting,
-	concierge::{CLIENT_ID, Concierge},
+	concierge::{CLIENT_ID, Concierge, channels::offer},
 	http,
 	outlets::Networks,
 	signin::{SignIn, SignInConfig},
@@ -73,6 +75,33 @@ struct Fake {
 	/// The scope's stream and the lifecycle's, their positions their index + 1.
 	scope_events: Vec<pb::ScopeEvent>,
 	lifecycle: Vec<pb::UserLifecycleEvent>,
+	/// Whether it keeps channel switches; one from before them does not.
+	keeps_channels: bool,
+	/// The `sa` scope catalog in force.
+	scope_catalog: Option<pb::ScopeCatalog>,
+	/// `(user id, channel)` switched off, for `sa` and for the whole account.
+	off: BTreeSet<(String, String)>,
+	account_off: BTreeSet<(String, String)>,
+	channels_down: bool,
+	channel_reads: u32,
+}
+impl Fake {
+	fn channels(&self, user: &str) -> pb::ScopeChannels {
+		if user != OPERATOR {
+			return pb::ScopeChannels::default();
+		}
+		let declared = self.scope_catalog.iter().flat_map(|c| &c.notification_channels).map(|c| c.channel.as_str());
+		let channels = ["in_app", "email"].into_iter().chain(declared).map(|channel| {
+			let key = (user.to_owned(), channel.to_owned());
+			pb::ProductChannel {
+				channel: channel.to_owned(),
+				enabled: !self.off.contains(&key),
+				account_enabled: !self.account_off.contains(&key),
+				..Default::default()
+			}
+		});
+		pb::ScopeChannels { channels: channels.collect() }
+	}
 }
 
 #[derive(Clone, Default)]
@@ -278,6 +307,73 @@ impl UserEvents for FakeConcierge {
 	}
 }
 
+#[tonic::async_trait]
+impl ScopeCatalogService for FakeConcierge {
+	async fn publish_scope_catalog(&self, req: GrpcRequest<pb::PublishScopeCatalogRequest>) -> Result<GrpcResponse<pb::PublishScopeCatalogResponse>, Status> {
+		credentialed(&req)?;
+		let r = req.into_inner();
+		self.with(|f| {
+			if f.scope_catalog.as_ref().is_some_and(|c| c.version >= r.version) {
+				return Err(Status::failed_precondition("not newer than the stored catalog"));
+			}
+			f.scope_catalog = Some(pb::ScopeCatalog {
+				namespace: "sa".into(),
+				version: r.version,
+				approval_kinds: r.approval_kinds,
+				notification_topics: r.notification_topics,
+				notification_channels: r.notification_channels,
+				notification_settings_path: r.notification_settings_path,
+			});
+			Ok(GrpcResponse::new(pb::PublishScopeCatalogResponse {}))
+		})
+	}
+
+	async fn get_scope_catalog(&self, req: GrpcRequest<pb::GetScopeCatalogRequest>) -> Result<GrpcResponse<pb::ScopeCatalog>, Status> {
+		credentialed(&req)?;
+		self.with(|f| f.scope_catalog.clone())
+			.map(GrpcResponse::new)
+			.ok_or_else(|| Status::not_found("nothing published yet"))
+	}
+}
+
+#[tonic::async_trait]
+impl ScopeChannelService for FakeConcierge {
+	async fn get_scope_channels(&self, req: GrpcRequest<pb::GetScopeChannelsRequest>) -> Result<GrpcResponse<pb::ScopeChannels>, Status> {
+		credentialed(&req)?;
+		self.with(|f| {
+			f.channel_reads += 1;
+			match (f.keeps_channels, f.channels_down) {
+				(false, _) => Err(Status::unimplemented("unknown service")),
+				(true, true) => Err(Status::unavailable("down")),
+				(true, false) => Ok(GrpcResponse::new(f.channels(&req.get_ref().user_id))),
+			}
+		})
+	}
+
+	async fn set_scope_channel(&self, req: GrpcRequest<pb::SetScopeChannelRequest>) -> Result<GrpcResponse<pb::ScopeChannels>, Status> {
+		credentialed(&req)?;
+		let token = req.metadata().get("x-ev-user-token").and_then(|v| v.to_str().ok()).unwrap_or_default().to_owned();
+		let r = req.into_inner();
+		self.with(|f| {
+			let holder = f.profiles.get(&token).and_then(|p| p.as_ref().ok()).map(|p| p.user_id.clone());
+			let user = holder.ok_or_else(|| Status::unauthenticated("user token"))?;
+			if user != r.user_id {
+				return Err(Status::permission_denied("another user's token"));
+			}
+			if !f.channels(&user).channels.iter().any(|c| c.channel == r.channel) {
+				return Err(Status::invalid_argument("unknown_channel: not declared"));
+			}
+			let key = (user.clone(), r.channel);
+			if r.enabled {
+				f.off.remove(&key);
+			} else {
+				f.off.insert(key);
+			}
+			Ok(GrpcResponse::new(f.channels(&user)))
+		})
+	}
+}
+
 /// Serves the fake on a free port for the life of the test; its address.
 async fn serve_fake(fake: FakeConcierge) -> String {
 	let incoming = TcpIncoming::bind("127.0.0.1:0".parse().unwrap()).unwrap();
@@ -286,7 +382,9 @@ async fn serve_fake(fake: FakeConcierge) -> String {
 		.add_service(AuthServiceServer::new(fake.clone()))
 		.add_service(UserDirectoryServer::new(fake.clone()))
 		.add_service(ScopeEventsServer::new(fake.clone()))
-		.add_service(UserEventsServer::new(fake))
+		.add_service(UserEventsServer::new(fake.clone()))
+		.add_service(ScopeCatalogServiceServer::new(fake.clone()))
+		.add_service(ScopeChannelServiceServer::new(fake))
 		.serve_with_incoming(incoming);
 	// Dropped with the test's runtime; a failure shows up as UNAVAILABLE in the assertions.
 	let _server = tokio::spawn(server);
@@ -974,6 +1072,94 @@ async fn the_alerts_page_links_telegram_and_sets_what_is_told() {
 	);
 }
 
+/// The channels' switches are concierge's: declared once it can keep them, read and set through the
+/// conductor with the person's own token, and standing while concierge is down.
+#[tokio::test]
+async fn a_channel_is_switched_at_concierge() {
+	let db = TestDb::create().await;
+	let fake = FakeConcierge::default();
+	let addr = serve_fake(fake.clone()).await;
+	let concierge = Concierge::try_new(&addr, SECRET.to_owned().into()).unwrap();
+	let sign_in = SignIn::new(
+		panel(&db).await,
+		concierge.clone(),
+		SignInConfig {
+			panel_origin: PANEL.to_owned(),
+			concierge_origin: "http://concierge.test".to_owned(),
+		},
+	);
+	let app = http::app(sign_in, None, None, http::Limits::default(), None, None, None, sa_server::testing::sandbox(), None);
+	user(&fake, OPERATOR, "investor", SA_OPERATOR.members);
+	let mut b = Browser::default();
+	b.sign_in(&app, &fake, None).await;
+	let operator: uuid::Uuid = OPERATOR.parse().unwrap();
+	let telegram = "/api/v1/alerts/channels/telegram";
+	let (_stop, stopped) = tokio::sync::watch::channel(false);
+	let offer = |version| tokio::time::timeout(std::time::Duration::from_secs(1), offer(concierge.clone(), version, stopped.clone()));
+
+	assert!(offer(7).await.is_err(), "a concierge from before the switches is asked again");
+	assert!(
+		fake.with(|f| f.scope_catalog.is_none()),
+		"and is published nothing: it would drop the channels, the version spent"
+	);
+	let none = b.get(&app, "/api/v1/alerts/channels").await;
+	assert_eq!((none.status, none.body), (StatusCode::OK, json!({"offered": false, "channels": []})));
+	let early = b.send(&app, Method::PUT, telegram, Some(json!({"enabled": false})), true).await;
+	assert_eq!((early.status, &early.body["code"]), (StatusCode::SERVICE_UNAVAILABLE, &json!("unavailable")));
+	assert_eq!(Directory::switches(&concierge, operator).await.unwrap(), Switches::Unkept);
+
+	let topic = pb::NotificationTopicSpec {
+		topic: "sa:news".into(),
+		..Default::default()
+	};
+	fake.with(|f| {
+		f.keeps_channels = true;
+		f.scope_catalog = Some(pb::ScopeCatalog {
+			namespace: "sa".into(),
+			version: 6,
+			notification_topics: vec![topic.clone()],
+			..Default::default()
+		});
+	});
+	offer(7).await.expect("in force at once");
+	let held = fake.with(|f| f.scope_catalog.clone()).unwrap();
+	assert_eq!((held.version, held.notification_topics.as_slice()), (7, &[topic][..]), "what was published there stays");
+	assert_eq!(held.notification_channels.iter().map(|c| c.channel.as_str()).collect::<Vec<_>>(), ["telegram", "push"]);
+	assert_eq!(held.notification_settings_path, "/user/alerts/settings");
+	offer(7).await.expect("a restart finds them in force");
+
+	fake.with(|f| f.account_off.insert((OPERATOR.into(), "email".into())));
+	let off = b.send(&app, Method::PUT, telegram, Some(json!({"enabled": false})), true).await;
+	let channels = json!({"offered": true, "channels": [
+		{"method": "email", "enabled": true, "account_enabled": false},
+		{"method": "telegram", "enabled": false, "account_enabled": true},
+		{"method": "push", "enabled": true, "account_enabled": true},
+	]});
+	assert_eq!((off.status, &off.body), (StatusCode::OK, &channels), "with the person's own token");
+	assert_eq!(b.get(&app, "/api/v1/alerts/channels").await.body, channels);
+	let slack = b.send(&app, Method::PUT, "/api/v1/alerts/channels/slack", Some(json!({"enabled": false})), true).await;
+	assert_eq!(slack.status, StatusCode::BAD_REQUEST, "no switch");
+	assert_eq!(
+		b.send(&app, Method::PUT, telegram, Some(json!({"enabled": true})), false).await.status,
+		StatusCode::FORBIDDEN,
+		"CSRF"
+	);
+
+	let push = Switches::On([sa_core::alerts::Method::Push].into());
+	let reads = fake.with(|f| f.channel_reads);
+	assert_eq!(Directory::switches(&concierge, operator).await.unwrap(), push, "both switches on");
+	assert_eq!(fake.with(|f| f.channel_reads), reads, "the last answer stands for a while");
+	fake.with(|f| f.channels_down = true);
+	assert_eq!(b.get(&app, "/api/v1/alerts/channels").await.status, StatusCode::SERVICE_UNAVAILABLE);
+	assert_eq!(Directory::switches(&concierge, operator).await.unwrap(), push, "as last known");
+	let stranger: uuid::Uuid = OUTSIDER.parse().unwrap();
+	assert!(Directory::switches(&concierge, stranger).await.is_err(), "nothing known of them");
+	fake.with(|f| f.channels_down = false);
+	let asked = fake.with(|f| f.channel_reads);
+	assert!(Directory::switches(&concierge, stranger).await.is_err(), "nor asked again at once");
+	assert_eq!(fake.with(|f| f.channel_reads), asked);
+}
+
 // ── permissions ──────────────────────────────────────────────────────────────────────────
 
 /// A signed-in caller holding nothing in `sa` is shown nothing: every `/api/v1` route but `/me`,
@@ -1055,6 +1241,7 @@ async fn no_permission_opens_no_section() {
 			"/access/requests",
 			"/access/requests/mine",
 			"/alerts",
+			"/alerts/channels",
 			"/alerts/inbox",
 			"/alerts/inbox/read",
 			"/alerts/inbox/{id}",

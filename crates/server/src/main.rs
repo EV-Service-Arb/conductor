@@ -490,6 +490,10 @@ async fn serve(
 	bind: SocketAddr,
 ) -> eyre::Result<()> {
 	let keep_by_default = matches!(identity, Identity::Dev(_));
+	let build_epoch = match &identity {
+		Identity::Concierge(s) => Some(s.build_epoch),
+		Identity::Dev(_) => None,
+	};
 	let (concierge, config) = match identity {
 		Identity::Concierge(s) => {
 			tracing::info!(panel_origin = s.panel_origin, "signing in through concierge");
@@ -535,6 +539,12 @@ async fn serve(
 	// a bearer is answered on its user's standing as concierge holds it now
 	sa_server::concierge::catch_up(&panel, &concierge).await.wrap_err("catching up on concierge's scope streams")?;
 	let scope = sa_server::concierge::follow(panel.clone(), concierge.clone(), stopped.clone());
+	let (switching, switching_stopped) = (concierge.clone(), stopped.clone());
+	let channels = async move {
+		if let Some(version) = build_epoch {
+			sa_server::concierge::channels::offer(switching, version, switching_stopped).await;
+		}
+	};
 	let engine = panel.clone();
 	let metered = panel.clone();
 	let purger = panel.clone();
@@ -693,7 +703,7 @@ async fn serve(
 			}
 		};
 		tokio::join!(
-			alerting, feed, usage, inboxes, connections, mail, jobs, tokens, grafana, purge, wrap, meters, catalog, workers, scope, scans, replica, banking, profiles
+			alerting, feed, usage, inboxes, connections, mail, jobs, tokens, grafana, purge, wrap, meters, catalog, workers, scope, channels, scans, replica, banking, profiles
 		);
 	};
 	let (served, ()) = tokio::join!(server, hubs);

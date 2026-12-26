@@ -26,7 +26,7 @@ use sa_core::alerts::{Cadence, Cadences};
 use sa_panel::{
 	Panel, Refused,
 	access::Asker,
-	alerts::{Access, Address, Alert, Destination, Directory, DirectoryError, Hours, Hub, Identity, Pressed, Settings, Sought},
+	alerts::{Access, Address, Alert, Destination, Directory, DirectoryError, Hours, Hub, Identity, Pressed, Settings, Sought, Switches},
 	gmbs::Existing,
 	held::Confirmed,
 	import::Export,
@@ -275,6 +275,10 @@ impl Directory for FakeConcierge {
 			Some(Ok(id)) => Ok(id),
 			Some(Err(())) | None => Err(DirectoryError::Refused),
 		}
+	}
+
+	async fn switches(&self, _: Uuid) -> Result<Switches, DirectoryError> {
+		Ok(Switches::Unkept)
 	}
 }
 
