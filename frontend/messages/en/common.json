@@ -236,6 +236,8 @@
   "alerts.cadence.unread.means": "10 min later, unless you read it in the panel",
   "alerts.channels": "Channels",
   "alerts.channels.accountOff": "Off for your whole account on the platform. Alerts are not sent here; they stay in your SA inbox.",
+  "alerts.channels.muted": "Receives nothing: this channel is switched off for SA.",
+  "alerts.channels.mutedAccount": "Receives nothing: this channel is off for your whole account.",
   "alerts.channels.off": "Off: alerts are not sent here. They stay in your SA inbox.",
   "alerts.channels.platform": "Platform settings",
   "alerts.channels.theirs": "Only they can switch these.",

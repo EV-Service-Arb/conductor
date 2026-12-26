@@ -13,15 +13,14 @@ import { useT } from "@/shared/i18n";
 import { ErrorState } from "@/shared/ui/error-state";
 
 import { live } from "../model/channels";
-import { useAlertChannels } from "../model/use-alert-channels";
+import type { ChannelsState } from "../model/use-alert-channels";
 
 const PLATFORM_SETTINGS = `${CONCIERGE_ORIGIN}/account?section=notifications`;
 
 /** Whole channels on or off for SA; nothing while the platform offers no switches. */
-export function ChannelSwitches({ heading: Title }: { heading: "h2" | "h3" }) {
+export function ChannelSwitches({ heading: Title, state: { read, shown, busy, set } }: { heading: "h2" | "h3"; state: ChannelsState }) {
   const t = useT();
   const me = useMe();
-  const { read, shown, busy, set } = useAlertChannels();
   if (read.status === "error") return <ErrorState failure={read.failure} onRetry={read.reload} />;
   if (shown === null) return <Skeleton className="h-32 w-full" />;
   if (!shown.offered) return null;

@@ -19,6 +19,14 @@
     "en": "Off for your whole account on the platform. Alerts are not sent here; they stay in your SA inbox.",
     "t": "Отключён для всего вашего аккаунта на платформе. Оповещения сюда не отправляются, они остаются во входящих SA."
   },
+  "alerts.channels.muted": {
+    "en": "Receives nothing: this channel is switched off for SA.",
+    "t": "Ничего не получает: этот канал выключен для SA."
+  },
+  "alerts.channels.mutedAccount": {
+    "en": "Receives nothing: this channel is off for your whole account.",
+    "t": "Ничего не получает: этот канал отключён для всего вашего аккаунта."
+  },
   "alerts.channels.off": {
     "en": "Off: alerts are not sent here. They stay in your SA inbox.",
     "t": "Выключен: оповещения сюда не отправляются, они остаются во входящих SA."

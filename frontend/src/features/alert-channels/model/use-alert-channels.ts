@@ -17,6 +17,8 @@ interface Write {
   busy: boolean;
 }
 
+export type ChannelsState = ReturnType<typeof useAlertChannels>;
+
 /** The caller's channel switches, and a press that shows at once and is taken back if refused. */
 export function useAlertChannels() {
   const t = useT();
