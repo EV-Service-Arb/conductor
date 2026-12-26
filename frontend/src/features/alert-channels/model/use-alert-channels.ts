@@ -1,0 +1,44 @@
+"use client";
+
+import { useResource } from "@evinvest/api/react";
+import { useState } from "react";
+
+import { api, ok } from "@/shared/api";
+import type { AlertChannels, Method } from "@/shared/api/schema";
+import { useT } from "@/shared/i18n";
+import { notifyFailure } from "@/shared/ui/notify";
+
+import { switched } from "./channels";
+
+/** A press's answer (the expected one while `busy`), over the read it was made on. */
+interface Write {
+  over: AlertChannels;
+  answer: AlertChannels;
+  busy: boolean;
+}
+
+/** The caller's channel switches, and a press that shows at once and is taken back if refused. */
+export function useAlertChannels() {
+  const t = useT();
+  const read = useResource(api, "/alerts/channels");
+  const [write, setWrite] = useState<Write | null>(null);
+  const data = read.status === "ok" ? read.data : null;
+  // a re-read that lands mid-write may predate the press
+  const shown = write !== null && (write.busy || write.over === data) ? write.answer : data;
+
+  async function set(method: Method, enabled: boolean) {
+    if (data === null || shown === null) return;
+    setWrite({ over: data, answer: switched(shown, method, enabled), busy: true });
+    try {
+      const answer = await ok(api.PUT("/alerts/channels/{method}", { params: { path: { method } }, body: { enabled } }));
+      setWrite({ over: data, answer, busy: false });
+    } catch (e) {
+      setWrite(null);
+      notifyFailure(e, t);
+    } finally {
+      read.reload();
+    }
+  }
+
+  return { read, shown, busy: write?.busy === true, set };
+}

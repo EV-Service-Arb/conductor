@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import { FAMILIES, FAMILY_ICON, FAMILY_NAME, RULE_HINT, RULE_NAME, TIERS, TIER_LOOK, TIER_NAME, VARIES, alerts as keys, clock, late, nextAt, quietOf, setHours, unreached, useAlerts, useNow } from "@/entities/alerts";
 import { ConnectTelegram, PushHere } from "@/features/add-destination";
+import { ChannelSwitches } from "@/features/alert-channels";
 import { api, ok } from "@/shared/api";
 import type { AlertHours, AlertRule, Alerts, Tier } from "@/shared/api/schema";
 import { useLocale, useT } from "@/shared/i18n";
@@ -60,6 +61,8 @@ export function AlertSettings({ page }: { page: boolean }) {
                   {t(keys.settings.all, "All settings")}
                 </Button>
               )}
+              {/* the rest of SA's section of the platform's settings is this screen itself */}
+              {part === null && <ChannelSwitches heading="h2" />}
               {!phone || part === "hours" ? <HoursBar hours={alerts.data.hours} busy={busy} act={act} /> : part === null && <Into title={quiet === null ? t(keys.quiet.none, "No quiet hours") : t(keys.quiet.range, "Quiet {from} to {to}", { from: clock(quiet[0]), to: clock(quiet[1]) })} what={t(keys.quiet.daily, "daily at {time} · {zone}", { time: clock(hours?.daily ?? 9 * 60), zone: hours?.tz ?? "UTC" })} onClick={() => setPart("hours")} />}
               {(!phone || part === null) && (
                 <section className="space-y-3">
