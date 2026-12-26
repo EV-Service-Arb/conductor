@@ -168,19 +168,6 @@ describe("a press on a channel switch", () => {
     expect(alertChannels().shown).toEqual(channels(true, true, false));
   });
 
-  it.each([
-    ["an accepted", 200, channels(false)],
-    ["a refused", 503, { code: "unavailable", error: "the platform does not answer" }],
-  ])("calls onWritten once after %s press", async (_what, status, body) => {
-    const onWritten = vi.fn();
-    const done = alertChannels(onWritten).set("telegram", false);
-    await vi.waitFor(() => expect(requests).toHaveLength(1));
-    expect(onWritten).not.toHaveBeenCalled();
-    respond(answer(status, body));
-    await done;
-    expect(onWritten).toHaveBeenCalledOnce();
-  });
-
   it("when refused after an accepted one, undoes only itself", async () => {
     const { done } = await press();
     respond(answer(200, channels(false)));
