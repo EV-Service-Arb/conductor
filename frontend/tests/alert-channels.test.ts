@@ -1,7 +1,7 @@
 import { toast } from "@evinvest/uikit";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { live, switched } from "@/features/alert-channels/model/channels";
+import { live, offBy, switched } from "@/features/alert-channels/model/channels";
 // the hooks run outside React here, over the fake store: not under a `use` name, which the lint reads as a render
 import { useAlertChannels as alertChannels } from "@/features/alert-channels/model/use-alert-channels";
 import type { AlertChannels } from "@/shared/api/schema";
@@ -76,6 +76,21 @@ describe("live()", () => {
   });
 });
 
+describe("offBy()", () => {
+  const push = (enabled: boolean, account_enabled: boolean): AlertChannels => ({ offered: true, channels: [{ method: "push", enabled, account_enabled }] });
+
+  it.each([
+    ["a live channel", push(true, true), "push", null],
+    ["a method with no switch", push(false, false), "discord", null],
+    ["no switches offered", { ...push(false, false), offered: false }, "push", null],
+    ["only SA's switch off", push(false, true), "push", "product"],
+    ["the account's switch off, SA's on", push(true, false), "push", "account"],
+    ["both switches off", push(false, false), "push", "account"],
+  ] as const)("with %s is as expected", (_what, all, method, expected) => {
+    expect(offBy(all, method)).toBe(expected);
+  });
+});
+
 describe("a press on a channel switch", () => {
   const press = async () => {
     const done = alertChannels().set("telegram", false);
@@ -107,6 +122,35 @@ describe("a press on a channel switch", () => {
     const { done } = await press();
     read(channels(true));
     expect(alertChannels()).toMatchObject({ busy: true, shown: channels(false) });
+    respond(answer(200, channels(false)));
+    await done;
+  });
+
+  it("when refused after an accepted one, undoes only itself", async () => {
+    const { done } = await press();
+    respond(answer(200, channels(false)));
+    await done;
+    // the re-read after the accepted press has not landed: the read is still the old one
+    const second = alertChannels().set("push", false);
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    respond(answer(503, { code: "unavailable", error: "the platform does not answer" }));
+    await second;
+    expect(alertChannels()).toMatchObject({ busy: false, shown: channels(false) });
+  });
+
+  it("when refused after a re-read landed, gives way to that read", async () => {
+    const { done } = await press();
+    read(channels(true, true, false));
+    respond(answer(503, { code: "unavailable", error: "the platform does not answer" }));
+    await done;
+    expect(alertChannels()).toMatchObject({ busy: false, shown: channels(true, true, false) });
+  });
+
+  it("sends nothing for a second press while one is written", async () => {
+    const { done } = await press();
+    await alertChannels().set("push", false);
+    expect(requests).toHaveLength(1);
+    expect(alertChannels().shown).toEqual(channels(false));
     respond(answer(200, channels(false)));
     await done;
   });
