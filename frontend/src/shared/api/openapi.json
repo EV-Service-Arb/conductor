@@ -506,6 +506,48 @@
         ],
         "type": "object"
       },
+      "AlertChannel": {
+        "properties": {
+          "account_enabled": {
+            "description": "Their switch for the whole account, set on the platform's settings screen alone. Off, nothing goes\nout by it, whatever `enabled` says.",
+            "type": "boolean"
+          },
+          "enabled": {
+            "description": "The caller's switch for SA.",
+            "type": "boolean"
+          },
+          "method": {
+            "$ref": "#/components/schemas/Method"
+          }
+        },
+        "required": [
+          "method",
+          "enabled",
+          "account_enabled"
+        ],
+        "type": "object"
+      },
+      "AlertChannels": {
+        "description": "The caller's switches of whole channels, which concierge keeps: the same ones the platform's\nsettings screen shows for SA. A destination is told only while its method's are both on.",
+        "properties": {
+          "channels": {
+            "description": "Telegram, email and push; a method not among them has no switch.",
+            "items": {
+              "$ref": "#/components/schemas/AlertChannel"
+            },
+            "type": "array"
+          },
+          "offered": {
+            "description": "Whether concierge keeps them yet: while it does not, every channel is on and none can be set.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "offered",
+          "channels"
+        ],
+        "type": "object"
+      },
       "AlertHours": {
         "description": "A person's hours as they set them, in minutes since midnight in `tz`.",
         "properties": {
@@ -13536,6 +13578,18 @@
         ],
         "type": "object"
       },
+      "SetAlertChannel": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
       "SetAlertHours": {
         "additionalProperties": false,
         "properties": {
@@ -15516,7 +15570,7 @@
         "type": "object"
       },
       "ToldState": {
-        "description": "- `dead`: No try reached it.\n- `dropped`: Given up before a try: read first, or stale.",
+        "description": "- `dead`: No try reached it.\n- `dropped`: Given up before a try: read first, stale, or its channel switched off.",
         "enum": [
           "pending",
           "sent",
@@ -19270,6 +19324,350 @@
           "unreleased_category": 422,
           "unstudied": 422
         }
+      }
+    },
+    "/alerts/channels": {
+      "get": {
+        "description": "503 concierge does not answer, 502 it failed.",
+        "operationId": "alert_channels",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertChannels"
+                }
+              }
+            },
+            "description": "The caller's switches of whole channels, which concierge keeps: the same ones the platform's\nsettings screen shows for SA. A destination is told only while its method's are both on."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`, `held`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "The caller's switches of whole channels, as concierge has them now.",
+        "tags": [
+          "alerts"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "held": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        }
+      }
+    },
+    "/alerts/channels/{method}": {
+      "put": {
+        "description": "400 a method without a switch, 403 an MCP client's or a key's call, or no member of SA, 503 concierge\nkeeps none yet or does not answer, 502 it failed.",
+        "operationId": "set_alert_channel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "method",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Method"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAlertChannel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertChannels"
+                }
+              }
+            },
+            "description": "The caller's switches of whole channels, which concierge keeps: the same ones the platform's\nsettings screen shows for SA. A destination is told only while its method's are both on."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_request`"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unauthenticated`"
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unaffordable`"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`csrf`, `forbidden`, `held`"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`not_found`"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`conflict`"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_large`"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`another_country`, `unstudied`, `unreleased_category`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`too_many`"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`internal`"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`bad_gateway`"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "`unavailable`, `browsers_not_connected`"
+          }
+        },
+        "summary": "Turns a whole channel of the caller's on or off, at concierge and with their own token: the switches as they now are.",
+        "tags": [
+          "alerts"
+        ],
+        "x-errors": {
+          "another_country": 422,
+          "bad_gateway": 502,
+          "bad_request": 400,
+          "browsers_not_connected": 503,
+          "conflict": 409,
+          "csrf": 403,
+          "forbidden": 403,
+          "held": 403,
+          "internal": 500,
+          "not_found": 404,
+          "too_large": 413,
+          "too_many": 429,
+          "unaffordable": 402,
+          "unauthenticated": 401,
+          "unavailable": 503,
+          "unreleased_category": 422,
+          "unstudied": 422
+        },
+        "x-permission": "sa:own:credentials"
       }
     },
     "/alerts/destinations/{id}": {

@@ -273,6 +273,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/alerts/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's switches of whole channels, as concierge has them now.
+         * @description 503 concierge does not answer, 502 it failed.
+         */
+        get: operations["alert_channels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/channels/{method}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Turns a whole channel of the caller's on or off, at concierge and with their own token: the switches as they now are.
+         * @description 400 a method without a switch, 403 an MCP client's or a key's call, or no member of SA, 503 concierge
+         *     keeps none yet or does not answer, 502 it failed.
+         */
+        put: operations["set_alert_channel"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/alerts/destinations/{id}": {
         parameters: {
             query?: never;
@@ -4053,6 +4094,26 @@ export interface components {
         AlertButton: {
             id: string;
             label: string;
+        };
+        AlertChannel: {
+            /**
+             * @description Their switch for the whole account, set on the platform's settings screen alone. Off, nothing goes
+             *     out by it, whatever `enabled` says.
+             */
+            account_enabled: boolean;
+            /** @description The caller's switch for SA. */
+            enabled: boolean;
+            method: components["schemas"]["Method"];
+        };
+        /**
+         * @description The caller's switches of whole channels, which concierge keeps: the same ones the platform's
+         *     settings screen shows for SA. A destination is told only while its method's are both on.
+         */
+        AlertChannels: {
+            /** @description Telegram, email and push; a method not among them has no switch. */
+            channels: components["schemas"]["AlertChannel"][];
+            /** @description Whether concierge keeps them yet: while it does not, every channel is on and none can be set. */
+            offered: boolean;
         };
         /** @description A person's hours as they set them, in minutes since midnight in `tz`. */
         AlertHours: {
@@ -8286,6 +8347,9 @@ export interface components {
              */
             first: number;
         };
+        SetAlertChannel: {
+            enabled: boolean;
+        };
         SetAlertHours: {
             /**
              * Format: uint16
@@ -9050,7 +9114,7 @@ export interface components {
         };
         /**
          * @description - `dead`: No try reached it.
-         *     - `dropped`: Given up before a try: read first, or stale.
+         *     - `dropped`: Given up before a try: read first, stale, or its channel switched off.
          * @enum {string}
          */
         ToldState: "pending" | "sent" | "dead" | "dropped";
@@ -9404,6 +9468,8 @@ export type AdditionalIn = components['schemas']['AdditionalIn'];
 export type Advance = components['schemas']['Advance'];
 export type Alert = components['schemas']['Alert'];
 export type AlertButton = components['schemas']['AlertButton'];
+export type AlertChannel = components['schemas']['AlertChannel'];
+export type AlertChannels = components['schemas']['AlertChannels'];
 export type AlertHours = components['schemas']['AlertHours'];
 export type AlertInbox = components['schemas']['AlertInbox'];
 export type AlertLink = components['schemas']['AlertLink'];
@@ -9774,6 +9840,7 @@ export type ScanSource = components['schemas']['ScanSource'];
 export type ScanTarget = components['schemas']['ScanTarget'];
 export type Scope = components['schemas']['Scope'];
 export type Searches = components['schemas']['Searches'];
+export type SetAlertChannel = components['schemas']['SetAlertChannel'];
 export type SetAlertHours = components['schemas']['SetAlertHours'];
 export type SetBrands = components['schemas']['SetBrands'];
 export type SetBrowser = components['schemas']['SetBrowser'];
@@ -11867,6 +11934,274 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Alerts"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden`, `held` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    alert_channels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /**
+             * @description The caller's switches of whole channels, which concierge keeps: the same ones the platform's
+             *     settings screen shows for SA. A destination is told only while its method's are both on.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChannels"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden`, `held` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    set_alert_channel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                method: components["schemas"]["Method"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAlertChannel"];
+            };
+        };
+        responses: {
+            /**
+             * @description The caller's switches of whole channels, which concierge keeps: the same ones the platform's
+             *     settings screen shows for SA. A destination is told only while its method's are both on.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChannels"];
                 };
             };
             /** @description `bad_request` */
