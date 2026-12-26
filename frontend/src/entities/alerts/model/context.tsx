@@ -7,9 +7,10 @@ import { useGmails } from "@/entities/gmb";
 import { useMe } from "@/entities/session";
 import { type Failure, api, ok } from "@/shared/api";
 import { useLocale } from "@/shared/i18n";
-import type { AlertChannels, AlertHours, AlertInbox, Alerts, Gmb } from "@/shared/api/schema";
+import type { AlertHours, AlertInbox, Alerts, Gmb } from "@/shared/api/schema";
 
 import { quietNow } from "./hours";
+import { type ChannelsState, useChannelsState } from "./use-channels";
 
 type Read<T> = Resource<T, Failure> & { reload: () => void };
 
@@ -17,8 +18,8 @@ interface Context {
   alerts: Read<Alerts>;
   /** The unread, newest first. */
   unread: Read<AlertInbox>;
-  /** The switches as last accepted; reloaded after a press, so the bell hears of it. */
-  channels: Read<AlertChannels>;
+  /** The switches, and the presses on them. */
+  channels: ChannelsState;
 }
 
 const AlertsContext = createContext<Context | null>(null);
@@ -27,7 +28,7 @@ const AlertsContext = createContext<Context | null>(null);
 export function AlertsProvider({ children }: { children: ReactNode }) {
   const me = useMe();
   const alerts = useResource(api, "/alerts");
-  const channels = useResource(api, "/alerts/channels");
+  const channels = useChannelsState();
   const unread = useResource(api, "/alerts/inbox", { params: { query: { unread: true, locale: useLocale() } }, keep: true });
   const { reload } = alerts;
   const unset = alerts.status === "ok" && alerts.data.hours === null && me.acting === null;
@@ -51,7 +52,7 @@ function useContextValue(): Context {
 
 export const useAlerts = (): Read<Alerts> => useContextValue().alerts;
 export const useUnread = (): Read<AlertInbox> => useContextValue().unread;
-export const useChannels = (): Read<AlertChannels> => useContextValue().channels;
+export const useChannels = (): ChannelsState => useContextValue().channels;
 
 const NO_GMBS: readonly Gmb[] = [];
 

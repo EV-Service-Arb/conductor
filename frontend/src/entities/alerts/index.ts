@@ -1,6 +1,7 @@
 export { type Set, photoSrc, pressAlert, readAlert, readAll, setDestination, setHours } from "./api/alerts";
 export { late, unreached } from "./model/alerts";
-export { live, offBy } from "./model/channels";
+export { live, offBy, switched } from "./model/channels";
+export { useChannelsState } from "./model/use-channels";
 export { AlertsProvider, useAlerts, useChannels, useNamedGmbs, useNow, useQuiet, useUnread } from "./model/context";
 export { clock, nextAt, quietOf } from "./model/hours";
 export { alerts } from "./model/i18n";

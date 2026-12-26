@@ -33,8 +33,8 @@ export function AlertBell() {
   const quiet = useQuiet();
   const n = unread.status === "ok" ? unread.data.unread : { urgent: 0, important: 0, info: 0 };
   const badge = quiet === null ? n.urgent + n.important : n.urgent;
-  const switches = useChannels();
-  const nowhere = alerts.status === "ok" && unreached(alerts.data, switches.status === "ok" ? switches.data : null);
+  const channels = useChannels().shown;
+  const nowhere = alerts.status === "ok" && unreached(alerts.data, channels);
   const label = badge > 0 ? t(keys.bell.count, "Alerts, {n} waiting", { n: badge }) : t(keys.title, "Alerts");
   const face = (
     <Button type="button" variant="ghost" size="sm" icon className="relative" aria-label={label}>
@@ -126,7 +126,7 @@ function Standing({ busy, act, onClose }: { busy: boolean; act: Act; onClose: ()
   const t = useT();
   const alerts = useAlerts();
   const quiet = useQuiet();
-  const switches = useChannels();
+  const channels = useChannels().shown;
   if (alerts.status !== "ok") return null;
   if (quiet !== null)
     return (
@@ -143,7 +143,7 @@ function Standing({ busy, act, onClose }: { busy: boolean; act: Act; onClose: ()
         </div>
       </div>
     );
-  if (!unreached(alerts.data, switches.status === "ok" ? switches.data : null)) return null;
+  if (!unreached(alerts.data, channels)) return null;
   return (
     <div className="flex gap-3 bg-tint-warn-wash px-4 py-3">
       <Unplug aria-hidden className="mt-0.5 size-4 shrink-0 text-accent-warn" />

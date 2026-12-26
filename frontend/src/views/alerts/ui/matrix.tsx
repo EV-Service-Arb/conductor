@@ -4,10 +4,9 @@ import { Button, Checkbox, ConfirmDialog, IconButton, Input, Popover, PopoverCon
 import { Bell, ChevronDown, ChevronRight, Plus, Send, Trash2, X } from "lucide-react";
 import { type ComponentType, type ReactNode, useId, useState } from "react";
 
-import { CADENCES, CADENCE_NAME, METHOD_ICON, METHOD_NAME, RULE_NAME, type Set as Change, TIERS, TIER_LOOK, TIER_MEANS, TIER_NAME, alerts as keys, clock, keptPush, setDestination, unsubscribePush } from "@/entities/alerts";
+import { CADENCES, CADENCE_NAME, METHOD_ICON, METHOD_NAME, RULE_NAME, offBy, type Set as Change, TIERS, TIER_LOOK, TIER_MEANS, TIER_NAME, alerts as keys, clock, keptPush, setDestination, unsubscribePush } from "@/entities/alerts";
 import { googleName, useBrands, useGmails, useTrades } from "@/entities/gmb";
 import { AddDestination } from "@/features/add-destination";
-import { offBy } from "@/features/alert-channels";
 import { api, ok } from "@/shared/api";
 import { type AlertChannels, type Alerts, type Cadence, type Destination, type Filter, type Gmails, type Rule, type Tier, ruleValues } from "@/shared/api/schema";
 import { type T, useLocale, useT } from "@/shared/i18n";

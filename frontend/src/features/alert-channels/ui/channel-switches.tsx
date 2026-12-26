@@ -5,22 +5,20 @@ import { Skeleton, Switch } from "@evinvest/uikit";
 import { ExternalLink } from "lucide-react";
 import { useId } from "react";
 
-import { METHOD_ICON, METHOD_NAME, alerts as keys } from "@/entities/alerts";
+import { METHOD_ICON, METHOD_NAME, alerts as keys, live, useChannels } from "@/entities/alerts";
 import { useMe } from "@/entities/session";
 import { api } from "@/shared/api";
 import type { AlertChannel } from "@/shared/api/schema";
 import { useT } from "@/shared/i18n";
 import { ErrorState } from "@/shared/ui/error-state";
 
-import { live } from "../model/channels";
-import type { ChannelsState } from "../model/use-alert-channels";
-
 const PLATFORM_SETTINGS = `${CONCIERGE_ORIGIN}/account?section=notifications`;
 
 /** Whole channels on or off for SA; nothing while the platform offers no switches. */
-export function ChannelSwitches({ heading: Title, state: { read, shown, busy, set } }: { heading: "h2" | "h3"; state: ChannelsState }) {
+export function ChannelSwitches({ heading: Title }: { heading: "h2" | "h3" }) {
   const t = useT();
   const me = useMe();
+  const { read, shown, busy, set } = useChannels();
   if (read.status === "error") return <ErrorState failure={read.failure} onRetry={read.reload} />;
   if (shown === null) return <Skeleton className="h-32 w-full" />;
   if (!shown.offered) return null;
