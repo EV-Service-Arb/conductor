@@ -105,15 +105,36 @@ pub enum Banked {
 }
 
 /// What a room reaches in a write.
-#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct Reach {
 	pub(crate) credits: i64,
 	/// What banking would charge.
 	bank: i64,
 	/// The most the mandate's caps let one charge take now, whatever the SA account holds.
 	cap: i64,
+	/// Named to a replica from before `cap`, which reads no answer without it; always 0, and no part of the API.
+	#[schemars(skip)]
+	unreached: i64,
+}
+// by hand: a default on `cap` would make it optional in the API
+impl<'de> Deserialize<'de> for Reach {
+	fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+		#[derive(Deserialize)]
+		struct Read {
+			credits: i64,
+			bank: i64,
+			cap: Option<i64>,
+		}
+		let Read { credits, bank, cap } = Read::deserialize(d)?;
+		// an upstream from before `cap` names none: its SA account is then what lacks
+		Ok(Self::new(credits, bank, cap.unwrap_or(i64::MAX)))
+	}
 }
 impl Reach {
+	fn new(credits: i64, bank: i64, cap: i64) -> Self {
+		Self { credits, bank, cap, unreached: 0 }
+	}
+
 	pub(crate) fn total(&self) -> i64 {
 		self.credits + self.bank
 	}
@@ -171,13 +192,13 @@ impl Room {
 		let credits = ledger::renewed(tx, self.wallet.user, now, renewal).await?;
 		assert!(credits >= 0, "credits are never spent past 0: {} holds {credits}", self.wallet.user);
 		let Banked::Linked(b) = &self.bank else {
-			return Ok(Reach { credits, bank: 0, cap: 0 });
+			return Ok(Reach::new(credits, 0, 0));
 		};
 		let uncounted = db::uncounted(tx, self.wallet.user, self.read_at).await?;
 		// r[impl wallet.own_account]
 		let cap = (b.left_24h - uncounted).min(b.cap_per_op).max(0);
 		let bank = (b.available - uncounted).min(cap).max(0);
-		Ok(Reach { credits, bank, cap })
+		Ok(Reach::new(credits, bank, cap))
 	}
 
 	/// `spend` taken upstream `how`, upstream's price: what the way returns; `None` on no replica.
@@ -554,5 +575,22 @@ impl Panel {
 			db::refunded(&mut conn, d.id, &payout_id, Timestamp::now()).await?;
 		}
 		Ok(())
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use serde_json::json;
+
+	use super::Reach;
+
+	#[test]
+	fn a_reach_reads_between_replicas_from_before_its_cap_and_after() {
+		let ours = serde_json::to_value(Reach::new(1, 2, 3)).unwrap();
+		assert_eq!(ours, json!({ "credits": 1, "bank": 2, "cap": 3, "unreached": 0 }), "an older replica requires `unreached`");
+		let read: Reach = serde_json::from_value(ours).unwrap();
+		assert_eq!((read.credits, read.bank, read.cap), (1, 2, 3));
+		let read: Reach = serde_json::from_value(json!({ "credits": 1, "bank": 2, "unreached": 9 })).unwrap();
+		assert_eq!((read.total(), read.cap), (3, i64::MAX), "an older upstream names no cap");
 	}
 }
