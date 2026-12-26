@@ -308,7 +308,7 @@ async fn a_buy_past_the_sa_account_is_refused_as_its_balance_short_and_one_past_
 	w.price_map(10).await;
 	let (status, bought) = w.load_map().await;
 	assert_eq!(status, StatusCode::OK, "{bought}");
-	w.panel.send_debits().await.unwrap();
+	w.panel.send_debits(jiff::Timestamp::now()).await.unwrap();
 	let charged: Vec<_> = w.bank.charged().into_iter().map(|d| d.usd_micros).collect();
 	assert_eq!(charged, [10_000], "the one bought");
 }

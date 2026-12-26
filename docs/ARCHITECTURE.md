@@ -1251,7 +1251,9 @@ SA account  what the person moved to SA's compartment on banking, charged under 
 
 `Panel::room(Wallet)` reads banking (`GetUserBalance`) before the write; the write spends credits into the
 ledger and the rest as a `debits` row beside its ledger row, both or neither; once committed each debit
-is sent as `Charge` under its id (`debit:<id>`) until banking answers it, its refusal the house's loss.
+is sent as `Charge` under its id (`debit:<id>`) until banking charges it. A refusal the person or banking can lift
+leaves it unanswered: owed, off their reach, sent again after 30 s, doubled to 10 min (in memory, so a restart
+asks at once); any other refusal is the house's loss.
 What banking has not counted yet (unanswered, or answered after the read) is taken off the read, so two
 writes never spend one read twice. SA draws on no one's main balance: its mandate asks for `Charge` alone, and no
 charge is marked `started_by_person`, so a mandate granted when SA still asked for `Spill` gives it no more (a debit

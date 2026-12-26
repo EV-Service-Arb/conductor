@@ -180,10 +180,10 @@ pub async fn run(panel: sa_panel::Panel, mut shutdown: tokio::sync::watch::Recei
 		crate::report(&e, "telling banking what a token is worth");
 	}
 	while !*shutdown.borrow() {
-		if let Err(e) = panel.send_debits().await {
+		if let Err(e) = panel.send_debits(Timestamp::now()).await {
 			crate::report(&e, "sending debits to banking");
 		}
-		if let Err(e) = panel.send_refunds().await {
+		if let Err(e) = panel.send_refunds(Timestamp::now()).await {
 			crate::report(&e, "sending refunds to banking");
 		}
 		tokio::select! {

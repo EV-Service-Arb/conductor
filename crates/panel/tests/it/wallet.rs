@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use sa_alerts::Rule;
 use sa_auth::{PermissionSet, SA_ADMIN};
 use sa_core::prices::Usd;
@@ -95,7 +95,7 @@ async fn whoever_starts_it_a_spend_stops_at_the_sa_account() {
 		next: 2,
 	};
 	p.take_usage("browsers", &[Item::Phone(PhoneTime::Running)].into(), page, 0).await.unwrap();
-	p.send_debits().await.unwrap();
+	p.send_debits(Timestamp::now()).await.unwrap();
 
 	let mut charged: Vec<_> = bank.charged().into_iter().map(|d| (d.user, d.usd_micros, d.by_person)).collect();
 	let mut expected = [(own, 10_000, true), (run, 10_000, false)];
@@ -122,7 +122,7 @@ async fn a_debit_charged_when_sa_still_drew_on_main_says_so_once_answered() {
 	p.take_usage("browsers", &[Item::Phone(PhoneTime::Running)].into(), page, 0).await.unwrap();
 
 	bank.charged_before(5_000);
-	p.send_debits().await.unwrap();
+	p.send_debits(Timestamp::now()).await.unwrap();
 	assert_eq!(spills_told(&p, who).await, [format!("Nothing left allocated to SA: drew {} from your balance", Usd(5_000))]);
 }
 
@@ -157,9 +157,9 @@ async fn what_fails_to_deliver_comes_back_its_credits_as_a_kick_back_its_debit_r
 		at: Timestamp::now(),
 	};
 	p.take_charges(ChargePage { charges: vec![failed], next: 1 }, 0, Timestamp::now()).await.unwrap();
-	p.send_debits().await.unwrap();
-	p.send_refunds().await.unwrap();
-	p.send_refunds().await.unwrap();
+	p.send_debits(Timestamp::now()).await.unwrap();
+	p.send_refunds(Timestamp::now()).await.unwrap();
+	p.send_refunds(Timestamp::now()).await.unwrap();
 
 	let refunded: Vec<_> = bank.refunded().into_iter().map(|d| (d.user, d.usd_micros)).collect();
 	assert_eq!(refunded, [(who, open - credits)], "the debit, once");
@@ -173,4 +173,85 @@ async fn what_fails_to_deliver_comes_back_its_credits_as_a_kick_back_its_debit_r
 		.map(|a| a.text.text)
 		.collect();
 	assert_eq!(said, [format!("{} of credits back: a walk failed\nPlomberie Dupont", Usd(credits))]);
+}
+
+/// `who`, holding no credits, charged one phone minute as the page's `id`.
+async fn runs_a_minute(p: &Panel, who: Uuid, id: i64) {
+	p.change_balance(who, Change::Set { n: 0, note: None }, "admin@localhost", Timestamp::now())
+		.await
+		.unwrap()
+		.unwrap();
+	let page = UsagePage {
+		used: vec![minute(id, who, Start::Person)],
+		next: id,
+	};
+	p.take_usage("browsers", &[Item::Phone(PhoneTime::Running)].into(), page, id - 1).await.unwrap();
+}
+
+async fn reach(p: &Panel, who: Uuid) -> i64 {
+	p.tokens(who, Timestamp::now()).await.unwrap().unwrap().reach
+}
+
+// r[verify wallet.owed]
+#[tokio::test]
+async fn a_debit_refused_for_money_moved_away_stays_owed_and_is_charged_once_it_is_back() {
+	let db = TestDb::create().await;
+	let bank = Arc::new(FakeBank::default());
+	let p = opened(&db, bank.clone()).await;
+	let (away, revoked, beside) = (person(&p, &bank, MINUTE, 1).await, person(&p, &bank, MINUTE, 2).await, person(&p, &bank, MINUTE, 3).await);
+	for (id, who) in [(1, away), (2, revoked), (3, beside)] {
+		runs_a_minute(&p, who, id).await;
+	}
+	let subject = |who: Uuid| format!("subject-{who}");
+	bank.fund(&subject(away), 0);
+	bank.revoke(&subject(revoked));
+	let now = Timestamp::now();
+	p.send_debits(now).await.unwrap();
+	let charged = || bank.charged().into_iter().map(|d| d.user).collect::<Vec<_>>();
+	assert_eq!(charged(), [beside], "one refused holds back no other");
+	p.send_debits(now).await.unwrap();
+	assert_eq!(bank.asked(), 3, "nor is it asked again at once");
+
+	bank.fund(&subject(away), MINUTE + 5_000);
+	bank.fund(&subject(revoked), MINUTE);
+	assert_eq!((reach(&p, away).await, reach(&p, revoked).await), (5_000, 0), "what is owed is taken off first");
+
+	p.send_debits(now + SignedDuration::from_mins(1)).await.unwrap();
+	p.send_debits(now + SignedDuration::from_hours(1)).await.unwrap();
+	assert_eq!(charged(), [beside, away, revoked], "each once");
+	assert_eq!((reach(&p, away).await, reach(&p, revoked).await), (5_000, 0));
+}
+
+#[tokio::test]
+async fn what_failed_to_deliver_is_never_owed_and_a_refund_refused_holds_back_no_other() {
+	let db = TestDb::create().await;
+	let bank = Arc::new(FakeBank::default());
+	let p = opened(&db, bank.clone()).await;
+	priced(&p, &[(WalkStep::Open.into(), 7)]).await;
+	let people = [person(&p, &bank, 10_000, 1).await, person(&p, &bank, 10_000, 2).await, person(&p, &bank, 10_000, 3).await];
+	for (id, who) in (1..).zip(people) {
+		p.change_balance(who, Change::Set { n: 0, note: None }, "admin@localhost", Timestamp::now())
+			.await
+			.unwrap()
+			.unwrap();
+		let failed = Charge {
+			id,
+			key: format!("run:{id}"),
+			payers: vec![who],
+			used: [(Item::from(WalkStep::Open), 1)].into(),
+			kick_back: true,
+			label: "Plomberie Dupont".to_owned(),
+			at: Timestamp::now(),
+		};
+		p.take_charges(ChargePage { charges: vec![failed], next: id }, id - 1, Timestamp::now()).await.unwrap();
+	}
+	let [away, gone, beside] = people;
+	bank.fund(&format!("subject-{away}"), 0);
+	p.send_debits(Timestamp::now()).await.unwrap();
+	bank.fund(&format!("subject-{away}"), 10_000);
+	assert_eq!(reach(&p, away).await, 10_000, "a charge that would only be refunded is let go");
+
+	bank.revoke(&format!("subject-{gone}"));
+	p.send_refunds(Timestamp::now()).await.unwrap();
+	assert_eq!(bank.refunded().into_iter().map(|d| d.user).collect::<Vec<_>>(), [beside]);
 }

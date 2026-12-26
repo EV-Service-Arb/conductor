@@ -33,3 +33,10 @@ An action that costs more than the credits and the SA account hold is refused be
 bought, as `sa_balance_short`: money moved to the SA account is what helps. One refused for another
 reason (no mandate, the mandate's caps, banking down) is `unaffordable`. What is charged after the
 fact is charged up to what they hold, the rest is SA's loss.
+
+r[wallet.owed]
+
+A charge that banking refuses for now (`insufficient_funds`, `mandate_required`, `mandate_cap`,
+`user_frozen`, `scope_frozen`) stays owed. It is taken off what the person can spend, a refusal names it,
+and it is sent again under its key, 30 s to 10 min later, until banking charges it. One owed back anyway
+(what failed to deliver) and one refused for any other reason is let go.

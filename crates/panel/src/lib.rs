@@ -173,6 +173,8 @@ pub struct Panel {
 	bank: Option<Arc<dyn wallet::Bank>>,
 	/// Told of every debit written.
 	debits_due: Arc<tokio::sync::Notify>,
+	debits_refused: Arc<wallet::Refusals>,
+	refunds_refused: Arc<wallet::Refusals>,
 	/// What a person's own models open through; `None`: development without one, where none opens.
 	custody: Option<Arc<custody::Custody>>,
 	scans: Arc<scans::Scans>,
@@ -206,6 +208,8 @@ impl Panel {
 			snapshot_due: Arc::default(),
 			bank: None,
 			debits_due: Arc::default(),
+			debits_refused: Arc::default(),
+			refunds_refused: Arc::default(),
 			custody: custody.map(Arc::new),
 			scans: Arc::default(),
 			upstream: None,

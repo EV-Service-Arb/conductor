@@ -467,7 +467,7 @@ async fn a_replicas_spend_is_priced_and_taken_upstream_as_whoever_started_it_the
 	assert_eq!(tab.charged, 3_000, "upstream's price, the replica holding none of its own");
 	let money = prod.panel.tokens(ann, jiff::Timestamp::now()).await.unwrap().unwrap();
 	assert_eq!(money.credits, 0, "upstream's credits first");
-	prod.panel.send_debits().await.unwrap();
+	prod.panel.send_debits(jiff::Timestamp::now()).await.unwrap();
 	let [debit] = prod.bank.charged().try_into().unwrap();
 	assert_eq!((debit.usd_micros, debit.by_person), (2_000, true), "then their SA account, a person's click there");
 	assert_eq!(count(&profile.db(), "SELECT count(*) FROM debits").await, 0, "nothing spent on the replica's own books");

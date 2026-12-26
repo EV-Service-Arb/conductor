@@ -10,6 +10,7 @@ use super::{from_db, to_db};
 use crate::wallet::{Charged, Debit};
 
 type Row = (Uuid, Uuid, Option<String>, i64, bool, String);
+type UnansweredRow = (Uuid, Uuid, Option<String>, i64, bool, String, bool);
 type ChargedRow = (Uuid, Uuid, Option<String>, i64, bool, String, String);
 
 /// What banking is asked to charge, as written.
@@ -53,16 +54,17 @@ pub(crate) async fn uncounted(conn: &mut SqliteConnection, user: Uuid, read_at: 
 		.wrap_err("summing debits banking may not count yet")
 }
 
-/// Every debit banking has not answered, oldest first, with whom it charges there.
-pub(crate) async fn unanswered(conn: &mut SqliteConnection) -> eyre::Result<Vec<Debit>> {
-	let rows: Vec<Row> = sqlx::query_as(
-		"SELECT d.id, d.user_id, s.auth_subject, d.usd_micros, d.by_person, d.memo FROM debits d \
+/// Every debit banking has not answered, oldest first, with whom it charges there, and whether it is owed back.
+pub(crate) async fn unanswered(conn: &mut SqliteConnection) -> eyre::Result<Vec<(Debit, bool)>> {
+	let rows: Vec<UnansweredRow> = sqlx::query_as(
+		"SELECT d.id, d.user_id, s.auth_subject, d.usd_micros, d.by_person, d.memo, d.refund FROM debits d \
 		 LEFT JOIN scope_users s USING (user_id) WHERE d.answered_at IS NULL ORDER BY d.at",
 	)
 	.fetch_all(&mut *conn)
 	.await
 	.wrap_err("reading debits to send")?;
-	listed(rows)
+	let (rows, back): (Vec<Row>, Vec<bool>) = rows.into_iter().map(|(id, user, subject, n, by, memo, back)| ((id, user, subject, n, by, memo), back)).unzip();
+	Ok(listed(rows)?.into_iter().zip(back).collect())
 }
 
 /// Every debit owed back that banking charged and has not refunded, oldest first, with its charge there.

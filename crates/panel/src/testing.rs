@@ -40,6 +40,7 @@ pub struct FakeBank {
 	charged: std::sync::Mutex<Vec<crate::wallet::Debit>>,
 	spilled: std::sync::Mutex<i64>,
 	refunded: std::sync::Mutex<Vec<crate::wallet::Debit>>,
+	asked: std::sync::Mutex<usize>,
 }
 
 impl FakeBank {
@@ -56,6 +57,16 @@ impl FakeBank {
 			left_24h: 300_000_000,
 		};
 		self.wallets.lock().expect("never poisoned").insert(subject.to_owned(), b);
+	}
+
+	/// `subject`'s mandate taken back: no charge of theirs, nor refund, finds them.
+	pub fn revoke(&self, subject: &str) {
+		self.wallets.lock().expect("never poisoned").remove(subject);
+	}
+
+	/// How many charges it was asked for, whatever it answered.
+	pub fn asked(&self) -> usize {
+		*self.asked.lock().expect("never poisoned")
 	}
 
 	/// Every debit refunded, in order.
@@ -81,6 +92,7 @@ impl crate::wallet::Bank for FakeBank {
 
 	fn charge<'a>(&'a self, d: &'a crate::wallet::Debit) -> crate::wallet::Pending<'a, Result<crate::wallet::Charged, crate::wallet::BankError>> {
 		Box::pin(async move {
+			*self.asked.lock().expect("never poisoned") += 1;
 			let mut wallets = self.wallets.lock().expect("never poisoned");
 			let b = wallets.get_mut(&d.subject).ok_or_else(|| crate::wallet::BankError::Refused("mandate_required".to_owned()))?;
 			let spilled = std::mem::take(&mut *self.spilled.lock().expect("never poisoned"));
