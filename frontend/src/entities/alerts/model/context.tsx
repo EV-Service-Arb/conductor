@@ -7,7 +7,7 @@ import { useGmails } from "@/entities/gmb";
 import { useMe } from "@/entities/session";
 import { type Failure, api, ok } from "@/shared/api";
 import { useLocale } from "@/shared/i18n";
-import type { AlertHours, AlertInbox, Alerts, Gmb } from "@/shared/api/schema";
+import type { AlertChannels, AlertHours, AlertInbox, Alerts, Gmb } from "@/shared/api/schema";
 
 import { quietNow } from "./hours";
 
@@ -17,14 +17,17 @@ interface Context {
   alerts: Read<Alerts>;
   /** The unread, newest first. */
   unread: Read<AlertInbox>;
+  /** The switches as last accepted; reloaded after a press, so the bell hears of it. */
+  channels: Read<AlertChannels>;
 }
 
 const AlertsContext = createContext<Context | null>(null);
 
-/** One read each of how the caller's alerts are set and of what is unread, for the bell, the strip, the toast and the pages: a change made in one is seen by the others. */
+/** One read each of how the caller's alerts are set, of their channel switches and of what is unread, for the bell, the strip, the toast and the pages: a change made in one is seen by the others. */
 export function AlertsProvider({ children }: { children: ReactNode }) {
   const me = useMe();
   const alerts = useResource(api, "/alerts");
+  const channels = useResource(api, "/alerts/channels");
   const unread = useResource(api, "/alerts/inbox", { params: { query: { unread: true, locale: useLocale() } }, keep: true });
   const { reload } = alerts;
   const unset = alerts.status === "ok" && alerts.data.hours === null && me.acting === null;
@@ -35,7 +38,7 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
     // the daily message goes by where its person is; a refusal leaves it at UTC, which the settings show
     void ok(api.PUT("/alerts/hours", { body: startingHours() })).then(reload, () => {});
   }, [unset, reload]);
-  return <AlertsContext value={{ alerts, unread }}>{children}</AlertsContext>;
+  return <AlertsContext value={{ alerts, unread, channels }}>{children}</AlertsContext>;
 }
 
 export const startingHours = (): AlertHours => ({ tz: Intl.DateTimeFormat().resolvedOptions().timeZone, daily: 9 * 60, quiet: null, snoozed_until: null });
@@ -48,6 +51,7 @@ function useContextValue(): Context {
 
 export const useAlerts = (): Read<Alerts> => useContextValue().alerts;
 export const useUnread = (): Read<AlertInbox> => useContextValue().unread;
+export const useChannels = (): Read<AlertChannels> => useContextValue().channels;
 
 const NO_GMBS: readonly Gmb[] = [];
 

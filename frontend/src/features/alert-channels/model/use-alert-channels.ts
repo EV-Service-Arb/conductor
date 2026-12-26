@@ -21,7 +21,7 @@ interface Write {
 export type ChannelsState = ReturnType<typeof useAlertChannels>;
 
 /** The caller's channel switches, and a press that shows at once and is taken back if refused. */
-export function useAlertChannels() {
+export function useAlertChannels(onWritten?: () => void) {
   const t = useT();
   const read = useResource(api, "/alerts/channels");
   const [write, setWrite] = useState<Write | null>(null);
@@ -42,6 +42,7 @@ export function useAlertChannels() {
       notifyFailure(e, t);
     } finally {
       read.reload();
+      onWritten?.();
     }
   }
 
