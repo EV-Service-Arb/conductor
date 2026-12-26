@@ -54,7 +54,7 @@ pub trait Bank: std::fmt::Debug + Send + Sync {
 
 #[derive(Debug, thiserror::Error)]
 pub enum BankError {
-	/// Banking's reason. It kept nothing: the same ask under the same key is a new one ([`OWED`]).
+	/// Banking's reason. It kept nothing: the same ask under the same key is a new one.
 	#[error("banking refused: {0}")]
 	Refused(String),
 	/// Not answered: asked again later.
