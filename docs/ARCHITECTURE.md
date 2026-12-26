@@ -111,6 +111,7 @@ crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`;
   src/mcp.rs             /mcp: MCP sessions; the agent's tools to an MCP client
   src/concierge.rs       concierge over gRPC: ExchangeCode, RefreshClientToken, GetMe,
                          PublishCatalog, the scope's streams followed; its development stand-in (PANEL_DEV_SIGN_IN)
+  src/concierge/channels.rs  the switches of whole alert channels, which concierge keeps
   src/cookies.rs         __Host- cookies, the double-submit CSRF check
   src/http.rs            the router; the /api/v1 route table and each row's gate
   src/admin.rs           the admin operations: a site key's origin, a gmail for a person, the imports
@@ -179,7 +180,7 @@ crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`;
 crates/gen/              `nix run .#gen`: the `/api/v1` document into frontend/src/shared/api/openapi.json,
                          and the front end's client types from it (schema.ts), committed; the
                          pre-commit hook re-runs it
-contracts/proto/concierge/v1/  concierge's auth and directory protos, vendored at the commit in
+contracts/proto/concierge/v1/  concierge's protos the conductor calls, vendored at the commit in
                                REV (`sync.sh` refreshes them)
 skills/                  what the model is told of a task, a skill each: edited without touching code
 plugin/                  the Claude plugin members install: /mcp and the skills on running the operation; with
@@ -810,6 +811,8 @@ PUT    /sources/{key_id}/origin             sources:manage, fresh
 POST   /access/requests
 GET    /access/requests/mine
 GET    /alerts
+GET    /alerts/channels                          the caller's switches of whole channels, concierge's
+PUT    /alerts/channels/{method}                 own:credentials, fresh; telegram, email, push
 GET    /alerts/inbox                             ?locale: read in the caller's (Alerts)
 GET    /alerts/inbox/{id}                        ?locale
 GET    /alerts/inbox/{id}/photo
@@ -1837,7 +1840,7 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
                   dropped; > 20 of one rule waiting for one destination go as one message; claim in one write transaction, most urgent first: ≤ 25 tries of a method
                   started in any second (none while it is paused), one per private chat per second, one
                   per any other address per 3 s, none to one with a send in flight; leased 60 s → the
-                  user's access checked again → sent | retry | dead
+                  user's access checked again, then their channel's switch → sent | retry | dead | dropped
 ```
 
 - **Private chat.** `POST /api/v1/alerts/telegram/link` (GetMe asked afresh; 256 random bits,
@@ -1892,6 +1895,22 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   "not found"; 403 "no access"; anything else "try again".
 - What the networks are told in: `TELEGRAM_LOCALE` (`ru` default with a bot, else English); what
   `own_alerts` tells is English in every locale.
+- **A channel's switch is concierge's.** Telegram, email and push each have one switch per person, on the
+  platform's settings screen (`email` is concierge's own channel; `serve` declares `telegram` and
+  `push`, on by default, and the page `/user/alerts/settings` in the `sa` scope catalog:
+  `src/concierge/channels.rs`). `GET /alerts/channels` and `PUT /alerts/channels/{method}` read and set the
+  same ones, a write with the person's own access token. Nothing of them is stored here. The
+  destinations' cadences, filters and rules stay the conductor's: a message goes out when both let it.
+  Discord, Slack and webhooks have no switch.
+  - *Asked before each send*, an answer standing 30 s. On means both `enabled` and `account_enabled`.
+    A channel that is off: the message is dropped, and stays in the inbox. A test, and the
+    mail that proves an address, go out all the same: their person asked for them.
+  - *concierge down:* the last known switches stand; with none known (a restart) the message goes out,
+    so no alert is lost. An hour later nothing goes to anyone (access, above).
+  - *concierge first.* An older concierge drops the channels from a catalog without an error, its
+    version spent. So `serve` asks `ScopeChannelService` first: UNIMPLEMENTED, it publishes nothing, leaves
+    every channel on, and asks again every 60 s. It then publishes, reads the catalog back, and heeds the
+    switches from there on. Either deploy order is safe; the switches work once concierge has them.
 
 ## Invariants
 

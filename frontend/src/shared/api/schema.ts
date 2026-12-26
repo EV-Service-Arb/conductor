@@ -273,6 +273,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/alerts/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's switches of whole channels, as concierge has them now.
+         * @description 503 concierge does not answer, 502 it failed.
+         */
+        get: operations["alert_channels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alerts/channels/{method}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Turns a whole channel of the caller's on or off, at concierge and with their own token: the switches as they now are.
+         * @description 400 a method without a switch, 403 an MCP client's or a key's call, or no member of SA, 503 concierge
+         *     keeps none yet or does not answer, 502 it failed.
+         */
+        put: operations["set_alert_channel"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/alerts/destinations/{id}": {
         parameters: {
             query?: never;
@@ -4054,6 +4095,26 @@ export interface components {
             id: string;
             label: string;
         };
+        AlertChannel: {
+            /**
+             * @description Their switch for the whole account, set on the platform's settings screen alone. Off, nothing goes
+             *     out by it, whatever `enabled` says.
+             */
+            account_enabled: boolean;
+            /** @description The caller's switch for SA. */
+            enabled: boolean;
+            method: components["schemas"]["Method"];
+        };
+        /**
+         * @description The caller's switches of whole channels, which concierge keeps: the same ones the platform's
+         *     settings screen shows for SA. A destination is told only while its method's are both on.
+         */
+        AlertChannels: {
+            /** @description Telegram, email and push; a method not among them has no switch. */
+            channels: components["schemas"]["AlertChannel"][];
+            /** @description Whether concierge keeps them yet: while it does not, every channel is on and none can be set. */
+            offered: boolean;
+        };
         /** @description A person's hours as they set them, in minutes since midnight in `tz`. */
         AlertHours: {
             /**
@@ -4280,6 +4341,11 @@ export interface components {
              * @description The mandate's 24 h cap less what it counted in the last 24 h.
              */
             left_24h: number;
+            /**
+             * Format: int64
+             * @description What a spill could take from their main; `None`: their mandate does not let one.
+             */
+            main: number | null;
         };
         /**
          * @description `POST /admin/tokens/{user_id}`: set to 0 or more, add 1 or more (a sale, its reference in
@@ -4972,7 +5038,7 @@ export interface components {
          * @description Which refusal, for a client to act on: its status follows from it.
          * @enum {string}
          */
-        ErrorCode: "another_country" | "bad_gateway" | "bad_request" | "browsers_not_connected" | "conflict" | "csrf" | "forbidden" | "held" | "internal" | "not_found" | "sa_balance_short" | "too_large" | "too_many" | "unaffordable" | "unauthenticated" | "unavailable" | "unreleased_category" | "unstudied";
+        ErrorCode: "another_country" | "bad_gateway" | "bad_request" | "browsers_not_connected" | "conflict" | "csrf" | "forbidden" | "held" | "internal" | "not_found" | "too_large" | "too_many" | "unaffordable" | "unauthenticated" | "unavailable" | "unreleased_category" | "unstudied";
         /** @description Places the sweep turns up that are never competitors, checked before any tier. */
         Excluded: {
             /** @description Business Profile categories (`gcid:hardware_store`); a place a category describes, as one of them. */
@@ -7790,13 +7856,13 @@ export interface components {
              * @description What banking would charge.
              */
             bank: number;
-            /**
-             * Format: int64
-             * @description The most the mandate's caps let one charge take now, whatever the SA account holds.
-             */
-            cap: number;
             /** Format: int64 */
             credits: number;
+            /**
+             * Format: int64
+             * @description Their main, past what an action they did not start reaches.
+             */
+            unreached: number;
         };
         /** @description A scan as held: what each point answered for each term, and the places it names. */
         Read: {
@@ -8281,6 +8347,9 @@ export interface components {
              */
             first: number;
         };
+        SetAlertChannel: {
+            enabled: boolean;
+        };
         SetAlertHours: {
             /**
              * Format: uint16
@@ -8741,7 +8810,7 @@ export interface components {
             note?: string | null;
         };
         /**
-         * @description Who started what spends, kept beside the charge: the same money pays either way (docs/spec/wallet.md).
+         * @description Who started what spends (docs/spec/wallet.md): only a person's own action reaches past what they allocated.
          * @enum {string}
          */
         Start: "person" | "automation";
@@ -9016,7 +9085,7 @@ export interface components {
             };
             /**
              * Format: int64
-             * @description What an action reaches now: credits, then what is on their SA account, less what banking has not counted yet.
+             * @description What an action they start reaches now: credits, their allocation, then their main, less what banking has not counted yet.
              */
             reach: number;
             /**
@@ -9045,7 +9114,7 @@ export interface components {
         };
         /**
          * @description - `dead`: No try reached it.
-         *     - `dropped`: Given up before a try: read first, or stale.
+         *     - `dropped`: Given up before a try: read first, stale, or its channel switched off.
          * @enum {string}
          */
         ToldState: "pending" | "sent" | "dead" | "dropped";
@@ -9309,12 +9378,12 @@ export interface components {
         } | {
             /**
              * Format: int64
-             * @description On their SA account, less what is held.
+             * @description Allocated to SA, less what is held.
              */
             allocated: number;
             /**
              * Format: int64
-             * @description Always `null`: SA never draws on their main balance. Goes once the front end stops reading it.
+             * @description Their main balance a spill could take; `null`: their mandate lets none.
              */
             main: number | null;
             /** @constant */
@@ -9399,6 +9468,8 @@ export type AdditionalIn = components['schemas']['AdditionalIn'];
 export type Advance = components['schemas']['Advance'];
 export type Alert = components['schemas']['Alert'];
 export type AlertButton = components['schemas']['AlertButton'];
+export type AlertChannel = components['schemas']['AlertChannel'];
+export type AlertChannels = components['schemas']['AlertChannels'];
 export type AlertHours = components['schemas']['AlertHours'];
 export type AlertInbox = components['schemas']['AlertInbox'];
 export type AlertLink = components['schemas']['AlertLink'];
@@ -9769,6 +9840,7 @@ export type ScanSource = components['schemas']['ScanSource'];
 export type ScanTarget = components['schemas']['ScanTarget'];
 export type Scope = components['schemas']['Scope'];
 export type Searches = components['schemas']['Searches'];
+export type SetAlertChannel = components['schemas']['SetAlertChannel'];
 export type SetAlertHours = components['schemas']['SetAlertHours'];
 export type SetBrands = components['schemas']['SetBrands'];
 export type SetBrowser = components['schemas']['SetBrowser'];
@@ -9907,7 +9979,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -10034,7 +10106,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -10166,7 +10238,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -10296,7 +10368,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -10424,7 +10496,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -10559,7 +10631,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -10692,7 +10764,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -10825,7 +10897,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -10953,7 +11025,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -11086,7 +11158,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -11214,7 +11286,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -11350,7 +11422,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -11483,7 +11555,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -11621,7 +11693,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -11754,7 +11826,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -11882,7 +11954,275 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden`, `held` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    alert_channels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /**
+             * @description The caller's switches of whole channels, which concierge keeps: the same ones the platform's
+             *     settings screen shows for SA. A destination is told only while its method's are both on.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChannels"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `csrf`, `forbidden`, `held` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `conflict` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `another_country`, `unstudied`, `unreleased_category` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `too_many` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `internal` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `bad_gateway` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unavailable`, `browsers_not_connected` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    set_alert_channel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                method: components["schemas"]["Method"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAlertChannel"];
+            };
+        };
+        responses: {
+            /**
+             * @description The caller's switches of whole channels, which concierge keeps: the same ones the platform's
+             *     settings screen shows for SA. A destination is told only while its method's are both on.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChannels"];
+                };
+            };
+            /** @description `bad_request` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unauthenticated` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -12016,7 +12356,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -12144,7 +12484,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -12272,7 +12612,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -12400,7 +12740,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -12532,7 +12872,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -12664,7 +13004,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -12796,7 +13136,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -12928,7 +13268,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -13066,7 +13406,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -13196,7 +13536,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -13329,7 +13669,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -13459,7 +13799,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -13595,7 +13935,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -13727,7 +14067,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -13859,7 +14199,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -13993,7 +14333,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -14125,7 +14465,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -14257,7 +14597,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -14385,7 +14725,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -14516,7 +14856,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -14643,7 +14983,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -14772,7 +15112,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -14906,7 +15246,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -15040,7 +15380,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -15166,7 +15506,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -15294,7 +15634,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -15426,7 +15766,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -15556,7 +15896,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -15684,7 +16024,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -15814,7 +16154,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -15948,7 +16288,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -16080,7 +16420,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -16214,7 +16554,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -16348,7 +16688,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -16482,7 +16822,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -16611,7 +16951,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -16743,7 +17083,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -16877,7 +17217,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -17011,7 +17351,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -17142,7 +17482,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -17270,7 +17610,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -17402,7 +17742,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -17530,7 +17870,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -17664,7 +18004,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -17794,7 +18134,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -17930,7 +18270,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -18060,7 +18400,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -18196,7 +18536,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -18328,7 +18668,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -18458,7 +18798,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -18594,7 +18934,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -18721,7 +19061,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -18861,7 +19201,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -18991,7 +19331,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -19128,7 +19468,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -19259,7 +19599,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -19391,7 +19731,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -19527,7 +19867,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -19658,7 +19998,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -19795,7 +20135,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -19925,7 +20265,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -20053,7 +20393,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -20185,7 +20525,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -20313,7 +20653,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -20445,7 +20785,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -20578,7 +20918,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -20706,7 +21046,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -20838,7 +21178,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -20966,7 +21306,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -21096,7 +21436,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -21228,7 +21568,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -21356,7 +21696,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -21485,7 +21825,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -21618,7 +21958,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -21751,7 +22091,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -21879,7 +22219,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -22008,7 +22348,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -22137,7 +22477,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -22266,7 +22606,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -22400,7 +22740,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -22533,7 +22873,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -22661,7 +23001,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -22790,7 +23130,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -22923,7 +23263,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -23051,7 +23391,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -23180,7 +23520,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -23312,7 +23652,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -23442,7 +23782,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -23572,7 +23912,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -23703,7 +24043,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -23835,7 +24175,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -23970,7 +24310,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -24103,7 +24443,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -24236,7 +24576,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -24366,7 +24706,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -24494,7 +24834,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -24629,7 +24969,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -24761,7 +25101,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -24891,7 +25231,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -25025,7 +25365,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -25155,7 +25495,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -25284,7 +25624,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -25416,7 +25756,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -25550,7 +25890,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -25681,7 +26021,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -25813,7 +26153,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -25941,7 +26281,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -26076,7 +26416,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -26206,7 +26546,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -26336,7 +26676,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -26468,7 +26808,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -26599,7 +26939,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -26729,7 +27069,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -26863,7 +27203,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -26999,7 +27339,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -27128,7 +27468,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -27262,7 +27602,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -27391,7 +27731,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -27525,7 +27865,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -27655,7 +27995,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -27789,7 +28129,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -27923,7 +28263,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -28053,7 +28393,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -28183,7 +28523,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -28313,7 +28653,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -28444,7 +28784,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -28575,7 +28915,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -28706,7 +29046,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -28837,7 +29177,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -28966,7 +29306,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -29096,7 +29436,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -29223,7 +29563,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -29355,7 +29695,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -29487,7 +29827,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -29615,7 +29955,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -29750,7 +30090,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -29883,7 +30223,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -30016,7 +30356,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -30148,7 +30488,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -30277,7 +30617,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -30406,7 +30746,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -30538,7 +30878,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -30672,7 +31012,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -30800,7 +31140,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -30930,7 +31270,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -31058,7 +31398,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -31190,7 +31530,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -31322,7 +31662,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -31452,7 +31792,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -31587,7 +31927,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -31721,7 +32061,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -31855,7 +32195,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -31989,7 +32329,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -32117,7 +32457,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -32247,7 +32587,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -32381,7 +32721,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -32516,7 +32856,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -32644,7 +32984,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -32777,7 +33117,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -32907,7 +33247,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -33038,7 +33378,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -33171,7 +33511,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -33304,7 +33644,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -33499,7 +33839,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -33625,7 +33965,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -33752,7 +34092,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -33884,7 +34224,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -34010,7 +34350,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -34138,7 +34478,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -34265,7 +34605,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -34397,7 +34737,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -34525,7 +34865,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -34652,7 +34992,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -34784,7 +35124,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -34916,7 +35256,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -35044,7 +35384,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -35174,7 +35514,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -35302,7 +35642,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -35436,7 +35776,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -35563,7 +35903,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -35695,7 +36035,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -35821,7 +36161,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -35948,7 +36288,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -36075,7 +36415,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -36207,7 +36547,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -36333,7 +36673,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -36461,7 +36801,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -36657,7 +36997,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -36788,7 +37128,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -36918,7 +37258,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -37057,7 +37397,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -37187,7 +37527,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -37325,7 +37665,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -37461,7 +37801,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -37596,7 +37936,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -37739,7 +38079,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -37874,7 +38214,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -38016,7 +38356,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -38155,7 +38495,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -38282,7 +38622,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -38414,7 +38754,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -38548,7 +38888,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -38676,7 +39016,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -38804,7 +39144,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -38934,7 +39274,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -39064,7 +39404,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -39192,7 +39532,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -39322,7 +39662,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -39454,7 +39794,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -39582,7 +39922,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -39714,7 +40054,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -39845,7 +40185,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -39979,7 +40319,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -40112,7 +40452,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -40240,7 +40580,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -40367,7 +40707,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -40494,7 +40834,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -40626,7 +40966,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -40756,7 +41096,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -40884,7 +41224,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -41017,7 +41357,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -41148,7 +41488,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -41278,7 +41618,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -41408,7 +41748,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -41538,7 +41878,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -41666,7 +42006,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -41794,7 +42134,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -41922,7 +42262,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -42049,7 +42389,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -42181,7 +42521,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -42308,7 +42648,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -42436,7 +42776,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -42568,7 +42908,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -42696,7 +43036,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -42824,7 +43164,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -42957,7 +43297,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -43088,7 +43428,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -43216,7 +43556,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -43344,7 +43684,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -43472,7 +43812,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -43600,7 +43940,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -43728,7 +44068,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -43856,7 +44196,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -43987,7 +44327,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -44115,7 +44455,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `unaffordable`, `sa_balance_short` */
+            /** @description `unaffordable` */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -44231,7 +44571,7 @@ export const destinationKindValues: ReadonlyArray<FlattenedDeepRequired<componen
 export const deviceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Device"]> = ["pixel_7", "galaxy_s23", "redmi_note_14"];
 export const dockValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Dock"]> = ["admin_tokens"];
 export const dockBandValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DockBand"]> = ["sm", "md", "xl"];
-export const errorCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorCode"]> = ["another_country", "bad_gateway", "bad_request", "browsers_not_connected", "conflict", "csrf", "forbidden", "held", "internal", "not_found", "sa_balance_short", "too_large", "too_many", "unaffordable", "unauthenticated", "unavailable", "unreleased_category", "unstudied"];
+export const errorCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ErrorCode"]> = ["another_country", "bad_gateway", "bad_request", "browsers_not_connected", "conflict", "csrf", "forbidden", "held", "internal", "not_found", "too_large", "too_many", "unaffordable", "unauthenticated", "unavailable", "unreleased_category", "unstudied"];
 export const familyValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Family"]> = ["leads", "jobs", "reviews", "profiles", "money", "panel", "team"];
 export const feedbackValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Feedback"]> = ["up", "down"];
 export const fieldValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Field"]> = ["name", "description", "place_id", "address", "phone", "website", "hours", "google_primary", "country", "point", "photos", "areas", "hidden_address", "customers_visit", "spots", "role", "owner_gmail", "category", "categories"];

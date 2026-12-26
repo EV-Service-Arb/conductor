@@ -10,12 +10,12 @@ use jiff::{SignedDuration, Timestamp};
 use sa_alerts::{Call, Locale, NotePage};
 use sa_auth::{PermissionSet, SA_OPERATOR, Service};
 use sa_core::{
-	alerts::Cadence,
+	alerts::{Cadence, Method},
 	notify::{Failure, Rendered},
 };
 use sa_panel::{
 	Panel, Refused,
-	alerts::{Address, Directory, DirectoryError, Feeds, Hub, Identity, Message, Outlets, Settings},
+	alerts::{Address, Directory, DirectoryError, Feeds, Hub, Identity, Message, Outlets, Settings, State, Switches},
 	seal::DataKey,
 	session::{RefreshError, Refresher, Tokens},
 	telegram::{CallbackId, ChatInfo},
@@ -86,6 +86,30 @@ impl Refresher for Never {
 impl Directory for Never {
 	async fn me(&self, _: &str) -> Result<Identity, DirectoryError> {
 		unreachable!("no session here")
+	}
+
+	async fn switches(&self, _: Uuid) -> Result<Switches, DirectoryError> {
+		Ok(Switches::Unkept)
+	}
+}
+
+/// A concierge asked for a person's switches alone: what it answers next; `None`: nothing.
+#[derive(Clone, Default)]
+struct Switchboard(Arc<Mutex<Option<Switches>>>);
+
+impl Refresher for Switchboard {
+	async fn refresh(&self, _: &str) -> Result<Tokens, RefreshError> {
+		unreachable!("no session here")
+	}
+}
+
+impl Directory for Switchboard {
+	async fn me(&self, _: &str) -> Result<Identity, DirectoryError> {
+		unreachable!("no session here")
+	}
+
+	async fn switches(&self, _: Uuid) -> Result<Switches, DirectoryError> {
+		self.0.lock().unwrap().clone().ok_or_else(|| DirectoryError::Unavailable("down".to_owned()))
 	}
 }
 
@@ -288,6 +312,47 @@ async fn a_channel_reads_no_contact_details() {
 	assert_eq!(mail.links, [("Open".to_owned(), format!("https://panel.test/user/alerts?open={note}"))]);
 	assert!(mail.unsubscribe.is_some());
 	assert!(channel.unsubscribe.is_none());
+}
+
+#[tokio::test]
+async fn a_channel_switched_off_is_sent_nothing_and_an_unknown_switch_loses_nothing() {
+	let s = Setup::new().await;
+	let now = Timestamp::now();
+	let mail = Address::Email { to: "olga@x.io".to_owned() };
+	let slack = Address::Slack {
+		url: "https://hooks.slack.com/services/T/B/x".to_owned(),
+	};
+	let id = s.add(mail.clone(), now).await;
+	s.add(slack.clone(), now).await;
+	let board = Switchboard::default();
+	let hub = Hub {
+		panel: s.panel.clone(),
+		outlets: s.networks.clone(),
+		concierge: board.clone(),
+		feeds: s.leads.clone(),
+		locale: Locale::En,
+		cabinet: s.hub.cabinet.clone(),
+		origin: s.hub.origin.clone(),
+	};
+	let told = async |minutes: i64| {
+		let at = now + SignedDuration::from_mins(minutes);
+		assert_eq!(s.lead(at).await, 2);
+		hub.deliver(at).await.unwrap();
+		s.networks.taken().into_iter().map(|(to, _)| to).collect::<Vec<_>>()
+	};
+
+	assert_eq!(told(1).await.len(), 2, "concierge does not answer and nothing is known: both go");
+
+	*board.0.lock().unwrap() = Some(Switches::On([Method::Telegram, Method::Push].into()));
+	assert_eq!(told(2).await, [slack], "mail is off; Slack has no switch");
+	let inbox = s.panel.alerts_inbox(s.user, &operator(), &Default::default(), Locale::En).await.unwrap();
+	assert_eq!(inbox.len(), 2, "what was not sent stays in the inbox");
+	let went = s.panel.alerts_told(s.user, inbox[0].id).await.unwrap();
+	let mailed = went.iter().find(|t| t.destination_id == id).unwrap();
+	assert_eq!((mailed.state, mailed.error.as_deref()), (State::Dropped, Some("the channel is off in the notification settings")));
+
+	*board.0.lock().unwrap() = Some(Switches::On([Method::Email].into()));
+	assert_eq!(told(3).await.len(), 2, "on again: what comes next goes, not what was dropped");
 }
 
 /// A mail's unsubscribe link ends its destination's alerts alone, what waits with them; another's

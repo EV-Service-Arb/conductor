@@ -14,7 +14,7 @@ phone: [☰] [Service-Arb⌄] … [(V)⌄]   ☰ → Sheet: Sites, Review kits, 
 ```text
 app/                 the one page: which view it shows is the location's, parsed by `VIEWS` (src/shared/lib/location)
 src/views/           one slice per screen, plus shell/ (the top bar, the access states, the window events)
-src/features/        account-chip · sign-out · wallet-element · sites-element · manage-sources · request-access
+src/features/        account-chip · sign-out · wallet-element · sites-element · manage-sources · request-access · alert-channels
 src/entities/        session · source · tokens · gmb · alerts · assistant — what the screens make of the API's answers
 src/shared/          api/ (`@evinvest/api` clients over the committed documents: `api` /api/v1, `reviewArchive`, `placement`
                      their forwards; CSRF, sign-in), i18n/, lib/ (location: the views), mfe/, ui/

@@ -11,6 +11,46 @@
     "en": "A note, optional: only you see it",
     "t": "Заметка, необязательно: видите только вы"
   },
+  "alerts.channels": {
+    "en": "Channels",
+    "t": "Каналы"
+  },
+  "alerts.channels.accountOff": {
+    "en": "Off for your whole account on the platform. Alerts are not sent here; they stay in your SA inbox.",
+    "t": "Отключён для всего вашего аккаунта на платформе. Оповещения сюда не отправляются, они остаются во входящих SA."
+  },
+  "alerts.channels.muted": {
+    "en": "Receives nothing: this channel is switched off for SA.",
+    "t": "Ничего не получает: этот канал выключен для SA."
+  },
+  "alerts.channels.mutedAccount": {
+    "en": "Receives nothing: this channel is off for your whole account.",
+    "t": "Ничего не получает: этот канал отключён для всего вашего аккаунта."
+  },
+  "alerts.channels.off": {
+    "en": "Off: alerts are not sent here. They stay in your SA inbox.",
+    "t": "Выключен: оповещения сюда не отправляются, они остаются во входящих SA."
+  },
+  "alerts.channels.platform": {
+    "en": "Platform settings",
+    "t": "Настройки платформы"
+  },
+  "alerts.channels.theirs": {
+    "en": "Only they can switch these.",
+    "t": "Переключить их может только сам участник."
+  },
+  "alerts.channels.what": {
+    "en": "What SA may send to at all.",
+    "t": "Куда SA вообще может отправлять."
+  },
+  "alerts.section": {
+    "en": "Service-Arb",
+    "t": "Service-Arb"
+  },
+  "alerts.settings.open": {
+    "en": "Rules, quiet hours and destinations",
+    "t": "Правила, тихие часы и адресаты"
+  },
   "area.centre": {
     "en": "The area's centre: drag it",
     "t": "Центр области: перетащите его"
