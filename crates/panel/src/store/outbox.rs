@@ -347,7 +347,7 @@ pub enum State {
 	Sent,
 	/// No try reached it.
 	Dead,
-	/// Given up before a try: read first, or stale.
+	/// Given up before a try: read first, stale, or its channel switched off.
 	Dropped,
 }
 

@@ -2,13 +2,16 @@
 //! the `/api/v1/alerts` routes — every signed-in user's own inbox, destinations, tiers and hours.
 //! What is told to whom is the engine's (`sa_panel::alerts`), how it goes out [`crate::outlets`]'.
 
-use std::{collections::BTreeMap, time::Duration};
+use std::{
+	collections::{BTreeMap, BTreeSet},
+	time::Duration,
+};
 
 use axum::{
 	Extension, Json, Router,
 	body::Body as RawBody,
 	extract::{FromRef, Query, State},
-	http::{HeaderName, HeaderValue, Method, Request, StatusCode, header},
+	http::{HeaderMap, HeaderName, HeaderValue, Method, Request, StatusCode, header},
 	response::{IntoResponse, NoContent, Response},
 	routing::post,
 };
@@ -23,7 +26,7 @@ use sa_core::{
 };
 use sa_panel::{
 	Panel, Refused,
-	alerts::{Address, Alert, Destination, Directory, DirectoryError, Family, Feeds, Hours, Hub, Identity, Pressed, Routed, Settings, Sought, Told},
+	alerts::{Address, Alert, Destination, Directory, DirectoryError, Family, Feeds, Hours, Hub, Identity, Pressed, Routed, Settings, Sought, Switches, Told},
 	deliver::Delivered,
 	telegram::Kind,
 };
@@ -32,15 +35,19 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use social_networks_adapters::notify::{discord, slack, webpush};
 use tokio::sync::watch;
+use uuid::Uuid;
 
 use crate::{
 	api::{ApiResult, Code, Id, Payload},
 	brands::Png,
-	concierge::Concierge,
+	concierge::{
+		Concierge, ConciergeError,
+		channels::{SETTINGS_PATH, Switch, SwitchError},
+	},
 	forward::{Forward, SITES_TIMEOUT},
 	http::{ApiRoute, ApiState, FRESH, Limits, USER, upstream},
 	outlets::Networks,
-	signin::Caller,
+	signin::{self, Caller},
 	telegram::{self, BotName},
 };
 
@@ -185,6 +192,42 @@ pub struct OpenedDto {
 	pub told: Vec<Told>,
 }
 
+/// The caller's switches of whole channels, which concierge keeps: the same ones the platform's
+/// settings screen shows for SA. A destination is told only while its method's are both on.
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+#[schemars(rename = "AlertChannels")]
+pub struct ChannelsDto {
+	/// Whether concierge keeps them yet: while it does not, every channel is on and none can be set.
+	pub offered: bool,
+	/// Telegram, email and push; a method not among them has no switch.
+	pub channels: Vec<ChannelDto>,
+}
+
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+#[schemars(rename = "AlertChannel")]
+pub struct ChannelDto {
+	pub method: Outlet,
+	/// The caller's switch for SA.
+	pub enabled: bool,
+	/// Their switch for the whole account, set on the platform's settings screen alone. Off, nothing goes
+	/// out by it, whatever `enabled` says.
+	pub account_enabled: bool,
+}
+
+impl From<Vec<Switch>> for ChannelsDto {
+	fn from(switches: Vec<Switch>) -> Self {
+		let channels = switches.into_iter().map(|s| ChannelDto {
+			method: s.method,
+			enabled: s.enabled,
+			account_enabled: s.account_enabled,
+		});
+		Self {
+			offered: true,
+			channels: channels.collect(),
+		}
+	}
+}
+
 impl From<Alert> for AlertDto {
 	fn from(a: Alert) -> Self {
 		Self {
@@ -259,6 +302,8 @@ pub(crate) fn routes() -> Vec<ApiRoute> {
 		ApiRoute::new(M::PUT, "/alerts/rules/{rule}", USER, set_alert_tier),
 		ApiRoute::new(M::PUT, "/alerts/hours", USER, set_alert_hours),
 		ApiRoute::new(M::PUT, "/alerts/lead-step", USER, set_lead_step),
+		upstream(ApiRoute::new(M::GET, "/alerts/channels", USER, alert_channels)),
+		upstream(ApiRoute::new(M::PUT, "/alerts/channels/{method}", FRESH.needs(Own::Credentials), set_alert_channel)),
 		// What a link token or a chat carries is concierge's answer of this moment.
 		upstream(ApiRoute::new(M::POST, "/alerts/telegram/link", FRESH.needs(Own::Credentials), telegram_link)),
 		upstream(ApiRoute::new(M::POST, "/alerts/telegram/chats", FRESH.needs(Own::Credentials), add_chat)),
@@ -514,6 +559,71 @@ async fn set_alert_hours(State(panel): State<Panel>, State(a): State<Option<Aler
 	Ok(Json(answer(&panel, a.as_ref(), &caller).await?))
 }
 
+/// The caller's switches of whole channels, as concierge has them now.
+///
+/// 503 concierge does not answer, 502 it failed.
+async fn alert_channels(State(s): State<ApiState>, Extension(caller): Extension<Caller>) -> ApiResult<Json<ChannelsDto>> {
+	match s.sign_in.concierge.switches(caller.user_id).await {
+		Ok(switches) => Ok(Json(switches.into())),
+		Err(SwitchError::NotOffered) => Ok(Json(ChannelsDto {
+			offered: false,
+			channels: Vec::new(),
+		})),
+		Err(e) => Err(unswitched(e)),
+	}
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct ChannelPath {
+	method: Outlet,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "SetAlertChannel")]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ChannelBody {
+	enabled: bool,
+}
+
+/// Turns a whole channel of the caller's on or off, at concierge and with their own token: the switches as they
+/// now are.
+///
+/// 400 a method without a switch, 403 an MCP client's or a key's call, or no member of SA, 503 concierge
+/// keeps none yet or does not answer, 502 it failed.
+async fn set_alert_channel(
+	State(s): State<ApiState>,
+	Extension(caller): Extension<Caller>,
+	Ids(ChannelPath { method }): Ids<ChannelPath>,
+	headers: HeaderMap,
+	Body(b): Body<ChannelBody>,
+) -> ApiResult<Json<ChannelsDto>> {
+	if !Outlet::SWITCHED.contains(&method) {
+		return Err(Refused::Invalid(format!("{} has no switch: set its destinations", method.as_ref())).into());
+	}
+	if caller.granted.is_some() {
+		return Err(Refusal::new(Code::Forbidden, "a channel is switched from the panel alone")); // no concierge token of the person's in it
+	}
+	let session = signin::session(&s.sign_in, &headers).await?;
+	let switches = s.sign_in.concierge.set_switch(caller.user_id, &session.access, method, b.enabled).await.map_err(unswitched)?;
+	tracing::info!(user_id = %caller.user_id, method = method.as_ref(), enabled = b.enabled, "alerts: a channel switched");
+	Ok(Json(switches.into()))
+}
+
+fn unswitched(e: SwitchError) -> Refusal<Code> {
+	match e {
+		SwitchError::NotOffered => Refusal::new(Code::Unavailable, "channels cannot be switched yet"),
+		SwitchError::NotMember => Refusal::new(Code::Forbidden, "not a member of SA"),
+		SwitchError::Concierge(ConciergeError::Unavailable(why)) => {
+			tracing::warn!(why, "concierge unavailable for a person's channels");
+			Refusal::new(Code::Unavailable, "notification settings are unavailable, try again")
+		}
+		SwitchError::Concierge(e @ (ConciergeError::Refused(_) | ConciergeError::Failed(_))) => {
+			crate::report(&eyre::eyre!(e), "a person's channels");
+			Refusal::new(Code::BadGateway, "notification settings failed")
+		}
+	}
+}
+
 #[derive(Deserialize, JsonSchema)]
 #[schemars(rename = "SetDestination")]
 #[serde(deny_unknown_fields)]
@@ -635,7 +745,7 @@ async fn add_email(
 		let to = Address::Email { to: address.clone() };
 		a.hub.add(caller.user_id, &caller.permissions, display(&caller), &to, &address, Timestamp::now()).await??;
 	} else {
-		a.hub.prove_email(caller.user_id, &address, "/user/alerts/settings", Timestamp::now()).await??;
+		a.hub.prove_email(caller.user_id, &address, SETTINGS_PATH, Timestamp::now()).await??;
 	}
 	Ok(Created(answer(&panel, Some(&a), &caller).await?))
 }
@@ -883,20 +993,34 @@ async fn feed(hub: &Hub<Networks, Concierge, Forward>, service: Service, mut shu
 	}
 }
 
+impl From<ConciergeError> for DirectoryError {
+	fn from(e: ConciergeError) -> Self {
+		match e {
+			ConciergeError::Refused(_) => Self::Refused,
+			ConciergeError::Unavailable(why) => Self::Unavailable(why),
+			ConciergeError::Failed(why) => Self::Failed(why),
+		}
+	}
+}
+
 impl Directory for Concierge {
 	async fn me(&self, access: &str) -> Result<Identity, DirectoryError> {
-		use crate::concierge::ConciergeError;
-		match Concierge::me(self, access).await {
-			Ok(me) => Ok(Identity {
-				user_id: me.user_id,
-				email: me.email,
-				email_verified: me.email_verified,
-				preferred_name: me.preferred_name,
-				permissions: me.permissions,
-			}),
-			Err(ConciergeError::Refused(_)) => Err(DirectoryError::Refused),
-			Err(ConciergeError::Unavailable(why)) => Err(DirectoryError::Unavailable(why)),
-			Err(ConciergeError::Failed(why)) => Err(DirectoryError::Failed(why)),
+		let me = Concierge::me(self, access).await?;
+		Ok(Identity {
+			user_id: me.user_id,
+			email: me.email,
+			email_verified: me.email_verified,
+			preferred_name: me.preferred_name,
+			permissions: me.permissions,
+		})
+	}
+
+	async fn switches(&self, user: Uuid) -> Result<Switches, DirectoryError> {
+		match self.standing_switches(user).await {
+			Ok(switches) => Ok(Switches::On(switches.into_iter().filter(|s| s.enabled && s.account_enabled).map(|s| s.method).collect())),
+			Err(SwitchError::NotOffered) => Ok(Switches::Unkept),
+			Err(SwitchError::NotMember) => Ok(Switches::On(BTreeSet::new())), // as concierge answers a read of one: nothing goes out
+			Err(SwitchError::Concierge(e)) => Err(e.into()),
 		}
 	}
 }

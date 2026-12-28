@@ -154,6 +154,14 @@ impl<O: Outlets, C: Refresher + Directory, F: Feeds> Hub<O, C, F> {
 		let photo = first.note.photo.clone().filter(|_| !together).map(|p| (first.due.rule, p));
 		// No pool connection is held while a service or a network is asked.
 		drop(conn);
+		if !self.switched_on(user, destination.method).await {
+			let mut conn = self.panel.store.pool().acquire().await.wrap_err("a connection to drop messages")?;
+			for t in &told {
+				outbox::drop_one(&mut conn, t.due.id, "the channel is off in the notification settings").await?;
+			}
+			tracing::info!(user_id = %user, destination = destination.id, method = destination.method.as_ref(), messages = told.len(), "alerts: the channel is off, not sent");
+			return Ok(out);
+		}
 		let fetched = match photo {
 			Some((rule, path)) => match self.feeds.photo(rule.feed().expect("only a service's note carries a photo"), &path).await {
 				Ok(photo) => {
@@ -192,6 +200,21 @@ impl<O: Outlets, C: Refresher + Directory, F: Feeds> Hub<O, C, F> {
 			out = out.add(self.failed(&mut conn, &t.due, &destination, &failure, &error, now).await?);
 		}
 		Ok(out)
+	}
+
+	/// Whether the user takes alerts by `method`. With nothing known of it, yes: an alert lost costs more
+	/// than one they had switched off.
+	async fn switched_on(&self, user: Uuid, method: Method) -> bool {
+		if !Method::SWITCHED.contains(&method) {
+			return true;
+		}
+		match self.concierge.switches(user).await {
+			Ok(switches) => switches.allow(method),
+			Err(e) => {
+				tracing::warn!(user_id = %user, method = method.as_ref(), error = %e, "alerts: a user's switches are not known, sent all the same");
+				true
+			}
+		}
 	}
 
 	async fn failed(&self, conn: &mut sqlx::SqliteConnection, d: &Due, to: &Destination, failure: &Failure, error: &str, now: Timestamp) -> eyre::Result<Delivered> {

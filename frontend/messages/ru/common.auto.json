@@ -5879,14 +5879,6 @@
     "en": "Wallet",
     "t": "Кошелёк"
   },
-  "onboarding.allocate": {
-    "en": "Allocate to SA",
-    "t": "Назначить для SA"
-  },
-  "onboarding.allocate.about": {
-    "en": "What SA may spend from your wallet.",
-    "t": "Что SA может тратить из вашего кошелька."
-  },
   "onboarding.category": {
     "en": "Set its category and areas",
     "t": "Указать категорию и области"
@@ -8119,17 +8111,9 @@
     "en": "Tokens",
     "t": "Токены"
   },
-  "tokens.wallet.allocated": {
-    "en": "{n} allocated to SA",
-    "t": "{n} выделено для SA"
-  },
   "tokens.wallet.down": {
     "en": "Your wallet does not answer now: {why}",
     "t": "Ваш кошелек сейчас не отвечает: {why}"
-  },
-  "tokens.wallet.main": {
-    "en": "{n} more of your balance, only for what you start",
-    "t": "{n} из вашего баланса, только для начала"
   },
   "tokens.wallet.unlinked": {
     "en": "SA may not charge your wallet.",

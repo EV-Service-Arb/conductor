@@ -127,7 +127,7 @@ fn terms(b: &KeywordsIn) -> ApiResult<keywords::Terms> {
 /// `ask` as held, else bought for `owner` when it may `buy`; with what was charged.
 async fn answered(s: &ApiState, owner: Wallet, ask: &keywords::Ask, buy: bool, label: &str) -> ApiResult<(Vec<VolumeDto>, Option<i64>)> {
 	let refused = |e| match e {
-		BuyError::Unpaid(why) => Refusal::new(Code::Unaffordable, why),
+		BuyError::Unpaid(unpaid) => unpaid.into(),
 		BuyError::Refused(why) => Refusal::new(Code::Conflict, why),
 		BuyError::Run(why) => Refusal::new(Code::Unavailable, why),
 		BuyError::Failed(e) => e.into(),

@@ -13,6 +13,7 @@ import { type T, useLocale, useT, account } from "@/shared/i18n";
 import { formatDateTime } from "@/shared/lib/format";
 import { useResource } from "@evinvest/api/react";
 import { ErrorState } from "@/shared/ui/error-state";
+import { FundOffer } from "@/shared/ui/fund";
 import { MandateOffer } from "@/shared/ui/mandate";
 import { notifyFailure } from "@/shared/ui/notify";
 import { useButtonSize } from "@/shared/ui/touch";
@@ -113,9 +114,9 @@ function WalletLine({ wallet }: { wallet: Wallet }) {
       return <p className="text-sm text-accent-warn">{t(tokensKeys.wallet.down, "Your wallet does not answer now: {why}", { why: wallet.why })}</p>;
     case "linked":
       return (
-        <p className="text-sm tabular-nums text-ink">
-          {t(tokensKeys.wallet.allocated, "{n} allocated to SA", { n: usd(wallet.allocated) })}
-          {wallet.main !== null && <span className="text-ink-soft"> · {t(tokensKeys.wallet.main, "{n} more of your balance, only for what you start", { n: usd(wallet.main) })}</span>}
+        <p className="flex flex-wrap items-baseline gap-x-2 text-sm tabular-nums text-ink">
+          {t(tokensKeys.wallet.allocated, "{n} on your SA account", { n: usd(wallet.allocated) })}
+          <FundOffer />
         </p>
       );
   }

@@ -63,7 +63,7 @@ crates/panel/            the engine: `Panel` (sources and their authentication, 
                          `browsers` (a gmail's browser: its proxy checked and sealed, Multilogin and
                          GoLogin, a launch),
                          `tokens` (the ledger, review_archive's charges, the snapshot), `wallet` (a spend:
-                         credits, then banking under the person's mandate, who started it), `street_view`
+                         credits, then the person's SA account on banking), `street_view`
                          (a panorama bought), `meters` (the vendors' readings, synced; a meter's
                          use on an account, an account's standing; Google's billing export read), `import`
                          (review_archive's, once), `assistant` (the assistant's chats), `trash`
@@ -111,6 +111,7 @@ crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`;
   src/mcp.rs             /mcp: MCP sessions; the agent's tools to an MCP client
   src/concierge.rs       concierge over gRPC: ExchangeCode, RefreshClientToken, GetMe,
                          PublishCatalog, the scope's streams followed; its development stand-in (PANEL_DEV_SIGN_IN)
+  src/concierge/channels.rs  the switches of whole alert channels, which concierge keeps
   src/cookies.rs         __Host- cookies, the double-submit CSRF check
   src/http.rs            the router; the /api/v1 route table and each row's gate
   src/admin.rs           the admin operations: a site key's origin, a gmail for a person, the imports
@@ -179,7 +180,7 @@ crates/server/           the `panel` binary: `serve`, `migrate`, `gen-data-key`;
 crates/gen/              `nix run .#gen`: the `/api/v1` document into frontend/src/shared/api/openapi.json,
                          and the front end's client types from it (schema.ts), committed; the
                          pre-commit hook re-runs it
-contracts/proto/concierge/v1/  concierge's auth and directory protos, vendored at the commit in
+contracts/proto/concierge/v1/  concierge's protos the conductor calls, vendored at the commit in
                                REV (`sync.sh` refreshes them)
 skills/                  what the model is told of a task, a skill each: edited without touching code
 plugin/                  the Claude plugin members install: /mcp and the skills on running the operation; with
@@ -810,6 +811,8 @@ PUT    /sources/{key_id}/origin             sources:manage, fresh
 POST   /access/requests
 GET    /access/requests/mine
 GET    /alerts
+GET    /alerts/channels                          the caller's switches of whole channels, concierge's
+PUT    /alerts/channels/{method}                 own:credentials, fresh; telegram, email, push
 GET    /alerts/inbox                             ?locale: read in the caller's (Alerts)
 GET    /alerts/inbox/{id}                        ?locale
 GET    /alerts/inbox/{id}/photo
@@ -1245,25 +1248,28 @@ work: off, review_archive walks none of its tracks.
 ```text
 credits     the house's, never withdrawn: renewal (CREDITS_DAILY up to CREDITS_CAP, a first CREDITS_START_CAP_MULTIPLE
             caps), grants, kick-backs; the ledger (`token_ledger`), its rows' sum renewed a day's worth when read
-allocation  what the person moved to SA's compartment on banking, charged under their mandate (`Charge`, banking's
+SA account  what the person moved to SA's compartment on banking, charged under their mandate (`Charge`, banking's
             ScopeLedger, client `conductor`)
-main        their banking balance past the allocation: only for an action they started (`Start::Person`),
-            and they are told (`spilled`)
 ```
 
 `Panel::room(Wallet)` reads banking (`GetUserBalance`) before the write; the write spends credits into the
 ledger and the rest as a `debits` row beside its ledger row, both or neither; once committed each debit
-is sent as `Charge` under its id (`debit:<id>`) until banking answers it, its refusal the house's loss.
+is sent as `Charge` under its id (`debit:<id>`) until banking charges it. A refusal the person or banking can lift
+leaves it unanswered: owed, off their reach, sent again after 30 s, doubled to 10 min (in memory, so a restart
+asks at once); any other refusal is the house's loss.
 What banking has not counted yet (unanswered, or answered after the read) is taken off the read, so two
-writes never spend one read twice. Who started a spend is set where it enters (`sa_wire::prices::Wallet`):
-the session's own request is the person's; a bearer, an agent unconfirmed, a schedule, a feed's row
+writes never spend one read twice. SA draws on no one's main balance: its mandate asks for `Charge` alone, and no
+charge is marked `started_by_person`, so a mandate granted when SA still asked for `Spill` gives it no more (a debit
+charged marked before is read back marked, under its key). A spend past the SA account is `402 sa_balance_short`,
+one refused for another reason `402 unaffordable`. Who started a spend is kept beside it
+(`sa_wire::prices::Wallet`): the session's own request is the person's; a bearer, an agent unconfirmed, a schedule, a feed's row
 (`Used.start`), a walk's charge are not. A person with no mandate is asked once, at the spend that needs
 it (`GET /wallet/mandate`: banking's grant page; its caps `MANDATE_CAP_PER_OP`, `MANDATE_CAP_24H`).
-review_archive's walks charge after the fact, cut at what credits and the allocation reach; the
+review_archive's walks charge after the fact, cut at what credits and the SA account hold; the
 conductor's buys charge at the buy, refused past what the person reaches. What fails to deliver (a failed
 walk, a failed pull) is charged the same way and owed back where it was taken from: its credits as a
 kick-back, its debit, once charged, by banking's `Payout` (`PAYOUT_REASON_REFUND` of its charge, from
-`conductor:spent`: what the charge spilled back to main, the rest to their compartment).
+`conductor:spent`, to their SA account; what an old charge took from main goes back there).
 
 **Who pays a Places request** about a GBP or a gmail: its gmail's own Maps key, then its owner's
 other gmails' keys, free; then the Google accounts' Places keys (below) at the admin's price per
@@ -1834,7 +1840,7 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
                   dropped; > 20 of one rule waiting for one destination go as one message; claim in one write transaction, most urgent first: ≤ 25 tries of a method
                   started in any second (none while it is paused), one per private chat per second, one
                   per any other address per 3 s, none to one with a send in flight; leased 60 s → the
-                  user's access checked again → sent | retry | dead
+                  user's access checked again, then their channel's switch → sent | retry | dead | dropped
 ```
 
 - **Private chat.** `POST /api/v1/alerts/telegram/link` (GetMe asked afresh; 256 random bits,
@@ -1889,6 +1895,22 @@ delivery (0.5 s)  a pass begins whatever the ones before still wait for: lead me
   "not found"; 403 "no access"; anything else "try again".
 - What the networks are told in: `TELEGRAM_LOCALE` (`ru` default with a bot, else English); what
   `own_alerts` tells is English in every locale.
+- **A channel's switch is concierge's.** Telegram, email and push each have one switch per person, on the
+  platform's settings screen (`email` is concierge's own channel; `serve` declares `telegram` and
+  `push`, on by default, and the page `/user/alerts/settings` in the `sa` scope catalog:
+  `src/concierge/channels.rs`). `GET /alerts/channels` and `PUT /alerts/channels/{method}` read and set the
+  same ones, a write with the person's own access token. Nothing of them is stored here. The
+  destinations' cadences, filters and rules stay the conductor's: a message goes out when both let it.
+  Discord, Slack and webhooks have no switch.
+  - *Asked before each send*, an answer standing 30 s. On means both `enabled` and `account_enabled`.
+    A channel that is off: the message is dropped, and stays in the inbox. A test, and the
+    mail that proves an address, go out all the same: their person asked for them.
+  - *concierge down:* the last known switches stand; with none known (a restart) the message goes out,
+    so no alert is lost. An hour later nothing goes to anyone (access, above).
+  - *concierge first.* An older concierge drops the channels from a catalog without an error, its
+    version spent. So `serve` asks `ScopeChannelService` first: UNIMPLEMENTED, it publishes nothing, leaves
+    every channel on, and asks again every 60 s. It then publishes, reads the catalog back, and heeds the
+    switches from there on. Either deploy order is safe; the switches work once concierge has them.
 
 ## Invariants
 

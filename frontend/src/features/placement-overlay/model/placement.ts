@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
-import { Refused, api, ok } from "@/shared/api";
+import { Refused, SA_BALANCE_SHORT, api, ok } from "@/shared/api";
 import { covers, draftAt, useCategories, useScope } from "@/entities/gmb";
 import { type Area, type Category, type Country, type LatLng, type Via, countryValues } from "@/shared/api/schema";
 import type { Event, Left, Legend, Notice, Overlay, Progress, Report, Summary, Sweep, Tune } from "@/shared/placement_overlay/placement_overlay";
@@ -42,6 +42,8 @@ export type Placement =
       notice: (Notice & { text: string }) | null;
       pulling: boolean;
       pullFailed: string | null;
+      /** The last pull was refused because the SA account is short. */
+      pullUnfunded: boolean;
       /** The listings the last pull's last round did not buy, past the balance: it stopped short of its reach. */
       pullShort: number | null;
       /** Why the study drawn is not: the conductor's refusal, or a failure. */
@@ -83,7 +85,7 @@ export function attach(map: google.maps.Map): Promise<Overlay | null> {
     const drawing = await import("@/shared/placement_overlay/placement_overlay");
     await drawing.default();
     const { countries, vias, depths, precisions, older } = answer.data;
-    set({ status: "ok", countries, vias, depths, precisions, olders: older, reach: null, older: null, progress: null, sweep: null, data: null, legend: null, notice: null, pulling: false, pullFailed: null, pullShort: null, refused: null });
+    set({ status: "ok", countries, vias, depths, precisions, olders: older, reach: null, older: null, progress: null, sweep: null, data: null, legend: null, notice: null, pulling: false, pullFailed: null, pullUnfunded: false, pullShort: null, refused: null });
     const overlay = new drawing.Overlay(map, (e: Event) => {
       switch (e.kind) {
         case "data":
@@ -149,7 +151,7 @@ const PROGRESS_MS = 1000;
 export async function pull(q: Query, reach: Reach, via: Via, older: number | null): Promise<void> {
   const overlay = await attached;
   if (overlay === null) throw new Error("placement: a pull with no overlay attached");
-  update({ pulling: true, pullFailed: null, pullShort: null, progress: null });
+  update({ pulling: true, pullFailed: null, pullUnfunded: false, pullShort: null, progress: null });
   const query = { ...reach, via, ...(older !== null && { older }) };
   const told = setInterval(() => {
     void ("sha" in q ? api.GET("/placement/studies/{sha}/pulling", { params: { path: { sha: q.sha } } }) : api.GET("/placement/study/pulling", { params: { query: q } })).then((answer) => {
@@ -167,7 +169,7 @@ export async function pull(q: Query, reach: Reach, via: Via, older: number | nul
   } catch (e) {
     clearInterval(told);
     overlay.pulling(null);
-    update({ pulling: false, progress: null, pullFailed: e instanceof Refused ? e.failure.error : e instanceof Error ? e.message : String(e) });
+    update({ pulling: false, progress: null, pullFailed: e instanceof Refused ? e.failure.error : e instanceof Error ? e.message : String(e), pullUnfunded: e instanceof Refused && e.failure.code === SA_BALANCE_SHORT });
   }
 }
 

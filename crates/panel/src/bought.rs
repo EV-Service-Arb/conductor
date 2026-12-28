@@ -20,6 +20,7 @@ use gmaps_scan_keywords::Keywords;
 use gmaps_scan_listing::Listings;
 use jiff::Timestamp;
 use sa_core::{
+	prices::Unpaid,
 	queries_cache::{Claim, Key, LEASE, Scheme},
 	usage::{Bill, Billed},
 };
@@ -42,7 +43,7 @@ use crate::{
 pub enum BuyError {
 	/// What the person reaches does not cover it.
 	#[error("{0}")]
-	Unpaid(String),
+	Unpaid(Unpaid),
 	/// This ask alone was refused, and billed nothing.
 	#[error("{0}")]
 	Refused(String),
@@ -77,6 +78,7 @@ impl From<sa_places::Error> for BuyError {
 	fn from(e: sa_places::Error) -> Self {
 		match e {
 			sa_places::Error::Unpaid(why) => Self::Unpaid(why),
+			sa_places::Error::Closed(why) => Self::Run(why),
 			sa_places::Error::Exhausted(out) if out.is_empty() => Self::Run("Google Places is asked on a Maps key, and none is set here".to_owned()),
 			e @ (sa_places::Error::Exhausted(_) | sa_places::Error::Unbought) => Self::Run(e.to_string()),
 			e => Self::Failed(eyre::eyre!(e)),
@@ -111,14 +113,16 @@ impl Purse<'_> {
 		let room = panel.room(by).await?;
 		let mut tx = panel.store.begin_write().await?;
 		if !is_open(&mut tx).await? {
-			return Err(BuyError::Unpaid(Refused::Closed.to_string()));
+			return Err(BuyError::Run(Refused::Closed.to_string()));
 		}
 		let rate = ledger::rate(&mut tx, item).await?;
 		let reach = room.reach(&mut tx, &panel.renewal, Timestamp::now()).await?;
 		tx.commit().await.wrap_err("committing a renewal")?;
 		let need = rate.price() * i64::from(most);
 		if reach.total() < need {
-			return Err(BuyError::Unpaid(format!("{} · {}: {}", item.tool_title(), item.title(), room.short(&reach, need))));
+			return Err(BuyError::Unpaid(
+				room.short(&reach, need).told(|short| format!("{} · {}: {short}", item.tool_title(), item.title())),
+			));
 		}
 		Ok(Afforded {
 			item,

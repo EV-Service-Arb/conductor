@@ -600,7 +600,6 @@ impl Panel {
 			db::schedules_due(&mut conn, now).await?
 		};
 		for s in &due {
-			// r[impl wallet.automated]
 			let by = Wallet {
 				user: s.by,
 				start: Start::Automation,
@@ -709,7 +708,9 @@ impl Panel {
 		}
 		let reach = room.reach(&mut tx, &self.renewal, now).await?;
 		if reach.total() < cost {
-			return Ok(Err(Refused::Unaffordable(format!("the batch's first searches: {}; or cut it to fit", room.short(&reach, cost)))));
+			return Ok(Err(Refused::Unaffordable(
+				room.short(&reach, cost).told(|short| format!("the batch's first searches: {short}; or cut it to fit")),
+			)));
 		}
 		let mut b = Batch {
 			id: 0,

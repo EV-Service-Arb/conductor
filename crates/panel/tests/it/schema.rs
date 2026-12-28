@@ -10,7 +10,7 @@ use sa_auth::{PermissionSet, SA_OPERATOR, Service, SourceKind};
 use sa_core::notify::{Failure, Rendered};
 use sa_panel::{
 	access::Asker,
-	alerts::{Address, Directory, DirectoryError, Feeds, Hub, Identity, Message, Outlets},
+	alerts::{Address, Directory, DirectoryError, Feeds, Hub, Identity, Message, Outlets, Switches},
 	seal::DataKey,
 	session::{RefreshError, Refresher, SessionKey, Tokens},
 	store::Store,
@@ -101,6 +101,10 @@ impl Refresher for Operators {
 impl Directory for Operators {
 	async fn me(&self, _: &str) -> Result<Identity, DirectoryError> {
 		Err(DirectoryError::Refused)
+	}
+
+	async fn switches(&self, _: uuid::Uuid) -> Result<Switches, DirectoryError> {
+		Ok(Switches::Unkept)
 	}
 }
 

@@ -39,6 +39,12 @@ pub enum Method {
 	Webhook,
 }
 
+impl Method {
+	/// Those a person switches on and off as a whole, on the platform's settings screen: each named there
+	/// as here. The others have a destination's own settings alone.
+	pub const SWITCHED: [Self; 3] = [Self::Telegram, Self::Email, Self::Push];
+}
+
 /// When a destination is told.
 #[derive(AsRefStr, Clone, Copy, Debug, Deserialize, EnumString, Eq, Hash, JsonSchema, Ord, PartialEq, PartialOrd, Serialize, VariantArray)]
 #[serde(rename_all = "snake_case")]

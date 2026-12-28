@@ -362,7 +362,6 @@ impl Panel {
 		let mut rooms = BTreeMap::new();
 		for p in page.charges.iter().flat_map(|c| &c.payers) {
 			if !rooms.contains_key(p) {
-				// r[impl wallet.automated]
 				rooms.insert(*p, self.room(Wallet { user: *p, start: Start::Automation }).await?);
 			}
 		}
@@ -426,7 +425,6 @@ impl Panel {
 			let mut conn = self.store.pool().acquire().await.wrap_err("a connection for the snapshot's people")?;
 			users::all(&mut conn).await?
 		};
-		// r[impl wallet.automated]
 		let rooms = futures::future::try_join_all(people.iter().map(|(u, _)| {
 			self.room(Wallet {
 				user: u.user_id,

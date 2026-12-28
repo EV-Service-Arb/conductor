@@ -1,7 +1,7 @@
 //! concierge over gRPC: the calls a relying party makes (spec §4). Redeeming a code, rotating
 //! a refresh token and publishing the `sa` catalog authenticate with the panel's client
 //! secret; `GetMe` with the user's access token, the only RPC that token opens; the scope's
-//! streams ([`follow`]) with the client credential in the metadata.
+//! streams ([`follow`]) and its alert channels ([`channels`]) with the client credential in the metadata.
 //!
 //! In development there may be no concierge at all: [`Concierge::dev`] answers the sign-in's
 //! three calls for made-up users (`PANEL_DEV_SIGN_IN`, refused outside development and off
@@ -14,8 +14,8 @@ use jiff::{SignedDuration, Timestamp};
 use sa_auth::{Catalog, PermissionSet};
 use sa_contracts::concierge::v1::{
 	CatalogAlias, ClientTokenResponse, ExchangeCodeRequest, GetMeRequest, PublishCatalogRequest, PullScopeEventsRequest, PullUserLifecycleRequest, RefreshClientTokenRequest, UserProfile,
-	auth_service_client::AuthServiceClient, scope_event, scope_events_client::ScopeEventsClient, user_directory_client::UserDirectoryClient, user_events_client::UserEventsClient,
-	user_lifecycle_event,
+	auth_service_client::AuthServiceClient, scope_catalog_service_client::ScopeCatalogServiceClient, scope_channel_service_client::ScopeChannelServiceClient, scope_event,
+	scope_events_client::ScopeEventsClient, user_directory_client::UserDirectoryClient, user_events_client::UserEventsClient, user_lifecycle_event,
 };
 use sa_panel::{
 	Panel,
@@ -30,6 +30,8 @@ use tonic::{
 };
 use uuid::Uuid;
 use zeroize::Zeroizing;
+
+pub mod channels;
 
 /// The panel's client id at concierge.
 pub const CLIENT_ID: &str = "sa";
@@ -123,8 +125,11 @@ impl Concierge {
 				auth: AuthServiceClient::new(channel.clone()),
 				directory: UserDirectoryClient::new(channel.clone()),
 				scope: ScopeEventsClient::new(channel.clone()),
-				lifecycle: UserEventsClient::new(channel),
+				lifecycle: UserEventsClient::new(channel.clone()),
+				catalogs: ScopeCatalogServiceClient::new(channel.clone()),
+				switches: ScopeChannelServiceClient::new(channel),
 				secret: client_secret,
+				channels: channels::Channels::default(),
 			})),
 		})
 	}
@@ -342,7 +347,10 @@ struct Grpc {
 	directory: UserDirectoryClient<Channel>,
 	scope: ScopeEventsClient<Channel>,
 	lifecycle: UserEventsClient<Channel>,
+	catalogs: ScopeCatalogServiceClient<Channel>,
+	switches: ScopeChannelServiceClient<Channel>,
 	secret: Zeroizing<String>,
+	channels: channels::Channels,
 }
 
 impl Grpc {

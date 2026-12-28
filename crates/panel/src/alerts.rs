@@ -25,8 +25,17 @@
 //! rotate, stops messages at the next check, and what was queued for the user is dropped; a user
 //! with no session used within [`SESSION_IDLE`], or concierge unreachable, stops them after
 //! [`ACCESS_TTL`] — PII does not flow on a stale answer.
+//!
+//! **Which channel.** Telegram, email and push each have one switch per person, kept by concierge
+//! ([`Switches`]) and asked before each send; a destination's own settings say the rest. What a
+//! channel switched off was owed is dropped, and stays in the inbox. While concierge does not answer, the
+//! last known switches stand; with none known the message goes out: one too many beats a
+//! money or security alert lost.
 
-use std::{collections::BTreeMap, future::Future};
+use std::{
+	collections::{BTreeMap, BTreeSet},
+	future::Future,
+};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use eyre::WrapErr;
@@ -99,9 +108,31 @@ pub trait Routed {
 	fn open_to(self, permissions: &PermissionSet) -> bool;
 }
 
-/// concierge's `GetMe`: the port the hub confirms a user's access through.
+/// concierge: the port the hub confirms a user's access through (`GetMe`), and asks which channels they
+/// take alerts on.
 pub trait Directory: Sync {
 	fn me(&self, access: &str) -> impl Future<Output = Result<Identity, DirectoryError>> + Send;
+	/// The user's switches, the last known while concierge does not answer: an error only when there are
+	/// none.
+	fn switches(&self, user: Uuid) -> impl Future<Output = Result<Switches, DirectoryError>> + Send;
+}
+
+/// Which channels a person takes alerts on, as concierge keeps it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Switches {
+	/// concierge keeps none of `sa`'s: every channel is on.
+	Unkept,
+	/// Those on, of [`Method::SWITCHED`].
+	On(BTreeSet<Method>),
+}
+
+impl Switches {
+	pub fn allow(&self, method: Method) -> bool {
+		match self {
+			Self::Unkept => true,
+			Self::On(on) => !Method::SWITCHED.contains(&method) || on.contains(&method),
+		}
+	}
 }
 
 /// The services, as the hub needs them; each call under the conductor's assertion.

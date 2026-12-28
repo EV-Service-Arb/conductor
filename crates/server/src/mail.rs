@@ -496,6 +496,7 @@ impl Worker {
 			let why = match self.of(owner).await {
 				Ok(()) => None,
 				Err(Unanswered::Stuck(why)) => Some(why),
+				Err(Unanswered::Unpaid(unpaid)) => Some(unpaid.why),
 				Err(Unanswered::Unread(why)) => unreachable!("kept with its mail: {why}"),
 				Err(Unanswered::Internal(e)) => {
 					crate::report(&e.wrap_err(format!("user {owner}")), "a person's mail with Google");
@@ -870,6 +871,7 @@ async fn draft_mail(State(state): State<ApiState>, Spends(caller, by): Spends<Mo
 			match write(panel, model, (by, caller.asker()), &brief, gone.as_ref(), instruction.as_deref()).await {
 				Ok(w) => w,
 				Err(Unanswered::Stuck(why)) => return Err(Refusal::new(Code::Unavailable, why)),
+				Err(Unanswered::Unpaid(unpaid)) => return Err(unpaid.into()),
 				Err(Unanswered::Unread(why)) => Written::Failed(why),
 				Err(Unanswered::Internal(e)) => return Err(e.into()),
 			}

@@ -60,7 +60,7 @@ impl Panel {
 		};
 		let left = match room.spend(&mut tx, &self.renewal, price, spend).await? {
 			Ok(left) => left,
-			Err(short) => return Ok(Err(Refused::Unaffordable(format!("Street View: {short}")))),
+			Err(short) => return Ok(Err(Refused::Unaffordable(short.told(|short| format!("Street View: {short}"))))),
 		};
 		let opened = Use {
 			at: now,

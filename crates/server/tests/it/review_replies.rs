@@ -233,6 +233,17 @@ async fn a_reply_is_written_as_the_skill_says_kept_and_paid_for_once() {
 }
 
 #[tokio::test]
+async fn a_reply_past_what_its_asker_holds_is_refused_as_unaffordable_and_nobody_is_asked() {
+	let mut w = World::new(vec![says("Merci.")], true, Some("gcid:plumber")).await;
+	priced(&w.p, &[(Item::from(ClaudeTokens::Output), 1000)]).await; // its longest answer: 8 000 µ$
+	let few = sa_panel::tokens::Change::Set { n: 100, note: None };
+	w.p.change_balance(w.owner, few, "admin@localhost", Timestamp::now()).await.unwrap().unwrap();
+	let (status, why) = w.write("r1", false).await;
+	assert_eq!((status, &why["code"]), (402, &json!("unaffordable")), "{why}");
+	assert_eq!(w.times(), 0);
+}
+
+#[tokio::test]
 async fn a_reply_is_free_on_a_persons_own_model_and_none_can_be_written_once_it_is_refused() {
 	let dead = json!({ "refused": 401, "error": { "type": "authentication_error", "message": "revoked" } });
 	let mut w = World::new(vec![says("Merci."), dead], true, Some("gcid:plumber")).await;

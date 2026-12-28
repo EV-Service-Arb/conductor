@@ -4,10 +4,11 @@ import { Button, Input, Select, SelectContent, SelectItem, SelectTrigger, Select
 import { ArrowLeft, BellOff, CalendarClock, ChevronRight, Globe, Info, Moon, Undo2 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
-import { FAMILIES, FAMILY_ICON, FAMILY_NAME, RULE_HINT, RULE_NAME, TIERS, TIER_LOOK, TIER_NAME, VARIES, alerts as keys, clock, late, nextAt, quietOf, setHours, unreached, useAlerts, useNow } from "@/entities/alerts";
+import { FAMILIES, FAMILY_ICON, FAMILY_NAME, RULE_HINT, RULE_NAME, TIERS, TIER_LOOK, TIER_NAME, VARIES, alerts as keys, clock, late, nextAt, quietOf, setHours, unreached, useAlerts, useChannels, useNow } from "@/entities/alerts";
 import { ConnectTelegram, PushHere } from "@/features/add-destination";
+import { ChannelSwitches } from "@/features/alert-channels";
 import { api, ok } from "@/shared/api";
-import type { AlertHours, AlertRule, Alerts, Tier } from "@/shared/api/schema";
+import type { AlertChannels, AlertHours, AlertRule, Alerts, Tier } from "@/shared/api/schema";
 import { useLocale, useT } from "@/shared/i18n";
 import { go, useAt } from "@/shared/lib/location";
 import { DESKTOP_QUERY, useMediaQuery } from "@/shared/lib/use-media-query";
@@ -23,6 +24,8 @@ export type Act = (write: () => Promise<unknown>) => Promise<void>;
 export function AlertSettings({ page }: { page: boolean }) {
   const t = useT();
   const alerts = useAlerts();
+  // the places a switch silences follow a press at once
+  const channels = useChannels().shown;
   const [busy, setBusy] = useState(false);
   const act: Act = async (write) => {
     setBusy(true);
@@ -53,18 +56,20 @@ export function AlertSettings({ page }: { page: boolean }) {
             <ErrorState failure={alerts.failure} onRetry={alerts.reload} />
           ) : (
             <>
-              {part === null && <Reached alerts={alerts.data} />}
+              {part === null && <Reached alerts={alerts.data} channels={channels} />}
               {part !== null && (
                 <Button type="button" variant="ghost" size="touch" className="-mx-2 justify-self-start self-start" onClick={() => setPart(null)}>
                   <ArrowLeft aria-hidden className="size-5" />
                   {t(keys.settings.all, "All settings")}
                 </Button>
               )}
+              {/* the rest of SA's section of the platform's settings is this screen itself */}
+              {part === null && <ChannelSwitches heading="h2" />}
               {!phone || part === "hours" ? <HoursBar hours={alerts.data.hours} busy={busy} act={act} /> : part === null && <Into title={quiet === null ? t(keys.quiet.none, "No quiet hours") : t(keys.quiet.range, "Quiet {from} to {to}", { from: clock(quiet[0]), to: clock(quiet[1]) })} what={t(keys.quiet.daily, "daily at {time} · {zone}", { time: clock(hours?.daily ?? 9 * 60), zone: hours?.tz ?? "UTC" })} onClick={() => setPart("hours")} />}
               {(!phone || part === null) && (
                 <section className="space-y-3">
                   <Heading title={t(keys.matrix, "Where and when")} what={t(keys.matrix.what, "Everything is always in the panel. Pick what each place tells you, and how soon.")} />
-                  <Matrix alerts={alerts.data} busy={busy} act={act} />
+                  <Matrix alerts={alerts.data} channels={channels} busy={busy} act={act} />
                 </section>
               )}
               {!phone || part === "rules" ? (
@@ -126,10 +131,10 @@ function Heading({ title, what }: { title: string; what: string }) {
 }
 
 /** Until an urgent one reaches the caller at once: how it would, and the two presses that fix it. */
-function Reached({ alerts }: { alerts: Alerts }) {
+function Reached({ alerts, channels }: { alerts: Alerts; channels: AlertChannels | null }) {
   const t = useT();
-  const nowhere = unreached(alerts);
-  if (!nowhere && !late(alerts)) return null;
+  const nowhere = unreached(alerts, channels);
+  if (!nowhere && !late(alerts, channels)) return null;
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border border-tint-warn-edge bg-tint-warn-wash px-4 py-3">
       <Info aria-hidden className="size-4 shrink-0 text-accent-warn" />

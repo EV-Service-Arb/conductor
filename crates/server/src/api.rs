@@ -16,6 +16,7 @@ use ev_lib::api::{
 	schemars::{Schema, SchemaGenerator, json_schema},
 };
 use sa_auth::{Members, SourceKind, Sources};
+use sa_core::prices::Unpaid;
 use sa_panel::{Panel, Refused};
 use sa_wire::{
 	Invalid,
@@ -60,8 +61,11 @@ pub enum Code {
 	Unstudied,
 	/// A study published on a category version no listing released.
 	UnreleasedCategory,
-	/// A pull needs more than the balance affords.
+	/// Past what the person's credits and wallet reach, for another reason than [`Code::SaBalanceShort`]'s: no mandate,
+	/// its caps, banking down.
 	Unaffordable,
+	/// Past their credits and what is on their SA account: moving money there from their main balance is what helps.
+	SaBalanceShort,
 	Internal,
 }
 
@@ -110,7 +114,7 @@ impl ErrorCode for Code {
 			Self::Unavailable | Self::BrowsersNotConnected => StatusCode::SERVICE_UNAVAILABLE,
 			Self::BadGateway => StatusCode::BAD_GATEWAY,
 			Self::AnotherCountry | Self::Unstudied | Self::UnreleasedCategory => StatusCode::UNPROCESSABLE_ENTITY,
-			Self::Unaffordable => StatusCode::PAYMENT_REQUIRED,
+			Self::Unaffordable | Self::SaBalanceShort => StatusCode::PAYMENT_REQUIRED,
 			Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
 		}
 	}
@@ -125,7 +129,7 @@ impl Refuses<eyre::Report> for Code {
 
 impl Refuses<Refused> for Code {
 	fn refusal(r: Refused) -> Refusal<Self> {
-		let code = match r {
+		let code = match &r {
 			Refused::Invalid(_) => Self::BadRequest,
 			Refused::NotFound => Self::NotFound,
 			Refused::Forbidden => Self::Forbidden,
@@ -133,7 +137,7 @@ impl Refuses<Refused> for Code {
 			Refused::Unreleased(_) => Self::UnreleasedCategory,
 			Refused::TooLarge(_) => Self::TooLarge,
 			Refused::Unavailable(_) | Refused::Closed => Self::Unavailable,
-			Refused::Unaffordable(_) => Self::Unaffordable,
+			Refused::Unaffordable(unpaid) => unpaid.into(),
 		};
 		Refusal::new(code, r.to_string())
 	}
@@ -142,6 +146,18 @@ impl Refuses<Refused> for Code {
 impl Refuses<Invalid> for Code {
 	fn refusal(e: Invalid) -> Refusal<Self> {
 		Refusal::new(Self::BadRequest, e.0)
+	}
+}
+
+impl From<&Unpaid> for Code {
+	fn from(u: &Unpaid) -> Self {
+		if u.sa_balance { Self::SaBalanceShort } else { Self::Unaffordable }
+	}
+}
+
+impl Refuses<Unpaid> for Code {
+	fn refusal(u: Unpaid) -> Refusal<Self> {
+		Refusal::new((&u).into(), u.why)
 	}
 }
 

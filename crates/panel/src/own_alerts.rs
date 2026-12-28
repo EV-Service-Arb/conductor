@@ -336,7 +336,7 @@ impl Panel {
 		Ok(())
 	}
 
-	/// `user`'s own action drew `spilled` from their wallet's main past what is allocated to SA (debit `debit`).
+	/// `user`'s own action drew `spilled` from their wallet's main (debit `debit`), when SA still did.
 	pub(crate) async fn tell_spilled(&self, tx: &mut SqliteConnection, user: Uuid, debit: Uuid, spilled: i64, now: Timestamp) -> eyre::Result<()> {
 		let said = format!("Nothing left allocated to SA: drew {} from your balance", Usd(spilled));
 		let telling = Telling {

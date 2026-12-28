@@ -67,6 +67,16 @@ impl std::fmt::Display for Usd {
 	}
 }
 
+/// A spend refused past what its person reaches (docs/spec/wallet.md).
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+#[error("{why}")]
+pub struct Unpaid {
+	/// What the person is told.
+	pub why: String,
+	/// Money moved to their SA account is what it lacks; else credits, a mandate, its caps, or banking's answer.
+	pub sa_balance: bool,
+}
+
 /// Who an answer is asked of, each for the one model its tool is priced as: nothing unpriced is asked.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, VariantArray, strum::Display)]
 pub enum Provider {

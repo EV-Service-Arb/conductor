@@ -400,7 +400,7 @@ async fn converse(m: &Mcp, s: &Session, headers: &HeaderMap, work: Work, mut out
 	match work {
 		Work::Call { call, own } =>
 			if ask(m, s, &call, &mut out).await {
-				run(m, headers, call, own, Via::Agent(Start::Automation)).await // r[impl wallet.automated]
+				run(m, headers, call, own, Via::Agent(Start::Automation)).await
 			} else {
 				text(&json!({ "declined": format!("the user did not agree to {}: it did not run", call.operation) }), false)
 			},
