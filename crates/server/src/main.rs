@@ -293,12 +293,10 @@ async fn run(cli: Cli, settings: Settings, dev_sign_in: Option<settings::DevSign
 			Ok(())
 		}
 		Cmd::Placement { cmd } => {
-			let placement = settings.placement()?.ok_or_else(|| eyre::eyre!("placement's fit reads its work dir, PANEL_PLACEMENT_DIR"))?;
 			let store = open().await?;
-			let areas = sa_panel::store::areas::areas(&mut *store.pool().acquire().await.wrap_err("a connection for areas")?).await?;
-			let evidence = placement.harvest(store.clone(), areas).await?;
+			let corpus = sa_server::placement::corpus(store.clone()).await?;
 			store.close().await;
-			fit(cmd, evidence)
+			fit(cmd, &corpus)
 		}
 		Cmd::ImportPremises { owner } => {
 			let specs: Vec<sa_panel::premises::Spec> = serde_json::from_reader(std::io::stdin().lock()).wrap_err("the premises on stdin")?;
@@ -416,22 +414,16 @@ async fn run(cli: Cli, settings: Settings, dev_sign_in: Option<settings::DevSign
 	}
 }
 
-fn fit(cmd: PlacementCmd, evidence: Vec<gmaps_scan::Evidence>) -> eyre::Result<()> {
-	use gmaps_scan_rank::{League, Observed, Ordering, fit::Fit, pooled};
+fn fit(cmd: PlacementCmd, corpus: &gmaps_scan_rank::Corpus) -> eyre::Result<()> {
+	use gmaps_scan_rank::{League, fit::Fit};
 
-	let observed = evidence
-		.into_iter()
-		.map(|e| Observed::try_new(e.shops, e.places, &e.rankings))
-		.collect::<eyre::Result<Vec<_>>>()?;
-	eyre::ensure!(!observed.is_empty(), "no ordering held was asked inside an area");
 	let (stats, checked) = match cmd {
 		PlacementCmd::Fit => {
-			let fit: Fit = observed.iter().collect();
+			let fit = Fit::from(corpus);
 			(fit.stats(), fit.check())
 		}
 		PlacementCmd::Strength => {
-			let orderings: Vec<Ordering> = observed.iter().flat_map(Observed::orderings).collect();
-			let league = League::run(&pooled(&observed)?, &orderings)?;
+			let league = League::run(corpus)?;
 			(league.stats(), league.check())
 		}
 	};

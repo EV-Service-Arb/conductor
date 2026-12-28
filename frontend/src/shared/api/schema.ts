@@ -7282,6 +7282,16 @@ export interface components {
             kind: components["schemas"]["Kind"] | null;
             name: string;
             phone: string | null;
+            /**
+             * @default {
+             *       "also": null,
+             *       "claimed": null,
+             *       "open": null,
+             *       "photos": null,
+             *       "stars": null
+             *     }
+             */
+            profile: components["schemas"]["Profile"];
             /** Format: double */
             rating: number | null;
             /** Format: uint32 */
@@ -7384,6 +7394,18 @@ export interface components {
             detail: string;
             /** @constant */
             state: "failed";
+        };
+        /** @description What else an answer told of a place, which a fit may read and no map draws. Each none where it did not say. */
+        Profile: {
+            /** @description Its kinds past [`Place::kind`], in the same vocabulary; empty: it has no other. */
+            also: components["schemas"]["Kind"][] | null;
+            claimed: boolean | null;
+            /** @description It was open when asked. */
+            open: boolean | null;
+            /** Format: uint32 */
+            photos: number | null;
+            /** @description Reviews of one star to five. */
+            stars: number[] | null;
         };
         /** @description A pull so far. */
         Progress: {
@@ -9286,7 +9308,7 @@ export interface components {
         VerificationOutcome: "in_review" | "rejected" | "offered" | "failed" | "verified";
         /**
          * @description Who answers a run's listings and places: a person's choice per run, of those its host configured.
-         *     Who answered is never held.
+         *     Who answered is no part of a key; a listing's own words tell it ([`Listed::by_maps`]).
          * @enum {string}
          */
         Via: "places" | "data_for_seo";
@@ -9693,6 +9715,7 @@ export type Price = components['schemas']['Price'];
 export type PricedItem = components['schemas']['PricedItem'];
 export type Prices = components['schemas']['Prices'];
 export type Probe = components['schemas']['Probe'];
+export type Profile = components['schemas']['Profile'];
 export type Progress = components['schemas']['Progress'];
 export type Provider = components['schemas']['Provider'];
 export type PublishStudy = components['schemas']['PublishStudy'];
