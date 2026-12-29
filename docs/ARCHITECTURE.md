@@ -424,7 +424,7 @@ gmaps_scan is a library `placement.rs` links: the builder, its vocabulary (`_cor
 against the model that built it. It builds over its work dir (`PANEL_PLACEMENT_DIR`: the public
 archives), on a blocking thread, and reads a billed answer only through its `Held`: here, this
 conductor's queries cache, under the ask's `Key`. `panel placement fit|strength` fits its ranking over
-every gop version held, the history's included, each read off its key in the context of the areas.
+every gop version held, the history's included, each read off its key.
 
 A listing and a place are answered by the `Via` a person picks per run (gmaps_scan_listing): Google Places,
 on the keys a buy picks (Tokens and GBPs), or DataForSEO, on the account `DATAFORSEO_*` names; a Via not

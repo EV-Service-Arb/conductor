@@ -20,7 +20,7 @@ r[wallet.pinned]
 A person's money on banking is their main balance and what of it they moved to their SA account. They
 move it either way themselves, on banking; SA moves none.
 
-r[wallet.own_account]
+r[wallet.own-account]
 
 SA spends a person's credits, then what is on their SA account, and never their main balance, whoever
 starts the action: the person, a worker, a schedule, a service's walk, an MCP client, the assistant.

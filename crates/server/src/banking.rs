@@ -311,7 +311,7 @@ impl Bank for Banking {
 fn mandate_request((per_op, day): (i64, i64), now: i64) -> pb::CreateMandateRequestRequest {
 	pb::CreateMandateRequestRequest {
 		scope: SCOPE.to_owned(),
-		// r[impl wallet.own_account]
+		// r[impl wallet.own-account]
 		operations: vec![MandateOperation::Charge.into()],
 		cap_per_op: usdt(per_op),
 		cap_24h: usdt(day),
@@ -331,7 +331,7 @@ fn charge_request(d: &Debit) -> pb::ChargeRequest {
 		idempotency_key: format!("debit:{}", d.id),
 		subject_ref: format!("sa_debit:{}", d.id),
 		memo: d.memo.clone(),
-		// r[impl wallet.own_account]
+		// r[impl wallet.own-account]
 		started_by_person: false, // whoever did: marked, banking takes a shortfall from main under a mandate granted with SPILL
 	}
 }
@@ -388,7 +388,7 @@ fn micros(s: &str) -> eyre::Result<i64> {
 mod tests {
 	use super::*;
 
-	// r[verify wallet.own_account]
+	// r[verify wallet.own-account]
 	#[test]
 	fn nothing_asked_of_banking_lets_a_charge_reach_main() {
 		let asked = mandate_request((100_000_000, 300_000_000), 1);

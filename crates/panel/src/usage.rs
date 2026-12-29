@@ -43,6 +43,26 @@ use crate::{
 /// process.
 pub(crate) type Promised = Arc<Mutex<HashMap<Uuid, i64>>>;
 
+/// What an answer on our models has run up for its asker.
+#[derive(Debug)]
+pub struct Tab {
+	/// The answer's id: its charges' key.
+	answer: String,
+	/// What its charges are called.
+	label: &'static str,
+	rates: BTreeMap<Item, Rate>,
+	/// Model tokens × price, in [`Item::per`]ths of a millionth of a dollar.
+	owed: i64,
+	/// What the rounds since its last charge cost us, in millionths of a dollar: on its next charge.
+	cost: i64,
+	/// `owed` rounded up: what was charged, and let go past what reached.
+	billed: i64,
+	/// Millionths of a dollar.
+	pub charged: i64,
+	/// What it may still cost, kept from the answers beside it until it ends.
+	promise: Promise,
+}
+
 /// One answer's part of [`Promised`], given back however the answer ends.
 #[derive(Debug)]
 struct Promise {
@@ -72,27 +92,8 @@ impl Drop for Promise {
 	}
 }
 
-/// What an answer on our models has run up for its asker.
-#[derive(Debug)]
-pub struct Tab {
-	/// The answer's id: its charges' key.
-	answer: String,
-	/// What its charges are called.
-	label: &'static str,
-	rates: BTreeMap<Item, Rate>,
-	/// Model tokens × price, in [`Item::per`]ths of a millionth of a dollar.
-	owed: i64,
-	/// What the rounds since its last charge cost us, in millionths of a dollar: on its next charge.
-	cost: i64,
-	/// `owed` rounded up: what was charged, and let go past what reached.
-	billed: i64,
-	/// Millionths of a dollar.
-	pub charged: i64,
-	/// What it may still cost, kept from the answers beside it until it ends.
-	promise: Promise,
-}
-
 /// Why no answer of up to `need` runs on ours, the answers beside it included, for one who owes `owed`.
+//@codestyle::skip(swappable-args)
 fn spent(left: i64, need: i64, owed: i64) -> String {
 	let short = match left {
 		..=0 => String::new(),

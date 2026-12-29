@@ -93,6 +93,10 @@ impl Directory for Never {
 	}
 }
 
+/// Sites, its leads so far.
+#[derive(Clone, Default)]
+pub struct Leads(Arc<Mutex<Vec<serde_json::Value>>>);
+
 /// A concierge asked for a person's switches alone: what it answers next; `None`: nothing.
 #[derive(Clone, Default)]
 struct Switchboard(Arc<Mutex<Option<Switches>>>);
@@ -112,10 +116,6 @@ impl Directory for Switchboard {
 		self.0.lock().unwrap().clone().ok_or_else(|| DirectoryError::Unavailable("down".to_owned()))
 	}
 }
-
-/// Sites, its leads so far.
-#[derive(Clone, Default)]
-pub struct Leads(Arc<Mutex<Vec<serde_json::Value>>>);
 
 impl Feeds for Leads {
 	async fn notes(&self, _: Service, after: i64, _: usize) -> eyre::Result<Option<NotePage>> {

@@ -45,7 +45,7 @@ use ev_lib::api::{
 	openapi::{MediaType, Operation, Response as Answer, SchemaObject, StatusCode as Status},
 };
 use gmaps_scan::{
-	Answered, Evidence, Held, Work,
+	Answered, Held, Work,
 	pull::{Out, Round, Shopper},
 };
 use gmaps_scan_core::{
@@ -119,25 +119,6 @@ impl Placement {
 		}
 	}
 
-	/// Every answer held, the history's included, in the context of `areas`: what placement's fit reads.
-	pub async fn harvest(&self, store: Store, areas: Vec<sa_panel::areas::Area>) -> eyre::Result<Vec<Evidence>> {
-		let areas: Vec<Area> = areas
-			.into_iter()
-			.filter_map(|a| {
-				let country = a.country.parse().ok()?; // placement holds no base there, so nothing was studied
-				Some(placed(a, country))
-			})
-			.collect();
-		let held = Cached {
-			store,
-			rt: tokio::runtime::Handle::current(),
-		};
-		let dir = self.dir.clone();
-		tokio::task::spawn_blocking(move || gmaps_scan::harvest(&areas, &Work::at(dir, Box::new(held))))
-			.await
-			.unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
-	}
-
 	/// One study's: a pull and a read of it take turns.
 	fn slot(&self, sha: &str) -> Slot {
 		self.built.lock().expect("no holder panics").entry(sha.to_owned()).or_default().clone()
@@ -152,6 +133,17 @@ impl Placement {
 			.filter(|(by, _)| *by == caller.user_id)
 			.map(|(_, p)| p.clone())
 	}
+}
+
+/// Every ordering of Google's this conductor holds, the history's included: what placement's fit reads.
+pub async fn corpus(store: Store) -> eyre::Result<gmaps_scan_rank::Corpus> {
+	let held = Cached {
+		store,
+		rt: tokio::runtime::Handle::current(),
+	};
+	tokio::task::spawn_blocking(move || gmaps_scan_rank::Corpus::try_new(gmaps_scan::harvest(&held)?))
+		.await
+		.unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
 }
 
 /// The answers this conductor's queries cache keeps, read from the blocking thread a build runs on.

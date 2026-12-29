@@ -75,7 +75,7 @@ fn minute(id: i64, user: Uuid, start: Start) -> Used {
 	}
 }
 
-// r[verify wallet.own_account]
+// r[verify wallet.own-account]
 #[tokio::test]
 async fn whoever_starts_it_a_spend_stops_at_the_sa_account() {
 	let db = TestDb::create().await;
@@ -218,7 +218,8 @@ async fn a_debit_refused_for_money_moved_away_stays_owed_and_is_charged_once_it_
 	assert_eq!((reach(&p, away).await, reach(&p, revoked).await), (5_000, 0), "what is owed is taken off first");
 	let refused = p.model_tab(own(away), "answer", "An answer", &[tokens(10_000)], Timestamp::now()).await.unwrap().unwrap_err();
 	let Refused::Unaffordable(unpaid) = refused else { panic!("{refused}") };
-	assert!(unpaid.sa_balance && unpaid.why.contains("still unpaid"), "{unpaid:?}");
+	assert!(unpaid.sa_balance, "{unpaid:?}");
+	assert!(unpaid.why.contains("still unpaid"), "{unpaid:?}");
 
 	p.send_debits(now + SignedDuration::from_mins(1)).await.unwrap();
 	p.send_debits(now + SignedDuration::from_hours(1)).await.unwrap();

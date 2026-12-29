@@ -475,11 +475,10 @@ impl Settings {
 		});
 		let packs = match set(&self.maps_pack).as_deref() {
 			None => None,
-			Some("dataforseo") => Some(gmaps_scan_pack::Config::DataForSeo(
-				dataforseo
-					.clone()
-					.ok_or_else(|| eyre::eyre!("MAPS_PACK is dataforseo, and DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD and DATAFORSEO_ORIGIN are unset"))?,
-			)),
+			Some("dataforseo") =>
+				Some(gmaps_scan_pack::Config::DataForSeo(dataforseo.clone().ok_or_else(|| {
+					eyre::eyre!("MAPS_PACK is dataforseo, and DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD and DATAFORSEO_ORIGIN are unset")
+				})?)),
 			Some("browser") =>
 				Some(gmaps_scan_pack::Config::Browser(browser.ok_or_else(|| {
 					eyre::eyre!("MAPS_PACK is browser, and MAPS_PACK_CHROMIUM, MAPS_PACK_PROFILE and MAPS_PACK_PROXY are unset")
