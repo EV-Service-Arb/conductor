@@ -36,6 +36,14 @@ use crate::{
 	},
 };
 
+/// Why banking refuses a charge until its person or banking changes something: what they spent stays owed. Any
+/// other reason refuses it for good.
+const OWED: [&str; 5] = ["insufficient_funds", "mandate_required", "mandate_cap", "user_frozen", "scope_frozen"];
+
+/// How long a refused debit or refund waits before it is sent again, doubled at each refusal up to [`LONGEST_WAIT`].
+const FIRST_WAIT: SignedDuration = SignedDuration::from_secs(30);
+
+const LONGEST_WAIT: SignedDuration = SignedDuration::from_mins(10);
 pub type Pending<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// Banking's scope ledger, as SA's client of it.
@@ -60,60 +68,6 @@ pub enum BankError {
 	/// Not answered: asked again later.
 	#[error("banking did not answer: {0:#}")]
 	Unavailable(eyre::Report),
-}
-
-/// Why banking refuses a charge until its person or banking changes something: what they spent stays owed. Any
-/// other reason refuses it for good.
-const OWED: [&str; 5] = ["insufficient_funds", "mandate_required", "mandate_cap", "user_frozen", "scope_frozen"];
-
-/// How long a refused debit or refund waits before it is sent again, doubled at each refusal up to [`LONGEST_WAIT`].
-const FIRST_WAIT: SignedDuration = SignedDuration::from_secs(30);
-const LONGEST_WAIT: SignedDuration = SignedDuration::from_mins(10);
-
-/// Debits, or refunds, banking refused and will be asked again, by debit. In memory alone: a restart asks each at once.
-#[derive(Debug, Default)]
-pub(crate) struct Refusals(Mutex<HashMap<Uuid, Refusal>>);
-
-#[derive(Debug)]
-struct Refusal {
-	user: Uuid,
-	usd_micros: i64,
-	wait: SignedDuration,
-	due: Timestamp,
-}
-
-impl Refusals {
-	fn held(&self) -> std::sync::MutexGuard<'_, HashMap<Uuid, Refusal>> {
-		self.0.lock().expect("never poisoned: no panic while held")
-	}
-
-	fn waits(&self, debit: Uuid, now: Timestamp) -> bool {
-		self.held().get(&debit).is_some_and(|r| now < r.due)
-	}
-
-	/// `d` refused at `now`; whether for the first time.
-	fn refused(&self, d: &Debit, now: Timestamp) -> bool {
-		let mut held = self.held();
-		let before = held.get(&d.id).map(|r| r.wait);
-		let wait = before.map_or(FIRST_WAIT, |w| (w * 2).min(LONGEST_WAIT));
-		let refusal = Refusal {
-			user: d.user,
-			usd_micros: d.usd_micros,
-			wait,
-			due: now + wait,
-		};
-		held.insert(d.id, refusal);
-		before.is_none()
-	}
-
-	fn settled(&self, debit: Uuid) {
-		self.held().remove(&debit);
-	}
-
-	/// What `user` owes of them.
-	fn of(&self, user: Uuid) -> i64 {
-		self.held().values().filter(|r| r.user == user).map(|r| r.usd_micros).sum()
-	}
 }
 
 /// A person's wallet as banking reads it for SA, in millionths of a dollar.
@@ -171,20 +125,6 @@ pub struct Reach {
 	#[schemars(skip)]
 	unreached: i64,
 }
-// by hand: a default on `cap` would make it optional in the API
-impl<'de> Deserialize<'de> for Reach {
-	fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-		#[derive(Deserialize)]
-		struct Read {
-			credits: i64,
-			bank: i64,
-			cap: Option<i64>,
-		}
-		let Read { credits, bank, cap } = Read::deserialize(d)?;
-		// an upstream from before `cap` names none: its SA account is then what lacks
-		Ok(Self::new(credits, bank, cap.unwrap_or(i64::MAX)))
-	}
-}
 impl Reach {
 	//@codestyle::skip(swappable-args)
 	fn new(credits: i64, bank: i64, cap: i64) -> Self {
@@ -229,6 +169,66 @@ pub struct Taken {
 	pub value: i64,
 	pub reach: Reach,
 	pub bank: Banked,
+}
+
+/// Debits, or refunds, banking refused and will be asked again, by debit. In memory alone: a restart asks each at once.
+#[derive(Debug, Default)]
+pub(crate) struct Refusals(Mutex<HashMap<Uuid, Refusal>>);
+impl Refusals {
+	fn held(&self) -> std::sync::MutexGuard<'_, HashMap<Uuid, Refusal>> {
+		self.0.lock().expect("never poisoned: no panic while held")
+	}
+
+	fn waits(&self, debit: Uuid, now: Timestamp) -> bool {
+		self.held().get(&debit).is_some_and(|r| now < r.due)
+	}
+
+	/// `d` refused at `now`; whether for the first time.
+	fn refused(&self, d: &Debit, now: Timestamp) -> bool {
+		let mut held = self.held();
+		let before = held.get(&d.id).map(|r| r.wait);
+		let wait = before.map_or(FIRST_WAIT, |w| (w * 2).min(LONGEST_WAIT));
+		let refusal = Refusal {
+			user: d.user,
+			usd_micros: d.usd_micros,
+			wait,
+			due: now + wait,
+		};
+		held.insert(d.id, refusal);
+		before.is_none()
+	}
+
+	fn settled(&self, debit: Uuid) {
+		self.held().remove(&debit);
+	}
+
+	/// What `user` owes of them.
+	fn of(&self, user: Uuid) -> i64 {
+		self.held().values().filter(|r| r.user == user).map(|r| r.usd_micros).sum()
+	}
+}
+
+#[derive(Debug)]
+struct Refusal {
+	user: Uuid,
+	usd_micros: i64,
+	wait: SignedDuration,
+	due: Timestamp,
+}
+
+// by hand: a default on `cap` would make it optional in the API
+impl<'de> Deserialize<'de> for Reach {
+	fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+		#[derive(Deserialize)]
+		struct Read {
+			credits: i64,
+			bank: i64,
+			cap: Option<i64>,
+		}
+		let Read { credits, bank, cap } = Read::deserialize(d)?;
+		// an upstream from before `cap` names none: its SA account is then what lacks
+		Ok(Self::new(credits, bank, cap.unwrap_or(i64::MAX)))
+	}
 }
 
 /// What a wallet may spend, read off banking before the write that spends it.
@@ -381,19 +381,6 @@ pub(crate) struct Short {
 	owed: i64,
 	why: Lack,
 }
-
-#[derive(Debug)]
-enum Lack {
-	Unlinked,
-	Down(String),
-	/// Past what the mandate's caps let a charge take now, this much: no money moved helps.
-	Capped(i64),
-	/// Their SA account holds this much.
-	SaBalance(i64),
-	/// Upstream's refusal, as it said it.
-	Upstream(Unpaid),
-}
-
 impl Short {
 	/// The refusal, `say` its words.
 	pub(crate) fn told(&self, say: impl FnOnce(&Self) -> String) -> Unpaid {
@@ -406,6 +393,18 @@ impl Short {
 			},
 		}
 	}
+}
+
+#[derive(Debug)]
+enum Lack {
+	Unlinked,
+	Down(String),
+	/// Past what the mandate's caps let a charge take now, this much: no money moved helps.
+	Capped(i64),
+	/// Their SA account holds this much.
+	SaBalance(i64),
+	/// Upstream's refusal, as it said it.
+	Upstream(Unpaid),
 }
 
 impl std::fmt::Display for Short {

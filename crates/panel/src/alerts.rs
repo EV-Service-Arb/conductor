@@ -117,24 +117,6 @@ pub trait Directory: Sync {
 	fn switches(&self, user: Uuid) -> impl Future<Output = Result<Switches, DirectoryError>> + Send;
 }
 
-/// Which channels a person takes alerts on, as concierge keeps it.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Switches {
-	/// concierge keeps none of `sa`'s: every channel is on.
-	Unkept,
-	/// Those on, of [`Method::SWITCHED`].
-	On(BTreeSet<Method>),
-}
-
-impl Switches {
-	pub fn allow(&self, method: Method) -> bool {
-		match self {
-			Self::Unkept => true,
-			Self::On(on) => !Method::SWITCHED.contains(&method) || on.contains(&method),
-		}
-	}
-}
-
 /// The services, as the hub needs them; each call under the conductor's assertion.
 pub trait Feeds: Sync {
 	/// Up to `limit` of `service`'s notes after `after`; `None` while it publishes none (404).
@@ -165,6 +147,24 @@ pub trait Outlets: Sync {
 	//@codestyle::skip(swappable-args)
 	/// Whether `user` administers `chat` on Telegram.
 	fn is_admin(&self, chat: i64, user: i64) -> impl Future<Output = Result<bool, Failure>> + Send;
+}
+
+/// Which channels a person takes alerts on, as concierge keeps it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Switches {
+	/// concierge keeps none of `sa`'s: every channel is on.
+	Unkept,
+	/// Those on, of [`Method::SWITCHED`].
+	On(BTreeSet<Method>),
+}
+
+impl Switches {
+	pub fn allow(&self, method: Method) -> bool {
+		match self {
+			Self::Unkept => true,
+			Self::On(on) => !Method::SWITCHED.contains(&method) || on.contains(&method),
+		}
+	}
 }
 
 /// Whom a rule's note is for.

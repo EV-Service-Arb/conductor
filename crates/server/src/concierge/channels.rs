@@ -143,13 +143,6 @@ pub(super) struct Channels {
 	offered: AtomicBool,
 	known: Mutex<HashMap<Uuid, Known>>,
 }
-
-struct Known {
-	asked: Instant,
-	/// The last answer; `None`: none yet.
-	switches: Option<Vec<Switch>>,
-}
-
 impl Channels {
 	fn learn(&self, user: Uuid, answer: ScopeChannels) -> Vec<Switch> {
 		let switches: Vec<Switch> = answer
@@ -188,6 +181,12 @@ impl Channels {
 		k.asked = Instant::now();
 		k.switches.clone()
 	}
+}
+
+struct Known {
+	asked: Instant,
+	/// The last answer; `None`: none yet.
+	switches: Option<Vec<Switch>>,
 }
 
 impl Grpc {

@@ -49,8 +49,8 @@ impl FakeBank {
 		self.fund_capped(subject, allocated, 100_000_000);
 	}
 
-	/// [`Self::fund`], under a mandate that lets one charge take `cap_per_op`.
 	//@codestyle::skip(swappable-args)
+	/// [`Self::fund`], under a mandate that lets one charge take `cap_per_op`.
 	pub fn fund_capped(&self, subject: &str, allocated: i64, cap_per_op: i64) {
 		let b = crate::wallet::Balance {
 			available: allocated,
